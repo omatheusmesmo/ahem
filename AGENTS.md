@@ -23,6 +23,21 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 - A generated module is adapted to this build afterwards: it inherits `ahem-parent`, drops its own BOM import, plugin versions and wrapper, and moves to the base package.
 - Generate into a scratch directory outside the repository when only parts of the output are needed. Scratch output is never committed.
 
+## Documentation
+
+- User-facing documentation is a Roq static site in `docs/`. Pages live under `docs/content/`. When an issue names a path such as `docs/networks/x.md` or `docs/self-hosting.md`, it means the page `docs/content/docs/networks/x.md` or `docs/content/docs/self-hosting.md` in the site, with front matter (`title`, `description`; the `docs` collection already applies the `doc` layout, so `layout` is only set to override it).
+- A new page is one file plus one entry in `docs/data/menu.yml`, which drives the sidebar. The site test fails when a menu entry points to a page that does not exist.
+- Architecture decision records are the exception: they stay as plain Markdown in `docs/adr/` (outside `content/`), and the site links to them on GitHub.
+- `docs/` is a standalone Maven project with its own wrapper. It is not a module of the root reactor, and it follows the Quarkus version the current Roq release supports (Roq 2.2.1 on Quarkus 3.40), not the application's. The native image rules above do not apply to it: nothing from `docs/` ships in the server image.
+- Preview with live reload: `roq start` in `docs/` (Roq CLI), or `./mvnw quarkus:dev` in `docs/`. The site is served on http://localhost:8080.
+- Test and generate: `QUARKUS_ROQ_GENERATOR_BATCH=true ./mvnw -B package quarkus:run` in `docs/`. The output is `docs/target/roq`.
+- Visual identity: the mark is `\a`, the terminal bell escape (the computer clearing its throat), on a tile, and the logotype reads `\ahem`. Palette: honey `#EFA51C` on aubergine ink `#1D1522` and warm paper `#FBF5E9`, with menthol and cherry as accents. Typefaces: JetBrains Mono for the logotype and code, Fraunces for headlines, Atkinson Hyperlegible Next for reading text.
+- The palette and the typefaces are CSS custom properties at the top of `docs/web/app.css`, which is the source of truth for the identity. Templates never name a colour or a font. Fonts are bundled from Maven (mvnpm `@fontsource-variable` artifacts in `docs/pom.xml`); the site loads no font or script from an external CDN.
+- Logo files live in `docs/public/images/`: `ahem-logo.svg` and `ahem-logo-dark.svg` (logotype for light and dark backgrounds), `ahem-mark.svg` and `ahem-mark-honey.svg` (tile), `favicon.svg`, `favicon.ico` and `apple-touch-icon.png`. They are outlined paths, so they need no font. Do not redraw or recolour them: any other interface of Ahem (the web UI, the CLI banner) reuses these files and the same tokens.
+- Diagrams use the Roq diagram plugin, which renders them at build time through a Kroki server: `https://kroki.io` by default, another one through the `KROKI_URL` environment variable.
+- Placeholder pages say "Coming with #N" and nothing else. No invented claims.
+- `README.md` at the repository root stays short and links to the site sections.
+
 ## Workflow
 
 - One issue, one branch, one PR. Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<issue>-<slug>`.

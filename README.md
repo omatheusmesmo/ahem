@@ -63,8 +63,9 @@ That builds the native server and the native CLI and runs every integration test
 
 ```shell
 docker build -t ahem:dev .
-docker run --rm -p 8080:8080 ahem:dev
 ```
+
+The server needs a PostgreSQL database, so the image is run with Docker Compose (next section) or with the `QUARKUS_DATASOURCE_JDBC_URL`, `QUARKUS_DATASOURCE_USERNAME` and `QUARKUS_DATASOURCE_PASSWORD` environment variables pointing at one. The schema is created and migrated at startup.
 
 For an arm64 host such as the Orange Pi 5, build the image on a larger machine, never on the board (a native build needs several GB of memory):
 

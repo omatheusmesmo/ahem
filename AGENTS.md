@@ -59,6 +59,7 @@ Ports and adapters inside `ahem-server`. Packages under `io.github.omatheusmesmo
 - `adapter.in.mcp`: MCP server tools.
 - `adapter.in.web`: web UI.
 - `adapter.in.health`: readiness and liveness checks of our own.
+- `adapter.in.security`: authentication mechanisms and identity providers.
 - `adapter.out.persistence`: Hibernate ORM and database access.
 - `adapter.out.network.<network>`: one package per social network.
 - `adapter.out.media`: media handling.
@@ -81,7 +82,7 @@ Every dependency choice must work in a native executable.
 
 - Prefer extensions from the Quarkus platform BOM. A plain library is allowed only when no extension exists and it is known to work in native image.
 - No vendor SDKs for social networks. Call their HTTP APIs with `quarkus-rest-client-jackson` declarative clients.
-- Any class serialized with Jackson outside a REST resource or REST client signature gets `@RegisterForReflection`.
+- Any class serialized with Jackson outside a REST resource or REST client signature gets `@RegisterForReflection`. A resource method that sets a status or headers returns `RestResponse<T>`, never a raw `Response`: with `Response` the body type is invisible at build time and its serialization fails in the native executable only.
 - Classpath resources read at runtime are listed in `quarkus.native.resources.includes`.
 - No dynamic class loading. No `ServiceLoader` for our own code: use CDI `@All List<Port>`. No state created in static initializers (clients, `SecureRandom`, clocks).
 - `java.awt` and `javax.imageio` are allowed only in the image transcoding adapter (#22).
@@ -95,6 +96,16 @@ Every dependency choice must work in a native executable.
 - No `--initialize-at-run-time` and no reflection JSON without a failing test that proves the need.
 - The native CI job runs on an arm64 runner because arm64 is the deployment architecture. Never build the native image on the Orange Pi itself.
 - The runtime image has bash but no curl: the container health check is `ahem-server/src/main/docker/healthcheck.sh`. The native heap is capped with `-Xmx` as the container command.
+
+## Security rules
+
+- Nothing is reachable anonymously except `/q/health/*`, `/oauth/callback/*`, `/public/media/*` and the sign-in page. The path policy is in `application.properties` (`quarkus.http.auth.permission.*`) and ends with a deny for everything else: a new public path is added there on purpose, never by accident.
+- `/api/*`, `/mcp/*` and `/q/openapi` take only an API key (`Authorization: Bearer ahm_...`, mechanism `api-key`). `/ui/*` takes only the form session. Neither opens the other.
+- Roles are `reader`, `editor`, `approver` and `admin`, each including the ones before it (`Role.implied()`). Every REST resource method declares its role with `@RolesAllowed` and a constant from `Roles`. Approving, publishing now and retrying need `approver`: an agent key is at most `editor`.
+- An API key is stored as its SHA-256 only. The secret exists in `CreatedApiKey` and in the creation response, nowhere else: never log it, never put it in an exception message, never return it again.
+- Every error response is `application/problem+json` (RFC 9457) through the `quarkus-http-problem` extension, always with `type`, `title`, `status` and `instance`. A new domain or application exception gets a mapper next to the existing ones in `adapter.in.rest` (extend `ExceptionMapperBase`). Unexpected exceptions become a bare 500: nothing from the exception reaches the client.
+- Passwords and keys from configuration are validated at startup and never echoed in the error. Bcrypt uses `BcryptUtil` with `char[]` (the `String` overloads are deprecated in Quarkus 4).
+- Tests authenticate with the bootstrap key or with keys created through `ApiKeys` in the test support package. `SecurityTestResource` provides the made-up key and password to the tests and to the packaged application of the integration tests.
 
 ## Persistence rules
 

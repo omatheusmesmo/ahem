@@ -1,0 +1,111 @@
+package dev.omatheusmesmo.ahem.domain;
+
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * One piece of content for one account on one network. It is immutable: every change returns a new
+ * instance, and the status only moves along the transitions {@link PublicationStatus} allows.
+ *
+ * @param version optimistic locking counter owned by the persistence adapter, {@code null} until the
+ *        publication is stored for the first time
+ */
+public record Publication(
+        UUID id,
+        UUID postId,
+        UUID accountId,
+        Network network,
+        PublicationFormat format,
+        PublicationStatus status,
+        Instant scheduledAt,
+        Instant approvedAt,
+        Instant publishedAt,
+        String externalId,
+        String permalink,
+        String failureReason,
+        boolean aiGenerated,
+        List<PublicationItem> items,
+        Long version,
+        Instant createdAt,
+        Instant updatedAt) {
+
+    public Publication {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(accountId, "accountId");
+        Objects.requireNonNull(network, "network");
+        Objects.requireNonNull(format, "format");
+        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(createdAt, "createdAt");
+        Objects.requireNonNull(updatedAt, "updatedAt");
+        if (format.network() != network) {
+            throw new DomainException("Format " + format + " does not belong to network " + network);
+        }
+        items = List.copyOf(items);
+        Set<Integer> positions = new HashSet<>();
+        for (PublicationItem item : items) {
+            if (!positions.add(item.position())) {
+                throw new DomainException("Two items share position " + item.position());
+            }
+        }
+    }
+
+    public static Publication draft(UUID id, UUID postId, UUID accountId, PublicationFormat format,
+            boolean aiGenerated, List<PublicationItem> items, Instant now) {
+        return new Publication(id, postId, accountId, format.network(), format, PublicationStatus.DRAFT, null, null,
+                null, null, null, null, aiGenerated, items, null, now, now);
+    }
+
+    /**
+     * Moves the publication to another status.
+     *
+     * @throws IllegalStatusTransitionException when the move is not allowed
+     * @throws DomainException when the target is {@code SCHEDULED} and no slot was set
+     */
+    public Publication transitionTo(PublicationStatus target, Instant now) {
+        if (!status.canTransitionTo(target)) {
+            throw new IllegalStatusTransitionException(status, target);
+        }
+        if (target == PublicationStatus.SCHEDULED && scheduledAt == null) {
+            throw new DomainException("A publication needs a scheduled time before it can be scheduled");
+        }
+        Instant approved = target == PublicationStatus.APPROVED ? now : approvedAt;
+        Instant published = target == PublicationStatus.PUBLISHED ? now : publishedAt;
+        String failure = target == PublicationStatus.APPROVED ? null : failureReason;
+        return new Publication(id, postId, accountId, network, format, target, scheduledAt, approved, published,
+                externalId, permalink, failure, aiGenerated, items, version, createdAt, now);
+    }
+
+    public Publication scheduledFor(Instant slot, Instant now) {
+        requireEditable("The scheduled time");
+        return new Publication(id, postId, accountId, network, format, status, slot, approvedAt, publishedAt,
+                externalId, permalink, failureReason, aiGenerated, items, version, createdAt, now);
+    }
+
+    public Publication withAiGenerated(boolean value, Instant now) {
+        requireEditable("The AI disclosure flag");
+        return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
+                externalId, permalink, failureReason, value, items, version, createdAt, now);
+    }
+
+    public Publication published(String networkId, String link, Instant now) {
+        Publication moved = transitionTo(PublicationStatus.PUBLISHED, now);
+        return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
+                moved.publishedAt, networkId, link, failureReason, aiGenerated, items, version, createdAt, now);
+    }
+
+    public Publication failed(String reason, Instant now) {
+        Publication moved = transitionTo(PublicationStatus.FAILED, now);
+        return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
+                publishedAt, externalId, permalink, reason, aiGenerated, items, version, createdAt, now);
+    }
+
+    private void requireEditable(String what) {
+        if (status != PublicationStatus.DRAFT && status != PublicationStatus.SCHEDULED) {
+            throw new DomainException(what + " can only change while the publication is DRAFT or SCHEDULED, it is " + status);
+        }
+    }
+}

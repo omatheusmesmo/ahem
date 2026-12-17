@@ -51,6 +51,40 @@ java -jar ahem-cli/target/quarkus-app/quarkus-run.jar
 
 It prints the version and exits with code 0.
 
+## Native executable and container image
+
+Ahem ships as a native executable. No local GraalVM is needed: the build runs inside the Mandrel builder image for JDK 25, so only Docker (or Podman) is required.
+
+```shell
+./mvnw verify -Dnative
+```
+
+That builds the native server and the native CLI and runs every integration test against them. To build the server image from source in one step:
+
+```shell
+docker build -t ahem:dev .
+docker run --rm -p 8080:8080 ahem:dev
+```
+
+For an arm64 host such as the Orange Pi 5, build the image on a larger machine, never on the board (a native build needs several GB of memory):
+
+```shell
+docker buildx build --platform linux/arm64 -t ahem:dev-arm64 --load .
+```
+
+## Run with Docker Compose
+
+`deploy/compose.yaml` runs the native image and PostgreSQL 18, each limited to 512 MB.
+
+```shell
+cp deploy/.env.example deploy/.env
+# edit deploy/.env and set POSTGRES_PASSWORD
+docker compose -f deploy/compose.yaml up -d
+curl http://localhost:8080/api/v1/info
+```
+
+Every variable is described in [`deploy/.env.example`](deploy/.env.example).
+
 ## Documentation
 
 The documentation is a [Roq](https://iamroq.dev/) static site in [`docs/`](docs/). Its sections:

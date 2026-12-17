@@ -1,0 +1,16 @@
+---
+layout: site
+---
+{@io.quarkiverse.roq.frontmatter.runtime.model.Page page}
+{@io.quarkiverse.roq.frontmatter.runtime.model.Site site}
+<div class="doc-shell">
+  <aside class="sidebar">
+    {#include partials/sidebar /}
+  </aside>
+  <main id="content" class="doc">
+    <article>
+      <h1>{=page.title}</h1>
+      {#insert /}
+    </article>
+  </main>
+</div>

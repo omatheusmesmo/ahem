@@ -1,0 +1,46 @@
+package dev.omatheusmesmo.ahem.adapter.in.rest;
+
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.emptyString;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
+
+import org.junit.jupiter.api.Test;
+
+import dev.omatheusmesmo.ahem.support.ApiKeys;
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+class InfoResourceTest {
+
+    @Test
+    void infoReturnsNameVersionAndBuildTimeAsJson() {
+        ApiKeys.asAdmin()
+                .when().get("/api/v1/info")
+                .then()
+                .statusCode(200)
+                .contentType("application/json")
+                .body("name", equalTo("ahem"))
+                .body("version", not(emptyString()))
+                .body("buildTime", matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"));
+    }
+
+    @Test
+    void healthEndpointReportsUp() {
+        given()
+                .when().get("/q/health/live")
+                .then()
+                .statusCode(200)
+                .body("status", equalTo("UP"));
+    }
+
+    @Test
+    void readinessEndpointReportsUp() {
+        given()
+                .when().get("/q/health/ready")
+                .then()
+                .statusCode(200)
+                .body("status", equalTo("UP"));
+    }
+}

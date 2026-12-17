@@ -1,0 +1,20 @@
+package dev.omatheusmesmo.ahem.api;
+
+import java.util.Set;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+/**
+ * Body of {@code POST /api/v1/api-keys}.
+ *
+ * @param name label that tells the keys apart, for example the client that will use it
+ * @param roles roles granted to the key: {@code reader}, {@code editor}, {@code approver} or {@code admin}
+ */
+public record ApiKeyCreateRequest(
+        @NotBlank @Size(max = 128) String name,
+        @NotEmpty Set<@NotNull @Pattern(regexp = "reader|editor|approver|admin", message = "must be one of reader, editor, approver, admin") String> roles) {
+}

@@ -1,0 +1,97 @@
+package dev.omatheusmesmo.ahem.application.security;
+
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.port.ApiKeyRepository;
+import dev.omatheusmesmo.ahem.domain.ApiKey;
+import dev.omatheusmesmo.ahem.domain.Role;
+
+@ApplicationScoped
+public class ApiKeyService {
+
+    static final String BOOTSTRAP_KEY_NAME = "bootstrap";
+    private static final Duration USE_RESOLUTION = Duration.ofMinutes(1);
+
+    private final ApiKeyRepository apiKeys;
+    private final Clock clock;
+    private final SecureRandom random;
+
+    public ApiKeyService(ApiKeyRepository apiKeys, Clock clock) {
+        this.apiKeys = apiKeys;
+        this.clock = clock;
+        this.random = new SecureRandom();
+    }
+
+    @Transactional
+    public CreatedApiKey create(String name, Set<Role> roles) {
+        String secret = ApiKeySecret.generate(random);
+        return new CreatedApiKey(apiKeys.save(newKey(name, roles, secret)), secret);
+    }
+
+    /**
+     * The valid key that matches the secret, if any. A revoked key and an unknown one look the same.
+     */
+    @Transactional
+    public Optional<ApiKey> authenticate(String secret) {
+        if (!ApiKeySecret.isWellFormed(secret)) {
+            return Optional.empty();
+        }
+        Optional<ApiKey> valid = apiKeys.findByKeyHash(ApiKeySecret.hash(secret)).filter(key -> !key.isRevoked());
+        Instant now = clock.instant();
+        valid.ifPresent(key -> apiKeys.recordUse(key.id(), now, now.minus(USE_RESOLUTION)));
+        return valid;
+    }
+
+    @Transactional
+    public List<ApiKey> list(PageRequest page) {
+        return apiKeys.findAll(page);
+    }
+
+    /**
+     * Revokes the key. Revoking a key that is already revoked changes nothing.
+     *
+     * @return false when there is no key with this id
+     */
+    @Transactional
+    public boolean revoke(UUID id) {
+        Optional<ApiKey> found = apiKeys.findById(id);
+        found.filter(key -> !key.isRevoked()).ifPresent(key -> apiKeys.save(key.revoked(clock.instant())));
+        return found.isPresent();
+    }
+
+    /**
+     * Registers the given secret as an admin key when the server has no API key at all.
+     *
+     * @return true when the key was registered
+     * @throws IllegalArgumentException when the secret is too weak to be an API key
+     */
+    @Transactional
+    public boolean registerBootstrapKey(String secret) {
+        if (!ApiKeySecret.isWellFormed(secret)) {
+            throw new IllegalArgumentException("The bootstrap API key must start with " + ApiKeySecret.MARKER
+                    + " and have at least " + ApiKeySecret.MINIMUM_LENGTH + " printable characters without spaces");
+        }
+        if (!apiKeys.isEmpty()) {
+            return false;
+        }
+        apiKeys.save(newKey(BOOTSTRAP_KEY_NAME, EnumSet.of(Role.ADMIN), secret));
+        return true;
+    }
+
+    private ApiKey newKey(String name, Set<Role> roles, String secret) {
+        return new ApiKey(UUID.randomUUID(), name, ApiKeySecret.hash(secret), ApiKeySecret.prefix(secret), roles,
+                clock.instant(), null, null);
+    }
+}

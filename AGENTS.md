@@ -9,7 +9,7 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 - Java 25, Maven wrapper (`./mvnw`), Quarkus 4.0 through `io.quarkus.platform:quarkus-bom` and `quarkus-mcp-server-bom` (version property `quarkus.platform.version` in the parent POM).
 - Never pin a version the platform BOM already manages. The only exceptions are build tools the BOM does not manage (`quarkus-ide-config`, plugin versions) and plugin dependencies, which cannot see `dependencyManagement` (`javaparser-core` for `impsort`, kept equal to the BOM version).
 - Modules: `ahem-api` (shared records, no Quarkus runtime dependency, indexed with `jandex-maven-plugin`), `ahem-kit` (pure Java, no Quarkus), `ahem-server` (the Quarkus application), `ahem-cli` (Quarkus command mode).
-- Base package `io.github.omatheusmesmo.ahem`, groupId `io.github.omatheusmesmo`.
+- Base package `dev.omatheusmesmo.ahem`, groupId `dev.omatheusmesmo`.
 
 ## Commands
 
@@ -51,7 +51,7 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 
 ## Architecture
 
-Ports and adapters inside `ahem-server`. Packages under `io.github.omatheusmesmo.ahem`:
+Ports and adapters inside `ahem-server`. Packages under `dev.omatheusmesmo.ahem`:
 
 - `domain`: entities, value objects and business rules. Plain Java.
 - `application`: use cases, ports and `@ConfigMapping` interfaces.

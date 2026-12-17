@@ -1,8 +1,11 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
@@ -13,4 +16,10 @@ public interface SocialAccountRepository {
     Optional<SocialAccount> findById(UUID id);
 
     Optional<SocialAccount> findByNetworkAndExternalId(Network network, String externalId);
+
+    List<SocialAccount> list(PageRequest page);
+
+    List<SocialAccount> listByStatus(AccountStatus status, PageRequest page);
+
+    boolean deleteById(UUID id);
 }

@@ -23,4 +23,13 @@ public record SocialAccount(
         Objects.requireNonNull(createdAt, "createdAt");
         Objects.requireNonNull(updatedAt, "updatedAt");
     }
+
+    public SocialAccount reconnected(String newHandle, String newDisplayName, Instant now) {
+        return new SocialAccount(id, network, externalId, newHandle, newDisplayName, AccountStatus.ACTIVE, createdAt,
+                now);
+    }
+
+    public SocialAccount withStatus(AccountStatus newStatus, Instant now) {
+        return new SocialAccount(id, network, externalId, handle, displayName, newStatus, createdAt, now);
+    }
 }

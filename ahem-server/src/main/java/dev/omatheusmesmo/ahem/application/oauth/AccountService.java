@@ -1,0 +1,174 @@
+package dev.omatheusmesmo.ahem.application.oauth;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.port.CredentialVault;
+import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.domain.AccountStatus;
+import dev.omatheusmesmo.ahem.domain.Credential;
+import dev.omatheusmesmo.ahem.domain.CredentialKind;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import io.quarkus.arc.All;
+
+/**
+ * Manages connected social accounts, atomic persistence of their credentials, and credential health
+ * reporting.
+ */
+@ApplicationScoped
+public class AccountService {
+
+    private final SocialAccountRepository accounts;
+    private final CredentialVault vault;
+    private final Map<Network, OAuthProviderPort> providers;
+    private final OAuthConfig config;
+    private final Clock clock;
+
+    public AccountService(
+            SocialAccountRepository accounts,
+            CredentialVault vault,
+            @All List<OAuthProviderPort> providers,
+            OAuthConfig config,
+            Clock clock) {
+        this.accounts = accounts;
+        this.vault = vault;
+        Map<Network, OAuthProviderPort> byNetwork = new EnumMap<>(Network.class);
+        for (OAuthProviderPort provider : providers) {
+            byNetwork.put(provider.network(), provider);
+        }
+        this.providers = Map.copyOf(byNetwork);
+        this.config = config;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public SocialAccount upsertConnectedAccount(Network network, OAuthIdentity identity, OAuthTokens tokens) {
+        Instant now = clock.instant();
+        SocialAccount saved = accounts.findByNetworkAndExternalId(network, identity.externalId())
+                .map(existing -> existing.reconnected(identity.handle(), identity.displayName(), now))
+                .orElseGet(() -> new SocialAccount(UUID.randomUUID(), network, identity.externalId(),
+                        identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now));
+        saved = accounts.save(saved);
+        vault.store(saved.id(), CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
+        if (tokens.refreshToken() != null) {
+            vault.store(saved.id(), CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
+        }
+        return saved;
+    }
+
+    @Transactional
+    public void storeRefreshedTokens(UUID accountId, OAuthTokens tokens) {
+        vault.store(accountId, CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
+        if (tokens.refreshToken() != null) {
+            vault.store(accountId, CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
+        }
+    }
+
+    @Transactional
+    public void markNeedsReauth(UUID accountId) {
+        Instant now = clock.instant();
+        accounts.findById(accountId).ifPresent(account -> {
+            if (account.status() != AccountStatus.NEEDS_REAUTH) {
+                accounts.save(account.withStatus(AccountStatus.NEEDS_REAUTH, now));
+            }
+        });
+    }
+
+    public List<SocialAccount> list(PageRequest page) {
+        return accounts.list(page);
+    }
+
+    public Optional<SocialAccount> findById(UUID id) {
+        return accounts.findById(id);
+    }
+
+    @Transactional
+    public boolean delete(UUID id) {
+        if (accounts.findById(id).isEmpty()) {
+            return false;
+        }
+        vault.delete(id);
+        return accounts.deleteById(id);
+    }
+
+    @Transactional
+    public List<AccountHealth> health(PageRequest page) {
+        Instant now = clock.instant();
+        return accounts.list(page).stream()
+                .map(account -> assessHealth(account, now))
+                .toList();
+    }
+
+    private AccountHealth assessHealth(SocialAccount account, Instant now) {
+        Optional<Credential> access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN);
+        Optional<Credential> refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN);
+        Instant accessExpiresAt = access.map(Credential::expiresAt).orElse(null);
+        Instant refreshExpiresAt = refresh.map(Credential::expiresAt).orElse(null);
+        OAuthProviderPort provider = providers.get(account.network());
+        RefreshPolicy policy = provider != null ? provider.refreshPolicy() : null;
+        return computeHealth(account, access.isPresent(), accessExpiresAt, refresh.isPresent(), refreshExpiresAt,
+                policy, config.oauth().warningWindow(), now);
+    }
+
+    static AccountHealth computeHealth(
+            SocialAccount account,
+            boolean hasAccessToken,
+            Instant accessExpiresAt,
+            boolean hasRefreshToken,
+            Instant refreshExpiresAt,
+            RefreshPolicy policy,
+            Duration defaultWarningWindow,
+            Instant now) {
+        boolean refreshable = policy == null || policy.refreshable();
+        Duration warningWindow = policy != null && policy.warningBeforeExpiry() != null
+                ? policy.warningBeforeExpiry()
+                : defaultWarningWindow;
+
+        if (account.status() == AccountStatus.NEEDS_REAUTH) {
+            Instant reauthBy = refreshable
+                    ? (refreshExpiresAt != null ? refreshExpiresAt : accessExpiresAt)
+                    : accessExpiresAt;
+            return new AccountHealth(account, AccountHealthStatus.NEEDS_REAUTH, accessExpiresAt, refreshExpiresAt,
+                    reauthBy != null ? reauthBy : now);
+        }
+
+        if (!refreshable) {
+            AccountHealthStatus healthStatus;
+            if (!hasAccessToken || (accessExpiresAt != null && !accessExpiresAt.isAfter(now))) {
+                healthStatus = AccountHealthStatus.EXPIRED;
+            } else if (accessExpiresAt != null && !accessExpiresAt.isAfter(now.plus(warningWindow))) {
+                healthStatus = AccountHealthStatus.EXPIRING_SOON;
+            } else {
+                healthStatus = AccountHealthStatus.HEALTHY;
+            }
+            return new AccountHealth(account, healthStatus, accessExpiresAt, refreshExpiresAt, accessExpiresAt);
+        }
+
+        AccountHealthStatus healthStatus;
+        if (!hasAccessToken && !hasRefreshToken) {
+            healthStatus = AccountHealthStatus.EXPIRED;
+        } else if (refreshExpiresAt != null && !refreshExpiresAt.isAfter(now)) {
+            healthStatus = AccountHealthStatus.EXPIRED;
+        } else if ((!hasAccessToken || (accessExpiresAt != null && !accessExpiresAt.isAfter(now)))
+                && !hasRefreshToken) {
+            healthStatus = AccountHealthStatus.EXPIRED;
+        } else if (refreshExpiresAt != null && !refreshExpiresAt.isAfter(now.plus(warningWindow))) {
+            healthStatus = AccountHealthStatus.EXPIRING_SOON;
+        } else {
+            healthStatus = AccountHealthStatus.HEALTHY;
+        }
+        return new AccountHealth(account, healthStatus, accessExpiresAt, refreshExpiresAt, refreshExpiresAt);
+    }
+}

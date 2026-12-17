@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.not;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.omatheusmesmo.ahem.support.ApiKeys;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
@@ -15,7 +16,7 @@ class InfoResourceTest {
 
     @Test
     void infoReturnsNameVersionAndBuildTimeAsJson() {
-        given()
+        ApiKeys.asAdmin()
                 .when().get("/api/v1/info")
                 .then()
                 .statusCode(200)

@@ -18,6 +18,8 @@ docker build -q -f ahem-server/src/main/docker/Dockerfile.native-micro -t "$imag
 export AHEM_IMAGE="$image"
 export AHEM_HTTP_PORT="$port"
 export POSTGRES_PASSWORD="footprint-$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
+export AHEM_SESSION_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)"
+export AHEM_BOOTSTRAP_API_KEY="ahm_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
 compose=(docker compose -p "$project" -f deploy/compose.yaml)
 
 cleanup() {
@@ -32,7 +34,7 @@ if ! "${compose[@]}" up -d --no-build --wait --wait-timeout 120 > /dev/null 2>&1
   exit 1
 fi
 
-info=$(curl -fsS "http://127.0.0.1:$port/api/v1/info")
+info=$(curl -fsS -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" "http://127.0.0.1:$port/api/v1/info")
 ready=$(curl -fsS "http://127.0.0.1:$port/q/health/ready" | tr -d '\n')
 
 sleep 2

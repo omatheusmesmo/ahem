@@ -1,0 +1,128 @@
+/*
+ * Sign-in screen of Ahem. The colour tokens are a copy of the ones in docs/web/app.css, which is the
+ * source of truth for the identity: change them there first. The web UI of issue 16 replaces this file.
+ */
+:root {
+  color-scheme: light dark;
+  --font-mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-paper: #fbf5e9;
+  --color-surface: #fffdf8;
+  --color-ink: #1d1522;
+  --color-muted: #5b4f60;
+  --color-border: #e3d6be;
+  --color-honey: #efa51c;
+  --color-on-honey: #1d1522;
+  --color-cherry: #b4233f;
+  --radius: 0.625rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #16101b;
+    --color-surface: #211828;
+    --color-ink: #f6eedf;
+    --color-muted: #c2b5c6;
+    --color-border: #44364f;
+    --color-honey: #f5b942;
+    --color-on-honey: #16101b;
+    --color-cherry: #ff8fa3;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  line-height: 1.5;
+}
+
+.card {
+  width: min(100%, 22rem);
+  padding: 2rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.brand img {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.brand .bell {
+  color: var(--color-honey);
+}
+
+label {
+  display: block;
+  margin: 1rem 0 0.25rem;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+
+input {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  font: inherit;
+  color: inherit;
+  background: var(--color-paper);
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) / 2);
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--color-honey);
+  outline-offset: 2px;
+}
+
+button {
+  width: 100%;
+  margin-top: 1.5rem;
+  padding: 0.75rem;
+  font: inherit;
+  font-weight: 700;
+  color: var(--color-on-honey);
+  background: var(--color-honey);
+  border: 0;
+  border-radius: calc(var(--radius) / 2);
+  cursor: pointer;
+}
+
+.error {
+  display: none;
+  margin: 0 0 0.5rem;
+  padding: 0.625rem 0.75rem;
+  color: var(--color-cherry);
+  border: 1px solid var(--color-cherry);
+  border-radius: calc(var(--radius) / 2);
+}
+
+.error:target {
+  display: block;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-muted);
+}

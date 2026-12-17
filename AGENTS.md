@@ -139,7 +139,7 @@ The target is an 8 GB arm64 single-board computer shared with other services.
 
 - Test behaviour that can break: business rules, state transitions, HTTP contracts, edge cases.
 - No tests for getters or framework boilerplate.
-- Social networks are always stubbed with WireMock through a `QuarkusTestResourceLifecycleManager`.
+- Social networks are always stubbed with Quarkus WireMock (`io.quarkiverse.wiremock:quarkus-wiremock-test`, `@ConnectWireMock(restClient = ...)` and an injected `WireMock` client).
 - Tests never need real credentials.
 - `@QuarkusTest` classes have an `@QuarkusIntegrationTest` subclass when the behaviour is reachable over HTTP, so the same assertions run against the packaged application.
 

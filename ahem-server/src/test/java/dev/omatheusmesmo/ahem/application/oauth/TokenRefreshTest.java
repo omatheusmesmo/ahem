@@ -22,6 +22,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.github.tomakehurst.wiremock.client.WireMock;
+
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -31,13 +33,17 @@ import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
-import dev.omatheusmesmo.ahem.support.WireMockOAuthTestResource;
+import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
-@QuarkusTestResource(WireMockOAuthTestResource.class)
+@QuarkusTestResource(OAuthTestResource.class)
+@ConnectWireMock(restClient = "fake-oauth")
 class TokenRefreshTest {
+
+    WireMock wiremock;
 
     @Inject
     TokenRefreshService refreshService;
@@ -58,7 +64,8 @@ class TokenRefreshTest {
 
     @BeforeEach
     void resetStubs() {
-        WireMockOAuthTestResource.server().resetAll();
+        wiremock.resetMappings();
+        wiremock.resetRequests();
         createdAccounts.clear();
     }
 
@@ -77,7 +84,7 @@ class TokenRefreshTest {
         String rotatedAccess = "rotated-access-" + UUID.randomUUID();
         String rotatedRefresh = "rotated-refresh-" + UUID.randomUUID();
 
-        WireMockOAuthTestResource.server().stubFor(post(urlEqualTo("/oauth/token"))
+        wiremock.register(post(urlEqualTo("/oauth/token"))
                 .withRequestBody(containing("grant_type=refresh_token"))
                 .willReturn(aResponse()
                         .withStatus(200)
@@ -100,7 +107,7 @@ class TokenRefreshTest {
         UUID accountId = seedAccount(Network.X, now.plus(Duration.ofMinutes(5)), "bad-refresh-" + UUID.randomUUID(),
                 now.plus(Duration.ofDays(30)));
 
-        WireMockOAuthTestResource.server().stubFor(post(urlEqualTo("/oauth/token"))
+        wiremock.register(post(urlEqualTo("/oauth/token"))
                 .withRequestBody(containing("grant_type=refresh_token"))
                 .willReturn(aResponse().withStatus(400).withBody("{\"error\":\"invalid_grant\"}")));
 

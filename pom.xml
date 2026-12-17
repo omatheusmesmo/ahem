@@ -41,7 +41,7 @@
         <formatter-plugin.version>2.29.0</formatter-plugin.version>
         <impsort-plugin.version>1.13.0</impsort-plugin.version>
         <javaparser-core.version>3.28.2</javaparser-core.version>
-        <wiremock.version>3.13.2</wiremock.version>
+        <quarkus-wiremock.version>2.0.0</quarkus-wiremock.version>
 
         <skipITs>false</skipITs>
     </properties>
@@ -73,9 +73,9 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>org.wiremock</groupId>
-                <artifactId>wiremock-standalone</artifactId>
-                <version>${wiremock.version}</version>
+                <groupId>io.quarkiverse.wiremock</groupId>
+                <artifactId>quarkus-wiremock-test</artifactId>
+                <version>${quarkus-wiremock.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

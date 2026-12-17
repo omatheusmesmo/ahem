@@ -36,7 +36,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
@@ -47,13 +46,17 @@ import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
-import dev.omatheusmesmo.ahem.support.WireMockOAuthTestResource;
+import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
-@QuarkusTestResource(WireMockOAuthTestResource.class)
+@QuarkusTestResource(OAuthTestResource.class)
+@ConnectWireMock(restClient = "fake-oauth")
 class OAuthConnectFlowTest {
+
+    WireMock wiremock;
 
     @Inject
     CredentialVault vault;
@@ -68,7 +71,8 @@ class OAuthConnectFlowTest {
 
     @BeforeEach
     void resetStubs() {
-        WireMockOAuthTestResource.server().resetAll();
+        wiremock.resetMappings();
+        wiremock.resetRequests();
         createdAccounts.clear();
     }
 
@@ -115,8 +119,8 @@ class OAuthConnectFlowTest {
             assertFalse(callbackBody.contains(refreshToken));
             assertFalse(callbackBody.contains("fake-x-client-secret"));
 
-            List<LoggedRequest> tokenRequests = WireMockOAuthTestResource.server()
-                    .findAll(postRequestedFor(urlEqualTo("/oauth/token")));
+            List<LoggedRequest> tokenRequests = wiremock
+                    .find(postRequestedFor(urlEqualTo("/oauth/token")));
             assertEquals(1, tokenRequests.size());
             Map<String, String> form = parseForm(tokenRequests.getFirst().getBodyAsString());
             assertEquals(challenge, Pkce.codeChallenge(form.get("code_verifier")));
@@ -233,7 +237,7 @@ class OAuthConnectFlowTest {
 
     @Test
     void providerErrorOnExchangeReturnsBadGatewayConsumesStateAndLeaksNoSecrets() {
-        WireMockOAuthTestResource.server().stubFor(post(urlEqualTo("/oauth/token"))
+        wiremock.register(post(urlEqualTo("/oauth/token"))
                 .willReturn(aResponse().withStatus(500).withBody("{\"error\":\"server_error\"}")));
 
         String authUrl = ApiKeys.asAdmin()
@@ -285,7 +289,8 @@ class OAuthConnectFlowTest {
         UUID accountId = UUID.fromString(accountIdRaw);
         createdAccounts.add(accountId);
 
-        WireMockOAuthTestResource.server().resetAll();
+        wiremock.resetMappings();
+        wiremock.resetRequests();
         stubSuccessfulExchange("access-second", "refresh-second", externalId, "@after", "After");
         String secondUrl = ApiKeys.asAdmin().when().post("/api/v1/accounts/connect/x")
                 .then().statusCode(200).extract().path("authorizationUrl");
@@ -338,14 +343,13 @@ class OAuthConnectFlowTest {
                 .body("detail", containsString("ahem.networks.linkedin.client-secret"));
     }
 
-    private static void stubSuccessfulExchange(
+    private void stubSuccessfulExchange(
             String accessToken,
             String refreshToken,
             String externalId,
             String handle,
             String displayName) {
-        WireMockServer wireMock = WireMockOAuthTestResource.server();
-        wireMock.stubFor(post(urlEqualTo("/oauth/token"))
+        wiremock.register(post(urlEqualTo("/oauth/token"))
                 .withRequestBody(containing("grant_type=authorization_code"))
                 .willReturn(aResponse()
                         .withStatus(200)
@@ -353,7 +357,7 @@ class OAuthConnectFlowTest {
                         .withBody("""
                                 {"access_token":"%s","expires_in":3600,"refresh_token":"%s","refresh_token_expires_in":2592000}
                                 """.formatted(accessToken, refreshToken))));
-        wireMock.stubFor(get(urlEqualTo("/me"))
+        wiremock.register(get(urlEqualTo("/me"))
                 .withHeader("Authorization", WireMock.equalTo("Bearer " + accessToken))
                 .willReturn(aResponse()
                         .withStatus(200)

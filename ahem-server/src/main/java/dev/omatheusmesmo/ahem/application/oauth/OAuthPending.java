@@ -1,0 +1,28 @@
+package dev.omatheusmesmo.ahem.application.oauth;
+
+import java.net.URI;
+import java.time.Instant;
+import java.util.Objects;
+
+import dev.omatheusmesmo.ahem.domain.Network;
+
+/**
+ * In-flight OAuth authorization state kept until the callback arrives or expires.
+ */
+public record OAuthPending(
+        String state,
+        Network network,
+        String pkceVerifier,
+        URI redirectUri,
+        Instant createdAt,
+        Instant expiresAt) {
+
+    public OAuthPending {
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(network, "network");
+        Objects.requireNonNull(pkceVerifier, "pkceVerifier");
+        Objects.requireNonNull(redirectUri, "redirectUri");
+        Objects.requireNonNull(createdAt, "createdAt");
+        Objects.requireNonNull(expiresAt, "expiresAt");
+    }
+}

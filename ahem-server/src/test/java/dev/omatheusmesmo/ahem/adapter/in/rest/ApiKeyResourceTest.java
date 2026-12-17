@@ -10,6 +10,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ import io.restassured.response.Response;
 class ApiKeyResourceTest {
 
     private static final String PROBLEM_JSON = "application/problem+json";
+    private static final int PAGES_TO_SEARCH = 1000;
 
     @Test
     void requestWithoutAKeyGetsA401Problem() {
@@ -56,12 +58,32 @@ class ApiKeyResourceTest {
 
     @Test
     void bootstrapKeyIsAnAdminKey() {
-        ApiKeys.asAdmin()
-                .when().get("/api/v1/api-keys?size=100")
-                .then()
-                .statusCode(200)
-                .body("find { it.name == 'bootstrap' }.roles", equalTo(List.of("admin")))
-                .body("find { it.name == 'bootstrap' }.prefix", equalTo("ahm_test-onl"));
+        Map<String, Object> bootstrap = listedKeyNamed("bootstrap");
+
+        assertEquals(List.of("admin"), bootstrap.get("roles"));
+        assertEquals("ahm_test-onl", bootstrap.get("prefix"));
+    }
+
+    /**
+     * Goes through the pages, because the database may hold the keys of earlier runs and the list
+     * starts with the newest.
+     */
+    private static Map<String, Object> listedKeyNamed(String name) {
+        for (int page = 0; page < PAGES_TO_SEARCH; page++) {
+            List<Map<String, Object>> keys = ApiKeys.asAdmin()
+                    .when().get("/api/v1/api-keys?size=100&page=" + page)
+                    .then().statusCode(200)
+                    .extract().jsonPath().getList("$");
+            if (keys.isEmpty()) {
+                break;
+            }
+            for (Map<String, Object> key : keys) {
+                if (name.equals(key.get("name"))) {
+                    return key;
+                }
+            }
+        }
+        throw new AssertionError("No API key named " + name + " is listed");
     }
 
     @Test

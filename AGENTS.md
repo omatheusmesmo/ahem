@@ -105,6 +105,9 @@ Every dependency choice must work in a native executable.
 - An API key is stored as its SHA-256 only. The secret exists in `CreatedApiKey` and in the creation response, nowhere else: never log it, never put it in an exception message, never return it again.
 - Every error response is `application/problem+json` (RFC 9457) through the `quarkus-http-problem` extension, always with `type`, `title`, `status` and `instance`. A new domain or application exception gets a mapper next to the existing ones in `adapter.in.rest` (extend `ExceptionMapperBase`). Unexpected exceptions become a bare 500: nothing from the exception reaches the client.
 - Passwords and keys from configuration are validated at startup and never echoed in the error. Bcrypt uses `BcryptUtil` with `char[]` (the `String` overloads are deprecated in Quarkus 4).
+- OAuth tokens of the connected accounts go through the `CredentialVault` port and nowhere else. They are stored encrypted (AES-256-GCM, the account id and the kind as authenticated data) and no other code reads the `credential` table.
+- A token in memory is a `Secret`: its `toString()` is a mask and it has no accessor a serializer can find. Call `reveal()` only at the point where the value is sent to the network, and never put the result in a log, an exception message, a response or a record.
+- Vault keys come from `ahem.vault.keys.<version>` (`AHEM_VAULT_KEYS_<version>`) and `ahem.vault.active-key-version`. A version number is never reused. Removing a key before `POST /api/v1/admin/vault/rotate` has moved its rows makes those credentials unreadable.
 - Tests authenticate with the bootstrap key or with keys created through `ApiKeys` in the test support package. `SecurityTestResource` provides the made-up key and password to the tests and to the packaged application of the integration tests.
 
 ## Persistence rules
@@ -118,7 +121,7 @@ Every dependency choice must work in a native executable.
 - The current time comes from the injected `java.time.Clock` bean, never from `Instant.now()`. The domain takes the time as a parameter.
 - A publication carries a `version` for optimistic locking. Saving a stale one throws `ConcurrentUpdateException`: read again and retry, never overwrite.
 - A bean meant to be replaced (in tests or by another module) is declared with `@Reserve @Priority(0)` from CDI. `@DefaultBean` is deprecated for removal in Quarkus 4.
-- Tests get their PostgreSQL from Dev Services (`postgres:18`), also for `@QuarkusIntegrationTest`. Tests commit their data, so they use fresh random ids and slugs and never assume an empty table.
+- Tests get their PostgreSQL from Dev Services (`postgres:18`), also for `@QuarkusIntegrationTest`. Tests commit their data, so they use fresh random ids and slugs and never assume an empty table: with Testcontainers reuse enabled on a developer machine, the same database serves every run and keeps what earlier runs wrote. A test that needs one particular row looks for it by id or pages through the list.
 
 ## Efficiency rules
 

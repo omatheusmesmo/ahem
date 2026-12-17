@@ -1,15 +1,22 @@
 package dev.omatheusmesmo.ahem.support;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import io.quarkus.elytron.security.common.BcryptUtil;
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
 
 /**
  * Gives the application under test, also the packaged one of the integration tests, a bootstrap API
- * key, an admin password and vault keys. All are made up for the tests and open nothing else.
+ * key, an admin password, vault keys and a temporary media directory. All are made up for the tests
+ * and open nothing else.
  */
 public class SecurityTestResource implements QuarkusTestResourceLifecycleManager {
 
@@ -21,19 +28,39 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
     public static final int ACTIVE_VAULT_KEY_VERSION = 2;
     private static final int LOWEST_BCRYPT_COST = 4;
 
+    private Path mediaRoot;
+
     @Override
     public Map<String, String> start() {
+        try {
+            mediaRoot = Files.createTempDirectory("ahem-test-media-");
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Failed to create test media directory", failure);
+        }
         return Map.of(
                 "ahem.bootstrap.api-key", ADMIN_KEY,
                 "ahem.admin.password-hash", BcryptUtil.bcryptHash(ADMIN_PASSWORD.toCharArray(), LOWEST_BCRYPT_COST),
                 "quarkus.http.auth.session.encryption-key", "test-only-session-encryption-key",
                 "ahem.vault.keys.1", VAULT_KEY_1,
                 "ahem.vault.keys.2", VAULT_KEY_2,
-                "ahem.vault.active-key-version", String.valueOf(ACTIVE_VAULT_KEY_VERSION));
+                "ahem.vault.active-key-version", String.valueOf(ACTIVE_VAULT_KEY_VERSION),
+                "ahem.media.root", mediaRoot.toString(),
+                "ahem.media.uploads-dir", mediaRoot.resolve(".uploads").toString());
     }
 
     @Override
     public void stop() {
+        if (mediaRoot != null && Files.exists(mediaRoot)) {
+            try (Stream<Path> walk = Files.walk(mediaRoot)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (IOException ignored) {
+                    }
+                });
+            } catch (IOException ignored) {
+            }
+        }
     }
 
     private static String base64(String thirtyTwoCharacters) {

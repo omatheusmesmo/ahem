@@ -1,0 +1,25 @@
+---
+layout: default
+---
+{@io.quarkiverse.roq.frontmatter.runtime.model.Page page}
+{@io.quarkiverse.roq.frontmatter.runtime.model.Site site}
+{#head}
+{#search-script /}
+{/head}
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="{=site.url}" aria-label="Ahem, home">
+    {#include partials/wordmark /}
+  </a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="{=site.url('docs/getting-started/')}">Docs</a>
+    <a href="https://github.com/omatheusmesmo/ahem">GitHub</a>
+  </nav>
+  <button type="button" id="search-button" class="search-trigger" aria-label="Search the documentation">Search <kbd>Ctrl K</kbd></button>
+</header>
+{#search-overlay /}
+{#insert /}
+<footer class="site-footer">
+  {#include partials/wordmark /}
+  <p>Ahem is free software under the AGPL-3.0 licence.</p>
+</footer>

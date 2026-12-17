@@ -1,0 +1,16 @@
+<nav class="sidebar-nav" aria-label="Documentation">
+  <ul>
+    {#for item in cdi:menu.items}
+    <li>
+      <a href="{=site.url(item.url)}"{#if page.url.path == site.url(item.url).path} aria-current="page"{/if}>{=item.title}</a>
+      {#if item.children??}
+      <ul>
+        {#for child in item.children}
+        <li><a href="{=site.url(child.url)}"{#if page.url.path == site.url(child.url).path} aria-current="page"{/if}>{=child.title}</a></li>
+        {/for}
+      </ul>
+      {/if}
+    </li>
+    {/for}
+  </ul>
+</nav>

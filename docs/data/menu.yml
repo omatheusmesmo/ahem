@@ -1,0 +1,18 @@
+# Sidebar of the documentation. One entry per page: `title` is the label, `url` is the page URL.
+# An entry may carry `children`, a list of entries of the same shape, for one level of nesting.
+# The site test fails when an entry points to a page that does not exist.
+items:
+  - title: Getting started
+    url: /docs/getting-started/
+  - title: Self-hosting
+    url: /docs/self-hosting/
+  - title: Networks
+    url: /docs/networks/
+  - title: Kit format
+    url: /docs/kit-format/
+  - title: CLI
+    url: /docs/cli/
+  - title: MCP
+    url: /docs/mcp/
+  - title: Architecture
+    url: /docs/architecture/

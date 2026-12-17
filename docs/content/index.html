@@ -1,0 +1,25 @@
+---
+layout: site
+title: Ahem
+description: Self-hosted social publishing for your own accounts, with a REST API, an MCP server, a web UI and a CLI.
+lang: en
+---
+<main id="content">
+  <section class="hero">
+    <div class="hero-inner">
+      <p class="hero-prompt" aria-hidden="true">$ printf '\a'</p>
+      <h1><span class="visually-hidden">Ahem</span><span aria-hidden="true"><span class="esc">\a</span>hem<span class="caret">_</span></span></h1>
+      <p class="hero-line">Agents draft and schedule. <em>A human says when.</em></p>
+    </div>
+  </section>
+  <div class="home">
+    <p class="lead">Ahem is a self-hosted social publishing service for your own accounts. One core, four front doors: a REST API, an MCP server, a web UI and a CLI. Agents may draft and schedule, and only a human approves what gets published.</p>
+    <h2>Documentation</h2>
+    <ul class="section-list">
+      {#for item in cdi:menu.items}
+      <li><a href="{=site.url(item.url)}">{=item.title}</a></li>
+      {/for}
+    </ul>
+    <p>Architecture decision records live in the repository, under <a href="https://github.com/omatheusmesmo/ahem/tree/main/docs/adr">docs/adr</a>.</p>
+  </div>
+</main>

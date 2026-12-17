@@ -79,7 +79,7 @@ docker buildx build --platform linux/arm64 -t ahem:dev-arm64 --load .
 
 ```shell
 cp deploy/.env.example deploy/.env
-# edit deploy/.env: POSTGRES_PASSWORD, AHEM_SESSION_ENCRYPTION_KEY, AHEM_BOOTSTRAP_API_KEY and AHEM_ADMIN_PASSWORD_HASH
+# edit deploy/.env: POSTGRES_PASSWORD, AHEM_SESSION_ENCRYPTION_KEY, AHEM_VAULT_KEYS_1, AHEM_BOOTSTRAP_API_KEY and AHEM_ADMIN_PASSWORD_HASH
 docker compose -f deploy/compose.yaml up -d
 curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://localhost:8080/api/v1/info
 ```
@@ -93,6 +93,7 @@ Nothing but the health checks is reachable without credentials.
 - **API and MCP**: an API key sent as `Authorization: Bearer ahm_...`. The first one comes from `AHEM_BOOTSTRAP_API_KEY`; the others are created with `POST /api/v1/api-keys` (name and roles), listed with `GET` and revoked with `DELETE /api/v1/api-keys/{id}`. A key is shown once and stored only as a hash.
 - **Roles**: `reader`, `editor`, `approver`, `admin`, each including the ones before it. Give an agent an `editor` key: it can draft and schedule, and only an `approver` can approve or publish.
 - **Web UI**: a sign-in form at `/ui/` for the single user set with `AHEM_ADMIN_USERNAME` and `AHEM_ADMIN_PASSWORD_HASH` (bcrypt).
+- **Tokens at rest**: the OAuth tokens of the connected accounts are encrypted with AES-256-GCM under `AHEM_VAULT_KEYS_<version>`. To change the key, add the next version, set `AHEM_VAULT_ACTIVE_KEY_VERSION`, restart and call `POST /api/v1/admin/vault/rotate`. Back the active key up: without it every account has to be connected again.
 - **Errors**: every error is `application/problem+json` (RFC 9457). The OpenAPI document is at `/q/openapi` and needs a key.
 
 ## Documentation

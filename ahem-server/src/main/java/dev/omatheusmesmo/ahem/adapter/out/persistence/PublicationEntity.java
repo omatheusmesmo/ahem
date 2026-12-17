@@ -66,6 +66,12 @@ public class PublicationEntity extends PanacheEntityBase {
     @Column(name = "ai_generated", nullable = false)
     public boolean aiGenerated;
 
+    @Column(name = "locked_until")
+    public Instant lockedUntil;
+
+    @Column(name = "locked_by", length = 128)
+    public String lockedBy;
+
     @Version
     @Column(nullable = false)
     public long version;

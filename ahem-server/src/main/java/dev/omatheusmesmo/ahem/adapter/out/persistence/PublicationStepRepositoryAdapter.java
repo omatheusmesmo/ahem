@@ -1,0 +1,69 @@
+package dev.omatheusmesmo.ahem.adapter.out.persistence;
+
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
+import dev.omatheusmesmo.ahem.domain.PublicationStep;
+import io.quarkus.panache.common.Sort;
+
+@ApplicationScoped
+class PublicationStepRepositoryAdapter implements PublicationStepRepository {
+
+    private final PanachePublicationStepRepository steps;
+
+    PublicationStepRepositoryAdapter(PanachePublicationStepRepository steps) {
+        this.steps = steps;
+    }
+
+    @Override
+    @Transactional
+    public List<PublicationStep> findByPublication(UUID publicationId) {
+        return steps.find("publicationId", Sort.by("position"), publicationId).stream()
+                .map(PublicationStepRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public PublicationStep save(PublicationStep step) {
+        PublicationStepEntity entity = steps.findById(step.id());
+        if (entity == null) {
+            entity = new PublicationStepEntity();
+            entity.id = step.id();
+        }
+        copy(step, entity);
+        steps.persist(entity);
+        return toDomain(entity);
+    }
+
+    @Override
+    @Transactional
+    public void saveAll(List<PublicationStep> items) {
+        for (PublicationStep step : items) {
+            save(step);
+        }
+    }
+
+    private static void copy(PublicationStep step, PublicationStepEntity entity) {
+        entity.publicationId = step.publicationId();
+        entity.position = step.position();
+        entity.action = step.action();
+        entity.status = step.status();
+        entity.externalRef = step.externalRef();
+        entity.state = step.state();
+        entity.attempts = step.attempts();
+        entity.waitCount = step.waitCount();
+        entity.nextAttemptAt = step.nextAttemptAt();
+        entity.lastError = step.lastError();
+        entity.updatedAt = step.updatedAt();
+    }
+
+    private static PublicationStep toDomain(PublicationStepEntity entity) {
+        return new PublicationStep(entity.id, entity.publicationId, entity.position, entity.action, entity.status,
+                entity.externalRef, entity.state, entity.attempts, entity.waitCount, entity.nextAttemptAt,
+                entity.lastError, entity.updatedAt);
+    }
+}

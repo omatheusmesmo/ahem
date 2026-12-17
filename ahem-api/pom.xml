@@ -12,6 +12,13 @@
     <name>Ahem API</name>
     <description>Request and response records shared by the server and the CLI.</description>
 
+    <dependencies>
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+        </dependency>
+    </dependencies>
+
     <build>
         <plugins>
             <plugin>

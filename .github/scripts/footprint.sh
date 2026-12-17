@@ -1,42 +1,44 @@
 #!/usr/bin/env bash
 # Measures the footprint of the native build: executable sizes, container image size, startup time
 # and resident memory after startup. Run it from the repository root after `./mvnw verify -Dnative`.
+# The server needs its database, so it is started with deploy/compose.yaml under a throwaway
+# project, which also proves that the stack reaches a healthy state.
 # It prints a Markdown table, and appends it to the job summary when run on GitHub Actions.
 set -euo pipefail
 
 image="${1:-ahem:footprint}"
-name="ahem-footprint-$$"
+project="ahem-footprint-$$"
+port="${AHEM_FOOTPRINT_PORT:-18080}"
 
 server_bin=$(ls ahem-server/target/*-runner)
 cli_bin=$(ls ahem-cli/target/*-runner)
 
 docker build -q -f ahem-server/src/main/docker/Dockerfile.native-micro -t "$image" ahem-server > /dev/null
 
+export AHEM_IMAGE="$image"
+export AHEM_HTTP_PORT="$port"
+export POSTGRES_PASSWORD="footprint-$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
+compose=(docker compose -p "$project" -f deploy/compose.yaml)
+
 cleanup() {
-  docker rm -f "$name" > /dev/null 2>&1 || true
+  "${compose[@]}" down -v > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
-docker run -d --name "$name" -p 127.0.0.1::8080 "$image" > /dev/null
-port=$(docker port "$name" 8080/tcp | head -1 | sed 's/.*://')
-
-health=starting
-for _ in $(seq 1 60); do
-  health=$(docker inspect -f '{{.State.Health.Status}}' "$name")
-  [ "$health" = "healthy" ] && break
-  sleep 0.5
-done
-if [ "$health" != "healthy" ]; then
-  echo "The container did not become healthy (status: $health)" >&2
-  docker logs "$name" >&2
+if ! "${compose[@]}" up -d --no-build --wait --wait-timeout 120 > /dev/null 2>&1; then
+  echo "The stack did not become healthy" >&2
+  "${compose[@]}" ps >&2
+  "${compose[@]}" logs --tail 80 >&2
   exit 1
 fi
 
 info=$(curl -fsS "http://127.0.0.1:$port/api/v1/info")
+ready=$(curl -fsS "http://127.0.0.1:$port/q/health/ready" | tr -d '\n')
 
 sleep 2
-startup=$(docker logs "$name" 2>&1 | sed -n 's/.*started in \([0-9.]*s\).*/\1/p' | head -1)
-pid=$(docker inspect -f '{{.State.Pid}}' "$name")
+container=$("${compose[@]}" ps -q ahem)
+startup=$(docker logs "$container" 2>&1 | sed -n 's/.*started in \([0-9.]*s\).*/\1/p' | head -1)
+pid=$(docker inspect -f '{{.State.Pid}}' "$container")
 rss_kb=$(awk '/^VmRSS:/ {print $2}' "/proc/$pid/status" 2> /dev/null || true)
 if [ -z "$rss_kb" ]; then
   rss_kb=$(sudo -n awk '/^VmRSS:/ {print $2}' "/proc/$pid/status")
@@ -54,10 +56,12 @@ report=$(cat <<TABLE
 | Server native executable | $(mib "$(stat -c %s "$server_bin")") |
 | CLI native executable | $(mib "$(stat -c %s "$cli_bin")") |
 | Server container image | $(mib "$(docker image inspect -f '{{.Size}}' "$image")") |
-| Startup time (Quarkus log) | ${startup:-unknown} |
+| Startup time, migrations included (Quarkus log) | ${startup:-unknown} |
 | Resident memory after startup | $(mib "$((rss_kb * 1024))") |
 
 \`GET /api/v1/info\` answered: \`$info\`
+
+\`GET /q/health/ready\` answered: \`$ready\`
 TABLE
 )
 

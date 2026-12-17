@@ -33,4 +33,13 @@ class InfoResourceTest {
                 .statusCode(200)
                 .body("status", equalTo("UP"));
     }
+
+    @Test
+    void readinessEndpointReportsUp() {
+        given()
+                .when().get("/q/health/ready")
+                .then()
+                .statusCode(200)
+                .body("status", equalTo("UP"));
+    }
 }

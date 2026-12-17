@@ -1,0 +1,99 @@
+# AGENTS.md
+
+Canonical instructions for humans and coding agents working on Ahem. `CLAUDE.md` only imports this file.
+
+Ahem is a self-hosted social publishing service: a REST API, an MCP server, a web UI and a CLI over one core. It ships as a GraalVM (Mandrel) native executable in a small container. The reference deployment is an Orange Pi 5 (RK3588S, `linux/arm64`, 8 GB RAM) that also runs other services. Starting budget: 512 MB container limit for the server and 512 MB for PostgreSQL.
+
+## Stack
+
+- Java 25, Maven wrapper (`./mvnw`), Quarkus 4.0 through `io.quarkus.platform:quarkus-bom` and `quarkus-mcp-server-bom` (version property `quarkus.platform.version` in the parent POM).
+- Never pin a version the platform BOM already manages. The only exceptions are build tools the BOM does not manage (`quarkus-ide-config`, plugin versions) and plugin dependencies, which cannot see `dependencyManagement` (`javaparser-core` for `impsort`, kept equal to the BOM version).
+- Modules: `ahem-api` (shared records, no Quarkus runtime dependency, indexed with `jandex-maven-plugin`), `ahem-kit` (pure Java, no Quarkus), `ahem-server` (the Quarkus application), `ahem-cli` (Quarkus command mode).
+- Base package `io.github.omatheusmesmo.ahem`, groupId `io.github.omatheusmesmo`.
+
+## Commands
+
+- Build and test everything: `./mvnw -B verify`. Use JDK 25.
+- Run the server in dev mode: `./mvnw quarkus:dev -pl ahem-server -am` (`-am` is required: `ahem-api` is resolved from the reactor, not from a local repository).
+- Formatting: `formatter-maven-plugin` and `impsort-maven-plugin` run on `process-sources`. Locally they rewrite sources. When the `CI` environment variable is set they only validate and fail the build on unformatted sources. Run `./mvnw process-sources` before committing; never edit formatting by hand to satisfy the check.
+
+## Tooling
+
+- Scaffold with the Quarkus CLI, never by hand-writing boilerplate: `quarkus create app` or `quarkus create cli` for a new module, `quarkus ext add <extension>` (run inside the module) for a new extension.
+- A generated module is adapted to this build afterwards: it inherits `ahem-parent`, drops its own BOM import, plugin versions and wrapper, and moves to the base package.
+- Generate into a scratch directory outside the repository when only parts of the output are needed. Scratch output is never committed.
+
+## Workflow
+
+- One issue, one branch, one PR. Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<issue>-<slug>`.
+- The PR body contains `Closes #N`.
+- Conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), small and atomic.
+- No AI attribution in commits, branches or PRs: no `Co-Authored-By` trailer, no "Generated with" line, no session links.
+- Never push to `main`. All changes land through a reviewed PR.
+
+## Architecture
+
+Ports and adapters inside `ahem-server`. Packages under `io.github.omatheusmesmo.ahem`:
+
+- `domain`: entities, value objects and business rules. Plain Java.
+- `application`: use cases, ports and `@ConfigMapping` interfaces.
+- `adapter.in.rest`: REST resources.
+- `adapter.in.mcp`: MCP server tools.
+- `adapter.in.web`: web UI.
+- `adapter.out.persistence`: Hibernate ORM and database access.
+- `adapter.out.network.<network>`: one package per social network.
+- `adapter.out.media`: media handling.
+
+The `domain` and `application` packages never import adapter packages. Adapters depend inward, never on each other.
+
+## Code rules
+
+- Constructor injection for every dependency. No field injection.
+- Records as DTOs at every boundary (REST, MCP, CLI, network clients). Shared request and response records live in `ahem-api`.
+- Entities never leave the persistence adapter.
+- Bean Validation at the API layer.
+- Configuration through `@ConfigMapping` interfaces, not scattered `@ConfigProperty` fields.
+- No `//` comments. Javadoc only where behaviour is not obvious. Prefer clear names and small methods.
+- No em dashes or en dashes in any prose (code, docs, commits, PRs). Use hyphens, colons or parentheses.
+
+## Native image rules
+
+Every dependency choice must work in a native executable.
+
+- Prefer extensions from the Quarkus platform BOM. A plain library is allowed only when no extension exists and it is known to work in native image.
+- No vendor SDKs for social networks. Call their HTTP APIs with `quarkus-rest-client-jackson` declarative clients.
+- Any class serialized with Jackson outside a REST resource or REST client signature gets `@RegisterForReflection`.
+- Classpath resources read at runtime are listed in `quarkus.native.resources.includes`.
+- No dynamic class loading. No `ServiceLoader` for our own code: use CDI `@All List<Port>`. No state created in static initializers (clients, `SecureRandom`, clocks).
+- `java.awt` and `javax.imageio` are allowed only in the image transcoding adapter (#22).
+- Uploads and downloads stream from disk. A video is never loaded fully into memory.
+- Blocking REST endpoints run on virtual threads through the Quarkus 4 build-time property `quarkus.rest.blocking.signatures.execution.mode=virtual-thread`. Persistence is blocking Hibernate ORM.
+- Quarkus 4 ships Jackson 3: databind and core classes live in `tools.jackson.*`, annotations stay in `com.fasterxml.jackson.annotation`. Never add a Jackson 2 artifact. Do not use Vert.x APIs directly unless an issue says so (Vert.x 5 changed them).
+- Before using an API from memory, check it against the Quarkus documentation for the project version (Quarkus Agent MCP `quarkus_searchDocs` and `quarkus_skills`). Most examples on the web are for Quarkus 3.
+- Every feature has at least one `@QuarkusIntegrationTest`, because that is what runs against the native binary in CI.
+
+## Efficiency rules
+
+The target is an 8 GB arm64 single-board computer shared with other services.
+
+- No in-memory caches without a size bound.
+- No unbounded queues or thread pools.
+- Paginate every list query.
+- Stream every file.
+- Prefer build-time work over run-time work.
+- Do not add an extension without stating what it costs in image size and memory (in the PR description).
+
+## Testing rules
+
+- Test behaviour that can break: business rules, state transitions, HTTP contracts, edge cases.
+- No tests for getters or framework boilerplate.
+- Social networks are always stubbed with WireMock through a `QuarkusTestResourceLifecycleManager`.
+- Tests never need real credentials.
+- `@QuarkusTest` classes have an `@QuarkusIntegrationTest` subclass when the behaviour is reachable over HTTP, so the same assertions run against the packaged application.
+
+## Definition of done
+
+- `./mvnw -B verify` is green locally and in CI.
+- The behaviour is covered by tests.
+- Anything marked "believed current", "confirm" or "verify" in the issue was checked against the official documentation, and any difference is written in the PR description.
+- `AGENTS.md`, `README.md` and `.env.example` are updated when conventions, configuration keys or commands change.

@@ -1,0 +1,31 @@
+####
+# Runs the Ahem server as a native executable on the Quarkus micro runtime image (UBI 10).
+# This is the image that ships. It expects a native executable that was already built:
+#
+#   ./mvnw package -Dnative -DskipTests -pl ahem-server -am
+#   docker build -f ahem-server/src/main/docker/Dockerfile.native-micro -t ahem:dev ahem-server
+#
+# To build from source in one step, use the Dockerfile at the repository root instead.
+#
+# The heap is capped by the default command. Override it by passing another -Xmx as the command,
+# for example: docker run ahem:dev -Xmx384m
+###
+FROM quay.io/quarkus/ubi10-quarkus-micro-image:2.0
+WORKDIR /work/
+RUN chown 1001 /work \
+    && chmod "g+rwX" /work \
+    && chown 1001:root /work \
+    && mkdir /data \
+    && chown 1001:root /data \
+    && chmod "g+rwX" /data
+COPY --chown=1001:root --chmod=0755 target/*-runner /work/application
+COPY --chown=1001:root --chmod=0755 src/main/docker/healthcheck.sh /work/healthcheck.sh
+
+EXPOSE 8080
+VOLUME /data
+USER 1001
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=1s --retries=3 CMD ["/work/healthcheck.sh"]
+
+ENTRYPOINT ["./application", "-Dquarkus.http.host=0.0.0.0"]
+CMD ["-Xmx256m"]

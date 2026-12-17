@@ -1,5 +1,14 @@
-*
-!*/target/*-runner
-!*/target/*-runner.jar
-!*/target/lib/*
-!*/target/quarkus-app/*
+# Context of the multi-stage Dockerfile at the repository root, which builds from source.
+# The module Dockerfiles use ahem-server/ as their context and have their own ignore file.
+**/target
+.git
+.github
+.idea
+.vscode
+.cache
+.quarkus
+.env
+**/.env
+deploy
+docs
+*.md

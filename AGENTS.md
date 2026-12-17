@@ -17,6 +17,12 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 - Run the server in dev mode: `./mvnw quarkus:dev -pl ahem-server -am` (`-am` is required: `ahem-api` is resolved from the reactor, not from a local repository).
 - Formatting: `formatter-maven-plugin` and `impsort-maven-plugin` run on `process-sources`. Locally they rewrite sources. When the `CI` environment variable is set they only validate and fail the build on unformatted sources. Run `./mvnw process-sources` before committing; never edit formatting by hand to satisfy the check.
 
+## Tooling
+
+- Scaffold with the Quarkus CLI, never by hand-writing boilerplate: `quarkus create app` or `quarkus create cli` for a new module, `quarkus ext add <extension>` (run inside the module) for a new extension.
+- A generated module is adapted to this build afterwards: it inherits `ahem-parent`, drops its own BOM import, plugin versions and wrapper, and moves to the base package.
+- Generate into a scratch directory outside the repository when only parts of the output are needed. Scratch output is never committed.
+
 ## Workflow
 
 - One issue, one branch, one PR. Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<issue>-<slug>`.

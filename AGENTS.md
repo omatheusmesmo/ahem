@@ -15,6 +15,9 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 
 - Build and test everything: `./mvnw -B verify`. Use JDK 25.
 - Run the server in dev mode: `./mvnw quarkus:dev -pl ahem-server -am` (`-am` is required: `ahem-api` is resolved from the reactor, not from a local repository).
+- Build the native executables and run the integration tests against them: `./mvnw -B verify -Dnative`. The build runs in the Mandrel builder image (`quarkus.native.container-build=true`), so it needs Docker or Podman and no local GraalVM. On a machine with little free memory add `-Dquarkus.native.native-image-xmx=6g`.
+- Build the server image from source: `docker build -t ahem:dev .`. Run the stack: `docker compose -f deploy/compose.yaml up -d` with `deploy/.env` copied from `deploy/.env.example`.
+- Measure the native footprint after a native build: `.github/scripts/footprint.sh`.
 - Formatting: `formatter-maven-plugin` and `impsort-maven-plugin` run on `process-sources`. Locally they rewrite sources. When the `CI` environment variable is set they only validate and fail the build on unformatted sources. Run `./mvnw process-sources` before committing; never edit formatting by hand to satisfy the check.
 
 ## Tooling
@@ -86,6 +89,11 @@ Every dependency choice must work in a native executable.
 - Quarkus 4 ships Jackson 3: databind and core classes live in `tools.jackson.*`, annotations stay in `com.fasterxml.jackson.annotation`. Never add a Jackson 2 artifact. Do not use Vert.x APIs directly unless an issue says so (Vert.x 5 changed them).
 - Before using an API from memory, check it against the Quarkus documentation for the project version (Quarkus Agent MCP `quarkus_searchDocs` and `quarkus_skills`). Most examples on the web are for Quarkus 3.
 - Every feature has at least one `@QuarkusIntegrationTest`, because that is what runs against the native binary in CI.
+- Builder and runtime images are the ones Quarkus 4 generates for UBI 10: `quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25` and `quay.io/quarkus/ubi10-quarkus-micro-image:2.0`. Change both together, in `application.properties` and in the Dockerfiles.
+- `-march=compatibility` stays on, for arm64 as well, so the binary runs on any ARMv8-A board. Mandrel's serial garbage collector stays too.
+- No `--initialize-at-run-time` and no reflection JSON without a failing test that proves the need.
+- The native CI job runs on an arm64 runner because arm64 is the deployment architecture. Never build the native image on the Orange Pi itself.
+- The runtime image has bash but no curl: the container health check is `ahem-server/src/main/docker/healthcheck.sh`. The native heap is capped with `-Xmx` as the container command.
 
 ## Efficiency rules
 

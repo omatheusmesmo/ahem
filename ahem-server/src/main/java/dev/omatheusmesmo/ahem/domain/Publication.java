@@ -94,11 +94,24 @@ public record Publication(
     public Publication published(String networkId, String link, Instant now) {
         Publication moved = transitionTo(PublicationStatus.PUBLISHED, now);
         return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
-                moved.publishedAt, networkId, link, failureReason, aiGenerated, items, version, createdAt, now);
+                moved.publishedAt, networkId != null ? networkId : externalId, link != null ? link : permalink,
+                failureReason, aiGenerated, items, version, createdAt, now);
+    }
+
+    public Publication recordPublishedRef(String networkId, String link, Instant now) {
+        return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt,
+                publishedAt, networkId != null ? networkId : externalId, link != null ? link : permalink,
+                failureReason, aiGenerated, items, version, createdAt, now);
     }
 
     public Publication failed(String reason, Instant now) {
         Publication moved = transitionTo(PublicationStatus.FAILED, now);
+        return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
+                publishedAt, externalId, permalink, reason, aiGenerated, items, version, createdAt, now);
+    }
+
+    public Publication needsAttention(String reason, Instant now) {
+        Publication moved = transitionTo(PublicationStatus.NEEDS_ATTENTION, now);
         return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
                 publishedAt, externalId, permalink, reason, aiGenerated, items, version, createdAt, now);
     }

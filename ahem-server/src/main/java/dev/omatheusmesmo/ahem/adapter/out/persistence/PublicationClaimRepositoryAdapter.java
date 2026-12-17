@@ -1,0 +1,155 @@
+package dev.omatheusmesmo.ahem.adapter.out.persistence;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.EntityManager;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+
+@ApplicationScoped
+class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
+
+    private static final String CLAIM_SQL = """
+            select p.id, p.account_id
+            from publication p
+            join social_account a on a.id = p.account_id
+            where (p.locked_until is null or p.locked_until <= :now)
+              and not exists (
+                  select 1
+                  from publication active
+                  where active.account_id = p.account_id
+                    and active.id <> p.id
+                    and active.locked_until > :now
+              )
+              and (
+                  (p.status = 'APPROVED' and p.scheduled_at <= :now)
+                  or (:includeScheduled = true and p.status = 'SCHEDULED'
+                      and p.network <> 'LINKEDIN' and p.scheduled_at <= :now)
+                  or (
+                      p.status = 'PUBLISHING'
+                      and exists (
+                          select 1
+                          from publication_step s
+                          where s.publication_id = p.id
+                            and s.status in ('PENDING', 'IN_PROGRESS', 'WAITING')
+                            and (s.next_attempt_at is null or s.next_attempt_at <= :now)
+                            and s.position = (
+                                select min(s2.position)
+                                from publication_step s2
+                                where s2.publication_id = p.id
+                                  and s2.status <> 'DONE'
+                            )
+                      )
+                  )
+              )
+            order by p.scheduled_at asc nulls last, p.created_at asc
+            for update of p, a skip locked
+            """;
+
+    private final EntityManager entityManager;
+
+    PublicationClaimRepositoryAdapter(EntityManager entityManager) {
+        this.entityManager = entityManager;
+    }
+
+    @Override
+    @Transactional
+    public List<UUID> claimDuePublications(Instant now, boolean includeScheduledNonLinkedIn, String workerId,
+            Instant leaseUntil, int limit) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createNativeQuery(CLAIM_SQL)
+                .setParameter("now", now)
+                .setParameter("includeScheduled", includeScheduledNonLinkedIn)
+                .setMaxResults(Math.max(limit * 4, limit))
+                .getResultList();
+
+        List<UUID> claimed = new ArrayList<>();
+        Set<UUID> claimedAccounts = new HashSet<>();
+        for (Object[] row : rows) {
+            UUID publicationId = asUuid(row[0]);
+            UUID accountId = asUuid(row[1]);
+            if (claimedAccounts.add(accountId)) {
+                claimed.add(publicationId);
+                if (claimed.size() >= limit) {
+                    break;
+                }
+            }
+        }
+        if (claimed.isEmpty()) {
+            return List.of();
+        }
+        entityManager.createNativeQuery("""
+                update publication
+                set locked_until = :leaseUntil,
+                    locked_by = :workerId
+                where id in (:ids)
+                """)
+                .setParameter("leaseUntil", leaseUntil)
+                .setParameter("workerId", workerId)
+                .setParameter("ids", claimed)
+                .executeUpdate();
+        return List.copyOf(claimed);
+    }
+
+    @Override
+    @Transactional
+    public void renewLease(UUID publicationId, String workerId, Instant leaseUntil) {
+        entityManager.createNativeQuery("""
+                update publication
+                set locked_until = :leaseUntil,
+                    locked_by = :workerId
+                where id = :id
+                """)
+                .setParameter("leaseUntil", leaseUntil)
+                .setParameter("workerId", workerId)
+                .setParameter("id", publicationId)
+                .executeUpdate();
+    }
+
+    @Override
+    @Transactional
+    public void releaseLease(UUID publicationId) {
+        entityManager.createNativeQuery("""
+                update publication
+                set locked_until = null,
+                    locked_by = null
+                where id = :id
+                """)
+                .setParameter("id", publicationId)
+                .executeUpdate();
+    }
+
+    @Override
+    @Transactional
+    public long countPublishedSince(UUID accountId, Instant since) {
+        return entityManager.createQuery("""
+                select count(p)
+                from PublicationEntity p
+                where p.accountId = :accountId
+                  and p.status = :status
+                  and p.publishedAt >= :since
+                """, Long.class)
+                .setParameter("accountId", accountId)
+                .setParameter("status", PublicationStatus.PUBLISHED)
+                .setParameter("since", since)
+                .getSingleResult();
+    }
+
+    private static UUID asUuid(Object value) {
+        if (value instanceof UUID uuid) {
+            return uuid;
+        }
+        return UUID.fromString(value.toString());
+    }
+}

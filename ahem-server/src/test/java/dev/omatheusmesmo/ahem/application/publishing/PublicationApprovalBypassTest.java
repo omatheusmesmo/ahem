@@ -1,0 +1,122 @@
+package dev.omatheusmesmo.ahem.application.publishing;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.domain.AccountStatus;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Publication;
+import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.FakePublisher;
+import dev.omatheusmesmo.ahem.support.MutableClock;
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
+
+@QuarkusTest
+@TestProfile(PublicationApprovalBypassTest.UnapprovedAllowedProfile.class)
+class PublicationApprovalBypassTest {
+
+    private static final Instant T0 = Instant.parse("2026-12-17T10:00:00Z");
+
+    @Inject
+    PublicationDispatcher dispatcher;
+
+    @Inject
+    PublicationRepository publications;
+
+    @Inject
+    SocialAccountRepository accounts;
+
+    @Inject
+    FakePublisher fakePublisher;
+
+    @Inject
+    MutableClock clock;
+
+    @Inject
+    EntityManager entityManager;
+
+    private UUID xAccountId;
+    private UUID linkedInAccountId;
+
+    @BeforeEach
+    void setUp() {
+        fakePublisher.reset();
+        clock.fix(T0);
+        xAccountId = insertAccount(Network.X);
+        linkedInAccountId = insertAccount(Network.LINKEDIN);
+    }
+
+    @AfterEach
+    void tearDown() {
+        clock.reset();
+        fakePublisher.reset();
+        deleteAccount(xAccountId);
+        deleteAccount(linkedInAccountId);
+    }
+
+    @Test
+    void approvalBypassAppliesToXOnlyAndNeverToLinkedIn() {
+        UUID xScheduled = insertScheduled(xAccountId, PublicationFormat.X_THREAD);
+        UUID linkedInScheduled = insertScheduled(linkedInAccountId, PublicationFormat.LINKEDIN_DOCUMENT);
+
+        assertEquals(1, dispatcher.dispatchDue());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findById(xScheduled).orElseThrow().status());
+        assertEquals(PublicationStatus.SCHEDULED, publications.findById(linkedInScheduled).orElseThrow().status());
+    }
+
+    UUID insertAccount(Network network) {
+        UUID id = UUID.randomUUID();
+        accounts.save(new SocialAccount(id, network, "ext-" + id, "@test-" + id, "Test Account",
+                AccountStatus.ACTIVE, T0, T0));
+        return id;
+    }
+
+    UUID insertScheduled(UUID accountId, PublicationFormat format) {
+        UUID pubId = UUID.randomUUID();
+        Publication scheduled = Publication.draft(pubId, null, accountId, format, false,
+                List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Post body")), T0)
+                .scheduledFor(T0, T0)
+                .transitionTo(PublicationStatus.SCHEDULED, T0);
+        publications.save(scheduled);
+        return pubId;
+    }
+
+    void deleteAccount(UUID accountId) {
+        if (accountId == null) {
+            return;
+        }
+        QuarkusTransaction.requiringNew().run(() -> {
+            entityManager.createNativeQuery("delete from publication where account_id = :accountId")
+                    .setParameter("accountId", accountId).executeUpdate();
+            entityManager.createNativeQuery("delete from social_account where id = :accountId")
+                    .setParameter("accountId", accountId).executeUpdate();
+        });
+    }
+
+    public static final class UnapprovedAllowedProfile implements QuarkusTestProfile {
+
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            return Map.of("ahem.approval.required", "false");
+        }
+    }
+}

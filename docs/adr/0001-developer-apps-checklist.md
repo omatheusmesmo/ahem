@@ -71,10 +71,10 @@ Only proceed if all of these are true. If not, keep LinkedIn metrics as manual e
 Sources: https://developers.facebook.com/docs/instagram-platform/overview and https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/content-publishing (checked 2026-12-17; the pages are served in Portuguese).
 
 - [ ] Instagram account type: Business or Creator (professional). A personal account cannot publish through the API.
-- [ ] Create a Meta business portfolio (needed for Unified Login).
-- [ ] Create a Meta developer app with Facebook Login for Business (Unified Login). Do not pick Instagram Login: the resumable upload used by #25 (`upload_type=resumable`) is documented only for Facebook Login for Business.
+- [ ] Wait for #23 before creating the app: the login type is settled there. The default is Instagram Login; Facebook Login for Business (Unified Login) is the fallback if Reels cannot be published reliably with `video_url`.
+- [ ] Default, Instagram Login: create a Meta developer app with the Instagram product and "API setup with Instagram Login". No Facebook Page and no business portfolio are needed. Scopes as listed in #23 (to be confirmed there): `instagram_business_basic`, `instagram_business_content_publish`, and `instagram_business_manage_insights` for metrics (#30).
+- [ ] Fallback, Facebook Login for Business (Unified Login): create a Meta business portfolio and an app with Facebook Login for Business. Permissions: `instagram_basic` and `instagram_content_publish`. With plain Facebook Login instead of Unified Login, also `pages_read_engagement` and a linked Facebook Page; add `ads_management` or `ads_read` only if the Page role came through Business Manager.
 - [ ] Valid OAuth redirect URI: `{public-base-url}/oauth/callback/instagram`.
-- [ ] Permissions: `instagram_basic` and `instagram_content_publish`. If you use plain Facebook Login instead of Unified Login, also `pages_read_engagement` and a linked Facebook Page; add `ads_management` or `ads_read` only if the Page role came through Business Manager.
 - [ ] Access level: Standard Access is enough while the app only serves accounts you own or manage. App review and business verification (Advanced Access) are needed only for other people's accounts.
 - [ ] Add your Instagram account as a tester or role on the app.
 - [ ] Token facts: short-lived token 1 hour, long-lived token 60 days and refreshable before it expires.

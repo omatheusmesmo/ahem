@@ -27,10 +27,10 @@ Locally the build rewrites sources into the project format (`formatter-maven-plu
 ## Run the server
 
 ```shell
-./mvnw quarkus:dev -pl ahem-server
+./mvnw quarkus:dev -pl ahem-server -am
 ```
 
-Then:
+The `-am` flag builds `ahem-api` from the reactor, so nothing needs to be installed first. Then:
 
 ```shell
 curl http://localhost:8080/api/v1/info

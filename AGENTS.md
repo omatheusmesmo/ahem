@@ -7,14 +7,14 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 ## Stack
 
 - Java 25, Maven wrapper (`./mvnw`), Quarkus 4.0 through `io.quarkus.platform:quarkus-bom` and `quarkus-mcp-server-bom` (version property `quarkus.platform.version` in the parent POM).
-- Never pin a version the platform BOM already manages. The only exceptions are build tools the BOM does not manage (`quarkus-ide-config`, plugin versions, `javaparser-core` for `impsort`).
+- Never pin a version the platform BOM already manages. The only exceptions are build tools the BOM does not manage (`quarkus-ide-config`, plugin versions) and plugin dependencies, which cannot see `dependencyManagement` (`javaparser-core` for `impsort`, kept equal to the BOM version).
 - Modules: `ahem-api` (shared records, no Quarkus runtime dependency, indexed with `jandex-maven-plugin`), `ahem-kit` (pure Java, no Quarkus), `ahem-server` (the Quarkus application), `ahem-cli` (Quarkus command mode).
 - Base package `io.github.omatheusmesmo.ahem`, groupId `io.github.omatheusmesmo`.
 
 ## Commands
 
 - Build and test everything: `./mvnw -B verify`. Use JDK 25.
-- Run the server in dev mode: `./mvnw quarkus:dev -pl ahem-server`.
+- Run the server in dev mode: `./mvnw quarkus:dev -pl ahem-server -am` (`-am` is required: `ahem-api` is resolved from the reactor, not from a local repository).
 - Formatting: `formatter-maven-plugin` and `impsort-maven-plugin` run on `process-sources`. Locally they rewrite sources. When the `CI` environment variable is set they only validate and fail the build on unformatted sources. Run `./mvnw process-sources` before committing; never edit formatting by hand to satisfy the check.
 
 ## Workflow

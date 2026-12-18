@@ -1,0 +1,125 @@
+package dev.omatheusmesmo.ahem.adapter.out.network.linkedin;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+
+import jakarta.annotation.Priority;
+import jakarta.enterprise.context.ApplicationScoped;
+
+import org.eclipse.microprofile.rest.client.inject.RestClient;
+
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInOAuthApiClient.TokenResponse;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInUserInfoApiClient.UserInfoResponse;
+import dev.omatheusmesmo.ahem.application.network.linkedin.LinkedInNetworkConfig;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
+import dev.omatheusmesmo.ahem.application.oauth.RefreshPolicy;
+import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Secret;
+
+@ApplicationScoped
+@Priority(0)
+public class LinkedInOAuthProvider implements OAuthProviderPort {
+
+    private static final String AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
+
+    private final LinkedInOAuthApiClient tokenApi;
+    private final LinkedInUserInfoApiClient userInfoApi;
+    private final OAuthConfig config;
+    private final LinkedInNetworkConfig linkedInConfig;
+    private final Clock clock;
+
+    LinkedInOAuthProvider(
+            @RestClient LinkedInOAuthApiClient tokenApi,
+            @RestClient LinkedInUserInfoApiClient userInfoApi,
+            OAuthConfig config,
+            LinkedInNetworkConfig linkedInConfig,
+            Clock clock) {
+        this.tokenApi = tokenApi;
+        this.userInfoApi = userInfoApi;
+        this.config = config;
+        this.linkedInConfig = linkedInConfig;
+        this.clock = clock;
+    }
+
+    @Override
+    public Network network() {
+        return Network.LINKEDIN;
+    }
+
+    @Override
+    public URI authorizationUri(String state, String pkceChallenge, URI redirectUri) {
+        NetworkClientSettings.ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config,
+                network());
+        return URI.create(AUTHORIZE_URL
+                + "?response_type=code"
+                + "&client_id=" + encode(credentials.clientId())
+                + "&redirect_uri=" + encode(redirectUri.toString())
+                + "&state=" + encode(state)
+                + "&scope=" + encode(linkedInConfig.scopes()));
+    }
+
+    @Override
+    public OAuthTokens exchangeCode(String code, String pkceVerifier, URI redirectUri) {
+        NetworkClientSettings.ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config,
+                network());
+        TokenResponse response = tokenApi.accessToken(
+                "authorization_code",
+                code,
+                redirectUri.toString(),
+                credentials.clientId(),
+                credentials.clientSecret(),
+                null);
+        return toTokens(response);
+    }
+
+    @Override
+    public OAuthTokens refresh(Secret refreshToken) {
+        NetworkClientSettings.ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config,
+                network());
+        TokenResponse response = tokenApi.accessToken(
+                "refresh_token",
+                null,
+                null,
+                credentials.clientId(),
+                credentials.clientSecret(),
+                refreshToken.reveal());
+        return toTokens(response);
+    }
+
+    @Override
+    public OAuthIdentity fetchIdentity(Secret accessToken) {
+        UserInfoResponse response = userInfoApi.userinfo("Bearer " + accessToken.reveal());
+        if (response.sub() == null || response.sub().isBlank()) {
+            throw new IllegalStateException("LinkedIn userinfo returned no subject");
+        }
+        String urn = "urn:li:person:" + response.sub();
+        String handle = response.name() != null && !response.name().isBlank() ? response.name() : urn;
+        return new OAuthIdentity(urn, handle, response.name());
+    }
+
+    @Override
+    public RefreshPolicy refreshPolicy() {
+        return RefreshPolicy.reauthOnly(Duration.ofDays(7));
+    }
+
+    private OAuthTokens toTokens(TokenResponse response) {
+        Instant now = clock.instant();
+        Instant accessExpiry = response.expiresIn() == null ? null : now.plusSeconds(response.expiresIn());
+        Secret refreshSecret = response.refreshToken() == null ? null : Secret.of(response.refreshToken());
+        Instant refreshExpiry = response.refreshTokenExpiresIn() == null ? null
+                : now.plusSeconds(response.refreshTokenExpiresIn());
+        return new OAuthTokens(Secret.of(response.accessToken()), accessExpiry, refreshSecret, refreshExpiry);
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+}

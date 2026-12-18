@@ -102,7 +102,7 @@ class AccountResourceTest {
         try (Connection database = database()) {
             insertAccount(database, first, "LINKEDIN", "@first-" + first, now.minusSeconds(20));
             insertAccount(database, second, "YOUTUBE", "@second-" + second, now.minusSeconds(10));
-            insertCredential(database, first, CredentialKind.ACCESS_TOKEN, secretToken, now.plus(Duration.ofDays(2)));
+            insertCredential(database, first, CredentialKind.ACCESS_TOKEN, secretToken, now.plus(Duration.ofDays(30)));
         }
 
         try {

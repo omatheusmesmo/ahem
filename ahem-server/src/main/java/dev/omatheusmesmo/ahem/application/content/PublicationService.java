@@ -1,0 +1,245 @@
+package dev.omatheusmesmo.ahem.application.content;
+
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
+import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.port.PostRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Cursor;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Filter;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository.SearchPage;
+import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
+import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.Post;
+import dev.omatheusmesmo.ahem.domain.Publication;
+import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.PublicationStep;
+import dev.omatheusmesmo.ahem.domain.Series;
+
+@ApplicationScoped
+public class PublicationService {
+
+    private static final int BULK_APPROVE_LIMIT = 500;
+
+    private final PublicationRepository publications;
+    private final PublicationStepRepository steps;
+    private final PostRepository posts;
+    private final SeriesRepository seriesRepository;
+    private final PublicationValidator validator;
+    private final Clock clock;
+
+    PublicationService(PublicationRepository publications, PublicationStepRepository steps, PostRepository posts,
+            SeriesRepository seriesRepository, PublicationValidator validator, Clock clock) {
+        this.publications = publications;
+        this.steps = steps;
+        this.posts = posts;
+        this.seriesRepository = seriesRepository;
+        this.validator = validator;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public PublicationDetail create(UUID postId, UUID accountId, PublicationFormat format, Instant scheduledAt,
+            boolean aiGenerated, List<PublicationItem> items) {
+        validator.requireMatchingAccount(accountId, format);
+        validator.requirePostIfPresent(postId);
+        validator.requireFutureSchedule(scheduledAt);
+        validator.validateContent(format, items);
+
+        Instant now = clock.instant();
+        Publication draft = Publication.draft(UUID.randomUUID(), postId, accountId, format, aiGenerated, items, now);
+        if (scheduledAt != null) {
+            draft = draft.scheduledFor(scheduledAt, now);
+        }
+        Publication saved = publications.save(draft);
+        return new PublicationDetail(saved, List.of());
+    }
+
+    public SearchPage search(Filter filter, Cursor cursor, int size) {
+        return publications.search(filter, cursor, size);
+    }
+
+    public PublicationDetail getDetail(UUID id) {
+        Publication publication = requirePublication(id);
+        return new PublicationDetail(publication, steps.findByPublication(id));
+    }
+
+    @Transactional
+    public PublicationDetail update(UUID id, long expectedVersion, Instant scheduledAt, Boolean aiGenerated,
+            List<PublicationItem> items) {
+        Publication current = requirePublication(id);
+        if (current.version() == null || current.version() != expectedVersion) {
+            throw new PreconditionFailedException(
+                    "Publication " + id + " is at version " + current.version() + ", expected " + expectedVersion);
+        }
+        if (current.status() != PublicationStatus.DRAFT && current.status() != PublicationStatus.SCHEDULED) {
+            throw new DomainException("Publication can only be edited while DRAFT or SCHEDULED, it is "
+                    + current.status());
+        }
+        Instant now = clock.instant();
+        Publication updated = current;
+        if (items != null) {
+            validator.validateContent(updated.format(), items);
+            updated = updated.withItems(items, now);
+        }
+        if (scheduledAt != null) {
+            validator.requireFutureSchedule(scheduledAt);
+            updated = updated.scheduledFor(scheduledAt, now);
+        }
+        if (aiGenerated != null) {
+            updated = updated.withAiGenerated(aiGenerated, now);
+        }
+        try {
+            Publication saved = publications.save(updated);
+            return new PublicationDetail(saved, steps.findByPublication(id));
+        } catch (ConcurrentUpdateException stale) {
+            throw new PreconditionFailedException(stale.getMessage());
+        }
+    }
+
+    @Transactional
+    public PublicationDetail schedule(UUID id, Instant explicitInstant, LocalDateTime localDateTime, String zone) {
+        Publication current = requirePublication(id);
+        Instant target = resolveScheduleInstant(current, explicitInstant, localDateTime, zone);
+        validator.requireFutureSchedule(target);
+
+        Instant now = clock.instant();
+        Publication updated = current.scheduledFor(target, now);
+        if (updated.status() == PublicationStatus.DRAFT) {
+            updated = updated.transitionTo(PublicationStatus.SCHEDULED, now);
+        }
+        Publication saved = publications.save(updated);
+        return new PublicationDetail(saved, steps.findByPublication(id));
+    }
+
+    @Transactional
+    public PublicationDetail approve(UUID id) {
+        Publication current = requirePublication(id);
+        Instant now = clock.instant();
+        Publication saved = publications.save(current.transitionTo(PublicationStatus.APPROVED, now));
+        return new PublicationDetail(saved, steps.findByPublication(id));
+    }
+
+    @Transactional
+    public PublicationDetail unapprove(UUID id) {
+        Publication current = requirePublication(id);
+        Instant now = clock.instant();
+        Publication saved = publications.save(current.transitionTo(PublicationStatus.SCHEDULED, now));
+        return new PublicationDetail(saved, steps.findByPublication(id));
+    }
+
+    @Transactional
+    public PublicationDetail cancel(UUID id) {
+        Publication current = requirePublication(id);
+        Instant now = clock.instant();
+        Publication saved = publications.save(current.transitionTo(PublicationStatus.CANCELLED, now));
+        return new PublicationDetail(saved, steps.findByPublication(id));
+    }
+
+    @Transactional
+    public PublicationDetail retry(UUID id) {
+        Publication current = requirePublication(id);
+        Instant now = clock.instant();
+        Publication saved = publications.save(current.retry(now));
+        steps.resetFailedSteps(id, now);
+        return new PublicationDetail(saved, steps.findByPublication(id));
+    }
+
+    @Transactional
+    public PublicationDetail publishNow(UUID id) {
+        Publication current = requirePublication(id);
+        Instant now = clock.instant();
+        Publication saved = publications.save(current.publishNow(now));
+        return new PublicationDetail(saved, steps.findByPublication(id));
+    }
+
+    @Transactional
+    public List<UUID> bulkApprove(List<UUID> ids, String seriesSlug, Instant from, Instant to) {
+        boolean hasIds = ids != null && !ids.isEmpty();
+        boolean hasSeries = seriesSlug != null && !seriesSlug.isBlank();
+        if (hasIds == hasSeries) {
+            throw new DomainException("Provide either ids or series for bulk approval");
+        }
+        Instant now = clock.instant();
+        List<UUID> approvedIds = new ArrayList<>();
+        if (hasIds) {
+            for (UUID id : ids) {
+                Publication current = requirePublication(id);
+                Publication saved = publications.save(current.transitionTo(PublicationStatus.APPROVED, now));
+                approvedIds.add(saved.id());
+            }
+            return List.copyOf(approvedIds);
+        }
+        seriesRepository.findBySlug(seriesSlug)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
+        List<Publication> candidates = publications.findScheduledForBulkApprove(seriesSlug, from, to, BULK_APPROVE_LIMIT);
+        for (Publication candidate : candidates) {
+            Publication saved = publications.save(candidate.transitionTo(PublicationStatus.APPROVED, now));
+            approvedIds.add(saved.id());
+        }
+        return List.copyOf(approvedIds);
+    }
+
+    private Publication requirePublication(UUID id) {
+        return publications.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no publication " + id));
+    }
+
+    private Instant resolveScheduleInstant(Publication publication, Instant explicitInstant,
+            LocalDateTime localDateTime, String zone) {
+        if (explicitInstant != null) {
+            return explicitInstant;
+        }
+        if (localDateTime == null) {
+            throw new DomainException("Provide either scheduledAt or localDateTime");
+        }
+        ZoneId resolvedZone = resolveZone(publication, zone);
+        return localDateTime.atZone(resolvedZone).toInstant();
+    }
+
+    private ZoneId resolveZone(Publication publication, String rawZone) {
+        if (rawZone != null && !rawZone.isBlank()) {
+            try {
+                return ZoneId.of(rawZone);
+            } catch (DateTimeException invalid) {
+                throw new DomainException("Invalid IANA time zone: " + rawZone);
+            }
+        }
+        if (publication.postId() != null) {
+            OptionalPostZone postZone = findSeriesZone(publication.postId());
+            if (postZone.zone() != null) {
+                return postZone.zone();
+            }
+        }
+        return ZoneOffset.UTC;
+    }
+
+    private OptionalPostZone findSeriesZone(UUID postId) {
+        return posts.findById(postId)
+                .flatMap((Post post) -> seriesRepository.findById(post.seriesId()))
+                .map((Series s) -> new OptionalPostZone(s.timezone()))
+                .orElse(new OptionalPostZone(null));
+    }
+
+    private record OptionalPostZone(ZoneId zone) {
+    }
+
+    public record PublicationDetail(Publication publication, List<PublicationStep> steps) {
+    }
+}

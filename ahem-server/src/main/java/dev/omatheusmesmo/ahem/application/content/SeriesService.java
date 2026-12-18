@@ -1,0 +1,55 @@
+package dev.omatheusmesmo.ahem.application.content;
+
+import java.time.DateTimeException;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.DuplicateResourceException;
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.Series;
+
+@ApplicationScoped
+public class SeriesService {
+
+    private static final String DEFAULT_TIMEZONE = "America/Sao_Paulo";
+
+    private final SeriesRepository seriesRepository;
+
+    SeriesService(SeriesRepository seriesRepository) {
+        this.seriesRepository = seriesRepository;
+    }
+
+    @Transactional
+    public Series create(String slug, String title, String rawTimezone) {
+        if (seriesRepository.findBySlug(slug).isPresent()) {
+            throw new DuplicateResourceException("Series already exists: " + slug);
+        }
+        ZoneId zone = parseZone(rawTimezone != null && !rawTimezone.isBlank() ? rawTimezone : DEFAULT_TIMEZONE);
+        Series created = new Series(UUID.randomUUID(), slug, title, zone);
+        return seriesRepository.save(created);
+    }
+
+    public List<Series> list(PageRequest page) {
+        return seriesRepository.list(page);
+    }
+
+    public Series getBySlug(String slug) {
+        return seriesRepository.findBySlug(slug)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no series " + slug));
+    }
+
+    private static ZoneId parseZone(String zoneId) {
+        try {
+            return ZoneId.of(zoneId);
+        } catch (DateTimeException invalid) {
+            throw new DomainException("Invalid IANA time zone: " + zoneId);
+        }
+    }
+}

@@ -10,6 +10,16 @@ import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInPostsApiClien
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInPostsApiClient.Distribution;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInPostsApiClient.MediaContent;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInUserInfoApiClient.UserInfoResponse;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideoSession;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideoSession.UploadInstruction;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideosApiClient;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideosApiClient.FinalizeVideoUploadInner;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideosApiClient.FinalizeVideoUploadRequest;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideosApiClient.InitializeVideoUploadInner;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideosApiClient.InitializeVideoUploadRequest;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideosApiClient.InitializeVideoUploadResponse;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideosApiClient.InitializeVideoUploadValue;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideosApiClient.VideoStatusResponse;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 @RegisterForReflection(targets = {
@@ -19,6 +29,16 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         InitializeUploadInner.class,
         InitializeUploadResponse.class,
         InitializeUploadValue.class,
+        InitializeVideoUploadRequest.class,
+        InitializeVideoUploadInner.class,
+        InitializeVideoUploadResponse.class,
+        InitializeVideoUploadValue.class,
+        LinkedInVideosApiClient.UploadInstruction.class,
+        FinalizeVideoUploadRequest.class,
+        FinalizeVideoUploadInner.class,
+        VideoStatusResponse.class,
+        LinkedInVideoSession.class,
+        UploadInstruction.class,
         CreatePostRequest.class,
         Distribution.class,
         Content.class,

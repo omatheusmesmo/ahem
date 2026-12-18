@@ -21,4 +21,12 @@ public interface LinkedInBinaryUploadClient {
             @Url String uploadUrl,
             @HeaderParam("Authorization") String authorization,
             File body);
+
+    @PUT
+    @Consumes(MediaType.APPLICATION_OCTET_STREAM)
+    RestResponse<Void> uploadVideoPart(
+            @Url String uploadUrl,
+            @HeaderParam("Content-Length") long contentLength,
+            @HeaderParam("Content-Range") String contentRange,
+            File body);
 }

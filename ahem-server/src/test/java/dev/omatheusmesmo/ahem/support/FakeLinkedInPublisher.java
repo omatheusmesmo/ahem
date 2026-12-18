@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.support;
 import java.util.List;
 import java.util.Set;
 
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
@@ -16,6 +17,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationFormat;
  * Test-only LinkedIn publisher used to verify mandatory approval and daily cap guardrails.
  */
 @ApplicationScoped
+@Priority(1)
 public class FakeLinkedInPublisher implements PublisherPort {
 
     @Override

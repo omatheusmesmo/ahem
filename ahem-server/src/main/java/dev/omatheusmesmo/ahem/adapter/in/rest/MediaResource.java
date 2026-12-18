@@ -7,7 +7,6 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 import java.util.UUID;
@@ -102,7 +101,7 @@ public class MediaResource {
             @HeaderParam("Range") String rangeHeader) throws IOException {
         MediaContent resolved = mediaService.resolveContent(id)
                 .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
-        Path file = resolved.file();
+        java.nio.file.Path file = resolved.file();
         long totalSize = Files.size(file);
 
         if (rangeHeader == null || rangeHeader.isBlank()) {
@@ -140,7 +139,7 @@ public class MediaResource {
         }
     }
 
-    private static StreamingOutput streamRange(Path file, long start, long length) {
+    private static StreamingOutput streamRange(java.nio.file.Path file, long start, long length) {
         return (OutputStream output) -> {
             byte[] buffer = new byte[STREAM_CHUNK_SIZE];
             ByteBuffer byteBuffer = ByteBuffer.wrap(buffer);

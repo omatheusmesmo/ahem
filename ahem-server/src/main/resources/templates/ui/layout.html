@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{title} · \\ahem</title>
+  <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/fraunces/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/atkinson-hyperlegible-next/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/jetbrains-mono/wght.css">
+  <link rel="stylesheet" href="/ui/assets/ahem.css">
+</head>
+<body class="ui-shell">
+  <header class="ui-header">
+    <a class="brand" href="/ui/dashboard">
+      <img src="/ui/assets/ahem-mark.svg" alt="">
+      <span><span class="bell">\\a</span>hem</span>
+    </a>
+    <form class="sign-out" method="post" action="/ui/logout">
+      <input type="hidden" name="csrf-token" value="{csrfToken}">
+      <button type="submit">Sign out</button>
+    </form>
+  </header>
+  <div class="ui-body">
+    <nav class="ui-nav" aria-label="Main">
+      <a href="/ui/dashboard" class="{#if active == 'dashboard'}is-active{/if}">Dashboard</a>
+      <a href="/ui/calendar" class="{#if active == 'calendar'}is-active{/if}">Calendar</a>
+      <a href="/ui/publications" class="{#if active == 'publications'}is-active{/if}">Publications</a>
+      <a href="/ui/accounts" class="{#if active == 'accounts'}is-active{/if}">Accounts</a>
+      <a href="/ui/import" class="{#if active == 'import'}is-active{/if}">Import</a>
+      <a href="/ui/tasks" class="{#if active == 'tasks'}is-active{/if}">Tasks</a>
+      <a href="/ui/metrics" class="{#if active == 'metrics'}is-active{/if}">Metrics</a>
+    </nav>
+    <main class="ui-main">
+      {#if flash}
+      <p class="ui-flash" role="status">{flash}</p>
+      {/if}
+      {#insert /}
+    </main>
+  </div>
+</body>
+</html>

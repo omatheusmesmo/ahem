@@ -1,20 +1,27 @@
 /*
- * Sign-in screen of Ahem. The colour tokens are a copy of the ones in docs/web/app.css, which is the
- * source of truth for the identity: change them there first. The web UI of issue 16 replaces this file.
+ * Ahem web UI styles. Colour and type tokens are aligned with docs/web/app.css; change that file first.
  */
 :root {
   color-scheme: light dark;
-  --font-mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --font-display: "Fraunces Variable", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-body: "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+
   --color-paper: #fbf5e9;
   --color-surface: #fffdf8;
   --color-ink: #1d1522;
   --color-muted: #5b4f60;
   --color-border: #e3d6be;
+  --color-code-bg: #f3ead8;
   --color-honey: #efa51c;
   --color-on-honey: #1d1522;
+  --color-band: #1d1522;
+  --color-on-band: #f6eedf;
+  --color-link: #8a4b00;
   --color-cherry: #b4233f;
   --radius: 0.625rem;
+  --sidebar-width: 14rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,29 +31,70 @@
     --color-ink: #f6eedf;
     --color-muted: #c2b5c6;
     --color-border: #44364f;
+    --color-code-bg: #2c2135;
     --color-honey: #f5b942;
     --color-on-honey: #16101b;
+    --color-band: #211828;
+    --color-on-band: #f6eedf;
+    --color-link: #f5b942;
     --color-cherry: #ff8fa3;
   }
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 1.5rem;
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-body);
   line-height: 1.5;
 }
 
-.card {
+a {
+  color: var(--color-link);
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--color-honey);
+  outline-offset: 2px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand img {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.brand .bell {
+  color: var(--color-honey);
+}
+
+.ui-auth {
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+
+.auth-card {
   width: min(100%, 22rem);
   padding: 2rem;
   background: var(--color-surface);
@@ -54,23 +102,168 @@ body {
   border-radius: var(--radius);
 }
 
-.brand {
+.auth-card .tagline {
+  margin: 0 0 1rem;
+  color: var(--color-muted);
+}
+
+.ui-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-header {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--color-band);
+  color: var(--color-on-band);
+}
+
+.ui-header .brand {
+  color: var(--color-on-band);
+}
+
+.ui-header .sign-out {
+  margin: 0;
+}
+
+.ui-header .sign-out button {
+  width: auto;
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-on-honey);
+  background: var(--color-honey);
+  border: 0;
+  border-radius: calc(var(--radius) / 2);
+  cursor: pointer;
+}
+
+.ui-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: var(--sidebar-width) 1fr;
+  min-height: 0;
+}
+
+.ui-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+
+.ui-nav a {
+  padding: 0.5rem 0.75rem;
+  border-radius: calc(var(--radius) / 2);
+  text-decoration: none;
+  color: var(--color-ink);
+}
+
+.ui-nav a.is-active {
+  font-weight: 700;
+  background: var(--color-code-bg);
+}
+
+.ui-main {
+  padding: 1.5rem;
+  max-width: 52rem;
+}
+
+.ui-title {
+  margin: 0 0 1rem;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 600;
+}
+
+.ui-muted {
+  color: var(--color-muted);
+}
+
+.ui-alert {
+  margin: 0 0 1rem;
+  padding: 0.625rem 0.75rem;
+  color: var(--color-cherry);
+  border: 1px solid var(--color-cherry);
+  border-radius: calc(var(--radius) / 2);
+}
+
+.ui-flash {
+  margin: 0 0 1rem;
+  padding: 0.625rem 0.75rem;
+  background: var(--color-code-bg);
+  border-radius: calc(var(--radius) / 2);
+}
+
+.ui-panel {
   margin: 0 0 1.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.ui-panel h2 {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+}
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.status-label {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+
+.status-value {
   font-family: var(--font-mono);
-  font-size: 1.5rem;
-  font-weight: 800;
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 
-.brand img {
-  width: 2.5rem;
-  height: 2.5rem;
+.ui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
 }
 
-.brand .bell {
-  color: var(--color-honey);
+.ui-table th,
+.ui-table td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.ui-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.ui-button {
+  display: inline-block;
+  padding: 0.6rem 1rem;
+  font-weight: 700;
+  color: var(--color-on-honey);
+  background: var(--color-honey);
+  border-radius: calc(var(--radius) / 2);
+  text-decoration: none;
 }
 
 label {
@@ -90,13 +283,7 @@ input {
   border-radius: calc(var(--radius) / 2);
 }
 
-input:focus-visible,
-button:focus-visible {
-  outline: 3px solid var(--color-honey);
-  outline-offset: 2px;
-}
-
-button {
+button[type="submit"]:not(.ui-header button) {
   width: 100%;
   margin-top: 1.5rem;
   padding: 0.75rem;
@@ -109,20 +296,15 @@ button {
   cursor: pointer;
 }
 
-.error {
-  display: none;
-  margin: 0 0 0.5rem;
-  padding: 0.625rem 0.75rem;
-  color: var(--color-cherry);
-  border: 1px solid var(--color-cherry);
-  border-radius: calc(var(--radius) / 2);
-}
+@media (max-width: 48rem) {
+  .ui-body {
+    grid-template-columns: 1fr;
+  }
 
-.error:target {
-  display: block;
-}
-
-.note {
-  margin: 0;
-  color: var(--color-muted);
+  .ui-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
 }

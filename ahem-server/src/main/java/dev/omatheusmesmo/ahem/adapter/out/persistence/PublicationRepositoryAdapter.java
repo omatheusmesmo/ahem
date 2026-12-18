@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.out.persistence;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -188,6 +189,38 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
         TypedQuery<PublicationEntity> query = entityManager.createQuery(jpql.toString(), PublicationEntity.class);
         params.forEach(query::setParameter);
+        return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public EnumMap<PublicationStatus, Long> countByStatus() {
+        TypedQuery<Object[]> query = entityManager.createQuery(
+                "select p.status, count(p) from PublicationEntity p group by p.status",
+                Object[].class);
+        EnumMap<PublicationStatus, Long> counts = new EnumMap<>(PublicationStatus.class);
+        for (PublicationStatus status : PublicationStatus.values()) {
+            counts.put(status, 0L);
+        }
+        for (Object[] row : query.getResultList()) {
+            counts.put((PublicationStatus) row[0], (Long) row[1]);
+        }
+        return counts;
+    }
+
+    @Override
+    @Transactional
+    public List<Publication> findNextScheduled(Instant from, int limit) {
+        TypedQuery<PublicationEntity> query = entityManager.createQuery("""
+                select p from PublicationEntity p
+                where p.status = :status
+                  and p.scheduledAt is not null
+                  and p.scheduledAt >= :from
+                order by p.scheduledAt asc, p.id asc
+                """, PublicationEntity.class);
+        query.setParameter("status", PublicationStatus.SCHEDULED);
+        query.setParameter("from", from);
+        query.setMaxResults(limit);
         return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }
 

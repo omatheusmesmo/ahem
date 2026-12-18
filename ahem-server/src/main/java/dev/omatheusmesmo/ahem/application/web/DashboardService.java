@@ -1,0 +1,135 @@
+package dev.omatheusmesmo.ahem.application.web;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.content.CalendarService;
+import dev.omatheusmesmo.ahem.application.port.PostRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.domain.AccountStatus;
+import dev.omatheusmesmo.ahem.domain.CalendarFinding;
+import dev.omatheusmesmo.ahem.domain.FindingSeverity;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Publication;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.Series;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
+
+@ApplicationScoped
+public class DashboardService {
+
+    private static final int UPCOMING_LIMIT = 5;
+    private static final int ACCOUNT_LIMIT = 10;
+    private static final int CALENDAR_ERROR_LIMIT = 10;
+    private static final int SERIES_SCAN_LIMIT = 50;
+    private static final DateTimeFormatter SCHEDULED_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm'Z'")
+            .withZone(ZoneOffset.UTC);
+
+    private final PublicationRepository publications;
+    private final PostRepository posts;
+    private final SocialAccountRepository accounts;
+    private final SeriesRepository seriesRepository;
+    private final CalendarService calendarService;
+    private final Clock clock;
+
+    DashboardService(
+            PublicationRepository publications,
+            PostRepository posts,
+            SocialAccountRepository accounts,
+            SeriesRepository seriesRepository,
+            CalendarService calendarService,
+            Clock clock) {
+        this.publications = publications;
+        this.posts = posts;
+        this.accounts = accounts;
+        this.seriesRepository = seriesRepository;
+        this.calendarService = calendarService;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public DashboardView snapshot() {
+        Instant now = clock.instant();
+        EnumMap<PublicationStatus, Long> rawCounts = publications.countByStatus();
+        List<StatusCount> counts = new ArrayList<>();
+        for (PublicationStatus status : PublicationStatus.values()) {
+            counts.add(new StatusCount(status, rawCounts.getOrDefault(status, 0L)));
+        }
+        List<ScheduledRow> upcoming = publications.findNextScheduled(now, UPCOMING_LIMIT).stream()
+                .map(this::toScheduledRow)
+                .toList();
+        List<AccountRow> attention = listAccountsNeedingAttention();
+        List<CalendarErrorRow> calendarErrors = listCalendarErrors();
+        return new DashboardView(counts, upcoming, attention, calendarErrors);
+    }
+
+    private ScheduledRow toScheduledRow(Publication publication) {
+        String postTitle = Optional.ofNullable(publication.postId())
+                .flatMap(posts::findById)
+                .map(post -> post.title())
+                .orElse("Publication " + publication.id());
+        String when = publication.scheduledAt() == null ? "" : SCHEDULED_FORMAT.format(publication.scheduledAt());
+        return new ScheduledRow(publication.id(), postTitle, publication.network(), when);
+    }
+
+    private List<AccountRow> listAccountsNeedingAttention() {
+        List<AccountRow> rows = new ArrayList<>();
+        for (AccountStatus status : List.of(AccountStatus.NEEDS_REAUTH, AccountStatus.DISABLED)) {
+            for (SocialAccount account : accounts.listByStatus(status, PageRequest.first(ACCOUNT_LIMIT))) {
+                rows.add(new AccountRow(account.id(), account.network(), account.handle(), account.displayName(), status));
+                if (rows.size() >= ACCOUNT_LIMIT) {
+                    return rows;
+                }
+            }
+        }
+        return rows;
+    }
+
+    private List<CalendarErrorRow> listCalendarErrors() {
+        List<CalendarErrorRow> rows = new ArrayList<>();
+        for (Series series : seriesRepository.list(PageRequest.first(SERIES_SCAN_LIMIT))) {
+            for (CalendarFinding finding : calendarService.validate(series.slug(), null, null)) {
+                if (finding.severity() != FindingSeverity.ERROR) {
+                    continue;
+                }
+                rows.add(new CalendarErrorRow(series.slug(), finding.rule().name(), finding.message()));
+                if (rows.size() >= CALENDAR_ERROR_LIMIT) {
+                    return rows;
+                }
+            }
+        }
+        return rows;
+    }
+
+    public record DashboardView(
+            List<StatusCount> counts,
+            List<ScheduledRow> upcoming,
+            List<AccountRow> attention,
+            List<CalendarErrorRow> calendarErrors) {
+    }
+
+    public record StatusCount(PublicationStatus status, long count) {
+    }
+
+    public record ScheduledRow(UUID id, String postTitle, Network network, String scheduledAt) {
+    }
+
+    public record AccountRow(UUID id, Network network, String handle, String displayName, AccountStatus status) {
+    }
+
+    public record CalendarErrorRow(String seriesSlug, String rule, String message) {
+    }
+}

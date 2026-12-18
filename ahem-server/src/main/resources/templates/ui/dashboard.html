@@ -1,0 +1,71 @@
+{#include ui/layout title='Dashboard' active=active flash=flash}
+<h1 class="ui-title">Dashboard</h1>
+
+<section class="ui-panel" aria-labelledby="status-heading">
+  <h2 id="status-heading">Publications by status</h2>
+  <ul class="status-grid">
+    {#for row in statusCounts}
+    {#if row.count > 0}
+    <li>
+      <span class="status-label">{row.status}</span>
+      <span class="status-value" data-status="{row.status}">{row.count}</span>
+    </li>
+    {/if}
+    {/for}
+  </ul>
+</section>
+
+<section class="ui-panel" aria-labelledby="upcoming-heading">
+  <h2 id="upcoming-heading">Next scheduled</h2>
+  {#if upcoming.isEmpty()}
+  <p class="ui-muted">No upcoming scheduled publications.</p>
+  {#else}
+  <table class="ui-table">
+    <thead>
+      <tr>
+        <th scope="col">Post</th>
+        <th scope="col">Network</th>
+        <th scope="col">When (UTC)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {#for row in upcoming}
+      <tr>
+        <td>{row.postTitle}</td>
+        <td>{row.network}</td>
+        <td>{row.scheduledAt}</td>
+      </tr>
+      {/for}
+    </tbody>
+  </table>
+  {/if}
+</section>
+
+<section class="ui-panel" aria-labelledby="accounts-heading">
+  <h2 id="accounts-heading">Accounts needing attention</h2>
+  {#if accounts.isEmpty()}
+  <p class="ui-muted">All connected accounts look healthy.</p>
+  {#else}
+  <ul class="ui-list">
+    {#for row in accounts}
+    <li data-account-status="{row.status}">
+      <strong>{row.network}</strong> @{row.handle} ({row.status})
+    </li>
+    {/for}
+  </ul>
+  {/if}
+</section>
+
+<section class="ui-panel" aria-labelledby="calendar-heading">
+  <h2 id="calendar-heading">Calendar errors</h2>
+  {#if calendarErrors.isEmpty()}
+  <p class="ui-muted">No calendar rule errors across recent series.</p>
+  {#else}
+  <ul class="ui-list">
+    {#for row in calendarErrors}
+    <li><strong>{row.seriesSlug}</strong> · {row.rule}: {row.message}</li>
+    {/for}
+  </ul>
+  {/if}
+</section>
+{/include}

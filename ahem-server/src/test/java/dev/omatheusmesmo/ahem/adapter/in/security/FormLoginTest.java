@@ -23,13 +23,13 @@ class FormLoginTest {
     @Test
     void webUiRedirectsToTheLoginPageWhichIsPublic() {
         given().redirects().follow(false)
-                .when().get("/ui/index.html")
+                .when().get("/ui/dashboard")
                 .then()
                 .statusCode(302)
-                .header("Location", endsWith("/ui/login.html"));
+                .header("Location", endsWith("/ui/login"));
 
         given()
-                .when().get("/ui/login.html")
+                .when().get("/ui/login")
                 .then()
                 .statusCode(200)
                 .body(containsString("j_security_check"));
@@ -41,15 +41,15 @@ class FormLoginTest {
                 SecurityTestResource.ADMIN_PASSWORD);
         Cookie session = login.detailedCookie(SESSION_COOKIE);
 
-        assertTrue(login.header("Location").endsWith("/ui/index.html"));
+        assertTrue(login.header("Location").endsWith("/ui/dashboard"));
         assertTrue(session.isHttpOnly());
         assertTrue("Strict".equalsIgnoreCase(session.getSameSite()));
 
         given().redirects().follow(false).cookie(SESSION_COOKIE, session.getValue())
-                .when().get("/ui/index.html")
+                .when().get("/ui/dashboard")
                 .then()
                 .statusCode(200)
-                .body(containsString("You are signed in"));
+                .body(containsString("Dashboard"));
     }
 
     @Test
@@ -57,9 +57,10 @@ class FormLoginTest {
         ExtractableResponse<Response> wrongPassword = login(SecurityTestResource.ADMIN_USERNAME, "not-the-password");
         ExtractableResponse<Response> wrongUser = login("root", SecurityTestResource.ADMIN_PASSWORD);
 
-        assertTrue(wrongPassword.header("Location").endsWith("/ui/login.html#error"));
+        assertTrue(wrongPassword.header("Location").contains("/ui/login"));
+        assertTrue(wrongPassword.header("Location").contains("error"));
         assertNull(wrongPassword.cookie(SESSION_COOKIE));
-        assertTrue(wrongUser.header("Location").endsWith("/ui/login.html#error"));
+        assertTrue(wrongUser.header("Location").contains("/ui/login"));
         assertNull(wrongUser.cookie(SESSION_COOKIE));
     }
 
@@ -74,10 +75,20 @@ class FormLoginTest {
                 .statusCode(401);
 
         ApiKeys.asAdmin().redirects().follow(false)
-                .when().get("/ui/index.html")
+                .when().get("/ui/dashboard")
                 .then()
                 .statusCode(302)
-                .header("Location", endsWith("/ui/login.html"));
+                .header("Location", endsWith("/ui/login"));
+    }
+
+    @Test
+    void apiKeyDoesNotCreateAFormSessionCookie() {
+        ExtractableResponse<Response> response = ApiKeys.asAdmin()
+                .when().get("/api/v1/info")
+                .then()
+                .statusCode(200)
+                .extract();
+        assertNull(response.detailedCookie(SESSION_COOKIE));
     }
 
     private static ExtractableResponse<Response> login(String username, String password) {

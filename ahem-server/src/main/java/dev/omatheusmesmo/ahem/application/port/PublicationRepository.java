@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.application.port;
 
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +33,10 @@ public interface PublicationRepository {
     List<Publication> findScheduledForBulkApprove(String seriesSlug, Instant from, Instant to, int limit);
 
     List<Publication> findScheduledBySeries(String seriesSlug, Instant from, Instant to);
+
+    EnumMap<PublicationStatus, Long> countByStatus();
+
+    List<Publication> findNextScheduled(Instant from, int limit);
 
     record Filter(
             PublicationStatus status,

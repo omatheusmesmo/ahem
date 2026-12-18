@@ -15,27 +15,26 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.fasterxml.jackson.databind.json.JsonMapper;
-
 public final class KitScanner {
 
     private static final Pattern NETWORK_FOLDER = Pattern.compile("^(\\d+)-(.+)$");
     private static final Pattern NUMBERED_FILE = Pattern.compile("^(\\d+)-(.+)$");
     private static final Pattern SLIDE_FILE = Pattern.compile("^slide-(\\d+)\\.(png|jpe?g)$", Pattern.CASE_INSENSITIVE);
 
-    private static final JsonMapper MAPPER = JsonMapper.builder().findAndAddModules().build();
-
     private KitScanner() {
     }
 
     public static KitScanResult scan(Path seriesRoot) throws IOException {
+        return scan(seriesRoot, null);
+    }
+
+    public static KitScanResult scan(Path seriesRoot, KitManifest manifest) throws IOException {
         if (!Files.isDirectory(seriesRoot)) {
             throw new IOException("Kit root is not a directory: " + seriesRoot);
         }
         List<KitProblem> problems = new ArrayList<>();
-        KitManifest manifest = loadManifest(seriesRoot, problems);
         String defaultSlug = seriesRoot.getFileName().toString();
-        KitSeriesDescriptor series = seriesFromManifest(manifest, defaultSlug, seriesRoot, problems);
+        KitSeriesDescriptor series = seriesFromManifest(manifest, defaultSlug);
 
         List<Path> postDirs = new ArrayList<>();
         try (var children = KitFiles.sortedChildren(seriesRoot)) {
@@ -64,27 +63,7 @@ public final class KitScanner {
         return new KitScanResult(new KitDescriptor(series, posts, accounts), List.copyOf(problems));
     }
 
-    private static KitManifest loadManifest(Path seriesRoot, List<KitProblem> problems) throws IOException {
-        Path manifestPath = seriesRoot.resolve("ahem.json");
-        if (!Files.exists(manifestPath)) {
-            return null;
-        }
-        try {
-            return MAPPER.readValue(Files.readString(manifestPath), KitManifest.class);
-        } catch (RuntimeException | IOException failure) {
-            problems.add(new KitProblem(
-                    KitProblemKind.PARSE_ERROR,
-                    KitFiles.relativePath(seriesRoot, manifestPath),
-                    "Could not parse ahem.json: " + failure.getMessage()));
-            return null;
-        }
-    }
-
-    private static KitSeriesDescriptor seriesFromManifest(
-            KitManifest manifest,
-            String defaultSlug,
-            Path seriesRoot,
-            List<KitProblem> problems) throws IOException {
+    private static KitSeriesDescriptor seriesFromManifest(KitManifest manifest, String defaultSlug) {
         if (manifest == null || manifest.series() == null) {
             return new KitSeriesDescriptor(defaultSlug, humanize(defaultSlug), "America/Sao_Paulo", null);
         }

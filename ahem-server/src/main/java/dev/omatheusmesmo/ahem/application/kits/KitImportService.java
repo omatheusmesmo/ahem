@@ -52,6 +52,7 @@ import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.kit.KitDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitItemDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitManifest;
 import dev.omatheusmesmo.ahem.kit.KitMediaRef;
 import dev.omatheusmesmo.ahem.kit.KitPostDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitProblem;
@@ -74,6 +75,7 @@ public class KitImportService {
     private final CalendarService calendarService;
     private final CalendarPolicyMapper calendarPolicy;
     private final KitsConfig kitsConfig;
+    private final KitManifestReader manifestReader;
     private final Clock clock;
     private final TransactionManager transactionManager;
 
@@ -89,6 +91,7 @@ public class KitImportService {
             CalendarService calendarService,
             CalendarPolicyMapper calendarPolicy,
             KitsConfig kitsConfig,
+            KitManifestReader manifestReader,
             Clock clock,
             TransactionManager transactionManager) {
         this.seriesRepository = seriesRepository;
@@ -102,6 +105,7 @@ public class KitImportService {
         this.calendarService = calendarService;
         this.calendarPolicy = calendarPolicy;
         this.kitsConfig = kitsConfig;
+        this.manifestReader = manifestReader;
         this.clock = clock;
         this.transactionManager = transactionManager;
     }
@@ -122,9 +126,13 @@ public class KitImportService {
             throws IOException {
         Path root = Path.of(kitsConfig.root()).toAbsolutePath().normalize();
         Path seriesRoot = KitPaths.resolveUnderRoot(root, relativePath);
-        KitScanResult scan = KitScanner.scan(seriesRoot);
+        List<KitProblem> problems = new ArrayList<>();
+        KitManifest manifest = manifestReader.readIfPresent(seriesRoot, problems);
+        KitScanResult scan = KitScanner.scan(seriesRoot, manifest);
         KitDescriptor descriptor = scan.descriptor();
-        return importInternal(descriptor, startDate, dryRun, importAiGenerated, seriesRoot, scan.problems());
+        List<KitProblem> combined = new ArrayList<>(problems);
+        combined.addAll(scan.problems());
+        return importInternal(descriptor, startDate, dryRun, importAiGenerated, seriesRoot, combined);
     }
 
     private KitImportResponse importInternal(

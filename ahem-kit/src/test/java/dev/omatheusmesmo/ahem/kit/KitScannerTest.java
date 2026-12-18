@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -62,20 +63,17 @@ class KitScannerTest {
     }
 
     @Test
-    void readsManifestSeries(@TempDir Path root) throws IOException {
-        Files.writeString(
-                root.resolve("ahem.json"),
-                """
-                        {
-                          "series": { "slug": "from-manifest", "title": "Manifest title", "timezone": "UTC" }
-                        }
-                        """);
+    void usesManifestSeriesMetadata(@TempDir Path root) throws IOException {
+        KitManifest manifest = new KitManifest(
+                new KitManifest.KitManifestSeries("from-manifest", "Manifest title", "UTC", null),
+                Map.of(),
+                null);
         Path post = root.resolve("post-01");
         Path xDir = post.resolve("1-x-thread");
         Files.createDirectories(xDir);
         Files.writeString(xDir.resolve("1-post.txt"), "Hi");
 
-        KitScanResult result = KitScanner.scan(root);
+        KitScanResult result = KitScanner.scan(root, manifest);
 
         assertEquals("from-manifest", result.descriptor().series().slug());
         assertEquals(1, result.descriptor().posts().getFirst().publications().size());

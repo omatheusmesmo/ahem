@@ -47,7 +47,7 @@ public final class KitFiles {
         return Files.readString(file, StandardCharsets.UTF_8).strip();
     }
 
-    static String relativePath(Path root, Path file) {
+    public static String relativePath(Path root, Path file) {
         return root.relativize(file).toString().replace('\\', '/');
     }
 

@@ -1,0 +1,232 @@
+package dev.omatheusmesmo.ahem.application.content;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.CalendarViolationException;
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.port.PostRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.domain.CalendarEvaluationPolicy;
+import dev.omatheusmesmo.ahem.domain.CalendarFinding;
+import dev.omatheusmesmo.ahem.domain.CalendarScheduledPublication;
+import dev.omatheusmesmo.ahem.domain.CalendarValidator;
+import dev.omatheusmesmo.ahem.domain.FindingSeverity;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Post;
+import dev.omatheusmesmo.ahem.domain.Publication;
+import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.Series;
+
+@ApplicationScoped
+public class CalendarService {
+
+    private final SeriesRepository seriesRepository;
+    private final PostRepository posts;
+    private final PublicationRepository publications;
+    private final CalendarPolicyMapper policyMapper;
+    private final Clock clock;
+
+    CalendarService(SeriesRepository seriesRepository, PostRepository posts, PublicationRepository publications,
+            CalendarPolicyMapper policyMapper, Clock clock) {
+        this.seriesRepository = seriesRepository;
+        this.posts = posts;
+        this.publications = publications;
+        this.policyMapper = policyMapper;
+        this.clock = clock;
+    }
+
+    public CalendarView calendar(String seriesSlug, LocalDate from, LocalDate to) {
+        SeriesContext context = loadSeriesContext(seriesSlug, from, to);
+        List<CalendarFinding> findings = validate(context);
+        Map<LocalDate, List<UUID>> days = groupByLocalDay(context);
+        return new CalendarView(days, findings);
+    }
+
+    public List<CalendarFinding> validate(String seriesSlug, LocalDate from, LocalDate to) {
+        return validate(loadSeriesContext(seriesSlug, from, to));
+    }
+
+    @Transactional
+    public int applyDefaultSlots(String seriesSlug, LocalDate startDate) {
+        Series series = seriesRepository.findBySlug(seriesSlug)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
+        List<Post> ordered = posts.listAllBySeries(series.id());
+        CalendarEvaluationPolicy policy = policyMapper.evaluationPolicy();
+        ZoneId zone = series.timezone();
+        Instant now = clock.instant();
+        int updated = 0;
+        for (Post post : ordered) {
+            LocalDate day = startDate.plusDays(post.ordinal() - 1L);
+            List<Publication> drafts = publications.findByPost(post.id(), PageRequest.first(100))
+                    .stream()
+                    .filter(p -> p.status() == PublicationStatus.DRAFT && p.scheduledAt() == null)
+                    .toList();
+            for (Publication draft : drafts) {
+                LocalDate slotDay = day;
+                ZonedDateTime zoned = ZonedDateTime.of(slotDay, slotTime(draft.format(), policy), zone);
+                Publication scheduled = draft.scheduledFor(zoned.toInstant(), now)
+                        .transitionTo(PublicationStatus.SCHEDULED, now);
+                publications.save(scheduled);
+                updated++;
+            }
+        }
+        return updated;
+    }
+
+    public void assertApprovable(Publication publication, boolean force) {
+        if (force || publication.postId() == null) {
+            return;
+        }
+        String seriesSlug = seriesSlugForPost(publication.postId());
+        if (seriesSlug == null) {
+            return;
+        }
+        List<CalendarFinding> blocking = errorsInvolvingPublication(seriesSlug, publication.id());
+        if (!blocking.isEmpty()) {
+            throw new CalendarViolationException(blocking.getFirst().message(), blocking);
+        }
+    }
+
+    public void assertSeriesBulkApprovable(String seriesSlug, List<UUID> publicationIds, boolean force) {
+        if (force) {
+            return;
+        }
+        List<CalendarFinding> all = validate(seriesSlug, null, null);
+        for (UUID id : publicationIds) {
+            List<CalendarFinding> blocking = all.stream()
+                    .filter(f -> f.severity() == FindingSeverity.ERROR && f.publicationIds().contains(id))
+                    .toList();
+            if (!blocking.isEmpty()) {
+                throw new CalendarViolationException(blocking.getFirst().message(), blocking);
+            }
+        }
+    }
+
+    private List<CalendarFinding> validate(SeriesContext context) {
+        return CalendarValidator.validate(
+                context.scheduled(),
+                context.zone(),
+                context.rangeStart(),
+                context.rangeEnd(),
+                policyMapper.evaluationPolicy(),
+                clock.instant());
+    }
+
+    private List<CalendarFinding> errorsInvolvingPublication(String seriesSlug, UUID publicationId) {
+        return validate(seriesSlug, null, null).stream()
+                .filter(f -> f.severity() == FindingSeverity.ERROR && f.publicationIds().contains(publicationId))
+                .toList();
+    }
+
+    private SeriesContext loadSeriesContext(String seriesSlug, LocalDate from, LocalDate to) {
+        Series series = seriesRepository.findBySlug(seriesSlug)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
+        List<Post> ordered = posts.listAllBySeries(series.id());
+        LocalDate rangeStart = from;
+        LocalDate rangeEnd = to;
+        ZoneId zone = series.timezone();
+        if (rangeStart == null || rangeEnd == null) {
+            if (ordered.isEmpty()) {
+                LocalDate today = LocalDate.now(zone);
+                rangeStart = rangeStart != null ? rangeStart : today;
+                rangeEnd = rangeEnd != null ? rangeEnd : today;
+            } else {
+                List<LocalDate> planned = ordered.stream()
+                        .map(Post::plannedDate)
+                        .filter(date -> date != null)
+                        .toList();
+                if (planned.isEmpty()) {
+                    List<LocalDate> scheduledDays = publications.findScheduledBySeries(seriesSlug, null, null)
+                            .stream()
+                            .map(p -> p.scheduledAt().atZone(zone).toLocalDate())
+                            .toList();
+                    if (scheduledDays.isEmpty()) {
+                        LocalDate today = LocalDate.now(zone);
+                        rangeStart = rangeStart != null ? rangeStart : today;
+                        rangeEnd = rangeEnd != null ? rangeEnd : today;
+                    } else {
+                        LocalDate min = scheduledDays.stream().min(LocalDate::compareTo).orElseThrow();
+                        LocalDate max = scheduledDays.stream().max(LocalDate::compareTo).orElseThrow();
+                        rangeStart = rangeStart != null ? rangeStart : min;
+                        rangeEnd = rangeEnd != null ? rangeEnd : max;
+                    }
+                } else {
+                    LocalDate min = planned.stream().min(LocalDate::compareTo).orElseThrow();
+                    LocalDate max = planned.stream().max(LocalDate::compareTo).orElseThrow();
+                    rangeStart = rangeStart != null ? rangeStart : min;
+                    rangeEnd = rangeEnd != null ? rangeEnd : max;
+                }
+            }
+        }
+        Instant instantFrom = rangeStart.atStartOfDay(zone).toInstant();
+        Instant instantTo = rangeEnd.plusDays(1).atStartOfDay(zone).minusNanos(1).toInstant();
+        List<Publication> rows = publications.findScheduledBySeries(seriesSlug, instantFrom, instantTo);
+        List<CalendarScheduledPublication> scheduled = rows.stream()
+                .map(CalendarService::toScheduled)
+                .toList();
+        return new SeriesContext(zone, rangeStart, rangeEnd, scheduled);
+    }
+
+    private static CalendarScheduledPublication toScheduled(Publication publication) {
+        return new CalendarScheduledPublication(
+                publication.id(),
+                publication.postId(),
+                publication.format(),
+                publication.status(),
+                publication.scheduledAt());
+    }
+
+    private static Map<LocalDate, List<UUID>> groupByLocalDay(SeriesContext context) {
+        Map<LocalDate, List<UUID>> grouped = new LinkedHashMap<>();
+        List<CalendarScheduledPublication> sorted = context.scheduled().stream()
+                .sorted(Comparator.comparing(CalendarScheduledPublication::scheduledAt))
+                .toList();
+        for (CalendarScheduledPublication pub : sorted) {
+            LocalDate day = pub.scheduledAt().atZone(context.zone()).toLocalDate();
+            grouped.computeIfAbsent(day, ignored -> new ArrayList<>()).add(pub.id());
+        }
+        return grouped;
+    }
+
+    private String seriesSlugForPost(UUID postId) {
+        return posts.findById(postId)
+                .flatMap(post -> seriesRepository.findById(post.seriesId()))
+                .map(Series::slug)
+                .orElse(null);
+    }
+
+    private static java.time.LocalTime slotTime(PublicationFormat format, CalendarEvaluationPolicy policy) {
+        Network network = format.network();
+        if (format == PublicationFormat.YOUTUBE_SHORT || format == PublicationFormat.YOUTUBE_VIDEO) {
+            return policy.defaultSlots().get(Network.YOUTUBE);
+        }
+        return policy.defaultSlots().get(network);
+    }
+
+    public record CalendarView(Map<LocalDate, List<UUID>> days, List<CalendarFinding> findings) {
+    }
+
+    private record SeriesContext(
+            ZoneId zone,
+            LocalDate rangeStart,
+            LocalDate rangeEnd,
+            List<CalendarScheduledPublication> scheduled) {
+    }
+
+}

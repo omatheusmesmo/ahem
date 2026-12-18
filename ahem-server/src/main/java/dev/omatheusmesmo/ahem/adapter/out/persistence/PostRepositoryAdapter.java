@@ -59,6 +59,14 @@ class PostRepositoryAdapter implements PostRepository {
                 .map(PostRepositoryAdapter::toDomain);
     }
 
+    @Override
+    @Transactional
+    public List<Post> listAllBySeries(UUID seriesId) {
+        return posts.find("seriesId", Sort.by("ordinal"), seriesId).stream()
+                .map(PostRepositoryAdapter::toDomain)
+                .toList();
+    }
+
     private static Post toDomain(PostEntity entity) {
         return new Post(entity.id, entity.seriesId, entity.ordinal, entity.slug, entity.title, entity.plannedDate);
     }

@@ -162,6 +162,35 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }
 
+    @Override
+    @Transactional
+    public List<Publication> findScheduledBySeries(String seriesSlug, Instant from, Instant to) {
+        StringBuilder jpql = new StringBuilder("""
+                select p from PublicationEntity p
+                join PostEntity post on post.id = p.postId
+                join SeriesEntity series on series.id = post.seriesId
+                where series.slug = :seriesSlug
+                  and p.status <> :cancelled
+                  and p.scheduledAt is not null
+                """);
+        Map<String, Object> params = new HashMap<>();
+        params.put("seriesSlug", seriesSlug);
+        params.put("cancelled", PublicationStatus.CANCELLED);
+        if (from != null) {
+            jpql.append(" and p.scheduledAt >= :from");
+            params.put("from", from);
+        }
+        if (to != null) {
+            jpql.append(" and p.scheduledAt <= :to");
+            params.put("to", to);
+        }
+        jpql.append(" order by p.scheduledAt asc, p.id asc");
+
+        TypedQuery<PublicationEntity> query = entityManager.createQuery(jpql.toString(), PublicationEntity.class);
+        params.forEach(query::setParameter);
+        return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
     private static void copy(Publication publication, PublicationEntity entity) {
         entity.postId = publication.postId();
         entity.accountId = publication.accountId();

@@ -12,5 +12,6 @@ public record BulkApproveRequest(
         List<UUID> ids,
         String series,
         OffsetDateTime from,
-        OffsetDateTime to) {
+        OffsetDateTime to,
+        Boolean force) {
 }

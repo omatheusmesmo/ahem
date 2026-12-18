@@ -8,6 +8,9 @@ import java.util.UUID;
  *
  * @param healthStatus one of {@code HEALTHY}, {@code EXPIRING_SOON}, {@code EXPIRED}, or {@code NEEDS_REAUTH}
  * @param reauthRequiredBy deadline by which the user must re-authorize the account, when known
+ * @param publishingQuotaUsed posts published in the network quota window, when the network reports one
+ * @param publishingQuotaLimit posts allowed in that window, when the network reports one
+ * @param permissionHint operator note such as Meta's 28 day unused-permission rule, when it applies
  */
 public record AccountHealthResponse(
         UUID accountId,
@@ -17,5 +20,8 @@ public record AccountHealthResponse(
         String healthStatus,
         Instant accessTokenExpiresAt,
         Instant refreshTokenExpiresAt,
-        Instant reauthRequiredBy) {
+        Instant reauthRequiredBy,
+        Integer publishingQuotaUsed,
+        Integer publishingQuotaLimit,
+        String permissionHint) {
 }

@@ -292,7 +292,7 @@ class LinkedInDocumentPublisherTest {
         public Map<String, String> getConfigOverrides() {
             return Map.of(
                     "quarkus.arc.exclude-types",
-                    "dev.omatheusmesmo.ahem.support.FakeLinkedInPublisher",
+                    "dev.omatheusmesmo.ahem.support.FakeLinkedInPublisher,dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramAccountHealthEnricher",
                     "ahem.networks.linkedin.enabled", "true",
                     "ahem.networks.linkedin.client-id", "fake-li-client",
                     "ahem.networks.linkedin.client-secret", "fake-li-secret");

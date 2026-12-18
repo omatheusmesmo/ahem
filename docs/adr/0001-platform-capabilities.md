@@ -222,7 +222,7 @@ Consequence for Ahem:
 ## Decisions
 
 1. Use `is_ai_generated=true` for Instagram Reels and `containsSyntheticMedia` for YouTube when the publication is flagged `aiGenerated`; keep manual tasks (#27) only as a fallback. The flag is an explicit parameter of each publication, `false` by default, and it is never inferred from the network or the format (maintainer decision, 2026-12-17).
-2. The Instagram login type is not decided here: it is settled at the start of #23. The default is Instagram Login, publishing Reels with `video_url` through the public media gateway (#21), which needs no Facebook Page. Facebook Login for Business (Unified Login) is the fallback if a live test shows `video_url` is unreliable for files up to 300 MB, because `upload_type=resumable` is documented only for it.
+2. Instagram uses Instagram Login and publishes Reels with `video_url` through the public media gateway (#21). The choice, and the fallback if a live test shows `video_url` is unreliable up to 300 MB, is recorded in [ADR 0004](0004-instagram-login-type.md).
 3. Create the Google Cloud project in Personal mode, and fall back to External + Production, never to External + Testing.
 4. Create two LinkedIn apps: one with OpenID Connect and Share on LinkedIn for connecting and posting, one with Community Management only for analytics, and only if the maintainer can satisfy the organization requirements. Otherwise LinkedIn metrics are manual.
 5. Use the network slugs `x`, `linkedin`, `instagram`, `youtube` in redirect URIs: `{public-base-url}/oauth/callback/{network}`. The issue fixed the pattern but not the slugs; these were chosen to match the network names used in the issues.
@@ -259,7 +259,7 @@ The affected issues were edited with these corrections on 2026-12-17.
 ### #25 Instagram Reel adapter
 
 - The AI label is available: send `is_ai_generated=true` on the container call. The manual task from #27 is a fallback for rejection only. Verify with a live test that the label that appears is the Instagram "AI info" label.
-- `upload_type=resumable` is documented only for Facebook Login for Business (Unified Login); Instagram Login has no documented rupload flow. With Instagram Login the Reel is published with `video_url` through the media gateway (#21). The choice is made in #23.
+- `upload_type=resumable` is documented only for Facebook Login for Business (Unified Login); Instagram Login has no documented rupload flow. ADR 0004 chooses Instagram Login, so the Reel is published with `video_url` through the media gateway (#21).
 - The container creation response already returns `id` and the rupload `uri`; use the returned `uri` instead of building it.
 - Poll the container status about once per minute for at most 5 minutes (Meta's recommendation); statuses are `IN_PROGRESS`, `FINISHED`, `ERROR`, `EXPIRED`, `PUBLISHED`.
 - The offset query for resuming an interrupted rupload is not documented in the pages read; plan to restart the upload step.

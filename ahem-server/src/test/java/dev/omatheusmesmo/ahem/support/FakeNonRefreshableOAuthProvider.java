@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.support;
 import java.net.URI;
 import java.time.Duration;
 
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
@@ -16,6 +17,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
  * Test-only non-refreshable {@link OAuthProviderPort} for {@link Network#INSTAGRAM}.
  */
 @ApplicationScoped
+@Priority(10)
 public class FakeNonRefreshableOAuthProvider implements OAuthProviderPort {
 
     @Override

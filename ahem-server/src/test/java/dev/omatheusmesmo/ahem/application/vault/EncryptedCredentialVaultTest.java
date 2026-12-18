@@ -46,6 +46,7 @@ class EncryptedCredentialVaultTest {
         Credential read = vault.read(account, CredentialKind.REFRESH_TOKEN).orElseThrow();
         assertEquals(TOKEN, read.secret().reveal());
         assertEquals(EXPIRY, read.expiresAt());
+        assertEquals(NOW, read.updatedAt());
         assertTrue(vault.read(account, CredentialKind.ACCESS_TOKEN).isEmpty());
         assertTrue(vault.read(UUID.randomUUID(), CredentialKind.REFRESH_TOKEN).isEmpty());
     }

@@ -21,7 +21,7 @@ public class OAuthProviderIndex {
         for (Instance.Handle<OAuthProviderPort> handle : providers.handles()) {
             OAuthProviderPort provider = handle.get();
             Network network = provider.network();
-            int beanPriority = priorityOf(handle.get());
+            int beanPriority = priorityOf(handle.getBean().getBeanClass());
             Integer existing = priority.get(network);
             if (existing == null || beanPriority > existing) {
                 resolved.put(network, provider);
@@ -43,8 +43,15 @@ public class OAuthProviderIndex {
         return byNetwork;
     }
 
-    private static int priorityOf(OAuthProviderPort provider) {
-        Priority annotation = provider.getClass().getAnnotation(Priority.class);
-        return annotation == null ? 0 : annotation.value();
+    private static int priorityOf(Class<?> type) {
+        Class<?> current = type;
+        while (current != null && current != Object.class) {
+            Priority annotation = current.getAnnotation(Priority.class);
+            if (annotation != null) {
+                return annotation.value();
+            }
+            current = current.getSuperclass();
+        }
+        return 0;
     }
 }

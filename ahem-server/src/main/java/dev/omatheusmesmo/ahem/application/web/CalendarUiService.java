@@ -148,6 +148,10 @@ public class CalendarUiService {
             List<FindingRow> findings,
             Set<LocalDate> errorDays,
             Network networkFilter) {
+
+        public boolean errorDay(LocalDate day) {
+            return errorDays.contains(day);
+        }
     }
 
     public record EventRow(

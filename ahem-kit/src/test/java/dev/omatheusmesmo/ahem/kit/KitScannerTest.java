@@ -1,0 +1,81 @@
+package dev.omatheusmesmo.ahem.kit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class KitScannerTest {
+
+    @Test
+    void parsesXThreadAndReportsGap(@TempDir Path root) throws IOException {
+        Path post = root.resolve("post-01-launch");
+        Path xDir = post.resolve("1-x-thread");
+        Files.createDirectories(xDir);
+        Files.writeString(xDir.resolve("1-post.txt"), "Hello ");
+        Files.writeString(xDir.resolve("3-reply.txt"), "Gap ");
+
+        KitScanResult result = KitScanner.scan(root);
+
+        assertTrue(result.problems().stream()
+                .anyMatch(p -> p.kind() == KitProblemKind.INVALID_LAYOUT && p.message().contains("contiguous")));
+    }
+
+    @Test
+    void reportsUnknownNetworkFolder(@TempDir Path root) throws IOException {
+        Path post = root.resolve("post-01-launch");
+        Files.createDirectories(post.resolve("1-unknown-network"));
+        Files.writeString(post.resolve("1-unknown-network").resolve("file.txt"), "x");
+
+        KitScanResult result = KitScanner.scan(root);
+
+        assertTrue(result.problems().stream().anyMatch(p -> p.kind() == KitProblemKind.UNKNOWN_FOLDER));
+    }
+
+    @Test
+    void reportsMissingCarouselFile(@TempDir Path root) throws IOException {
+        Path dir = root.resolve("post-01").resolve("1-instagram-carousel");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("caption.txt"), "Caption");
+
+        KitScanResult result = KitScanner.scan(root);
+
+        assertTrue(result.problems().stream().anyMatch(p -> p.kind() == KitProblemKind.MISSING_FILE));
+    }
+
+    @Test
+    void reportsSlideOrderProblem(@TempDir Path root) throws IOException {
+        Path dir = root.resolve("post-01").resolve("1-instagram-carousel");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("caption.txt"), "Caption");
+        Files.writeString(dir.resolve("slide-01.png"), "fake");
+        Files.writeString(dir.resolve("slide-03.png"), "fake");
+
+        KitScanResult result = KitScanner.scan(root);
+
+        assertTrue(result.problems().stream().anyMatch(p -> p.kind() == KitProblemKind.INVALID_LAYOUT));
+    }
+
+    @Test
+    void usesManifestSeriesMetadata(@TempDir Path root) throws IOException {
+        KitManifest manifest = new KitManifest(
+                new KitManifest.KitManifestSeries("from-manifest", "Manifest title", "UTC", null),
+                Map.of(),
+                null);
+        Path post = root.resolve("post-01");
+        Path xDir = post.resolve("1-x-thread");
+        Files.createDirectories(xDir);
+        Files.writeString(xDir.resolve("1-post.txt"), "Hi");
+
+        KitScanResult result = KitScanner.scan(root, manifest);
+
+        assertEquals("from-manifest", result.descriptor().series().slug());
+        assertEquals(1, result.descriptor().posts().getFirst().publications().size());
+    }
+}

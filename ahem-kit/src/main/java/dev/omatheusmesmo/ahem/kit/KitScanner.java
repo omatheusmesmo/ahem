@@ -1,0 +1,446 @@
+package dev.omatheusmesmo.ahem.kit;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class KitScanner {
+
+    private static final Pattern NETWORK_FOLDER = Pattern.compile("^(\\d+)-(.+)$");
+    private static final Pattern NUMBERED_FILE = Pattern.compile("^(\\d+)-(.+)$");
+    private static final Pattern SLIDE_FILE = Pattern.compile("^slide-(\\d+)\\.(png|jpe?g)$", Pattern.CASE_INSENSITIVE);
+
+    private KitScanner() {
+    }
+
+    public static KitScanResult scan(Path seriesRoot) throws IOException {
+        return scan(seriesRoot, null);
+    }
+
+    public static KitScanResult scan(Path seriesRoot, KitManifest manifest) throws IOException {
+        if (!Files.isDirectory(seriesRoot)) {
+            throw new IOException("Kit root is not a directory: " + seriesRoot);
+        }
+        List<KitProblem> problems = new ArrayList<>();
+        String defaultSlug = seriesRoot.getFileName().toString();
+        KitSeriesDescriptor series = seriesFromManifest(manifest, defaultSlug);
+
+        List<Path> postDirs = new ArrayList<>();
+        try (var children = KitFiles.sortedChildren(seriesRoot)) {
+            children.filter(Files::isDirectory)
+                    .filter(path -> !"_src".equals(path.getFileName().toString()))
+                    .forEach(postDirs::add);
+        }
+
+        List<KitPostDescriptor> posts = new ArrayList<>();
+        int ordinal = 1;
+        for (Path postDir : postDirs) {
+            String folder = postDir.getFileName().toString();
+            Optional<KitManifest.KitManifestPost> manifestPost = manifestPost(manifest, folder);
+            int postOrdinal = ordinal;
+            LocalDate planned = manifestPost.map(KitManifest.KitManifestPost::date).orElse(null);
+            Boolean postAi = manifestPost.map(KitManifest.KitManifestPost::aiGenerated).orElse(null);
+            String title = humanize(folder);
+            List<KitPublicationDescriptor> publications = scanPublications(seriesRoot, postDir, manifestPost.orElse(null),
+                    problems);
+            posts.add(new KitPostDescriptor(folder, postOrdinal, slugFromFolder(folder), title, planned, postAi,
+                    publications));
+            ordinal++;
+        }
+
+        List<KitAccountBinding> accounts = accountBindings(manifest);
+        return new KitScanResult(new KitDescriptor(series, posts, accounts), List.copyOf(problems));
+    }
+
+    private static KitSeriesDescriptor seriesFromManifest(KitManifest manifest, String defaultSlug) {
+        if (manifest == null || manifest.series() == null) {
+            return new KitSeriesDescriptor(defaultSlug, humanize(defaultSlug), "America/Sao_Paulo", null);
+        }
+        KitManifest.KitManifestSeries raw = manifest.series();
+        String slug = raw.slug() != null && !raw.slug().isBlank() ? raw.slug() : defaultSlug;
+        String title = raw.title() != null && !raw.title().isBlank() ? raw.title() : humanize(slug);
+        String zone = raw.timezone() != null && !raw.timezone().isBlank() ? raw.timezone() : "America/Sao_Paulo";
+        return new KitSeriesDescriptor(slug, title, zone, raw.aiGenerated());
+    }
+
+    private static List<KitAccountBinding> accountBindings(KitManifest manifest) {
+        if (manifest == null || manifest.accounts() == null) {
+            return List.of();
+        }
+        List<KitAccountBinding> bindings = new ArrayList<>();
+        manifest.accounts().forEach((network, handle) -> bindings.add(new KitAccountBinding(network, handle)));
+        return List.copyOf(bindings);
+    }
+
+    private static Optional<KitManifest.KitManifestPost> manifestPost(KitManifest manifest, String folder) {
+        if (manifest == null || manifest.posts() == null) {
+            return Optional.empty();
+        }
+        return manifest.posts().stream().filter(post -> folder.equals(post.folder())).findFirst();
+    }
+
+    private static List<KitPublicationDescriptor> scanPublications(
+            Path seriesRoot,
+            Path postDir,
+            KitManifest.KitManifestPost manifestPost,
+            List<KitProblem> problems) throws IOException {
+        List<KitPublicationDescriptor> publications = new ArrayList<>();
+        List<Path> networkDirs = new ArrayList<>();
+        try (var children = KitFiles.sortedChildren(postDir)) {
+            children.filter(Files::isDirectory).forEach(networkDirs::add);
+        }
+        for (Path networkDir : networkDirs) {
+            String folderName = networkDir.getFileName().toString();
+            Matcher matcher = NETWORK_FOLDER.matcher(folderName);
+            if (!matcher.matches()) {
+                problems.add(new KitProblem(
+                        KitProblemKind.UNKNOWN_FOLDER,
+                        KitFiles.relativePath(seriesRoot, networkDir),
+                        "Network folder name must match <order>-<kind>"));
+                continue;
+            }
+            int order = Integer.parseInt(matcher.group(1));
+            String suffix = matcher.group(2);
+            Optional<KitFolderKind> kind = KitFolderKind.fromSuffix(suffix);
+            if (kind.isEmpty()) {
+                problems.add(new KitProblem(
+                        KitProblemKind.UNKNOWN_FOLDER,
+                        KitFiles.relativePath(seriesRoot, networkDir),
+                        "Unknown network folder suffix: " + suffix));
+                continue;
+            }
+            LocalTime scheduled = manifestPublicationTime(manifestPost, folderName);
+            Boolean pubAi = manifestPublicationAi(manifestPost, folderName);
+            Optional<List<KitItemDescriptor>> items = parsePublication(
+                    seriesRoot,
+                    networkDir,
+                    kind.get(),
+                    problems);
+            if (items.isEmpty()) {
+                continue;
+            }
+            publications.add(new KitPublicationDescriptor(
+                    folderName,
+                    order,
+                    kind.get().format(),
+                    scheduled,
+                    pubAi,
+                    items.get()));
+        }
+        publications.sort(Comparator.comparingInt(KitPublicationDescriptor::folderOrder));
+        return publications;
+    }
+
+    private static LocalTime manifestPublicationTime(KitManifest.KitManifestPost manifestPost, String folderName) {
+        if (manifestPost == null || manifestPost.publications() == null) {
+            return null;
+        }
+        return manifestPost.publications().stream()
+                .filter(pub -> folderName.equals(pub.folder()))
+                .map(KitManifest.KitManifestPublication::at)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static Boolean manifestPublicationAi(KitManifest.KitManifestPost manifestPost, String folderName) {
+        if (manifestPost == null || manifestPost.publications() == null) {
+            return null;
+        }
+        return manifestPost.publications().stream()
+                .filter(pub -> folderName.equals(pub.folder()))
+                .map(KitManifest.KitManifestPublication::aiGenerated)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static Optional<List<KitItemDescriptor>> parsePublication(
+            Path seriesRoot,
+            Path networkDir,
+            KitFolderKind kind,
+            List<KitProblem> problems) throws IOException {
+        return switch (kind) {
+            case LINKEDIN_CAROUSEL -> parseLinkedInCarousel(seriesRoot, networkDir, problems);
+            case LINKEDIN_VIDEO -> parseSingleTextVideo(seriesRoot, networkDir, "post.txt", "video.mp4", problems);
+            case INSTAGRAM_CAROUSEL -> parseInstagramCarousel(seriesRoot, networkDir, problems);
+            case INSTAGRAM_REEL -> parseSingleTextVideo(seriesRoot, networkDir, "caption.txt", "reel.mp4", problems);
+            case YOUTUBE_SHORT -> parseYoutube(seriesRoot, networkDir, "short.mp4", true, problems);
+            case YOUTUBE -> parseYoutube(seriesRoot, networkDir, "video.mp4", false, problems);
+            case X_THREAD -> parseXThread(seriesRoot, networkDir, problems);
+            case X_POST -> parseXPost(seriesRoot, networkDir, problems);
+        };
+    }
+
+    private static Optional<List<KitItemDescriptor>> parseLinkedInCarousel(
+            Path seriesRoot,
+            Path dir,
+            List<KitProblem> problems) throws IOException {
+        Path postTxt = dir.resolve("post.txt");
+        Path pdf = dir.resolve("carousel.pdf");
+        Path titleTxt = dir.resolve("document-title.txt");
+        if (missing(seriesRoot, postTxt, pdf, titleTxt, problems)) {
+            return Optional.empty();
+        }
+        String title = KitFiles.readText(titleTxt);
+        String text = KitFiles.readText(postTxt);
+        KitMediaRef media = KitFiles.mediaRef(seriesRoot, pdf);
+        var item = new KitItemDescriptor(0, title, text, List.of(media));
+        return Optional.of(List.of(item));
+    }
+
+    private static Optional<List<KitItemDescriptor>> parseSingleTextVideo(
+            Path seriesRoot,
+            Path dir,
+            String textFile,
+            String videoFile,
+            List<KitProblem> problems) throws IOException {
+        Path textPath = dir.resolve(textFile);
+        Path videoPath = dir.resolve(videoFile);
+        if (missing(seriesRoot, textPath, videoPath, problems)) {
+            return Optional.empty();
+        }
+        String text = KitFiles.readText(textPath);
+        KitMediaRef media = KitFiles.mediaRef(seriesRoot, videoPath);
+        return Optional.of(List.of(new KitItemDescriptor(0, null, text, List.of(media))));
+    }
+
+    private static Optional<List<KitItemDescriptor>> parseInstagramCarousel(
+            Path seriesRoot,
+            Path dir,
+            List<KitProblem> problems) throws IOException {
+        Path caption = dir.resolve("caption.txt");
+        if (!Files.exists(caption)) {
+            problems.add(missingFile(seriesRoot, caption));
+            return Optional.empty();
+        }
+        List<Path> slides = new ArrayList<>();
+        try (var files = Files.list(dir)) {
+            files.filter(Files::isRegularFile)
+                    .filter(path -> SLIDE_FILE.matcher(path.getFileName().toString()).matches())
+                    .sorted(Comparator.comparingInt(KitScanner::slideOrder))
+                    .forEach(slides::add);
+        }
+        if (slides.isEmpty()) {
+            problems.add(new KitProblem(
+                    KitProblemKind.MISSING_FILE,
+                    KitFiles.relativePath(seriesRoot, dir),
+                    "INSTAGRAM_CAROUSEL needs slide-NN images"));
+            return Optional.empty();
+        }
+        for (int i = 0; i < slides.size(); i++) {
+            int expected = i + 1;
+            if (slideOrder(slides.get(i)) != expected) {
+                problems.add(new KitProblem(
+                        KitProblemKind.INVALID_LAYOUT,
+                        KitFiles.relativePath(seriesRoot, slides.get(i)),
+                        "Carousel slides must be numbered contiguously from slide-01"));
+                return Optional.empty();
+            }
+        }
+        String text = KitFiles.readText(caption);
+        List<KitMediaRef> media = new ArrayList<>();
+        for (Path slide : slides) {
+            media.add(KitFiles.mediaRef(seriesRoot, slide));
+        }
+        return Optional.of(List.of(new KitItemDescriptor(0, null, text, media)));
+    }
+
+    private static Optional<List<KitItemDescriptor>> parseYoutube(
+            Path seriesRoot,
+            Path dir,
+            String videoName,
+            boolean shortForm,
+            List<KitProblem> problems) throws IOException {
+        Path titleTxt = dir.resolve("title.txt");
+        Path descriptionTxt = dir.resolve("description.txt");
+        Path video = dir.resolve(videoName);
+        if (missing(seriesRoot, titleTxt, descriptionTxt, video, problems)) {
+            return Optional.empty();
+        }
+        String title = KitFiles.readText(titleTxt);
+        String text = KitFiles.readText(descriptionTxt);
+        List<KitMediaRef> media = new ArrayList<>();
+        media.add(KitFiles.mediaRef(seriesRoot, video));
+        if (!shortForm) {
+            try (var files = Files.list(dir)) {
+                files.filter(Files::isRegularFile)
+                        .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).startsWith("thumbnail."))
+                        .findFirst()
+                        .ifPresent(thumb -> {
+                            try {
+                                media.add(KitFiles.mediaRef(seriesRoot, thumb));
+                            } catch (IOException failure) {
+                                problems.add(new KitProblem(
+                                        KitProblemKind.PARSE_ERROR,
+                                        KitFiles.relativePath(seriesRoot, thumb),
+                                        failure.getMessage()));
+                            }
+                        });
+            }
+        }
+        return Optional.of(List.of(new KitItemDescriptor(0, title, text, List.copyOf(media))));
+    }
+
+    private static Optional<List<KitItemDescriptor>> parseXThread(
+            Path seriesRoot,
+            Path dir,
+            List<KitProblem> problems) throws IOException {
+        Map<Integer, List<Path>> groups = new HashMap<>();
+        try (var files = Files.list(dir)) {
+            files.filter(Files::isRegularFile).forEach(file -> {
+                String name = file.getFileName().toString();
+                Matcher matcher = NUMBERED_FILE.matcher(name);
+                if (matcher.matches()) {
+                    int position = Integer.parseInt(matcher.group(1)) - 1;
+                    groups.computeIfAbsent(position, ignored -> new ArrayList<>()).add(file);
+                }
+            });
+        }
+        if (groups.isEmpty()) {
+            problems.add(new KitProblem(
+                    KitProblemKind.MISSING_FILE,
+                    KitFiles.relativePath(seriesRoot, dir),
+                    "X thread needs numbered items such as 1-post.txt"));
+            return Optional.empty();
+        }
+        List<Integer> positions = groups.keySet().stream().sorted().toList();
+        for (int i = 0; i < positions.size(); i++) {
+            if (positions.get(i) != i) {
+                problems.add(new KitProblem(
+                        KitProblemKind.INVALID_LAYOUT,
+                        KitFiles.relativePath(seriesRoot, dir),
+                        "X thread numbering must be contiguous starting at 1"));
+                return Optional.empty();
+            }
+        }
+        List<KitItemDescriptor> items = new ArrayList<>();
+        for (int position : positions) {
+            List<Path> files = groups.get(position);
+            Path textFile = files.stream()
+                    .filter(path -> path.getFileName().toString().endsWith(".txt"))
+                    .findFirst()
+                    .orElse(null);
+            if (textFile == null) {
+                problems.add(new KitProblem(
+                        KitProblemKind.MISSING_FILE,
+                        KitFiles.relativePath(seriesRoot, dir),
+                        "X item " + (position + 1) + " needs a .txt file"));
+                return Optional.empty();
+            }
+            String text = KitFiles.readText(textFile);
+            List<KitMediaRef> media = new ArrayList<>();
+            for (Path file : files) {
+                if (file.equals(textFile)) {
+                    continue;
+                }
+                media.add(KitFiles.mediaRef(seriesRoot, file));
+            }
+            items.add(new KitItemDescriptor(position, null, text, media));
+        }
+        return Optional.of(items);
+    }
+
+    private static Optional<List<KitItemDescriptor>> parseXPost(
+            Path seriesRoot,
+            Path dir,
+            List<KitProblem> problems) throws IOException {
+        Path postTxt = dir.resolve("post.txt");
+        Path replyTxt = dir.resolve("reply.txt");
+        if (!Files.exists(postTxt)) {
+            problems.add(missingFile(seriesRoot, postTxt));
+            return Optional.empty();
+        }
+        String postText = KitFiles.readText(postTxt);
+        List<KitMediaRef> postMedia = new ArrayList<>();
+        try (var files = Files.list(dir)) {
+            files.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).startsWith("image."))
+                    .forEach(path -> {
+                        try {
+                            postMedia.add(KitFiles.mediaRef(seriesRoot, path));
+                        } catch (IOException failure) {
+                            problems.add(new KitProblem(
+                                    KitProblemKind.PARSE_ERROR,
+                                    KitFiles.relativePath(seriesRoot, path),
+                                    failure.getMessage()));
+                        }
+                    });
+        }
+        List<KitItemDescriptor> items = new ArrayList<>();
+        items.add(new KitItemDescriptor(0, null, postText, postMedia));
+        if (Files.exists(replyTxt)) {
+            items.add(new KitItemDescriptor(1, null, KitFiles.readText(replyTxt), List.of()));
+        }
+        return Optional.of(items);
+    }
+
+    private static boolean missing(Path seriesRoot, Path... paths) {
+        for (Path path : paths) {
+            if (!Files.exists(path)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean missing(Path seriesRoot, Path a, Path b, List<KitProblem> problems) {
+        boolean ok = true;
+        if (!Files.exists(a)) {
+            problems.add(missingFile(seriesRoot, a));
+            ok = false;
+        }
+        if (!Files.exists(b)) {
+            problems.add(missingFile(seriesRoot, b));
+            ok = false;
+        }
+        return !ok;
+    }
+
+    private static boolean missing(Path seriesRoot, Path a, Path b, Path c, List<KitProblem> problems) {
+        boolean missingAny = false;
+        if (!Files.exists(a)) {
+            problems.add(missingFile(seriesRoot, a));
+            missingAny = true;
+        }
+        if (!Files.exists(b)) {
+            problems.add(missingFile(seriesRoot, b));
+            missingAny = true;
+        }
+        if (!Files.exists(c)) {
+            problems.add(missingFile(seriesRoot, c));
+            missingAny = true;
+        }
+        return missingAny;
+    }
+
+    private static KitProblem missingFile(Path seriesRoot, Path file) {
+        return new KitProblem(
+                KitProblemKind.MISSING_FILE,
+                KitFiles.relativePath(seriesRoot, file),
+                "Required file is missing");
+    }
+
+    private static int slideOrder(Path slide) {
+        Matcher matcher = SLIDE_FILE.matcher(slide.getFileName().toString());
+        return matcher.matches() ? Integer.parseInt(matcher.group(1)) : Integer.MAX_VALUE;
+    }
+
+    private static String slugFromFolder(String folder) {
+        return folder.strip().toLowerCase(Locale.ROOT).replace(' ', '-');
+    }
+
+    private static String humanize(String value) {
+        String cleaned = value.replace('-', ' ').replace('_', ' ');
+        return cleaned.substring(0, 1).toUpperCase(Locale.ROOT) + cleaned.substring(1);
+    }
+}

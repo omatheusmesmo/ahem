@@ -19,6 +19,10 @@
             <artifactId>ahem-api</artifactId>
         </dependency>
         <dependency>
+            <groupId>dev.omatheusmesmo</groupId>
+            <artifactId>ahem-kit</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-rest</artifactId>
         </dependency>

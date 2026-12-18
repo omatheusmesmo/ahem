@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
@@ -24,6 +25,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationFormat;
  * Scriptable {@link PublisherPort} for {@link Network#X} in tests.
  */
 @ApplicationScoped
+@Priority(1)
 public class FakePublisher implements PublisherPort {
 
     private static final List<String> DEFAULT_PLAN = List.of("upload-media", "create-post", "reply-link");

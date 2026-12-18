@@ -1,6 +1,8 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -38,7 +40,7 @@ public class OAuthCallbackResource {
         String flash = "Connected " + account.handle() + " on " + NetworkClientSettings.slug(account.network());
         return Response
                 .seeOther(URI.create(
-                        "/ui/accounts?flash=" + java.net.URLEncoder.encode(flash, java.nio.charset.StandardCharsets.UTF_8)))
+                        "/ui/accounts?flash=" + URLEncoder.encode(flash, StandardCharsets.UTF_8)))
                 .build();
     }
 }

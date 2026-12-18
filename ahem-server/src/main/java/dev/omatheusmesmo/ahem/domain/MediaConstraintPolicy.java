@@ -26,7 +26,7 @@ public final class MediaConstraintPolicy {
     private static Map<PublicationFormat, MediaConstraints> buildDefaults() {
         Map<PublicationFormat, MediaConstraints> map = new EnumMap<>(PublicationFormat.class);
         map.put(PublicationFormat.X_THREAD, new MediaConstraints(
-                512 * MB, Set.of("image/png", "image/jpeg", "video/mp4"), null, null, null, 140_000L, 4));
+                512 * MB, Set.of("image/png", "image/jpeg", "video/mp4"), null, null, 0L, 1_200_000L, 4));
         map.put(PublicationFormat.LINKEDIN_DOCUMENT, new MediaConstraints(
                 100 * MB, Set.of("application/pdf"), null, null, null, null, 1));
         map.put(PublicationFormat.LINKEDIN_VIDEO, new MediaConstraints(

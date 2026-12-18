@@ -14,6 +14,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 import jakarta.transaction.Transactional.TxType;
 
+import dev.omatheusmesmo.ahem.application.network.x.XBudgetGuard;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
@@ -40,10 +41,11 @@ class PublicationStepTransactions {
     private final ApprovalConfig approvalConfig;
     private final PublishingCapsConfig capsConfig;
     private final Clock clock;
+    private final XBudgetGuard xBudgetGuard;
 
     PublicationStepTransactions(PublicationRepository publications, PublicationStepRepository steps,
             PublicationClaimRepository claims, PublisherRegistry publishers, SchedulerConfig schedulerConfig,
-            ApprovalConfig approvalConfig, PublishingCapsConfig capsConfig, Clock clock) {
+            ApprovalConfig approvalConfig, PublishingCapsConfig capsConfig, XBudgetGuard xBudgetGuard, Clock clock) {
         this.publications = publications;
         this.steps = steps;
         this.claims = claims;
@@ -51,6 +53,7 @@ class PublicationStepTransactions {
         this.schedulerConfig = schedulerConfig;
         this.approvalConfig = approvalConfig;
         this.capsConfig = capsConfig;
+        this.xBudgetGuard = xBudgetGuard;
         this.clock = clock;
     }
 
@@ -99,6 +102,17 @@ class PublicationStepTransactions {
                 transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.PUBLISHING,
                         PublicationStatus.NEEDS_ATTENTION, now));
                 return new PreparedRun(null, List.of(), List.copyOf(transitions));
+            }
+
+            if (publication.network() == Network.X) {
+                Optional<String> budgetExceeded = xBudgetGuard.budgetExceededReason(publication);
+                if (budgetExceeded.isPresent()) {
+                    publication = publications.save(publication.needsAttention(budgetExceeded.get(), now));
+                    claims.releaseLease(publicationId);
+                    transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.PUBLISHING,
+                            PublicationStatus.NEEDS_ATTENTION, now));
+                    return new PreparedRun(null, List.of(), List.copyOf(transitions));
+                }
             }
 
             Optional<PublisherPort> publisher = publishers.find(publication.network(), publication.format());

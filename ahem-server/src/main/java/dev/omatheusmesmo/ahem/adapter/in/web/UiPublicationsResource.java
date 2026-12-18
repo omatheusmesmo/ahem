@@ -1,5 +1,8 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,6 +14,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -92,7 +96,7 @@ public class UiPublicationsResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance bulkConfirmPreview(@FormParam("id") List<String> ids, @FormParam("csrf-token") String token) {
         if (!csrf.valid(routingContext, token)) {
-            throw new jakarta.ws.rs.WebApplicationException(
+            throw new WebApplicationException(
                     UiWebFlash.redirect("/ui/error?message=Invalid%20request", null));
         }
         return renderBulkConfirm(ids, null, false);
@@ -118,8 +122,8 @@ public class UiPublicationsResource {
                     .map(id -> "id=" + id)
                     .reduce((a, b) -> a + "&" + b)
                     .orElse("");
-            String flash = java.net.URLEncoder.encode(violation.getMessage(), java.nio.charset.StandardCharsets.UTF_8);
-            return Response.seeOther(java.net.URI.create("/ui/publications/bulk-confirm?"
+            String flash = URLEncoder.encode(violation.getMessage(), StandardCharsets.UTF_8);
+            return Response.seeOther(URI.create("/ui/publications/bulk-confirm?"
                     + query
                     + "&calendarBlocked=true&flash="
                     + flash)).build();

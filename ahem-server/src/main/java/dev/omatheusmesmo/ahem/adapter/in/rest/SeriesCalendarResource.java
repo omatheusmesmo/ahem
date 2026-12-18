@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
@@ -45,7 +46,7 @@ public class SeriesCalendarResource {
             @QueryParam("to") LocalDate to) {
         CalendarService.CalendarView view = calendarService.calendar(slug, from, to);
         List<CalendarDayResponse> days = new ArrayList<>();
-        for (Map.Entry<LocalDate, List<java.util.UUID>> entry : view.days().entrySet()) {
+        for (Map.Entry<LocalDate, List<UUID>> entry : view.days().entrySet()) {
             days.add(new CalendarDayResponse(entry.getKey(), entry.getValue()));
         }
         return new CalendarResponse(days, toResponses(view.findings()));

@@ -3,7 +3,6 @@ package dev.omatheusmesmo.ahem.application.oauth;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,7 +20,6 @@ import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
-import io.quarkus.arc.All;
 
 /**
  * Manages connected social accounts, atomic persistence of their credentials, and credential health
@@ -39,16 +37,12 @@ public class AccountService {
     public AccountService(
             SocialAccountRepository accounts,
             CredentialVault vault,
-            @All List<OAuthProviderPort> providers,
+            OAuthProviderIndex providers,
             OAuthConfig config,
             Clock clock) {
         this.accounts = accounts;
         this.vault = vault;
-        Map<Network, OAuthProviderPort> byNetwork = new EnumMap<>(Network.class);
-        for (OAuthProviderPort provider : providers) {
-            byNetwork.put(provider.network(), provider);
-        }
-        this.providers = Map.copyOf(byNetwork);
+        this.providers = providers.all();
         this.config = config;
         this.clock = clock;
     }

@@ -188,7 +188,8 @@ class CoreSchemaPersistenceTest {
         return new Publication(publication.id(), publication.postId(), publication.accountId(),
                 publication.network(), publication.format(), publication.status(), publication.scheduledAt(),
                 publication.approvedAt(), publication.publishedAt(), publication.externalId(),
-                publication.permalink(), publication.failureReason(), publication.aiGenerated(), items,
+                publication.permalink(), publication.failureReason(), publication.aiGenerated(),
+                publication.estimatedCostUsd(), items,
                 publication.version(), publication.createdAt(), NOW.plusSeconds(10));
     }
 

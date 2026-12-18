@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.content;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -165,7 +166,7 @@ public class PublicationValidator {
     private final class ArrayListAssets {
 
         List<MediaAsset> resolveAndValidate(List<PublicationItem> items, MediaConstraints constraints) {
-            List<MediaAsset> primaryAssets = new java.util.ArrayList<>();
+            List<MediaAsset> primaryAssets = new ArrayList<>();
             for (PublicationItem item : items) {
                 int thumbnails = 0;
                 for (PublicationItemMedia attachment : item.media()) {

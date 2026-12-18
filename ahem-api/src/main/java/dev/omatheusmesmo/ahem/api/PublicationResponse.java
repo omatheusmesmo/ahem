@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.api;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -21,6 +22,7 @@ public record PublicationResponse(
         String permalink,
         String failureReason,
         boolean aiGenerated,
+        BigDecimal estimatedCostUsd,
         long version,
         Instant createdAt,
         Instant updatedAt,

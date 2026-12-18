@@ -16,6 +16,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.network.x.XCostEstimator;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Cursor;
@@ -24,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationRepository.SearchPage;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
@@ -44,9 +46,11 @@ public class PublicationService {
     private final PublicationValidator validator;
     private final CalendarService calendar;
     private final Clock clock;
+    private final XCostEstimator xCostEstimator;
 
     PublicationService(PublicationRepository publications, PublicationStepRepository steps, PostRepository posts,
-            SeriesRepository seriesRepository, PublicationValidator validator, CalendarService calendar, Clock clock) {
+            SeriesRepository seriesRepository, PublicationValidator validator, CalendarService calendar, Clock clock,
+            XCostEstimator xCostEstimator) {
         this.publications = publications;
         this.steps = steps;
         this.posts = posts;
@@ -54,6 +58,7 @@ public class PublicationService {
         this.validator = validator;
         this.calendar = calendar;
         this.clock = clock;
+        this.xCostEstimator = xCostEstimator;
     }
 
     @Transactional
@@ -69,6 +74,7 @@ public class PublicationService {
         if (scheduledAt != null) {
             draft = draft.scheduledFor(scheduledAt, now);
         }
+        draft = withXEstimatedCost(draft, items, now);
         Publication saved = publications.save(draft);
         return new PublicationDetail(saved, List.of());
     }
@@ -106,6 +112,11 @@ public class PublicationService {
         }
         if (aiGenerated != null) {
             updated = updated.withAiGenerated(aiGenerated, now);
+        }
+        if (items != null) {
+            updated = withXEstimatedCost(updated, items, now);
+        } else {
+            updated = withXEstimatedCost(updated, updated.items(), now);
         }
         try {
             Publication saved = publications.save(updated);
@@ -245,6 +256,13 @@ public class PublicationService {
     }
 
     private record OptionalPostZone(ZoneId zone) {
+    }
+
+    private Publication withXEstimatedCost(Publication publication, List<PublicationItem> items, Instant now) {
+        if (publication.network() != Network.X) {
+            return publication;
+        }
+        return publication.withEstimatedCost(xCostEstimator.estimateThread(items), now);
     }
 
     public record PublicationDetail(Publication publication, List<PublicationStep> steps) {

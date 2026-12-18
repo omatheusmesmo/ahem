@@ -1,0 +1,53 @@
+package dev.omatheusmesmo.ahem.adapter.out.network.x;
+
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.FormParam;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+
+import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+@RegisterRestClient(configKey = "x-api")
+@Path("/2")
+public interface XOAuthApiClient {
+
+    @POST
+    @Path("/oauth2/token")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    TokenResponse token(
+            @FormParam("grant_type") String grantType,
+            @FormParam("code") String code,
+            @FormParam("code_verifier") String codeVerifier,
+            @FormParam("redirect_uri") String redirectUri,
+            @FormParam("client_id") String clientId,
+            @FormParam("client_secret") String clientSecret,
+            @FormParam("refresh_token") String refreshToken);
+
+    @GET
+    @Path("/users/me")
+    @Produces(MediaType.APPLICATION_JSON)
+    UserMeResponse usersMe(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("user.fields") String userFields);
+
+    record TokenResponse(
+            @JsonProperty("access_token") String accessToken,
+            @JsonProperty("expires_in") Long expiresIn,
+            @JsonProperty("refresh_token") String refreshToken,
+            @JsonProperty("refresh_token_expires_in") Long refreshTokenExpiresIn) {
+    }
+
+    record UserMeResponse(UserData data) {
+    }
+
+    record UserData(String id, String username, String name) {
+    }
+}

@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,6 +23,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
@@ -234,6 +236,31 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }
 
+    @Override
+    @Transactional
+    public BigDecimal sumEstimatedCostUsdForNetworkMonth(Network network, Instant monthStart, Instant monthEnd,
+            UUID excludePublicationId) {
+        StringBuilder jpql = new StringBuilder("""
+                select coalesce(sum(p.estimatedCostUsd), 0) from PublicationEntity p
+                where p.network = :network
+                  and p.status <> :cancelled
+                  and p.createdAt >= :from
+                  and p.createdAt < :to
+                """);
+        if (excludePublicationId != null) {
+            jpql.append(" and p.id <> :excludeId");
+        }
+        TypedQuery<BigDecimal> query = entityManager.createQuery(jpql.toString(), BigDecimal.class);
+        query.setParameter("network", network);
+        query.setParameter("cancelled", PublicationStatus.CANCELLED);
+        query.setParameter("from", monthStart);
+        query.setParameter("to", monthEnd);
+        if (excludePublicationId != null) {
+            query.setParameter("excludeId", excludePublicationId);
+        }
+        return query.getSingleResult();
+    }
+
     private static void copy(Publication publication, PublicationEntity entity) {
         entity.postId = publication.postId();
         entity.accountId = publication.accountId();
@@ -247,6 +274,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         entity.permalink = publication.permalink();
         entity.failureReason = publication.failureReason();
         entity.aiGenerated = publication.aiGenerated();
+        entity.estimatedCostUsd = publication.estimatedCostUsd();
         entity.updatedAt = publication.updatedAt();
         copyItems(publication, entity);
     }
@@ -291,7 +319,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
                 }).toList();
         return new Publication(entity.id, entity.postId, entity.accountId, entity.network, entity.format,
                 entity.status, entity.scheduledAt, entity.approvedAt, entity.publishedAt, entity.externalId,
-                entity.permalink, entity.failureReason, entity.aiGenerated, items, entity.version, entity.createdAt,
-                entity.updatedAt);
+                entity.permalink, entity.failureReason, entity.aiGenerated, entity.estimatedCostUsd, items,
+                entity.version, entity.createdAt, entity.updatedAt);
     }
 }

@@ -1,5 +1,8 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +16,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -72,7 +76,7 @@ public class UiPublicationResource {
     public TemplateInstance edit(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
         DetailPage page = views.detail(id, UiWebRoles.admin());
         if (!page.canEdit()) {
-            throw new jakarta.ws.rs.WebApplicationException(
+            throw new WebApplicationException(
                     UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited."));
         }
         TemplateInstance rendered = publicationEdit
@@ -148,7 +152,7 @@ public class UiPublicationResource {
         } catch (CalendarViolationException violation) {
             if ("approve".equals(action) && !forced) {
                 String message = encodeFlash(violation.getMessage());
-                return Response.seeOther(java.net.URI.create("/ui/publication/confirm?id="
+                return Response.seeOther(URI.create("/ui/publication/confirm?id="
                         + id
                         + "&action=approve&flash="
                         + message)).build();
@@ -198,7 +202,7 @@ public class UiPublicationResource {
     }
 
     private static String encodeFlash(String value) {
-        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private static String blankToNull(String value) {

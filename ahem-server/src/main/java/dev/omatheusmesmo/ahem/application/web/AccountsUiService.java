@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -72,7 +73,7 @@ public class AccountsUiService {
     }
 
     public record AccountCard(
-            java.util.UUID id,
+            UUID id,
             String handle,
             String displayName,
             String accountStatus,

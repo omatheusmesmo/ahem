@@ -31,6 +31,8 @@ public interface PublicationRepository {
 
     List<Publication> findScheduledForBulkApprove(String seriesSlug, Instant from, Instant to, int limit);
 
+    List<Publication> findScheduledBySeries(String seriesSlug, Instant from, Instant to);
+
     record Filter(
             PublicationStatus status,
             Network network,

@@ -19,4 +19,6 @@ public interface PostRepository {
     List<Post> findBySeries(UUID seriesId, PageRequest page);
 
     Optional<Post> findBySeriesAndOrdinal(UUID seriesId, int ordinal);
+
+    List<Post> listAllBySeries(UUID seriesId);
 }

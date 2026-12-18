@@ -152,8 +152,10 @@ public class PublicationResource {
     @POST
     @Path("/{id}/approve")
     @RolesAllowed(Roles.APPROVER)
-    public RestResponse<PublicationResponse> approve(@PathParam("id") UUID id) {
-        return withEtag(RestResponse.Status.OK, publicationService.approve(id));
+    public RestResponse<PublicationResponse> approve(
+            @PathParam("id") UUID id,
+            @QueryParam("force") @DefaultValue("false") boolean force) {
+        return withEtag(RestResponse.Status.OK, publicationService.approve(id, force));
     }
 
     @POST
@@ -191,7 +193,8 @@ public class PublicationResource {
     public RestResponse<BulkApproveResponse> bulkApprove(@Valid BulkApproveRequest request) {
         Instant from = request.from() == null ? null : request.from().toInstant();
         Instant to = request.to() == null ? null : request.to().toInstant();
-        List<UUID> approved = publicationService.bulkApprove(request.ids(), request.series(), from, to);
+        boolean force = Boolean.TRUE.equals(request.force());
+        List<UUID> approved = publicationService.bulkApprove(request.ids(), request.series(), from, to, force);
         return RestResponse.ok(new BulkApproveResponse(approved, approved.size()));
     }
 

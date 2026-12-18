@@ -42,15 +42,17 @@ public class PublicationService {
     private final PostRepository posts;
     private final SeriesRepository seriesRepository;
     private final PublicationValidator validator;
+    private final CalendarService calendar;
     private final Clock clock;
 
     PublicationService(PublicationRepository publications, PublicationStepRepository steps, PostRepository posts,
-            SeriesRepository seriesRepository, PublicationValidator validator, Clock clock) {
+            SeriesRepository seriesRepository, PublicationValidator validator, CalendarService calendar, Clock clock) {
         this.publications = publications;
         this.steps = steps;
         this.posts = posts;
         this.seriesRepository = seriesRepository;
         this.validator = validator;
+        this.calendar = calendar;
         this.clock = clock;
     }
 
@@ -129,8 +131,9 @@ public class PublicationService {
     }
 
     @Transactional
-    public PublicationDetail approve(UUID id) {
+    public PublicationDetail approve(UUID id, boolean force) {
         Publication current = requirePublication(id);
+        calendar.assertApprovable(current, force);
         Instant now = clock.instant();
         Publication saved = publications.save(current.transitionTo(PublicationStatus.APPROVED, now));
         return new PublicationDetail(saved, steps.findByPublication(id));
@@ -170,7 +173,7 @@ public class PublicationService {
     }
 
     @Transactional
-    public List<UUID> bulkApprove(List<UUID> ids, String seriesSlug, Instant from, Instant to) {
+    public List<UUID> bulkApprove(List<UUID> ids, String seriesSlug, Instant from, Instant to, boolean force) {
         boolean hasIds = ids != null && !ids.isEmpty();
         boolean hasSeries = seriesSlug != null && !seriesSlug.isBlank();
         if (hasIds == hasSeries) {
@@ -181,6 +184,7 @@ public class PublicationService {
         if (hasIds) {
             for (UUID id : ids) {
                 Publication current = requirePublication(id);
+                calendar.assertApprovable(current, force);
                 Publication saved = publications.save(current.transitionTo(PublicationStatus.APPROVED, now));
                 approvedIds.add(saved.id());
             }
@@ -189,6 +193,9 @@ public class PublicationService {
         seriesRepository.findBySlug(seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
         List<Publication> candidates = publications.findScheduledForBulkApprove(seriesSlug, from, to, BULK_APPROVE_LIMIT);
+        calendar.assertSeriesBulkApprovable(seriesSlug,
+                candidates.stream().map(Publication::id).toList(),
+                force);
         for (Publication candidate : candidates) {
             Publication saved = publications.save(candidate.transitionTo(PublicationStatus.APPROVED, now));
             approvedIds.add(saved.id());

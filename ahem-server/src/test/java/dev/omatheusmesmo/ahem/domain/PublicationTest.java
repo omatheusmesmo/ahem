@@ -37,7 +37,7 @@ class PublicationTest {
     private static final Map<PublicationStatus, Set<PublicationStatus>> ALLOWED = Map.of(
             DRAFT, EnumSet.of(SCHEDULED, CANCELLED),
             SCHEDULED, EnumSet.of(APPROVED, CANCELLED),
-            APPROVED, EnumSet.of(PUBLISHING, CANCELLED),
+            APPROVED, EnumSet.of(SCHEDULED, PUBLISHING, CANCELLED),
             PUBLISHING, EnumSet.of(PUBLISHED, FAILED, NEEDS_ATTENTION),
             FAILED, EnumSet.of(APPROVED),
             PUBLISHED, EnumSet.noneOf(PublicationStatus.class),
@@ -90,7 +90,7 @@ class PublicationTest {
         int statuses = PublicationStatus.values().length;
 
         assertEquals(statuses * statuses, allowedTransitions().count() + rejectedTransitions().count());
-        assertEquals(10, allowedTransitions().count());
+        assertEquals(11, allowedTransitions().count());
     }
 
     @Test

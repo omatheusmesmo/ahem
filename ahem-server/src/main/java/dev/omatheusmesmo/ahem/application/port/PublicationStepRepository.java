@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -12,4 +13,6 @@ public interface PublicationStepRepository {
     PublicationStep save(PublicationStep step);
 
     void saveAll(List<PublicationStep> steps);
+
+    void resetFailedSteps(UUID publicationId, Instant now);
 }

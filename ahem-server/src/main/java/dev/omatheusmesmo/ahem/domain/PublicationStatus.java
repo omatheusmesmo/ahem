@@ -22,7 +22,7 @@ public enum PublicationStatus {
         return switch (this) {
             case DRAFT -> Set.of(SCHEDULED, CANCELLED);
             case SCHEDULED -> Set.of(APPROVED, CANCELLED);
-            case APPROVED -> Set.of(PUBLISHING, CANCELLED);
+            case APPROVED -> Set.of(SCHEDULED, PUBLISHING, CANCELLED);
             case PUBLISHING -> Set.of(PUBLISHED, FAILED, NEEDS_ATTENTION);
             case FAILED -> Set.of(APPROVED);
             case PUBLISHED, NEEDS_ATTENTION, CANCELLED -> Set.of();

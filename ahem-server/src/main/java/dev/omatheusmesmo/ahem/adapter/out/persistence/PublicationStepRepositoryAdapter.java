@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -8,6 +9,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
+import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 import io.quarkus.panache.common.Sort;
 
 @ApplicationScoped
@@ -44,6 +46,21 @@ class PublicationStepRepositoryAdapter implements PublicationStepRepository {
     public void saveAll(List<PublicationStep> items) {
         for (PublicationStep step : items) {
             save(step);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void resetFailedSteps(UUID publicationId, Instant now) {
+        List<PublicationStepEntity> failed = steps.find("publicationId = ?1 and status = ?2",
+                publicationId, PublicationStepStatus.FAILED).list();
+        for (PublicationStepEntity entity : failed) {
+            entity.status = PublicationStepStatus.PENDING;
+            entity.attempts = 0;
+            entity.waitCount = 0;
+            entity.nextAttemptAt = null;
+            entity.lastError = null;
+            entity.updatedAt = now;
         }
     }
 

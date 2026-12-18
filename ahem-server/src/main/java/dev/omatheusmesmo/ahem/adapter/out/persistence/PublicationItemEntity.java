@@ -1,8 +1,12 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -30,4 +34,8 @@ public class PublicationItemEntity extends PanacheEntityBase {
 
     @Column(nullable = false, columnDefinition = "text")
     public String text;
+
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "publication_item_media", joinColumns = @JoinColumn(name = "item_id"))
+    public List<PublicationItemMediaEmbeddable> media = new ArrayList<>();
 }

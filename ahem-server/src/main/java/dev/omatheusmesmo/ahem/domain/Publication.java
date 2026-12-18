@@ -72,11 +72,41 @@ public record Publication(
         if (target == PublicationStatus.SCHEDULED && scheduledAt == null) {
             throw new DomainException("A publication needs a scheduled time before it can be scheduled");
         }
-        Instant approved = target == PublicationStatus.APPROVED ? now : approvedAt;
+        Instant approved = switch (target) {
+            case APPROVED -> now;
+            case SCHEDULED -> null;
+            default -> approvedAt;
+        };
         Instant published = target == PublicationStatus.PUBLISHED ? now : publishedAt;
         String failure = target == PublicationStatus.APPROVED ? null : failureReason;
         return new Publication(id, postId, accountId, network, format, target, scheduledAt, approved, published,
                 externalId, permalink, failure, aiGenerated, items, version, createdAt, now);
+    }
+
+    public Publication withItems(List<PublicationItem> updatedItems, Instant now) {
+        requireEditable("Items");
+        return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
+                externalId, permalink, failureReason, aiGenerated, updatedItems, version, createdAt, now);
+    }
+
+    public Publication publishNow(Instant now) {
+        return switch (status) {
+            case DRAFT -> scheduledFor(now, now).transitionTo(PublicationStatus.SCHEDULED, now)
+                    .transitionTo(PublicationStatus.APPROVED, now);
+            case SCHEDULED -> scheduledFor(now, now).transitionTo(PublicationStatus.APPROVED, now);
+            case APPROVED -> new Publication(id, postId, accountId, network, format, PublicationStatus.APPROVED, now,
+                    approvedAt != null ? approvedAt : now, publishedAt, externalId, permalink, failureReason,
+                    aiGenerated, items, version, createdAt, now);
+            default -> throw new IllegalStatusTransitionException(status, PublicationStatus.APPROVED);
+        };
+    }
+
+    public Publication retry(Instant now) {
+        Publication approved = transitionTo(PublicationStatus.APPROVED, now);
+        return new Publication(approved.id(), approved.postId(), approved.accountId(), approved.network(),
+                approved.format(), approved.status(), now, approved.approvedAt(), approved.publishedAt(),
+                approved.externalId(), approved.permalink(), approved.failureReason(), approved.aiGenerated(),
+                approved.items(), approved.version(), approved.createdAt(), now);
     }
 
     public Publication scheduledFor(Instant slot, Instant now) {

@@ -2,10 +2,12 @@ package dev.omatheusmesmo.ahem.adapter.out.network.x;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -161,7 +163,7 @@ public class XPublisher implements PublisherPort {
             long seconds = outcome.processingInfo().checkAfterSecs() == null
                     ? 5L
                     : outcome.processingInfo().checkAfterSecs();
-            return new StepResult.Wait(java.time.Duration.ofSeconds(seconds), processingState(outcome.mediaId()));
+            return new StepResult.Wait(Duration.ofSeconds(seconds), processingState(outcome.mediaId()));
         }
         return StepResult.Done.of(outcome.mediaId());
     }
@@ -178,7 +180,7 @@ public class XPublisher implements PublisherPort {
                 return new StepResult.Fatal(reason);
             }
             long seconds = info.checkAfterSecs() == null ? 5L : info.checkAfterSecs();
-            return new StepResult.Wait(java.time.Duration.ofSeconds(seconds),
+            return new StepResult.Wait(Duration.ofSeconds(seconds),
                     state != null ? state : processingState(mediaId));
         });
         return polled;
@@ -326,7 +328,7 @@ public class XPublisher implements PublisherPort {
     }
 
     private static void writeSegment(FileChannel channel, long offset, int length, Path target) throws IOException {
-        try (var output = java.nio.channels.Channels.newChannel(Files.newOutputStream(target))) {
+        try (var output = Channels.newChannel(Files.newOutputStream(target))) {
             long transferred = 0;
             while (transferred < length) {
                 transferred += channel.transferTo(offset + transferred, length - transferred, output);

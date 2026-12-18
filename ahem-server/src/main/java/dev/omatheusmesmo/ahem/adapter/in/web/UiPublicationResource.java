@@ -1,5 +1,8 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -148,7 +151,7 @@ public class UiPublicationResource {
         } catch (CalendarViolationException violation) {
             if ("approve".equals(action) && !forced) {
                 String message = encodeFlash(violation.getMessage());
-                return Response.seeOther(java.net.URI.create("/ui/publication/confirm?id="
+                return Response.seeOther(URI.create("/ui/publication/confirm?id="
                         + id
                         + "&action=approve&flash="
                         + message)).build();
@@ -198,7 +201,7 @@ public class UiPublicationResource {
     }
 
     private static String encodeFlash(String value) {
-        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private static String blankToNull(String value) {

@@ -1,5 +1,8 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -118,8 +121,8 @@ public class UiPublicationsResource {
                     .map(id -> "id=" + id)
                     .reduce((a, b) -> a + "&" + b)
                     .orElse("");
-            String flash = java.net.URLEncoder.encode(violation.getMessage(), java.nio.charset.StandardCharsets.UTF_8);
-            return Response.seeOther(java.net.URI.create("/ui/publications/bulk-confirm?"
+            String flash = URLEncoder.encode(violation.getMessage(), StandardCharsets.UTF_8);
+            return Response.seeOther(URI.create("/ui/publications/bulk-confirm?"
                     + query
                     + "&calendarBlocked=true&flash="
                     + flash)).build();

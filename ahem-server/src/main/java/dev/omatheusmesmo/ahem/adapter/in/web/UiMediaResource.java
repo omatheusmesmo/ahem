@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 
@@ -36,7 +37,7 @@ public class UiMediaResource {
     public RestResponse<StreamingOutput> content(@PathParam("id") UUID id) throws IOException {
         MediaContent resolved = mediaService.resolveContent(id)
                 .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
-        java.nio.file.Path file = resolved.file();
+        Path file = resolved.file();
         long totalSize = Files.size(file);
         StreamingOutput output = streamRange(file, 0, totalSize);
         return RestResponse.ResponseBuilder.ok(output)
@@ -45,7 +46,7 @@ public class UiMediaResource {
                 .build();
     }
 
-    private static StreamingOutput streamRange(java.nio.file.Path file, long start, long length) {
+    private static StreamingOutput streamRange(Path file, long start, long length) {
         return (OutputStream output) -> {
             byte[] buffer = new byte[STREAM_CHUNK_SIZE];
             ByteBuffer byteBuffer = ByteBuffer.wrap(buffer);

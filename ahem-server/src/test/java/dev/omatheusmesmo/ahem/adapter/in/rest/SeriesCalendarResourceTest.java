@@ -9,6 +9,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +50,7 @@ class SeriesCalendarResourceTest {
                 .then().statusCode(201)
                 .extract().path("id"));
 
-        ZonedDateTime day = ZonedDateTime.of(2027, 7, 1, 10, 0, 0, 0, java.time.ZoneId.of("America/Sao_Paulo"));
+        ZonedDateTime day = ZonedDateTime.of(2027, 7, 1, 10, 0, 0, 0, ZoneId.of("America/Sao_Paulo"));
         UUID pub1 = createScheduledX(editorKey, postId, xAccount, "First", day.toInstant());
         UUID pub2 = createScheduledX(editorKey, postId, xAccount, "Second", day.plusHours(2).toInstant());
 

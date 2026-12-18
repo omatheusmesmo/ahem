@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.content;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,8 +29,6 @@ public class PublicationValidator {
     private static final int INSTAGRAM_MAX_TEXT = 2200;
     private static final int YOUTUBE_MAX_TITLE = 100;
     private static final int YOUTUBE_MAX_DESCRIPTION = 5000;
-    private static final long X_IMAGE_MAX_BYTES = 5L * 1024L * 1024L;
-    private static final long X_VIDEO_MAX_BYTES = 512L * 1024L * 1024L;
 
     private final SocialAccountRepository accounts;
     private final PostRepository posts;
@@ -90,7 +89,6 @@ public class PublicationValidator {
     }
 
     private void validateXThread(List<PublicationItem> items) {
-        int videoItems = 0;
         for (PublicationItem item : items) {
             if (item.text().isBlank() && item.media().isEmpty()) {
                 throw new DomainException("X thread item at position " + item.position() + " cannot be empty");
@@ -103,32 +101,6 @@ public class PublicationValidator {
             if (item.media().size() > 4) {
                 throw new DomainException("X item at position " + item.position() + " allows at most 4 media items");
             }
-            boolean itemVideo = false;
-            for (PublicationItemMedia mediaRef : item.media()) {
-                MediaAsset asset = mediaAssets.findById(mediaRef.mediaAssetId())
-                        .orElseThrow(() -> new ResourceNotFoundException("There is no media asset "
-                                + mediaRef.mediaAssetId()));
-                if ("video/mp4".equals(asset.contentType())) {
-                    if (asset.sizeBytes() > X_VIDEO_MAX_BYTES) {
-                        throw new DomainException("X video exceeds " + X_VIDEO_MAX_BYTES + " bytes");
-                    }
-                    itemVideo = true;
-                } else if ("image/png".equals(asset.contentType()) || "image/jpeg".equals(asset.contentType())) {
-                    if (asset.sizeBytes() > X_IMAGE_MAX_BYTES) {
-                        throw new DomainException("X image exceeds " + X_IMAGE_MAX_BYTES + " bytes");
-                    }
-                }
-            }
-            if (itemVideo && item.media().size() > 1) {
-                throw new DomainException("X item at position " + item.position()
-                        + " cannot mix video with other media");
-            }
-            if (itemVideo) {
-                videoItems++;
-            }
-        }
-        if (videoItems > 1) {
-            throw new DomainException("X thread allows at most one video across all items");
         }
     }
 
@@ -194,7 +166,7 @@ public class PublicationValidator {
     private final class ArrayListAssets {
 
         List<MediaAsset> resolveAndValidate(List<PublicationItem> items, MediaConstraints constraints) {
-            List<MediaAsset> primaryAssets = new java.util.ArrayList<>();
+            List<MediaAsset> primaryAssets = new ArrayList<>();
             for (PublicationItem item : items) {
                 int thumbnails = 0;
                 for (PublicationItemMedia attachment : item.media()) {

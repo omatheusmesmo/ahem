@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public final class CalendarValidator {
@@ -49,7 +50,7 @@ public final class CalendarValidator {
             List<CalendarFinding> findings,
             CalendarEvaluationPolicy policy,
             CalendarRule rule,
-            java.util.function.Supplier<List<CalendarFinding>> checker) {
+            Supplier<List<CalendarFinding>> checker) {
         FindingSeverity severity = policy.severityFor(rule);
         if (severity == null) {
             return;

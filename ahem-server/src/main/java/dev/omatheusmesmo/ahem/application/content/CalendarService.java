@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.application.content;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -211,7 +212,7 @@ public class CalendarService {
                 .orElse(null);
     }
 
-    private static java.time.LocalTime slotTime(PublicationFormat format, CalendarEvaluationPolicy policy) {
+    private static LocalTime slotTime(PublicationFormat format, CalendarEvaluationPolicy policy) {
         Network network = format.network();
         if (format == PublicationFormat.YOUTUBE_SHORT || format == PublicationFormat.YOUTUBE_VIDEO) {
             return policy.defaultSlots().get(Network.YOUTUBE);

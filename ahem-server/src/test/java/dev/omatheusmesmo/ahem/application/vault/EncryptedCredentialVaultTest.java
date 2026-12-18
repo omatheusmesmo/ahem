@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,8 +71,8 @@ class EncryptedCredentialVaultTest {
 
         EncryptedCredential second = rows.only();
         assertEquals(first.id(), second.id());
-        assertFalse(java.util.Arrays.equals(first.nonce(), second.nonce()));
-        assertFalse(java.util.Arrays.equals(first.ciphertext(), second.ciphertext()));
+        assertFalse(Arrays.equals(first.nonce(), second.nonce()));
+        assertFalse(Arrays.equals(first.ciphertext(), second.ciphertext()));
         assertEquals(null, vault.read(account, CredentialKind.ACCESS_TOKEN).orElseThrow().expiresAt());
     }
 

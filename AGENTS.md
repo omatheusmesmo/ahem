@@ -74,6 +74,7 @@ The `domain` and `application` packages never import adapter packages. Adapters 
 - Bean Validation at the API layer.
 - Configuration through `@ConfigMapping` interfaces, not scattered `@ConfigProperty` fields.
 - No `//` comments. Javadoc only where behaviour is not obvious. Prefer clear names and small methods.
+- No fully qualified class names in source: use `import` and simple names (`URI`, not `java.net.URI`).
 - No em dashes or en dashes in any prose (code, docs, commits, PRs). Use hyphens, colons or parentheses.
 
 ## Native image rules

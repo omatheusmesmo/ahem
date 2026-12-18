@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -68,6 +69,15 @@ class PublicationRepositoryAdapter implements PublicationRepository {
     @Transactional
     public Optional<Publication> findById(UUID id) {
         return publications.findByIdOptional(id).map(PublicationRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public List<Publication> findByIds(Collection<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return publications.list("id in ?1", ids).stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }
 
     @Override

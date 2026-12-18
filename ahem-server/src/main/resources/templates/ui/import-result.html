@@ -1,0 +1,39 @@
+{#include ui/layout title='Import preview' active=active}
+<h1 class="ui-title">{#if dryRun}Import preview{#else}Import result{/if}</h1>
+<p>Folder: {path} · Start: {startDate} · AI flag: {#if importAi}yes{#else}no{/if}</p>
+
+<h2>Created ({response.created.size()})</h2>
+<ul class="ui-list">
+  {#for row in response.created}
+  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
+  {/for}
+</ul>
+
+<h2>Updated ({response.updated.size()})</h2>
+<ul class="ui-list">
+  {#for row in response.updated}
+  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
+  {/for}
+</ul>
+
+<h2>Calendar findings</h2>
+{#if response.calendarFindings.isEmpty()}
+<p class="ui-muted">No findings.</p>
+{#else}
+<ul class="ui-list">
+  {#for f in response.calendarFindings}
+  <li>{f.rule} · {f.severity} · {f.message}</li>
+  {/for}
+</ul>
+{/if}
+
+{#if dryRun}
+<form method="post" action="/ui/import/run">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  <input type="hidden" name="path" value="{path}">
+  <input type="hidden" name="startDate" value="{startDate}">
+  {#if importAi}<input type="hidden" name="importAi" value="true">{/if}
+  <button type="submit">Run import</button>
+</form>
+{/if}
+{/include}

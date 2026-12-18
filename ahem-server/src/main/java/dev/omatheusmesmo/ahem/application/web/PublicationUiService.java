@@ -1,0 +1,310 @@
+package dev.omatheusmesmo.ahem.application.web;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.content.AllowedActions;
+import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.content.PublicationService.PublicationDetail;
+import dev.omatheusmesmo.ahem.application.content.XTextLength;
+import dev.omatheusmesmo.ahem.application.media.MediaService;
+import dev.omatheusmesmo.ahem.application.port.PostRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Cursor;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Filter;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository.SearchPage;
+import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Post;
+import dev.omatheusmesmo.ahem.domain.Publication;
+import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.PublicationStep;
+import dev.omatheusmesmo.ahem.domain.Series;
+
+@ApplicationScoped
+public class PublicationUiService {
+
+    private static final int DEFAULT_PAGE_SIZE = 20;
+    private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("UTC"));
+
+    private final PublicationService publications;
+    private final PublicationRepository publicationRepository;
+    private final PostRepository posts;
+    private final SeriesRepository seriesRepository;
+    private final MediaService media;
+
+    PublicationUiService(
+            PublicationService publications,
+            PublicationRepository publicationRepository,
+            PostRepository posts,
+            SeriesRepository seriesRepository,
+            MediaService media) {
+        this.publications = publications;
+        this.publicationRepository = publicationRepository;
+        this.posts = posts;
+        this.seriesRepository = seriesRepository;
+        this.media = media;
+    }
+
+    @Transactional
+    public ListPage list(
+            PublicationStatus status,
+            Network network,
+            String seriesSlug,
+            String cursorCreatedAt,
+            String cursorId,
+            Set<String> roles) {
+        Cursor cursor = parseCursor(cursorCreatedAt, cursorId);
+        Filter filter = new Filter(status, network, null, blankToNull(seriesSlug), null, null);
+        SearchPage page = publications.search(filter, cursor, DEFAULT_PAGE_SIZE);
+        List<Row> rows = page.items().stream().map(this::toRow).toList();
+        String nextCreatedAt = page.nextCursor() == null ? null : page.nextCursor().createdAt().toString();
+        String nextId = page.nextCursor() == null ? null : page.nextCursor().id().toString();
+        boolean canBulkApprove = roles.contains("approver");
+        return new ListPage(rows, nextCreatedAt, nextId, canBulkApprove, status, network, seriesSlug);
+    }
+
+    @Transactional
+    public DetailPage detail(UUID id, Set<String> roles) {
+        PublicationDetail loaded = publications.getDetail(id);
+        Publication publication = loaded.publication();
+        Context context = contextFor(publication);
+        List<String> actions = AllowedActions.forCaller(publication.status(), roles);
+        List<ItemRow> items = publication.items().stream().map(item -> toItemRow(publication.format(), item)).toList();
+        List<StepRow> steps = loaded.steps().stream().map(PublicationUiService::toStep).toList();
+        boolean editableAi = publication.status() == PublicationStatus.DRAFT
+                || publication.status() == PublicationStatus.SCHEDULED;
+        boolean youTube = publication.network() == Network.YOUTUBE;
+        boolean canEdit = actions.contains("edit");
+        boolean canSchedule = actions.contains("schedule");
+        return new DetailPage(
+                publication.id(),
+                publication.version(),
+                publication.status(),
+                publication.network(),
+                publication.format(),
+                context.postTitle(),
+                context.seriesSlug(),
+                context.zone().getId(),
+                formatInstant(publication.scheduledAt(), context.zone()),
+                publication.aiGenerated(),
+                editableAi,
+                publication.permalink(),
+                publication.failureReason(),
+                items,
+                steps,
+                actions,
+                youTube,
+                canEdit,
+                canSchedule);
+    }
+
+    @Transactional
+    public List<BulkRow> bulkRows(List<UUID> ids) {
+        return publicationRepository.findByIds(ids).stream().map(this::toBulkRow).toList();
+    }
+
+    private BulkRow toBulkRow(Publication publication) {
+        Context context = contextFor(publication);
+        return new BulkRow(
+                publication.id(),
+                context.postTitle(),
+                publication.network(),
+                publication.status(),
+                formatInstant(publication.scheduledAt(), context.zone()),
+                publication.aiGenerated());
+    }
+
+    private Row toRow(Publication publication) {
+        Context context = contextFor(publication);
+        return new Row(
+                publication.id(),
+                context.postTitle(),
+                publication.network(),
+                publication.status(),
+                formatInstant(publication.scheduledAt(), context.zone()));
+    }
+
+    private ItemRow toItemRow(PublicationFormat format, PublicationItem item) {
+        Integer xLength = format == PublicationFormat.X_THREAD ? XTextLength.length(item.text()) : null;
+        Integer xMax = format == PublicationFormat.X_THREAD ? XTextLength.MAX_LENGTH : null;
+        List<MediaRow> media = item.media().stream().map(this::toMedia).toList();
+        return new ItemRow(item.position(), item.title(), item.text(), xLength, xMax, media);
+    }
+
+    private MediaRow toMedia(PublicationItemMedia attachment) {
+        String url = "/ui/media/" + attachment.mediaAssetId() + "/content";
+        return media.findById(attachment.mediaAssetId())
+                .map(asset -> mediaRow(attachment, url, asset))
+                .orElseGet(() -> new MediaRow(
+                        attachment.mediaAssetId(),
+                        attachment.role().name(),
+                        url,
+                        "",
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        false));
+    }
+
+    private static MediaRow mediaRow(PublicationItemMedia attachment, String url, MediaAsset asset) {
+        String type = asset.contentType();
+        boolean image = type.startsWith("image/");
+        boolean video = type.startsWith("video/");
+        boolean pdf = "application/pdf".equals(type);
+        return new MediaRow(
+                attachment.mediaAssetId(),
+                attachment.role().name(),
+                url,
+                type,
+                asset.durationMs(),
+                asset.width(),
+                asset.height(),
+                video,
+                image,
+                pdf);
+    }
+
+    private static StepRow toStep(PublicationStep step) {
+        return new StepRow(step.action(), step.status().name(), step.attempts(), step.lastError());
+    }
+
+    private Context contextFor(Publication publication) {
+        String postTitle = "Publication";
+        String seriesSlug = "";
+        ZoneId zone = ZoneId.of(Series.DEFAULT_TIMEZONE);
+        if (publication.postId() != null) {
+            Optional<Post> post = posts.findById(publication.postId());
+            if (post.isPresent()) {
+                postTitle = post.get().title();
+                Optional<Series> series = seriesRepository.findById(post.get().seriesId());
+                if (series.isPresent()) {
+                    seriesSlug = series.get().slug();
+                    zone = series.get().timezone();
+                }
+            }
+        }
+        return new Context(postTitle, seriesSlug, zone);
+    }
+
+    private static String formatInstant(Instant instant, ZoneId zone) {
+        if (instant == null) {
+            return "";
+        }
+        return instant.atZone(zone).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                + " ("
+                + zone.getId()
+                + ")";
+    }
+
+    private static Cursor parseCursor(String createdAt, String id) {
+        if (createdAt == null || id == null || createdAt.isBlank() || id.isBlank()) {
+            return null;
+        }
+        return new Cursor(Instant.parse(createdAt), UUID.fromString(id));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private record Context(String postTitle, String seriesSlug, ZoneId zone) {
+    }
+
+    public record ListPage(
+            List<Row> rows,
+            String nextCursorCreatedAt,
+            String nextCursorId,
+            boolean canBulkApprove,
+            PublicationStatus filterStatus,
+            Network filterNetwork,
+            String filterSeriesSlug) {
+    }
+
+    public record Row(UUID id, String postTitle, Network network, PublicationStatus status, String scheduledAt) {
+    }
+
+    public record DetailPage(
+            UUID id,
+            Long version,
+            PublicationStatus status,
+            Network network,
+            PublicationFormat format,
+            String postTitle,
+            String seriesSlug,
+            String timezoneId,
+            String scheduledAt,
+            boolean aiGenerated,
+            boolean editableAi,
+            String permalink,
+            String failureReason,
+            List<ItemRow> items,
+            List<StepRow> steps,
+            List<String> actions,
+            boolean youTube,
+            boolean canEdit,
+            boolean canSchedule) {
+    }
+
+    public record ItemRow(
+            int position,
+            String title,
+            String text,
+            Integer xLength,
+            Integer xMax,
+            List<MediaRow> media) {
+    }
+
+    public record MediaRow(
+            UUID id,
+            String role,
+            String contentUrl,
+            String contentType,
+            Long durationMs,
+            Integer width,
+            Integer height,
+            boolean video,
+            boolean image,
+            boolean pdf) {
+    }
+
+    public record StepRow(String action, String status, int attempts, String lastError) {
+    }
+
+    public record BulkRow(
+            UUID id,
+            String postTitle,
+            Network network,
+            PublicationStatus status,
+            String scheduledAt,
+            boolean aiGenerated) {
+    }
+
+    public static List<UUID> parseIds(String[] ids) {
+        if (ids == null || ids.length == 0) {
+            return List.of();
+        }
+        List<UUID> parsed = new ArrayList<>();
+        for (String raw : ids) {
+            if (raw != null && !raw.isBlank()) {
+                parsed.add(UUID.fromString(raw.trim()));
+            }
+        }
+        return List.copyOf(parsed);
+    }
+}

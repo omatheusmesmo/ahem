@@ -105,19 +105,14 @@ class OAuthConnectFlowTest {
             String challenge = query.get("code_challenge");
             assertEquals("http://localhost:8080/oauth/callback/x", query.get("redirect_uri"));
 
-            String callbackBody = given()
+            given()
                     .queryParam("code", "auth-code-1")
                     .queryParam("state", state)
+                    .redirects().follow(false)
                     .when().get("/oauth/callback/x")
                     .then()
-                    .statusCode(200)
-                    .contentType(containsString("text/html"))
-                    .body(containsString("@matheus_x"))
-                    .body(containsString("You can close this tab now"))
-                    .extract().asString();
-            assertFalse(callbackBody.contains(accessToken));
-            assertFalse(callbackBody.contains(refreshToken));
-            assertFalse(callbackBody.contains("fake-x-client-secret"));
+                    .statusCode(303)
+                    .header("Location", org.hamcrest.Matchers.containsString("/ui/accounts"));
 
             List<LoggedRequest> tokenRequests = wiremock
                     .find(postRequestedFor(urlEqualTo("/oauth/token")));
@@ -191,8 +186,9 @@ class OAuthConnectFlowTest {
         given()
                 .queryParam("code", "code-1")
                 .queryParam("state", state)
+                .redirects().follow(false)
                 .when().get("/oauth/callback/x")
-                .then().statusCode(200);
+                .then().statusCode(303);
 
         String idRaw = ApiKeys.asAdmin()
                 .queryParam("size", 100)
@@ -281,7 +277,8 @@ class OAuthConnectFlowTest {
         String firstUrl = ApiKeys.asAdmin().when().post("/api/v1/accounts/connect/x")
                 .then().statusCode(200).extract().path("authorizationUrl");
         given().queryParam("code", "c1").queryParam("state", parseQuery(URI.create(firstUrl)).get("state"))
-                .when().get("/oauth/callback/x").then().statusCode(200);
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x").then().statusCode(303);
 
         String accountIdRaw = ApiKeys.asAdmin().queryParam("size", 100).when().get("/api/v1/accounts")
                 .then().statusCode(200)
@@ -295,7 +292,8 @@ class OAuthConnectFlowTest {
         String secondUrl = ApiKeys.asAdmin().when().post("/api/v1/accounts/connect/x")
                 .then().statusCode(200).extract().path("authorizationUrl");
         given().queryParam("code", "c2").queryParam("state", parseQuery(URI.create(secondUrl)).get("state"))
-                .when().get("/oauth/callback/x").then().statusCode(200);
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x").then().statusCode(303);
 
         long matchingCount = accountService.list(PageRequest.first(100)).stream()
                 .filter(a -> a.externalId().equals(externalId))
@@ -315,7 +313,8 @@ class OAuthConnectFlowTest {
         String authUrl = ApiKeys.asAdmin().when().post("/api/v1/accounts/connect/x")
                 .then().statusCode(200).extract().path("authorizationUrl");
         given().queryParam("code", "c1").queryParam("state", parseQuery(URI.create(authUrl)).get("state"))
-                .when().get("/oauth/callback/x").then().statusCode(200);
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x").then().statusCode(303);
 
         UUID accountId = UUID.fromString(ApiKeys.asAdmin().queryParam("size", 100).when().get("/api/v1/accounts")
                 .then().statusCode(200)

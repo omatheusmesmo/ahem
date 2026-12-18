@@ -1,0 +1,60 @@
+{#include ui/layout title='Publications' active=active flash=flash}
+<h1 class="ui-title">Publications</h1>
+<form class="ui-filters" method="get" action="/ui/publications">
+  <label>Status
+    <select name="status">
+      <option value="">Any</option>
+      {#for s in statuses}
+      <option value="{s}" {#if page.filterStatus == s}selected{/if}>{s}</option>
+      {/for}
+    </select>
+  </label>
+  <label>Network
+    <select name="network">
+      <option value="">Any</option>
+      {#for n in networks}
+      <option value="{n}" {#if page.filterNetwork == n}selected{/if}>{n}</option>
+      {/for}
+    </select>
+  </label>
+  <label>Series slug <input name="series" value="{page.filterSeriesSlug ?: ''}"></label>
+  <button type="submit">Filter</button>
+</form>
+{#if page.canBulkApprove}
+<form method="post" action="/ui/publications/bulk-confirm">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  <table class="ui-table">
+    <thead><tr><th></th><th>Post</th><th>Network</th><th>Status</th><th>Scheduled</th></tr></thead>
+    <tbody>
+      {#for row in page.rows}
+      <tr>
+        <td><input type="checkbox" name="id" value="{row.id}"></td>
+        <td><a href="/ui/publication?id={row.id}">{row.postTitle}</a></td>
+        <td>{row.network}</td>
+        <td>{row.status}</td>
+        <td>{row.scheduledAt}</td>
+      </tr>
+      {/for}
+    </tbody>
+  </table>
+  <button type="submit">Approve selected…</button>
+</form>
+{#else}
+<table class="ui-table">
+  <thead><tr><th>Post</th><th>Network</th><th>Status</th><th>Scheduled</th></tr></thead>
+  <tbody>
+    {#for row in page.rows}
+    <tr>
+      <td><a href="/ui/publication?id={row.id}">{row.postTitle}</a></td>
+      <td>{row.network}</td>
+      <td>{row.status}</td>
+      <td>{row.scheduledAt}</td>
+    </tr>
+    {/for}
+  </tbody>
+</table>
+{/if}
+{#if page.nextCursorId}
+<p><a href="/ui/publications?cursorCreatedAt={page.nextCursorCreatedAt}&cursorId={page.nextCursorId}">Next page</a></p>
+{/if}
+{/include}

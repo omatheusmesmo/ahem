@@ -1,0 +1,21 @@
+{#include ui/layout title='Bulk approve' active=active flash=flash}
+<h1 class="ui-title">Approve selected publications</h1>
+{#if calendarBlocked}
+<p class="ui-alert">{calendarMessage}</p>
+{/if}
+<ul class="ui-list">
+  {#for row in rows}
+  <li>{row.postTitle} · {row.network} · {row.status} · {row.scheduledAt} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
+  {/for}
+</ul>
+<form method="post" action="/ui/publications/bulk-approve">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  {#for id in ids}
+  <input type="hidden" name="id" value="{id}">
+  {/for}
+  {#if calendarBlocked}
+  <label><input type="checkbox" name="force" value="true"> Override calendar errors and approve</label>
+  {/if}
+  <button type="submit">Approve all</button>
+</form>
+{/include}

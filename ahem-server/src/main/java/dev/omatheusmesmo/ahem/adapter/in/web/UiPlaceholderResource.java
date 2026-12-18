@@ -29,34 +29,6 @@ public class UiPlaceholderResource {
     }
 
     @GET
-    @Path("calendar")
-    @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance calendar() {
-        return screen("calendar", "Calendar", "17");
-    }
-
-    @GET
-    @Path("publications")
-    @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance publications() {
-        return screen("publications", "Publications", "17");
-    }
-
-    @GET
-    @Path("accounts")
-    @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance accounts() {
-        return screen("accounts", "Accounts", "17");
-    }
-
-    @GET
-    @Path("import")
-    @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance kitImport() {
-        return screen("import", "Import", "17");
-    }
-
-    @GET
     @Path("tasks")
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance tasks() {

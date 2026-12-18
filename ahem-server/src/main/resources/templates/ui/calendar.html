@@ -1,0 +1,51 @@
+{#include ui/layout title='Calendar' active=active flash=flash}
+<h1 class="ui-title">Calendar</h1>
+<form method="get" action="/ui/calendar" class="ui-filters">
+  <label>Series
+    <select name="series">
+      {#for s in page.seriesOptions}
+      <option value="{s.slug}" {#if s.slug == page.seriesSlug}selected{/if}>{s.title}</option>
+      {/for}
+    </select>
+  </label>
+  <label>Month <input type="month" name="month" value="{page.month}"></label>
+  <label>Network
+    <select name="network">
+      <option value="">Any</option>
+      {#for n in networks}
+      <option value="{n}" {#if page.networkFilter == n}selected{/if}>{n}</option>
+      {/for}
+    </select>
+  </label>
+  <button type="submit">Apply</button>
+</form>
+<p class="ui-muted">Times shown in {page.zoneId}</p>
+
+<h2>Findings</h2>
+{#if page.findings.isEmpty()}
+<p class="ui-muted">No calendar findings.</p>
+{#else}
+<ul class="ui-list">
+  {#for f in page.findings}
+  <li class="severity-{f.severity}">{f.rule} · {f.date} · {f.message}</li>
+  {/for}
+</ul>
+{/if}
+
+<h2>Events</h2>
+{#for event in page.events}
+<article class="ui-panel cal-event cal-{event.network} status-{event.status} {#if page.errorDay(event.day)}cal-error-day{/if}">
+  <p><strong>{event.day}</strong> · {event.title} · {event.network} · {event.status}</p>
+  {#if event.movable}
+  <form method="post" action="/ui/calendar/reschedule">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <input type="hidden" name="id" value="{event.id}">
+    <input type="hidden" name="series" value="{page.seriesSlug}">
+    <input type="hidden" name="month" value="{page.month}">
+    <label>New time <input type="datetime-local" name="localDateTime" value="{event.scheduledAt}" required></label>
+    <button type="submit">Move</button>
+  </form>
+  {/if}
+</article>
+{/for}
+{/include}

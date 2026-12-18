@@ -1,0 +1,40 @@
+{#include ui/layout title='Accounts' active=active flash=flash}
+<h1 class="ui-title">Accounts</h1>
+{#for panel in page.panels}
+<section class="ui-panel network-panel">
+  <h2>{panel.network}</h2>
+  {#if panel.accounts.isEmpty()}
+  <p class="ui-muted">No connected accounts.</p>
+  {#else}
+  <ul class="ui-list account-cards">
+    {#for account in panel.accounts}
+    <li class="account-card">
+      <p><strong>{account.displayName}</strong> ({account.handle})</p>
+      <p class="ui-muted">Status: {account.accountStatus} · Health: {account.healthStatus}</p>
+      <p class="ui-muted">Access expires: {account.accessExpiresAt ?: 'n/a'} · Refresh: {account.refreshExpiresAt ?: 'n/a'}</p>
+      <form method="get" action="/ui/accounts/disconnect-confirm" class="inline-form">
+        <input type="hidden" name="id" value="{account.id}">
+        <button type="submit" class="ui-button-secondary">Disconnect…</button>
+      </form>
+    </li>
+    {/for}
+  </ul>
+  {/if}
+  {#if panel.connectEnabled}
+  <p><a class="ui-button" href="/ui/accounts/connect/{panel.network}">Connect {panel.network}</a></p>
+  {#else}
+  <p class="ui-muted">Connect is disabled in configuration for this network.</p>
+  {/if}
+  {#if panel.network == 'YOUTUBE'}
+  <div class="youtube-disclosure">
+    <p>YouTube API use disclosures:</p>
+    <ul class="ui-list">
+      <li><a href="https://www.youtube.com/t/terms" rel="noopener">YouTube Terms of Service</a></li>
+      <li><a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a></li>
+      <li><a href="https://security.google.com/settings/security/permissions" rel="noopener">Revoke Google account access</a></li>
+    </ul>
+  </div>
+  {/if}
+</section>
+{/for}
+{/include}

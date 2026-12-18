@@ -1,0 +1,110 @@
+package dev.omatheusmesmo.ahem.adapter.in.web;
+
+import java.io.IOException;
+import java.time.LocalDate;
+
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.FormParam;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+
+import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
+import io.quarkus.qute.Location;
+import io.quarkus.qute.Template;
+import io.quarkus.qute.TemplateInstance;
+import io.vertx.ext.web.RoutingContext;
+
+@Path("/ui/import")
+public class UiKitImportResource {
+
+    private final Template kitImport;
+    private final Template kitResult;
+    private final KitImportUiService views;
+    private final UiCsrf csrf;
+    private final RoutingContext routingContext;
+
+    @Inject
+    UiKitImportResource(
+            @Location("ui/import.html") Template kitImport,
+            @Location("ui/import-result.html") Template kitResult,
+            KitImportUiService views,
+            UiCsrf csrf,
+            RoutingContext routingContext) {
+        this.kitImport = kitImport;
+        this.kitResult = kitResult;
+        this.views = views;
+        this.csrf = csrf;
+        this.routingContext = routingContext;
+    }
+
+    @GET
+    @Produces(MediaType.TEXT_HTML)
+    public TemplateInstance form(@QueryParam("flash") String flash) throws IOException {
+        TemplateInstance rendered = kitImport
+                .data("active", "import")
+                .data("flash", blankToNull(flash))
+                .data("folders", views.listKitFolders())
+                .data("defaultStartDate", LocalDate.now().toString());
+        return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    @POST
+    @Path("preview")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public TemplateInstance preview(
+            @FormParam("path") String path,
+            @FormParam("startDate") String startDate,
+            @FormParam("importAi") String importAi,
+            @FormParam("csrf-token") String token) {
+        if (!csrf.valid(routingContext, token)) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    UiWebFlash.redirect("/ui/error?message=Invalid%20request", null));
+        }
+        boolean ai = aiFlagged(importAi);
+        KitImportResponse response = views.dryRun(path, startDate, ai);
+        TemplateInstance rendered = kitResult
+                .data("active", "import")
+                .data("dryRun", true)
+                .data("path", path)
+                .data("startDate", startDate)
+                .data("importAi", ai)
+                .data("response", response);
+        return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    @POST
+    @Path("run")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response run(
+            @FormParam("path") String path,
+            @FormParam("startDate") String startDate,
+            @FormParam("importAi") String importAi,
+            @FormParam("csrf-token") String token) {
+        if (!csrf.valid(routingContext, token)) {
+            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        boolean ai = aiFlagged(importAi);
+        KitImportResponse response = views.run(path, startDate, ai);
+        return UiWebFlash.redirect(
+                "/ui/import",
+                "Import finished: created "
+                        + response.created().size()
+                        + ", updated "
+                        + response.updated().size());
+    }
+
+    private static boolean aiFlagged(String value) {
+        return "true".equals(value) || "on".equalsIgnoreCase(value);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+}

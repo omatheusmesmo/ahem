@@ -1,0 +1,16 @@
+{#include ui/layout title='Kit import' active=active flash=flash}
+<h1 class="ui-title">Kit import</h1>
+<form method="post" action="/ui/import/preview">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  <label>Kit folder
+    <select name="path" required>
+      {#for folder in folders}
+      <option value="{folder}">{folder}</option>
+      {/for}
+    </select>
+  </label>
+  <label>Series start date <input type="date" name="startDate" value="{defaultStartDate}" required></label>
+  <label><input type="checkbox" name="importAi" value="true"> Mark imported publications as AI-generated</label>
+  <button type="submit">Preview dry run</button>
+</form>
+{/include}

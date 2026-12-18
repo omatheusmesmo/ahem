@@ -1,0 +1,207 @@
+package dev.omatheusmesmo.ahem.adapter.in.web;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.FormParam;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+
+import dev.omatheusmesmo.ahem.application.CalendarViolationException;
+import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
+import dev.omatheusmesmo.ahem.application.web.PublicationUiService.DetailPage;
+import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import io.quarkus.qute.Location;
+import io.quarkus.qute.Template;
+import io.quarkus.qute.TemplateInstance;
+import io.vertx.ext.web.RoutingContext;
+
+@Path("/ui/publication")
+public class UiPublicationResource {
+
+    private final Template publication;
+    private final Template publicationEdit;
+    private final Template actionConfirm;
+    private final PublicationUiService views;
+    private final PublicationService publications;
+    private final UiCsrf csrf;
+    private final RoutingContext routingContext;
+
+    @Inject
+    UiPublicationResource(
+            @Location("ui/publication.html") Template publication,
+            @Location("ui/publication-edit.html") Template publicationEdit,
+            @Location("ui/action-confirm.html") Template actionConfirm,
+            PublicationUiService views,
+            PublicationService publications,
+            UiCsrf csrf,
+            RoutingContext routingContext) {
+        this.publication = publication;
+        this.publicationEdit = publicationEdit;
+        this.views = views;
+        this.publications = publications;
+        this.actionConfirm = actionConfirm;
+        this.csrf = csrf;
+        this.routingContext = routingContext;
+    }
+
+    @GET
+    @Produces(MediaType.TEXT_HTML)
+    public TemplateInstance detail(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
+        DetailPage page = views.detail(id, UiWebRoles.admin());
+        TemplateInstance rendered = publication
+                .data("active", "publications")
+                .data("flash", blankToNull(flash))
+                .data("page", page);
+        return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    @GET
+    @Path("edit")
+    @Produces(MediaType.TEXT_HTML)
+    public TemplateInstance edit(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
+        DetailPage page = views.detail(id, UiWebRoles.admin());
+        if (!page.canEdit()) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited."));
+        }
+        TemplateInstance rendered = publicationEdit
+                .data("active", "publications")
+                .data("flash", blankToNull(flash))
+                .data("page", page);
+        return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    @POST
+    @Path("edit")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response saveEdit(
+            @FormParam("id") UUID id,
+            @FormParam("version") long version,
+            @FormParam("aiGenerated") String aiGenerated,
+            @FormParam("csrf-token") String token) {
+        if (!csrf.valid(routingContext, token)) {
+            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        DetailPage current = views.detail(id, UiWebRoles.admin());
+        if (!current.canEdit()) {
+            return UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited.");
+        }
+        List<PublicationItem> items = mergeItems(current);
+        Boolean ai = current.editableAi() ? aiFlagged(aiGenerated) : null;
+        publications.update(id, version, null, ai, items);
+        return UiWebFlash.redirect("/ui/publication?id=" + id, "Publication updated.");
+    }
+
+    @GET
+    @Path("confirm")
+    @Produces(MediaType.TEXT_HTML)
+    public TemplateInstance confirm(
+            @QueryParam("id") UUID id,
+            @QueryParam("action") String action,
+            @QueryParam("flash") String flash) {
+        DetailPage page = views.detail(id, UiWebRoles.admin());
+        boolean calendarBlocked = flash != null && !flash.isBlank();
+        TemplateInstance rendered = actionConfirm
+                .data("active", "publications")
+                .data("flash", blankToNull(flash))
+                .data("page", page)
+                .data("action", action)
+                .data("calendarBlocked", calendarBlocked)
+                .data("calendarMessage", blankToNull(flash));
+        return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    @POST
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response action(
+            @FormParam("id") UUID id,
+            @FormParam("action") String action,
+            @FormParam("force") String force,
+            @FormParam("csrf-token") String token) {
+        if (!csrf.valid(routingContext, token)) {
+            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        boolean forced = force != null && force.equals("true");
+        try {
+            switch (action) {
+                case "approve" -> publications.approve(id, forced);
+                case "unapprove" -> publications.unapprove(id);
+                case "cancel" -> publications.cancel(id);
+                case "retry" -> publications.retry(id);
+                case "publish_now" -> publications.publishNow(id);
+                default -> {
+                    return UiWebFlash.redirect("/ui/publication?id=" + id, "Unknown action.");
+                }
+            }
+            return UiWebFlash.redirect("/ui/publication?id=" + id, "Action completed: " + action);
+        } catch (CalendarViolationException violation) {
+            if ("approve".equals(action) && !forced) {
+                String message = encodeFlash(violation.getMessage());
+                return Response.seeOther(java.net.URI.create("/ui/publication/confirm?id="
+                        + id
+                        + "&action=approve&flash="
+                        + message)).build();
+            }
+            return UiWebFlash.redirect("/ui/publication?id=" + id, violation.getMessage());
+        }
+    }
+
+    @POST
+    @Path("schedule")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response schedule(
+            @FormParam("id") UUID id,
+            @FormParam("localDateTime") String localDateTime,
+            @FormParam("csrf-token") String token) {
+        if (!csrf.valid(routingContext, token)) {
+            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        LocalDateTime slot = LocalDateTime.parse(localDateTime);
+        publications.schedule(id, null, slot, null);
+        return UiWebFlash.redirect("/ui/publication?id=" + id, "Schedule updated.");
+    }
+
+    private List<PublicationItem> mergeItems(DetailPage current) {
+        var loaded = publications.getDetail(current.id());
+        List<PublicationItem> items = new ArrayList<>();
+        for (PublicationItem item : loaded.publication().items()) {
+            String textKey = "text-" + item.position();
+            String titleKey = "title-" + item.position();
+            String text = routingContext.request().getFormAttribute(textKey);
+            String title = routingContext.request().getFormAttribute(titleKey);
+            if (text == null) {
+                text = item.text();
+            }
+            if (title == null) {
+                title = item.title();
+            } else if (title.isBlank()) {
+                title = null;
+            }
+            items.add(new PublicationItem(item.id(), item.position(), title, text, item.media()));
+        }
+        return items;
+    }
+
+    private static boolean aiFlagged(String value) {
+        return "true".equals(value) || "on".equalsIgnoreCase(value);
+    }
+
+    private static String encodeFlash(String value) {
+        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+}

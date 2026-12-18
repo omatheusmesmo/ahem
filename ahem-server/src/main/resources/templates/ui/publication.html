@@ -1,0 +1,62 @@
+{#include ui/layout title='Publication' active=active flash=flash}
+<h1 class="ui-title">{page.postTitle}</h1>
+<p class="ui-muted">{page.seriesSlug} · {page.network} · {page.format} · {page.status}</p>
+<p>Scheduled: {page.scheduledAt}</p>
+{#if page.permalink}<p><a href="{page.permalink}">Permalink</a></p>{/if}
+{#if page.failureReason}<p class="ui-alert">{page.failureReason}</p>{/if}
+<p>AI disclosure: {#if page.aiGenerated}yes{#else}no{/if}</p>
+
+<h2>Content</h2>
+{#for item in page.items}
+<article class="ui-panel">
+  {#if item.title}<h3>{item.title}</h3>{/if}
+  <pre class="ui-pre">{item.text}</pre>
+  {#if item.xLength != null}
+  <p class="ui-muted">X length: {item.xLength} / {item.xMax}</p>
+  {/if}
+  {#for m in item.media}
+  <div class="media-preview">
+    <p class="ui-muted">{m.role} · {m.contentType}</p>
+    {#if m.image}
+    <img src="{m.contentUrl}" alt="" class="media-image">
+    {#else if m.video}
+    <video controls preload="metadata" src="{m.contentUrl}" class="media-video"></video>
+    {#if m.durationMs != null}<p class="ui-muted">Duration: {m.durationMs} ms</p>{/if}
+    {#else if m.pdf}
+    <p><a href="{m.contentUrl}">Download PDF</a></p>
+    {#else}
+    <p><a href="{m.contentUrl}">Open media</a></p>
+    {/if}
+  </div>
+  {/for}
+</article>
+{/for}
+
+<h2>Steps</h2>
+<ul class="ui-list">
+  {#for step in page.steps}
+  <li>{step.action} · {step.status} · attempts {step.attempts} {#if step.lastError}· {step.lastError}{/if}</li>
+  {/for}
+</ul>
+
+<h2>Actions</h2>
+<ul class="ui-list">
+  {#if page.canEdit}
+  <li><a href="/ui/publication/edit?id={page.id}">Edit text and AI flag</a></li>
+  {/if}
+  {#for action in page.actions}
+  {#if action != 'edit' && action != 'schedule'}
+  <li><a href="/ui/publication/confirm?id={page.id}&action={action}">{action}</a></li>
+  {/if}
+  {/for}
+</ul>
+
+{#if page.canSchedule}
+<form method="post" action="/ui/publication/schedule" class="ui-panel">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  <input type="hidden" name="id" value="{page.id}">
+  <label>Reschedule <input type="datetime-local" name="localDateTime" required></label>
+  <button type="submit">Update schedule</button>
+</form>
+{/if}
+{/include}

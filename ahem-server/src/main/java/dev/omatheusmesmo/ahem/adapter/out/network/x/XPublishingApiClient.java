@@ -6,6 +6,7 @@ import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
@@ -16,11 +17,11 @@ import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 @RegisterRestClient(configKey = "x-api")
-@jakarta.ws.rs.Path("/2")
+@Path("/2")
 public interface XPublishingApiClient {
 
     @POST
-    @jakarta.ws.rs.Path("/tweets")
+    @Path("/tweets")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     CreateTweetResponse createTweet(
@@ -29,7 +30,7 @@ public interface XPublishingApiClient {
             CreateTweetRequest body);
 
     @GET
-    @jakarta.ws.rs.Path("/users/{userId}/tweets")
+    @Path("/users/{userId}/tweets")
     @Produces(MediaType.APPLICATION_JSON)
     UserTweetsResponse listUserTweets(
             @HeaderParam("Authorization") String authorization,

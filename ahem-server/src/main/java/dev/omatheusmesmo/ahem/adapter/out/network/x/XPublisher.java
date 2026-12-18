@@ -317,7 +317,7 @@ public class XPublisher implements PublisherPort {
                 Path segment = uploadsDir.resolve("x-segment-" + UUID.randomUUID());
                 try {
                     writeSegment(channel, offset, chunk, segment);
-                    mediaApi.append(authorization, mediaId, segmentIndex, segment);
+                    mediaApi.append(authorization, mediaId, segmentIndex, segment.toFile());
                 } finally {
                     Files.deleteIfExists(segment);
                 }

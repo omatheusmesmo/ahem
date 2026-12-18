@@ -10,6 +10,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
@@ -76,7 +77,7 @@ public class UiAccountsResource {
 
     @GET
     @Path("connect/{network}")
-    public Response connect(@jakarta.ws.rs.PathParam("network") String rawNetwork) {
+    public Response connect(@PathParam("network") String rawNetwork) {
         Network network = parseNetwork(rawNetwork);
         OAuthAuthorization authorization = oauth.startConnect(network);
         return Response.seeOther(authorization.authorizationUrl()).build();

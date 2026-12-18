@@ -16,6 +16,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -75,7 +76,7 @@ public class UiPublicationResource {
     public TemplateInstance edit(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
         DetailPage page = views.detail(id, UiWebRoles.admin());
         if (!page.canEdit()) {
-            throw new jakarta.ws.rs.WebApplicationException(
+            throw new WebApplicationException(
                     UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited."));
         }
         TemplateInstance rendered = publicationEdit

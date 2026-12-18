@@ -20,6 +20,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
@@ -38,7 +39,7 @@ import dev.omatheusmesmo.ahem.application.media.MediaService.UploadOutcome;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import dev.omatheusmesmo.ahem.domain.Roles;
 
-@jakarta.ws.rs.Path("/api/v1/media")
+@Path("/api/v1/media")
 public class MediaResource {
 
     private static final int STREAM_CHUNK_SIZE = 8192;
@@ -84,7 +85,7 @@ public class MediaResource {
     }
 
     @GET
-    @jakarta.ws.rs.Path("/{id}")
+    @Path("/{id}")
     @Produces(MediaType.APPLICATION_JSON)
     @RolesAllowed(Roles.READER)
     public MediaAssetResponse get(@PathParam("id") UUID id) {
@@ -94,7 +95,7 @@ public class MediaResource {
     }
 
     @GET
-    @jakarta.ws.rs.Path("/{id}/content")
+    @Path("/{id}/content")
     @RolesAllowed(Roles.READER)
     public RestResponse<StreamingOutput> content(
             @PathParam("id") UUID id,
@@ -131,7 +132,7 @@ public class MediaResource {
     }
 
     @DELETE
-    @jakarta.ws.rs.Path("/{id}")
+    @Path("/{id}")
     @RolesAllowed(Roles.EDITOR)
     public void delete(@PathParam("id") UUID id) {
         if (!mediaService.delete(id)) {

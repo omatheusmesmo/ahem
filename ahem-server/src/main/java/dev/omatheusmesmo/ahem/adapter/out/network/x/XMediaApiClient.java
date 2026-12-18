@@ -1,11 +1,12 @@
 package dev.omatheusmesmo.ahem.adapter.out.network.x;
 
-import java.nio.file.Path;
+import java.io.File;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
@@ -17,11 +18,11 @@ import org.jboss.resteasy.reactive.RestForm;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 @RegisterRestClient(configKey = "x-api")
-@jakarta.ws.rs.Path("/2")
+@Path("/2")
 public interface XMediaApiClient {
 
     @POST
-    @jakarta.ws.rs.Path("/media/upload/initialize")
+    @Path("/media/upload/initialize")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     InitializeResponse initialize(
@@ -29,24 +30,24 @@ public interface XMediaApiClient {
             InitializeRequest body);
 
     @POST
-    @jakarta.ws.rs.Path("/media/upload/{mediaId}/append")
+    @Path("/media/upload/{mediaId}/append")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     void append(
             @HeaderParam("Authorization") String authorization,
             @PathParam("mediaId") String mediaId,
             @RestForm("segment_index") int segmentIndex,
-            @RestForm("media") Path segment);
+            @RestForm("media") File segment);
 
     @POST
-    @jakarta.ws.rs.Path("/media/upload/{mediaId}/finalize")
+    @Path("/media/upload/{mediaId}/finalize")
     @Produces(MediaType.APPLICATION_JSON)
     FinalizeResponse finalize(
             @HeaderParam("Authorization") String authorization,
             @PathParam("mediaId") String mediaId);
 
     @GET
-    @jakarta.ws.rs.Path("/media/upload")
+    @Path("/media/upload")
     @Produces(MediaType.APPLICATION_JSON)
     StatusResponse status(
             @HeaderParam("Authorization") String authorization,

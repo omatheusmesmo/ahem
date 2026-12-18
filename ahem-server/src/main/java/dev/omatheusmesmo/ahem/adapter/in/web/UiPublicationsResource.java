@@ -14,6 +14,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -95,7 +96,7 @@ public class UiPublicationsResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance bulkConfirmPreview(@FormParam("id") List<String> ids, @FormParam("csrf-token") String token) {
         if (!csrf.valid(routingContext, token)) {
-            throw new jakarta.ws.rs.WebApplicationException(
+            throw new WebApplicationException(
                     UiWebFlash.redirect("/ui/error?message=Invalid%20request", null));
         }
         return renderBulkConfirm(ids, null, false);

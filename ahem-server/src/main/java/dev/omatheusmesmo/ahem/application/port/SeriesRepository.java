@@ -1,8 +1,10 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.domain.Series;
 
 public interface SeriesRepository {
@@ -12,4 +14,6 @@ public interface SeriesRepository {
     Optional<Series> findById(UUID id);
 
     Optional<Series> findBySlug(String slug);
+
+    List<Series> list(PageRequest page);
 }

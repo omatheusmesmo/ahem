@@ -1,6 +1,9 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -9,7 +12,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
@@ -17,6 +22,8 @@ import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 
@@ -24,9 +31,11 @@ import io.quarkus.panache.common.Sort;
 class PublicationRepositoryAdapter implements PublicationRepository {
 
     private final PanachePublicationRepository publications;
+    private final EntityManager entityManager;
 
-    PublicationRepositoryAdapter(PanachePublicationRepository publications) {
+    PublicationRepositoryAdapter(PanachePublicationRepository publications, EntityManager entityManager) {
         this.publications = publications;
+        this.entityManager = entityManager;
     }
 
     /**
@@ -67,6 +76,92 @@ class PublicationRepositoryAdapter implements PublicationRepository {
                 .page(Page.of(page.page(), page.size())).stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }
 
+    @Override
+    @Transactional
+    public SearchPage search(Filter filter, Cursor cursor, int size) {
+        StringBuilder jpql = new StringBuilder("select p from PublicationEntity p");
+        List<String> where = new ArrayList<>();
+        Map<String, Object> params = new HashMap<>();
+
+        if (filter.seriesSlug() != null) {
+            jpql.append(" join PostEntity post on post.id = p.postId");
+            jpql.append(" join SeriesEntity series on series.id = post.seriesId");
+            where.add("series.slug = :seriesSlug");
+            params.put("seriesSlug", filter.seriesSlug());
+        }
+        if (filter.status() != null) {
+            where.add("p.status = :status");
+            params.put("status", filter.status());
+        }
+        if (filter.network() != null) {
+            where.add("p.network = :network");
+            params.put("network", filter.network());
+        }
+        if (filter.accountId() != null) {
+            where.add("p.accountId = :accountId");
+            params.put("accountId", filter.accountId());
+        }
+        if (filter.from() != null) {
+            where.add("p.scheduledAt >= :from");
+            params.put("from", filter.from());
+        }
+        if (filter.to() != null) {
+            where.add("p.scheduledAt <= :to");
+            params.put("to", filter.to());
+        }
+        if (cursor != null) {
+            where.add("(p.createdAt < :cursorCreatedAt or (p.createdAt = :cursorCreatedAt and p.id < :cursorId))");
+            params.put("cursorCreatedAt", cursor.createdAt());
+            params.put("cursorId", cursor.id());
+        }
+        if (!where.isEmpty()) {
+            jpql.append(" where ").append(String.join(" and ", where));
+        }
+        jpql.append(" order by p.createdAt desc, p.id desc");
+
+        TypedQuery<PublicationEntity> query = entityManager.createQuery(jpql.toString(), PublicationEntity.class);
+        params.forEach(query::setParameter);
+        query.setMaxResults(size + 1);
+        List<PublicationEntity> rows = query.getResultList();
+
+        boolean hasMore = rows.size() > size;
+        List<PublicationEntity> pageRows = hasMore ? rows.subList(0, size) : rows;
+        List<Publication> domainItems = pageRows.stream().map(PublicationRepositoryAdapter::toDomain).toList();
+        Cursor nextCursor = hasMore && !domainItems.isEmpty()
+                ? new Cursor(domainItems.getLast().createdAt(), domainItems.getLast().id())
+                : null;
+        return new SearchPage(domainItems, nextCursor);
+    }
+
+    @Override
+    @Transactional
+    public List<Publication> findScheduledForBulkApprove(String seriesSlug, Instant from, Instant to, int limit) {
+        StringBuilder jpql = new StringBuilder("""
+                select p from PublicationEntity p
+                join PostEntity post on post.id = p.postId
+                join SeriesEntity series on series.id = post.seriesId
+                where series.slug = :seriesSlug
+                  and p.status = :status
+                """);
+        Map<String, Object> params = new HashMap<>();
+        params.put("seriesSlug", seriesSlug);
+        params.put("status", PublicationStatus.SCHEDULED);
+        if (from != null) {
+            jpql.append(" and p.scheduledAt >= :from");
+            params.put("from", from);
+        }
+        if (to != null) {
+            jpql.append(" and p.scheduledAt <= :to");
+            params.put("to", to);
+        }
+        jpql.append(" order by p.scheduledAt asc nulls last, p.id asc");
+
+        TypedQuery<PublicationEntity> query = entityManager.createQuery(jpql.toString(), PublicationEntity.class);
+        params.forEach(query::setParameter);
+        query.setMaxResults(limit);
+        return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
     private static void copy(Publication publication, PublicationEntity entity) {
         entity.postId = publication.postId();
         entity.accountId = publication.accountId();
@@ -101,13 +196,27 @@ class PublicationRepositoryAdapter implements PublicationRepository {
             itemEntity.position = item.position();
             itemEntity.title = item.title();
             itemEntity.text = item.text();
+            itemEntity.media.clear();
+            for (PublicationItemMedia media : item.media()) {
+                PublicationItemMediaEmbeddable embeddable = new PublicationItemMediaEmbeddable();
+                embeddable.mediaAssetId = media.mediaAssetId();
+                embeddable.position = media.position();
+                embeddable.role = media.role();
+                itemEntity.media.add(embeddable);
+            }
         }
     }
 
     private static Publication toDomain(PublicationEntity entity) {
         List<PublicationItem> items = entity.items.stream()
                 .sorted(Comparator.comparingInt((PublicationItemEntity item) -> item.position))
-                .map(item -> new PublicationItem(item.id, item.position, item.title, item.text)).toList();
+                .map(item -> {
+                    List<PublicationItemMedia> media = item.media.stream()
+                            .sorted(Comparator.comparingInt(m -> m.position))
+                            .map(m -> new PublicationItemMedia(m.mediaAssetId, m.position, m.role))
+                            .toList();
+                    return new PublicationItem(item.id, item.position, item.title, item.text, media);
+                }).toList();
         return new Publication(entity.id, entity.postId, entity.accountId, entity.network, entity.format,
                 entity.status, entity.scheduledAt, entity.approvedAt, entity.publishedAt, entity.externalId,
                 entity.permalink, entity.failureReason, entity.aiGenerated, items, entity.version, entity.createdAt,

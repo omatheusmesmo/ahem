@@ -4,7 +4,7 @@
   <label>Series
     <select name="series">
       {#for s in page.seriesOptions}
-      <option value="{s.slug}" {#if s.slug.equals(page.seriesSlug)}selected{/if}>{s.title}</option>
+      <option value="{s.slug}" {#if s.slug == page.seriesSlug}selected{/if}>{s.title}</option>
       {/for}
     </select>
   </label>
@@ -34,7 +34,7 @@
 
 <h2>Events</h2>
 {#for event in page.events}
-<article class="ui-panel cal-event cal-{event.network} status-{event.status} {#if page.errorDays.contains(event.day)}cal-error-day{/if}">
+<article class="ui-panel cal-event cal-{event.network} status-{event.status} {#if event.day in page.errorDays}cal-error-day{/if}">
   <p><strong>{event.day}</strong> · {event.title} · {event.network} · {event.status}</p>
   {#if event.movable}
   <form method="post" action="/ui/calendar/reschedule">

@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -27,6 +28,7 @@ import dev.omatheusmesmo.ahem.support.FakeOAuthClient.FakeTokenResponse;
  * Test-only refreshable {@link OAuthProviderPort} for {@link Network#X} backed by WireMock.
  */
 @ApplicationScoped
+@Priority(1)
 public class FakeOAuthProvider implements OAuthProviderPort {
 
     private final FakeOAuthClient client;

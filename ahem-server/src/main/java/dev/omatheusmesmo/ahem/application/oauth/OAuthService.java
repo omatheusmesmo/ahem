@@ -4,9 +4,6 @@ import java.net.URI;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -17,7 +14,6 @@ import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
-import io.quarkus.arc.All;
 
 /**
  * Coordinates the OAuth authorization code flow across all registered {@link OAuthProviderPort}
@@ -28,7 +24,7 @@ public class OAuthService {
 
     private static final Logger LOG = Logger.getLogger(OAuthService.class);
 
-    private final Map<Network, OAuthProviderPort> providers;
+    private final OAuthProviderIndex providers;
     private final OAuthPendingRepository pendingRepository;
     private final AccountService accountService;
     private final OAuthConfig config;
@@ -36,16 +32,12 @@ public class OAuthService {
     private final SecureRandom random;
 
     public OAuthService(
-            @All List<OAuthProviderPort> providers,
+            OAuthProviderIndex providers,
             OAuthPendingRepository pendingRepository,
             AccountService accountService,
             OAuthConfig config,
             Clock clock) {
-        Map<Network, OAuthProviderPort> byNetwork = new EnumMap<>(Network.class);
-        for (OAuthProviderPort provider : providers) {
-            byNetwork.put(provider.network(), provider);
-        }
-        this.providers = Map.copyOf(byNetwork);
+        this.providers = providers;
         this.pendingRepository = pendingRepository;
         this.accountService = accountService;
         this.config = config;
@@ -130,12 +122,7 @@ public class OAuthService {
 
     private OAuthProviderPort requireConfiguredProvider(Network network) {
         NetworkClientSettings.requireConfigured(config, network);
-        OAuthProviderPort provider = providers.get(network);
-        if (provider == null) {
-            throw new NetworkNotConfiguredException(network,
-                    "OAuth provider for " + NetworkClientSettings.slug(network) + " is not available");
-        }
-        return provider;
+        return providers.require(network);
     }
 
     private URI redirectUri(Network network) {

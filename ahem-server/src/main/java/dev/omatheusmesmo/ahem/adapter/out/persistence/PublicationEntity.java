@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +66,9 @@ public class PublicationEntity extends PanacheEntityBase {
 
     @Column(name = "ai_generated", nullable = false)
     public boolean aiGenerated;
+
+    @Column(name = "estimated_cost_usd", precision = 12, scale = 6)
+    public BigDecimal estimatedCostUsd;
 
     @Column(name = "locked_until")
     public Instant lockedUntil;

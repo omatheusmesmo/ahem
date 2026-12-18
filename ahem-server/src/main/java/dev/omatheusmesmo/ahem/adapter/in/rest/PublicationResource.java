@@ -244,6 +244,7 @@ public class PublicationResource {
                 publication.permalink(),
                 publication.failureReason(),
                 publication.aiGenerated(),
+                publication.estimatedCostUsd(),
                 publication.version() == null ? 0L : publication.version(),
                 publication.createdAt(),
                 publication.updatedAt(),

@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -40,6 +41,13 @@ public interface PublicationRepository {
     EnumMap<PublicationStatus, Long> countByStatus();
 
     List<Publication> findNextScheduled(Instant from, int limit);
+
+    /**
+     * Sums {@code estimated_cost_usd} for publications on {@code network} whose {@code created_at}
+     * falls in {@code [monthStart, monthEnd)} and whose status is not {@code CANCELLED}.
+     */
+    BigDecimal sumEstimatedCostUsdForNetworkMonth(Network network, Instant monthStart, Instant monthEnd,
+            UUID excludePublicationId);
 
     record Filter(
             PublicationStatus status,

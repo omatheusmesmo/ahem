@@ -27,7 +27,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 @Priority(0)
 public class XOAuthProvider implements OAuthProviderPort {
 
-    private static final String SCOPES = "tweet.read tweet.write users.read media.write offline.access";
+    private static final String SCOPES = "tweet.read tweet.write users.read media offline.access";
 
     private final XOAuthApiClient api;
     private final OAuthConfig config;

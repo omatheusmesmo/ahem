@@ -16,6 +16,10 @@ public final class XTextLength {
     private XTextLength() {
     }
 
+    public static boolean containsUrl(String text) {
+        return text != null && !text.isEmpty() && URL_PATTERN.matcher(text).find();
+    }
+
     public static int length(String text) {
         if (text == null || text.isEmpty()) {
             return 0;

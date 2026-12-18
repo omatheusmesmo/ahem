@@ -156,7 +156,8 @@ class PublicationTest {
         assertEquals(Network.X, draft().network());
         assertThrows(DomainException.class,
                 () -> new Publication(UUID.randomUUID(), null, UUID.randomUUID(), Network.YOUTUBE,
-                        PublicationFormat.X_THREAD, DRAFT, null, null, null, null, null, null, false, List.of(), null,
+                        PublicationFormat.X_THREAD, DRAFT, null, null, null, null, null, null, false, null, List.of(),
+                        null,
                         CREATED, CREATED));
     }
 
@@ -177,6 +178,6 @@ class PublicationTest {
     private static Publication publicationIn(PublicationStatus status) {
         Publication draft = draft();
         return new Publication(draft.id(), draft.postId(), draft.accountId(), draft.network(), draft.format(), status,
-                SLOT, null, null, null, null, null, false, draft.items(), 0L, CREATED, CREATED);
+                SLOT, null, null, null, null, null, false, null, draft.items(), 0L, CREATED, CREATED);
     }
 }

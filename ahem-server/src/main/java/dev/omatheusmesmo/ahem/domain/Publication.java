@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.domain;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -28,6 +29,7 @@ public record Publication(
         String permalink,
         String failureReason,
         boolean aiGenerated,
+        BigDecimal estimatedCostUsd,
         List<PublicationItem> items,
         Long version,
         Instant createdAt,
@@ -56,7 +58,7 @@ public record Publication(
     public static Publication draft(UUID id, UUID postId, UUID accountId, PublicationFormat format,
             boolean aiGenerated, List<PublicationItem> items, Instant now) {
         return new Publication(id, postId, accountId, format.network(), format, PublicationStatus.DRAFT, null, null,
-                null, null, null, null, aiGenerated, items, null, now, now);
+                null, null, null, null, aiGenerated, null, items, null, now, now);
     }
 
     /**
@@ -80,13 +82,19 @@ public record Publication(
         Instant published = target == PublicationStatus.PUBLISHED ? now : publishedAt;
         String failure = target == PublicationStatus.APPROVED ? null : failureReason;
         return new Publication(id, postId, accountId, network, format, target, scheduledAt, approved, published,
-                externalId, permalink, failure, aiGenerated, items, version, createdAt, now);
+                externalId, permalink, failure, aiGenerated, estimatedCostUsd, items, version, createdAt, now);
+    }
+
+    public Publication withEstimatedCost(BigDecimal cost, Instant now) {
+        return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
+                externalId, permalink, failureReason, aiGenerated, cost, items, version, createdAt, now);
     }
 
     public Publication withItems(List<PublicationItem> updatedItems, Instant now) {
         requireEditable("Items");
         return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
-                externalId, permalink, failureReason, aiGenerated, updatedItems, version, createdAt, now);
+                externalId, permalink, failureReason, aiGenerated, estimatedCostUsd, updatedItems, version, createdAt,
+                now);
     }
 
     public Publication publishNow(Instant now) {
@@ -96,7 +104,7 @@ public record Publication(
             case SCHEDULED -> scheduledFor(now, now).transitionTo(PublicationStatus.APPROVED, now);
             case APPROVED -> new Publication(id, postId, accountId, network, format, PublicationStatus.APPROVED, now,
                     approvedAt != null ? approvedAt : now, publishedAt, externalId, permalink, failureReason,
-                    aiGenerated, items, version, createdAt, now);
+                    aiGenerated, estimatedCostUsd, items, version, createdAt, now);
             default -> throw new IllegalStatusTransitionException(status, PublicationStatus.APPROVED);
         };
     }
@@ -106,44 +114,46 @@ public record Publication(
         return new Publication(approved.id(), approved.postId(), approved.accountId(), approved.network(),
                 approved.format(), approved.status(), now, approved.approvedAt(), approved.publishedAt(),
                 approved.externalId(), approved.permalink(), approved.failureReason(), approved.aiGenerated(),
-                approved.items(), approved.version(), approved.createdAt(), now);
+                approved.estimatedCostUsd(), approved.items(), approved.version(), approved.createdAt(), now);
     }
 
     public Publication scheduledFor(Instant slot, Instant now) {
         requireEditable("The scheduled time");
         return new Publication(id, postId, accountId, network, format, status, slot, approvedAt, publishedAt,
-                externalId, permalink, failureReason, aiGenerated, items, version, createdAt, now);
+                externalId, permalink, failureReason, aiGenerated, estimatedCostUsd, items, version, createdAt, now);
     }
 
     public Publication withAiGenerated(boolean value, Instant now) {
         requireEditable("The AI disclosure flag");
         return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
-                externalId, permalink, failureReason, value, items, version, createdAt, now);
+                externalId, permalink, failureReason, value, estimatedCostUsd, items, version, createdAt, now);
     }
 
     public Publication published(String networkId, String link, Instant now) {
         Publication moved = transitionTo(PublicationStatus.PUBLISHED, now);
         return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
                 moved.publishedAt, networkId != null ? networkId : externalId, link != null ? link : permalink,
-                failureReason, aiGenerated, items, version, createdAt, now);
+                failureReason, aiGenerated, estimatedCostUsd, items, version, createdAt, now);
     }
 
     public Publication recordPublishedRef(String networkId, String link, Instant now) {
         return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt,
                 publishedAt, networkId != null ? networkId : externalId, link != null ? link : permalink,
-                failureReason, aiGenerated, items, version, createdAt, now);
+                failureReason, aiGenerated, estimatedCostUsd, items, version, createdAt, now);
     }
 
     public Publication failed(String reason, Instant now) {
         Publication moved = transitionTo(PublicationStatus.FAILED, now);
         return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
-                publishedAt, externalId, permalink, reason, aiGenerated, items, version, createdAt, now);
+                publishedAt, externalId, permalink, reason, aiGenerated, estimatedCostUsd, items, version, createdAt,
+                now);
     }
 
     public Publication needsAttention(String reason, Instant now) {
         Publication moved = transitionTo(PublicationStatus.NEEDS_ATTENTION, now);
         return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
-                publishedAt, externalId, permalink, reason, aiGenerated, items, version, createdAt, now);
+                publishedAt, externalId, permalink, reason, aiGenerated, estimatedCostUsd, items, version, createdAt,
+                now);
     }
 
     private void requireEditable(String what) {

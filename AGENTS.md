@@ -57,7 +57,7 @@ Ports and adapters inside `ahem-server`. Packages under `dev.omatheusmesmo.ahem`
 - `application`: use cases, ports and `@ConfigMapping` interfaces.
 - `adapter.in.rest`: REST resources.
 - `adapter.in.mcp`: MCP server tools.
-- `adapter.in.web`: web UI.
+- `adapter.in.web`: web UI (Quarkus Qute: templates in `src/main/resources/templates/`, static assets in `META-INF/resources/ui/`, route handlers that call application services). No Jakarta Faces.
 - `adapter.in.health`: readiness and liveness checks of our own.
 - `adapter.in.security`: authentication mechanisms and identity providers.
 - `adapter.out.persistence`: Hibernate ORM and database access.

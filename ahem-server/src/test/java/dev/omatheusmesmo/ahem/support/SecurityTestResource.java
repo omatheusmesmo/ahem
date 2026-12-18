@@ -29,11 +29,13 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
     private static final int LOWEST_BCRYPT_COST = 4;
 
     private Path mediaRoot;
+    private Path kitsRoot;
 
     @Override
     public Map<String, String> start() {
         try {
             mediaRoot = Files.createTempDirectory("ahem-test-media-");
+            kitsRoot = Files.createTempDirectory("ahem-test-kits-");
         } catch (IOException failure) {
             throw new UncheckedIOException("Failed to create test media directory", failure);
         }
@@ -45,13 +47,29 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
                 "ahem.vault.keys.2", VAULT_KEY_2,
                 "ahem.vault.active-key-version", String.valueOf(ACTIVE_VAULT_KEY_VERSION),
                 "ahem.media.root", mediaRoot.toString(),
-                "ahem.media.uploads-dir", mediaRoot.resolve(".uploads").toString());
+                "ahem.media.uploads-dir", mediaRoot.resolve(".uploads").toString(),
+                "ahem.kits.root", kitsRoot.toString());
     }
 
     @Override
     public void stop() {
+        deleteTree(kitsRoot);
         if (mediaRoot != null && Files.exists(mediaRoot)) {
             try (Stream<Path> walk = Files.walk(mediaRoot)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (IOException ignored) {
+                    }
+                });
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private static void deleteTree(Path root) {
+        if (root != null && Files.exists(root)) {
+            try (Stream<Path> walk = Files.walk(root)) {
                 walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                     try {
                         Files.deleteIfExists(path);

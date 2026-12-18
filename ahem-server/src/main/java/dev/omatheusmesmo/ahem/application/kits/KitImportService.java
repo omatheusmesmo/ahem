@@ -1,0 +1,453 @@
+package dev.omatheusmesmo.ahem.application.kits;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.TransactionManager;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
+import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
+import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.KitImportSkippedResult;
+import dev.omatheusmesmo.ahem.application.content.CalendarPolicyMapper;
+import dev.omatheusmesmo.ahem.application.content.CalendarService;
+import dev.omatheusmesmo.ahem.application.content.PublicationValidator;
+import dev.omatheusmesmo.ahem.application.content.SeriesService;
+import dev.omatheusmesmo.ahem.application.media.MediaService;
+import dev.omatheusmesmo.ahem.application.port.KitImportLinkRepository;
+import dev.omatheusmesmo.ahem.application.port.PostRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.domain.CalendarEvaluationPolicy;
+import dev.omatheusmesmo.ahem.domain.CalendarFinding;
+import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.KitImportLink;
+import dev.omatheusmesmo.ahem.domain.MediaRole;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Post;
+import dev.omatheusmesmo.ahem.domain.Publication;
+import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.Series;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.kit.KitDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitItemDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitMediaRef;
+import dev.omatheusmesmo.ahem.kit.KitPostDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitProblem;
+import dev.omatheusmesmo.ahem.kit.KitPublicationDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitScanResult;
+import dev.omatheusmesmo.ahem.kit.KitScanner;
+import dev.omatheusmesmo.ahem.kit.KitSeriesDescriptor;
+
+@ApplicationScoped
+public class KitImportService {
+
+    private final SeriesRepository seriesRepository;
+    private final SeriesService seriesService;
+    private final PostRepository posts;
+    private final PublicationRepository publications;
+    private final KitImportLinkRepository kitLinks;
+    private final SocialAccountRepository accounts;
+    private final MediaService media;
+    private final PublicationValidator publicationValidator;
+    private final CalendarService calendarService;
+    private final CalendarPolicyMapper calendarPolicy;
+    private final KitsConfig kitsConfig;
+    private final Clock clock;
+    private final TransactionManager transactionManager;
+
+    KitImportService(
+            SeriesRepository seriesRepository,
+            SeriesService seriesService,
+            PostRepository posts,
+            PublicationRepository publications,
+            KitImportLinkRepository kitLinks,
+            SocialAccountRepository accounts,
+            MediaService media,
+            PublicationValidator publicationValidator,
+            CalendarService calendarService,
+            CalendarPolicyMapper calendarPolicy,
+            KitsConfig kitsConfig,
+            Clock clock,
+            TransactionManager transactionManager) {
+        this.seriesRepository = seriesRepository;
+        this.seriesService = seriesService;
+        this.posts = posts;
+        this.publications = publications;
+        this.kitLinks = kitLinks;
+        this.accounts = accounts;
+        this.media = media;
+        this.publicationValidator = publicationValidator;
+        this.calendarService = calendarService;
+        this.calendarPolicy = calendarPolicy;
+        this.kitsConfig = kitsConfig;
+        this.clock = clock;
+        this.transactionManager = transactionManager;
+    }
+
+    @Transactional
+    public KitImportResponse importDescriptor(
+            KitDescriptorRequest request,
+            LocalDate startDate,
+            boolean dryRun,
+            Boolean importAiGenerated,
+            Path mediaRoot) {
+        KitDescriptor descriptor = KitDescriptors.fromRequest(request);
+        return importInternal(descriptor, startDate, dryRun, importAiGenerated, mediaRoot, List.of());
+    }
+
+    @Transactional
+    public KitImportResponse importPath(String relativePath, LocalDate startDate, boolean dryRun, Boolean importAiGenerated)
+            throws IOException {
+        Path root = Path.of(kitsConfig.root()).toAbsolutePath().normalize();
+        Path seriesRoot = KitPaths.resolveUnderRoot(root, relativePath);
+        KitScanResult scan = KitScanner.scan(seriesRoot);
+        KitDescriptor descriptor = scan.descriptor();
+        return importInternal(descriptor, startDate, dryRun, importAiGenerated, seriesRoot, scan.problems());
+    }
+
+    private KitImportResponse importInternal(
+            KitDescriptor descriptor,
+            LocalDate startDate,
+            boolean dryRun,
+            Boolean importAiGenerated,
+            Path mediaRoot,
+            List<KitProblem> scanProblems) {
+        if (startDate == null && descriptor.posts().stream().anyMatch(p -> p.plannedDate() == null)) {
+            throw new DomainException("startDate is required when posts have no planned date in the manifest");
+        }
+        KitSeriesDescriptor seriesDescriptor = descriptor.series();
+        Series series = seriesRepository.findBySlug(seriesDescriptor.slug())
+                .orElseGet(() -> seriesService.create(
+                        seriesDescriptor.slug(),
+                        seriesDescriptor.title(),
+                        seriesDescriptor.timezone()));
+        ZoneId zone = series.timezone();
+        Map<Network, String> accountHandles = accountHandles(descriptor);
+        CalendarEvaluationPolicy policy = calendarPolicy.evaluationPolicy();
+
+        List<KitImportPublicationResult> created = new ArrayList<>();
+        List<KitImportPublicationResult> updated = new ArrayList<>();
+        List<KitImportSkippedResult> skipped = new ArrayList<>();
+
+        Instant now = clock.instant();
+        for (KitPostDescriptor postDescriptor : descriptor.posts()) {
+            LocalDate plannedDate = postDescriptor.plannedDate();
+            if (plannedDate == null) {
+                plannedDate = startDate.plusDays(postDescriptor.ordinal() - 1L);
+            }
+            Post post = resolvePost(series, postDescriptor, plannedDate, now);
+            for (KitPublicationDescriptor publicationDescriptor : postDescriptor.publications()) {
+                PublicationFormat format = PublicationFormat.valueOf(publicationDescriptor.format().name());
+                SocialAccount account = resolveAccount(format.network(), accountHandles);
+                Optional<KitImportLink> existingLink = kitLinks.find(
+                        series.id(),
+                        postDescriptor.kitFolder(),
+                        publicationDescriptor.kitFolder());
+                if (existingLink.isPresent()) {
+                    Publication existing = publications.findById(existingLink.get().publicationId()).orElseThrow();
+                    if (existing.status() != PublicationStatus.DRAFT && existing.status() != PublicationStatus.SCHEDULED) {
+                        skipped.add(new KitImportSkippedResult(
+                                existing.id(),
+                                postDescriptor.kitFolder(),
+                                publicationDescriptor.kitFolder(),
+                                "Publication is " + existing.status() + " and was not changed"));
+                        continue;
+                    }
+                    Publication refreshed = applyPublication(
+                            existing,
+                            account.id(),
+                            format,
+                            publicationDescriptor,
+                            postDescriptor,
+                            seriesDescriptor,
+                            importAiGenerated,
+                            zone,
+                            policy,
+                            plannedDate,
+                            mediaRoot,
+                            now);
+                    publications.save(refreshed);
+                    updated.add(result(postDescriptor, publicationDescriptor, refreshed));
+                    continue;
+                }
+                Publication draft = newPublication(
+                        post.id(),
+                        account.id(),
+                        format,
+                        publicationDescriptor,
+                        postDescriptor,
+                        seriesDescriptor,
+                        importAiGenerated,
+                        zone,
+                        policy,
+                        plannedDate,
+                        mediaRoot,
+                        now);
+                Publication saved = publications.save(draft);
+                kitLinks.save(new KitImportLink(
+                        UUID.randomUUID(),
+                        series.id(),
+                        postDescriptor.kitFolder(),
+                        publicationDescriptor.kitFolder(),
+                        post.id(),
+                        saved.id()));
+                created.add(result(postDescriptor, publicationDescriptor, saved));
+            }
+        }
+
+        List<CalendarFinding> findings = calendarService.validate(series.slug(), null, null);
+        if (dryRun) {
+            markRollback();
+        }
+        return KitDescriptors.toResponse(created, updated, skipped, scanProblems, findings);
+    }
+
+    private Post resolvePost(Series series, KitPostDescriptor descriptor, LocalDate plannedDate, Instant now) {
+        Optional<UUID> linked = kitLinks.findPostIdByKitFolder(series.id(), descriptor.kitFolder());
+        if (linked.isPresent()) {
+            return posts.findById(linked.get()).orElseThrow();
+        }
+        if (posts.findBySeriesAndOrdinal(series.id(), descriptor.ordinal()).isPresent()) {
+            throw new DomainException(
+                    "Post ordinal " + descriptor.ordinal() + " already exists in series " + series.slug());
+        }
+        Post post = new Post(
+                UUID.randomUUID(),
+                series.id(),
+                descriptor.ordinal(),
+                descriptor.slug(),
+                descriptor.title(),
+                plannedDate);
+        return posts.save(post);
+    }
+
+    private Publication newPublication(
+            UUID postId,
+            UUID accountId,
+            PublicationFormat format,
+            KitPublicationDescriptor publicationDescriptor,
+            KitPostDescriptor postDescriptor,
+            KitSeriesDescriptor seriesDescriptor,
+            Boolean importAiGenerated,
+            ZoneId zone,
+            CalendarEvaluationPolicy policy,
+            LocalDate plannedDate,
+            Path mediaRoot,
+            Instant now) {
+        List<PublicationItem> items = toItems(publicationDescriptor, mediaRoot);
+        boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, publicationDescriptor, importAiGenerated);
+        publicationValidator.validateContent(format, items);
+        Publication draft = Publication.draft(
+                UUID.randomUUID(),
+                postId,
+                accountId,
+                format,
+                aiGenerated,
+                items,
+                now);
+        Instant scheduledAt = scheduleInstant(publicationDescriptor, format, plannedDate, zone, policy);
+        if (scheduledAt != null) {
+            draft = draft.scheduledFor(scheduledAt, now).transitionTo(PublicationStatus.SCHEDULED, now);
+        }
+        return draft;
+    }
+
+    private Publication applyPublication(
+            Publication existing,
+            UUID accountId,
+            PublicationFormat format,
+            KitPublicationDescriptor publicationDescriptor,
+            KitPostDescriptor postDescriptor,
+            KitSeriesDescriptor seriesDescriptor,
+            Boolean importAiGenerated,
+            ZoneId zone,
+            CalendarEvaluationPolicy policy,
+            LocalDate plannedDate,
+            Path mediaRoot,
+            Instant now) {
+        List<PublicationItem> items = toItems(publicationDescriptor, mediaRoot);
+        boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, publicationDescriptor, importAiGenerated);
+        publicationValidator.validateContent(format, items);
+        Instant scheduledAt = scheduleInstant(publicationDescriptor, format, plannedDate, zone, policy);
+        Publication updated = existing.withItems(items, now).withAiGenerated(aiGenerated, now);
+        if (scheduledAt != null) {
+            updated = updated.scheduledFor(scheduledAt, now);
+            if (updated.status() == PublicationStatus.DRAFT) {
+                updated = updated.transitionTo(PublicationStatus.SCHEDULED, now);
+            }
+        }
+        return updated;
+    }
+
+    private List<PublicationItem> toItems(KitPublicationDescriptor publicationDescriptor, Path mediaRoot) {
+        List<PublicationItem> items = new ArrayList<>();
+        for (KitItemDescriptor itemDescriptor : publicationDescriptor.items()) {
+            List<PublicationItemMedia> mediaRefs = new ArrayList<>();
+            int mediaPosition = 0;
+            for (KitMediaRef ref : itemDescriptor.media()) {
+                UUID mediaId = resolveMedia(ref, mediaRoot);
+                MediaRole role = ref.fileName() != null
+                        && ref.fileName().toLowerCase(Locale.ROOT).startsWith("thumbnail.")
+                                ? MediaRole.THUMBNAIL
+                                : MediaRole.PRIMARY;
+                mediaRefs.add(new PublicationItemMedia(mediaId, mediaPosition++, role));
+            }
+            items.add(new PublicationItem(
+                    UUID.randomUUID(),
+                    itemDescriptor.position(),
+                    itemDescriptor.title(),
+                    itemDescriptor.text(),
+                    mediaRefs));
+        }
+        return items;
+    }
+
+    private UUID resolveMedia(KitMediaRef ref, Path mediaRoot) {
+        return media.findBySha256(ref.sha256())
+                .orElseGet(() -> ingestMedia(ref, mediaRoot))
+                .id();
+    }
+
+    private dev.omatheusmesmo.ahem.domain.MediaAsset ingestMedia(KitMediaRef ref, Path mediaRoot) {
+        if (mediaRoot == null) {
+            throw new DomainException("Media sha256 " + ref.sha256() + " is not uploaded yet");
+        }
+        Path normalizedRoot = mediaRoot.toAbsolutePath().normalize();
+        Path file = normalizedRoot.resolve(ref.relativePath().replace('\\', '/')).normalize();
+        if (!file.startsWith(normalizedRoot) || !Files.isRegularFile(file)) {
+            throw new DomainException("Media file is missing in the kit: " + ref.relativePath());
+        }
+        try (InputStream content = Files.newInputStream(file)) {
+            return media.upload(content, ref.fileName()).asset();
+        } catch (IOException failure) {
+            throw new DomainException("Could not read kit media " + ref.relativePath() + ": " + failure.getMessage());
+        }
+    }
+
+    private static Instant scheduleInstant(
+            KitPublicationDescriptor publicationDescriptor,
+            PublicationFormat format,
+            LocalDate plannedDate,
+            ZoneId zone,
+            CalendarEvaluationPolicy policy) {
+        if (plannedDate == null) {
+            return null;
+        }
+        LocalTime time = publicationDescriptor.scheduledTime();
+        if (time == null) {
+            time = policy.defaultSlots().get(format.network());
+        }
+        if (time == null) {
+            return null;
+        }
+        return ZonedDateTime.of(plannedDate, time, zone).toInstant();
+    }
+
+    private static boolean resolveAiGenerated(
+            KitSeriesDescriptor series,
+            KitPostDescriptor post,
+            KitPublicationDescriptor publication,
+            Boolean importDefault) {
+        if (publication.aiGenerated() != null) {
+            return publication.aiGenerated();
+        }
+        if (post.aiGenerated() != null) {
+            return post.aiGenerated();
+        }
+        if (series.aiGenerated() != null) {
+            return series.aiGenerated();
+        }
+        return Boolean.TRUE.equals(importDefault);
+    }
+
+    private SocialAccount resolveAccount(Network network, Map<Network, String> accountHandles) {
+        List<SocialAccount> active = accounts.listActiveByNetwork(network);
+        if (active.size() == 1) {
+            return active.getFirst();
+        }
+        String wanted = accountHandles.get(network);
+        if (wanted == null || wanted.isBlank()) {
+            throw new DomainException("Multiple " + network + " accounts are connected; the manifest must name one");
+        }
+        String normalized = normalizeHandle(wanted);
+        return active.stream()
+                .filter(account -> normalizeHandle(account.handle()).equals(normalized)
+                        || normalizeHandle(account.externalId()).equals(normalized))
+                .findFirst()
+                .orElseThrow(() -> new DomainException("No active " + network + " account matches " + wanted));
+    }
+
+    private static Map<Network, String> accountHandles(KitDescriptor descriptor) {
+        Map<Network, String> handles = new HashMap<>();
+        for (var binding : descriptor.accounts()) {
+            Network network = networkFromKey(binding.network());
+            if (network != null) {
+                handles.put(network, binding.handle());
+            }
+        }
+        return handles;
+    }
+
+    private static Network networkFromKey(String key) {
+        if (key == null) {
+            return null;
+        }
+        return switch (key.toLowerCase(Locale.ROOT)) {
+            case "linkedin" -> Network.LINKEDIN;
+            case "x", "twitter" -> Network.X;
+            case "instagram" -> Network.INSTAGRAM;
+            case "youtube" -> Network.YOUTUBE;
+            default -> null;
+        };
+    }
+
+    private static String normalizeHandle(String value) {
+        if (value == null) {
+            return "";
+        }
+        String trimmed = value.strip().toLowerCase(Locale.ROOT);
+        return trimmed.startsWith("@") ? trimmed.substring(1) : trimmed;
+    }
+
+    private static KitImportPublicationResult result(
+            KitPostDescriptor post,
+            KitPublicationDescriptor publication,
+            Publication saved) {
+        return new KitImportPublicationResult(
+                saved.id(),
+                post.kitFolder(),
+                publication.kitFolder(),
+                publication.format().name(),
+                saved.aiGenerated());
+    }
+
+    private void markRollback() {
+        try {
+            transactionManager.setRollbackOnly();
+        } catch (Exception failure) {
+            throw new DomainException("Dry run could not roll back: " + failure.getMessage());
+        }
+    }
+}

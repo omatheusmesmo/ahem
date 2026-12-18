@@ -68,6 +68,14 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
 
     @Override
     @Transactional
+    public List<SocialAccount> listActiveByNetwork(Network network) {
+        return accounts.find("network = ?1 and status = ?2", network, AccountStatus.ACTIVE).stream()
+                .map(SocialAccountRepositoryAdapter::toDomain)
+                .toList();
+    }
+
+    @Override
+    @Transactional
     public List<SocialAccount> listByStatus(AccountStatus status, PageRequest page) {
         return accounts.find("status", Sort.ascending("createdAt").and("id"), status)
                 .page(Page.of(page.page(), page.size()))

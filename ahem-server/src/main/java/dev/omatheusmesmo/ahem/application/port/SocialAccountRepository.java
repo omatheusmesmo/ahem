@@ -21,5 +21,7 @@ public interface SocialAccountRepository {
 
     List<SocialAccount> listByStatus(AccountStatus status, PageRequest page);
 
+    List<SocialAccount> listActiveByNetwork(Network network);
+
     boolean deleteById(UUID id);
 }

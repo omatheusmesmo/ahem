@@ -112,6 +112,9 @@ public class AccountResource {
                 health.healthStatus().name(),
                 health.accessTokenExpiresAt(),
                 health.refreshTokenExpiresAt(),
-                health.reauthRequiredBy());
+                health.reauthRequiredBy(),
+                health.publishingQuotaUsed(),
+                health.publishingQuotaLimit(),
+                health.permissionHint());
     }
 }

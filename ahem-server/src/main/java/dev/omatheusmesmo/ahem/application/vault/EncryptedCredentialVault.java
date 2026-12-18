@@ -61,7 +61,8 @@ public class EncryptedCredentialVault implements CredentialVault {
         return credentials.find(accountId, kind).map(stored -> {
             byte[] plaintext = open(stored);
             try {
-                return new Credential(Secret.of(new String(plaintext, StandardCharsets.UTF_8)), stored.expiresAt());
+                return new Credential(Secret.of(new String(plaintext, StandardCharsets.UTF_8)), stored.expiresAt(),
+                        stored.updatedAt());
             } finally {
                 Arrays.fill(plaintext, (byte) 0);
             }

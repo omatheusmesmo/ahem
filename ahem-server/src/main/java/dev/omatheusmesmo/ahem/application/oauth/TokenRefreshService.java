@@ -3,7 +3,6 @@ package dev.omatheusmesmo.ahem.application.oauth;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,7 +21,6 @@ import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
-import io.quarkus.arc.All;
 
 /**
  * Refreshes expiring OAuth credentials and prunes expired pending authorization states.
@@ -46,18 +44,14 @@ public class TokenRefreshService {
             AccountService accountService,
             CredentialVault vault,
             OAuthPendingRepository pendingRepository,
-            @All List<OAuthProviderPort> providers,
+            OAuthProviderIndex providers,
             OAuthConfig config,
             Clock clock) {
         this.accounts = accounts;
         this.accountService = accountService;
         this.vault = vault;
         this.pendingRepository = pendingRepository;
-        Map<Network, OAuthProviderPort> byNetwork = new EnumMap<>(Network.class);
-        for (OAuthProviderPort provider : providers) {
-            byNetwork.put(provider.network(), provider);
-        }
-        this.providers = Map.copyOf(byNetwork);
+        this.providers = providers.all();
         this.config = config;
         this.clock = clock;
     }
@@ -108,6 +102,12 @@ public class TokenRefreshService {
             LOG.warnf("Account %s on %s has no valid refresh token; marking NEEDS_REAUTH",
                     account.id(), NetworkClientSettings.slug(account.network()));
             accountService.markNeedsReauth(account.id());
+            return;
+        }
+
+        Duration minAge = policy.minAgeBeforeRefresh();
+        Instant updatedAt = refresh.get().updatedAt();
+        if (minAge != null && updatedAt != null && updatedAt.plus(minAge).isAfter(now)) {
             return;
         }
 

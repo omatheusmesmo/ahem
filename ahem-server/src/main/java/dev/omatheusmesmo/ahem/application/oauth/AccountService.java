@@ -12,6 +12,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.port.AccountHealthEnricher;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -20,6 +21,7 @@ import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import io.quarkus.arc.All;
 
 /**
  * Manages connected social accounts, atomic persistence of their credentials, and credential health
@@ -31,6 +33,7 @@ public class AccountService {
     private final SocialAccountRepository accounts;
     private final CredentialVault vault;
     private final Map<Network, OAuthProviderPort> providers;
+    private final List<AccountHealthEnricher> enrichers;
     private final OAuthConfig config;
     private final Clock clock;
 
@@ -38,11 +41,13 @@ public class AccountService {
             SocialAccountRepository accounts,
             CredentialVault vault,
             OAuthProviderIndex providers,
+            @All List<AccountHealthEnricher> enrichers,
             OAuthConfig config,
             Clock clock) {
         this.accounts = accounts;
         this.vault = vault;
         this.providers = providers.all();
+        this.enrichers = List.copyOf(enrichers);
         this.config = config;
         this.clock = clock;
     }
@@ -112,8 +117,14 @@ public class AccountService {
         Instant refreshExpiresAt = refresh.map(Credential::expiresAt).orElse(null);
         OAuthProviderPort provider = providers.get(account.network());
         RefreshPolicy policy = provider != null ? provider.refreshPolicy() : null;
-        return computeHealth(account, access.isPresent(), accessExpiresAt, refresh.isPresent(), refreshExpiresAt,
-                policy, config.oauth().warningWindow(), now);
+        AccountHealth health = computeHealth(account, access.isPresent(), accessExpiresAt, refresh.isPresent(),
+                refreshExpiresAt, policy, config.oauth().warningWindow(), now);
+        for (AccountHealthEnricher enricher : enrichers) {
+            if (enricher.network() == account.network()) {
+                health = enricher.enrich(health);
+            }
+        }
+        return health;
     }
 
     static AccountHealth computeHealth(

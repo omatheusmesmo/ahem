@@ -10,10 +10,28 @@ public record AccountHealth(
         AccountHealthStatus healthStatus,
         Instant accessTokenExpiresAt,
         Instant refreshTokenExpiresAt,
-        Instant reauthRequiredBy) {
+        Instant reauthRequiredBy,
+        Integer publishingQuotaUsed,
+        Integer publishingQuotaLimit,
+        String permissionHint) {
 
     public AccountHealth {
         Objects.requireNonNull(account, "account");
         Objects.requireNonNull(healthStatus, "healthStatus");
+    }
+
+    public AccountHealth(
+            SocialAccount account,
+            AccountHealthStatus healthStatus,
+            Instant accessTokenExpiresAt,
+            Instant refreshTokenExpiresAt,
+            Instant reauthRequiredBy) {
+        this(account, healthStatus, accessTokenExpiresAt, refreshTokenExpiresAt, reauthRequiredBy, null, null, null);
+    }
+
+    public AccountHealth withPublishingQuota(Integer publishingQuotaUsed, Integer publishingQuotaLimit,
+            String permissionHint) {
+        return new AccountHealth(account, healthStatus, accessTokenExpiresAt, refreshTokenExpiresAt, reauthRequiredBy,
+                publishingQuotaUsed, publishingQuotaLimit, permissionHint);
     }
 }

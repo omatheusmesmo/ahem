@@ -2,7 +2,10 @@ package dev.omatheusmesmo.ahem.adapter.out.network.instagram;
 
 import java.util.List;
 
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -29,6 +32,115 @@ public interface InstagramGraphApiClient {
             @QueryParam("fields") String fields,
             @QueryParam("access_token") String accessToken);
 
+    @POST
+    @Path("/{version}/{igUserId}/media")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse createCarouselChild(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("image_url") String imageUrl,
+            @FormParam("is_carousel_item") boolean carouselItem,
+            @FormParam("access_token") String accessToken);
+
+    @POST
+    @Path("/{version}/{igUserId}/media")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse createAiCarouselChild(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("image_url") String imageUrl,
+            @FormParam("is_carousel_item") boolean carouselItem,
+            @FormParam("is_ai_generated") boolean aiGenerated,
+            @FormParam("access_token") String accessToken);
+
+    @POST
+    @Path("/{version}/{igUserId}/media")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse createSingleImage(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("image_url") String imageUrl,
+            @FormParam("caption") String caption,
+            @FormParam("access_token") String accessToken);
+
+    @POST
+    @Path("/{version}/{igUserId}/media")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse createAiSingleImage(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("image_url") String imageUrl,
+            @FormParam("caption") String caption,
+            @FormParam("is_ai_generated") boolean aiGenerated,
+            @FormParam("access_token") String accessToken);
+
+    @POST
+    @Path("/{version}/{igUserId}/media")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse createCarousel(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("media_type") String mediaType,
+            @FormParam("children") String children,
+            @FormParam("caption") String caption,
+            @FormParam("access_token") String accessToken);
+
+    @POST
+    @Path("/{version}/{igUserId}/media")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse createAiCarousel(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("media_type") String mediaType,
+            @FormParam("children") String children,
+            @FormParam("caption") String caption,
+            @FormParam("is_ai_generated") boolean aiGenerated,
+            @FormParam("access_token") String accessToken);
+
+    @GET
+    @Path("/{version}/{containerId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    ContainerStatusResponse containerStatus(
+            @PathParam("version") String version,
+            @PathParam("containerId") String containerId,
+            @QueryParam("fields") String fields,
+            @QueryParam("access_token") String accessToken);
+
+    @POST
+    @Path("/{version}/{igUserId}/media_publish")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse publishMedia(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("creation_id") String creationId,
+            @FormParam("access_token") String accessToken);
+
+    @GET
+    @Path("/{version}/{igUserId}/media")
+    @Produces(MediaType.APPLICATION_JSON)
+    RecentMediaResponse recentMedia(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @QueryParam("fields") String fields,
+            @QueryParam("limit") int limit,
+            @QueryParam("access_token") String accessToken);
+
+    @GET
+    @Path("/{version}/{mediaId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaDetailsResponse mediaDetails(
+            @PathParam("version") String version,
+            @PathParam("mediaId") String mediaId,
+            @QueryParam("fields") String fields,
+            @QueryParam("access_token") String accessToken);
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     record PublishingLimitResponse(List<PublishingLimitEntry> data) {
     }
@@ -43,5 +155,25 @@ public interface InstagramGraphApiClient {
     record PublishingLimitConfig(
             @JsonProperty("quota_total") Integer quotaTotal,
             @JsonProperty("quota_duration") Integer quotaDuration) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record MediaContainerResponse(String id) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ContainerStatusResponse(@JsonProperty("status_code") String statusCode) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RecentMediaResponse(List<RecentMedia> data) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RecentMedia(String id, String caption, String timestamp) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record MediaDetailsResponse(String id, String permalink) {
     }
 }

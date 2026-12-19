@@ -56,6 +56,7 @@ class PublicationApprovalBypassTest {
 
     private UUID xAccountId;
     private UUID linkedInAccountId;
+    private UUID instagramAccountId;
 
     @BeforeEach
     void setUp() {
@@ -63,6 +64,7 @@ class PublicationApprovalBypassTest {
         clock.fix(T0);
         xAccountId = insertAccount(Network.X);
         linkedInAccountId = insertAccount(Network.LINKEDIN);
+        instagramAccountId = insertAccount(Network.INSTAGRAM);
     }
 
     @AfterEach
@@ -71,16 +73,19 @@ class PublicationApprovalBypassTest {
         fakePublisher.reset();
         deleteAccount(xAccountId);
         deleteAccount(linkedInAccountId);
+        deleteAccount(instagramAccountId);
     }
 
     @Test
-    void approvalBypassAppliesToXOnlyAndNeverToLinkedIn() {
+    void approvalBypassAppliesToXOnlyAndNeverToLinkedInOrInstagram() {
         UUID xScheduled = insertScheduled(xAccountId, PublicationFormat.X_THREAD);
         UUID linkedInScheduled = insertScheduled(linkedInAccountId, PublicationFormat.LINKEDIN_DOCUMENT);
+        UUID instagramScheduled = insertScheduled(instagramAccountId, PublicationFormat.INSTAGRAM_CAROUSEL);
 
         assertEquals(1, dispatcher.dispatchDue());
         assertEquals(PublicationStatus.PUBLISHED, publications.findById(xScheduled).orElseThrow().status());
         assertEquals(PublicationStatus.SCHEDULED, publications.findById(linkedInScheduled).orElseThrow().status());
+        assertEquals(PublicationStatus.SCHEDULED, publications.findById(instagramScheduled).orElseThrow().status());
     }
 
     UUID insertAccount(Network network) {

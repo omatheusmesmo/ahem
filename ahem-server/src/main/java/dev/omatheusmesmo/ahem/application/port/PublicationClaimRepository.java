@@ -10,7 +10,7 @@ public interface PublicationClaimRepository {
      * Atomically claims due publications using {@code FOR UPDATE SKIP LOCKED}, returning at most
      * one publication per account up to {@code limit}.
      */
-    List<UUID> claimDuePublications(Instant now, boolean includeScheduledNonLinkedIn, String workerId,
+    List<UUID> claimDuePublications(Instant now, boolean includeScheduledWithoutApproval, String workerId,
             Instant leaseUntil, int limit);
 
     void renewLease(UUID publicationId, String workerId, Instant leaseUntil);

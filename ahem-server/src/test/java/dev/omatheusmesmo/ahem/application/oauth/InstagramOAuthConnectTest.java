@@ -176,7 +176,7 @@ class InstagramOAuthConnectTest {
     }
 
     private void stubIdentity(String userId, String username, String accountType) {
-        wiremock.register(get(urlPathEqualTo("/v21.0/me"))
+        wiremock.register(get(urlPathEqualTo("/v27.0/me"))
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                         .withBody("""
                                 {"user_id":"%s","username":"%s","account_type":"%s","id":"app-scoped"}
@@ -184,7 +184,7 @@ class InstagramOAuthConnectTest {
     }
 
     private void stubPublishingLimit(String userId, int used, int limit) {
-        wiremock.register(get(urlPathEqualTo("/v21.0/" + userId + "/content_publishing_limit"))
+        wiremock.register(get(urlPathEqualTo("/v27.0/" + userId + "/content_publishing_limit"))
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                         .withBody("""
                                 {"data":[{"quota_usage":%d,"config":{"quota_total":%d,"quota_duration":86400}}]}

@@ -30,6 +30,16 @@ class MediaConstraintsTest {
         assertThrows(DomainException.class, () -> reel.validateItemCount(3));
     }
 
+    @Test
+    void validatesInstagramCaptionLengthAndHashtagCount() {
+        MediaConstraints carousel = MediaConstraintPolicy.forFormat(PublicationFormat.INSTAGRAM_CAROUSEL);
+
+        assertDoesNotThrow(() -> carousel.validateCaption("a".repeat(2200)));
+        assertDoesNotThrow(() -> carousel.validateCaption("#tag ".repeat(30)));
+        assertThrows(DomainException.class, () -> carousel.validateCaption("a".repeat(2201)));
+        assertThrows(DomainException.class, () -> carousel.validateCaption("#tag ".repeat(31)));
+    }
+
     private static MediaAsset asset(
             String contentType,
             long sizeBytes,

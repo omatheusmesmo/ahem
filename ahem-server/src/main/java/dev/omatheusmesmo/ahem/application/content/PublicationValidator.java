@@ -81,7 +81,7 @@ public class PublicationValidator {
             case X_THREAD -> validateXThread(items);
             case LINKEDIN_DOCUMENT -> validateLinkedInDocument(items, primaryAssets);
             case LINKEDIN_VIDEO -> validateVideoFormat("LINKEDIN_VIDEO", items, LINKEDIN_MAX_TEXT, false, primaryAssets);
-            case INSTAGRAM_CAROUSEL -> validateInstagramCarousel(items, primaryAssets);
+            case INSTAGRAM_CAROUSEL -> validateInstagramCarousel(items, primaryAssets, constraints);
             case INSTAGRAM_REEL -> validateVideoFormat("INSTAGRAM_REEL", items, INSTAGRAM_MAX_TEXT, false, primaryAssets);
             case YOUTUBE_SHORT -> validateVideoFormat("YOUTUBE_SHORT", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
             case YOUTUBE_VIDEO -> validateVideoFormat("YOUTUBE_VIDEO", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
@@ -118,11 +118,10 @@ public class PublicationValidator {
         }
     }
 
-    private void validateInstagramCarousel(List<PublicationItem> items, List<MediaAsset> primaryAssets) {
+    private void validateInstagramCarousel(List<PublicationItem> items, List<MediaAsset> primaryAssets,
+            MediaConstraints constraints) {
         PublicationItem item = requireSingleItem("INSTAGRAM_CAROUSEL", items);
-        if (item.text().length() > INSTAGRAM_MAX_TEXT) {
-            throw new DomainException("Instagram caption exceeds " + INSTAGRAM_MAX_TEXT + " characters");
-        }
+        constraints.validateCaption(item.text());
         if (primaryAssets.isEmpty() || primaryAssets.size() > 10) {
             throw new DomainException("INSTAGRAM_CAROUSEL requires between 1 and 10 image attachments");
         }

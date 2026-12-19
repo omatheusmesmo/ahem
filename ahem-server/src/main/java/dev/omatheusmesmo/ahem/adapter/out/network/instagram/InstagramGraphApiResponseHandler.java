@@ -14,7 +14,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Maps an Instagram Graph error payload to an engine result. Code 190 means the token must be
  * replaced (reconnect the account). Codes 4, 17, 32 and 613 are rate limits. Code 10 and codes
- * 200 to 299 are permission errors. Every other Graph error is fatal and must not be retried.
+ * 200 to 299 are permission errors. HTTP 429 and server errors are retryable; other Graph errors
+ * are fatal and must not be retried.
  */
 @ApplicationScoped
 class InstagramGraphApiResponseHandler {
@@ -53,6 +54,9 @@ class InstagramGraphApiResponseHandler {
         }
         if (code != null && (code == 10 || (code >= 200 && code <= 299))) {
             return new StepResult.NeedsAttention(detail);
+        }
+        if (status == 429 || (status >= 500 && status < 600)) {
+            return new StepResult.Retryable(detail, retryAfter);
         }
         return new StepResult.Fatal(detail);
     }

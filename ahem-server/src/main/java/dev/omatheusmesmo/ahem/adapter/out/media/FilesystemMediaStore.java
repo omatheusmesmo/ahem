@@ -80,6 +80,14 @@ public class FilesystemMediaStore implements MediaStore {
     }
 
     @Override
+    public Optional<Path> resolveVariant(String storagePath, String variant) {
+        if (variant == null || !variant.matches("[a-z0-9]{1,32}")) {
+            return Optional.empty();
+        }
+        return resolve(storagePath + "." + variant);
+    }
+
+    @Override
     public Optional<Path> resolve(String storagePath) {
         if (storagePath == null || storagePath.isBlank()) {
             return Optional.empty();

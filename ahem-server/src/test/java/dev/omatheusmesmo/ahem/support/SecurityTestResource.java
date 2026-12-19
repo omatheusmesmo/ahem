@@ -25,7 +25,9 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
     public static final String ADMIN_PASSWORD = "test-only-password";
     public static final String VAULT_KEY_1 = base64("test-only-vault-key-number-one-0");
     public static final String VAULT_KEY_2 = base64("test-only-vault-key-number-two-0");
+    public static final String PUBLIC_MEDIA_SIGNING_KEY = "test-only-public-media-signing-key";
     public static final int ACTIVE_VAULT_KEY_VERSION = 2;
+    private static volatile Path mediaRootPath;
     private static final int LOWEST_BCRYPT_COST = 4;
 
     private Path mediaRoot;
@@ -35,6 +37,7 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
     public Map<String, String> start() {
         try {
             mediaRoot = Files.createTempDirectory("ahem-test-media-");
+            mediaRootPath = mediaRoot;
             kitsRoot = Files.createTempDirectory("ahem-test-kits-");
         } catch (IOException failure) {
             throw new UncheckedIOException("Failed to create test media directory", failure);
@@ -48,7 +51,8 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
                 "ahem.vault.active-key-version", String.valueOf(ACTIVE_VAULT_KEY_VERSION),
                 "ahem.media.root", mediaRoot.toString(),
                 "ahem.media.uploads-dir", mediaRoot.resolve(".uploads").toString(),
-                "ahem.kits.root", kitsRoot.toString());
+                "ahem.kits.root", kitsRoot.toString(),
+                "ahem.public-media.signing-key", PUBLIC_MEDIA_SIGNING_KEY);
     }
 
     @Override
@@ -79,6 +83,10 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
             } catch (IOException ignored) {
             }
         }
+    }
+
+    public static Path mediaRoot() {
+        return mediaRootPath;
     }
 
     private static String base64(String thirtyTwoCharacters) {

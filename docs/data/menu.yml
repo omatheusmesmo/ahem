@@ -6,6 +6,9 @@ items:
     url: /docs/getting-started/
   - title: Self-hosting
     url: /docs/self-hosting/
+    children:
+      - title: Public access
+        url: /docs/self-hosting/public-access/
   - title: Networks
     url: /docs/networks/
   - title: Kit format

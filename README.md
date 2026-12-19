@@ -79,7 +79,7 @@ docker buildx build --platform linux/arm64 -t ahem:dev-arm64 --load .
 
 ```shell
 cp deploy/.env.example deploy/.env
-# edit deploy/.env: POSTGRES_PASSWORD, AHEM_SESSION_ENCRYPTION_KEY, AHEM_VAULT_KEYS_1, AHEM_BOOTSTRAP_API_KEY and AHEM_ADMIN_PASSWORD_HASH
+# edit deploy/.env: POSTGRES_PASSWORD, AHEM_SESSION_ENCRYPTION_KEY, AHEM_VAULT_KEYS_1, AHEM_BOOTSTRAP_API_KEY, AHEM_ADMIN_PASSWORD_HASH and AHEM_PUBLIC_MEDIA_SIGNING_KEY
 docker compose -f deploy/compose.yaml up -d
 curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://localhost:8080/api/v1/info
 ```
@@ -88,7 +88,7 @@ Every variable is described in [`deploy/.env.example`](deploy/.env.example).
 
 ## Access
 
-Nothing but the health checks is reachable without credentials.
+Health checks, the OAuth callback and signed public media URLs are reachable without credentials. Everything else needs an API key or the web UI session.
 
 - **API and MCP**: an API key sent as `Authorization: Bearer ahm_...`. The first one comes from `AHEM_BOOTSTRAP_API_KEY`; the others are created with `POST /api/v1/api-keys` (name and roles), listed with `GET` and revoked with `DELETE /api/v1/api-keys/{id}`. A key is shown once and stored only as a hash.
 - **Roles**: `reader`, `editor`, `approver`, `admin`, each including the ones before it. Give an agent an `editor` key: it can draft and schedule, and only an `approver` can approve or publish.
@@ -96,6 +96,7 @@ Nothing but the health checks is reachable without credentials.
 - **Tokens at rest**: the OAuth tokens of the connected accounts are encrypted with AES-256-GCM under `AHEM_VAULT_KEYS_<version>`. To change the key, add the next version, set `AHEM_VAULT_ACTIVE_KEY_VERSION`, restart and call `POST /api/v1/admin/vault/rotate`. Back the active key up: without it every account has to be connected again.
 - **Connected accounts**: set `AHEM_PUBLIC_BASE_URL` and per-network client credentials (`AHEM_NETWORKS_<NETWORK>_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET`). Start an authorization flow with `POST /api/v1/accounts/connect/{network}`, inspect accounts and token health with `GET /api/v1/accounts` and `GET /api/v1/accounts/health`, and disconnect with `DELETE /api/v1/accounts/{id}`.
 - **Media library**: upload files via multipart `POST /api/v1/media` (stored content-addressed under `AHEM_MEDIA_ROOT`, deduplicated by SHA-256), look up by hash with `GET /api/v1/media?sha256=`, stream bytes (with HTTP `Range` support) from `GET /api/v1/media/{id}/content`, and remove unused assets with `DELETE /api/v1/media/{id}`.
+- **Public media**: Instagram fetches images from `GET /public/media/{token}/{filename}`. The token is an HMAC signed with `AHEM_PUBLIC_MEDIA_SIGNING_KEY`, lasts `AHEM_PUBLIC_MEDIA_TTL` (default 15 minutes), and works only while that publication is publishing. See [Public access](docs/content/docs/self-hosting/public-access.md).
 - **Errors**: every error is `application/problem+json` (RFC 9457). The OpenAPI document is at `/q/openapi` and needs a key.
 
 ## Documentation

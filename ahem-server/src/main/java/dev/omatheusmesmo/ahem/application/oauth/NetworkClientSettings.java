@@ -22,6 +22,10 @@ public final class NetworkClientSettings {
         return network.name().toLowerCase(Locale.ROOT);
     }
 
+    public static boolean isEnabled(OAuthConfig config, Network network) {
+        return findConfig(config, network).map(NetworkClientConfig::enabled).orElse(false);
+    }
+
     public static boolean isConfigured(OAuthConfig config, Network network) {
         return findConfig(config, network)
                 .filter(NetworkClientConfig::enabled)

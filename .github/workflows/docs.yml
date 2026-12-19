@@ -1,7 +1,7 @@
 name: Docs
 
 # Builds the documentation site and, when the repository is configured for it, deploys it.
-# Manual only: nothing is published until the maintainer decides where the site is hosted.
+# Publishes automatically when documentation changes on main; manual runs are also supported.
 #
 # Repository variables (Settings > Secrets and variables > Actions > Variables):
 #   DOCS_SITE_URL       Full public URL of the site, with its path if it is served under one,
@@ -11,6 +11,12 @@ name: Docs
 #                       uploaded to another host such as Cloudflare Pages.
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
   workflow_dispatch:
 
 concurrency:
@@ -46,7 +52,7 @@ jobs:
           fi
           origin=$(printf '%s' "$DOCS_SITE_URL" | sed -E 's|^(https?://[^/]+).*$|\1|')
           path=$(printf '%s' "$DOCS_SITE_URL" | sed -E 's|^https?://[^/]+||')
-          ./mvnw -B package quarkus:run "-Dsite.url=$origin" "-Dquarkus.http.root-path=${path:-/}"
+          ./mvnw -B package quarkus:run -DskipTests "-Dsite.url=$origin" "-Dquarkus.http.root-path=${path:-/}"
       - uses: actions/upload-artifact@v7
         with:
           name: docs-site

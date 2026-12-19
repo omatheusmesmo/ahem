@@ -11,6 +11,7 @@ import jakarta.enterprise.event.Event;
 
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.PreparedRun;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.StepCommitOutcome;
@@ -78,6 +79,8 @@ public class PublicationStepExecutor {
             StepResult result;
             try {
                 result = publisher.execute(new StepContext(publication, inProgress, steps));
+            } catch (ImageTranscodingUnavailableException unavailable) {
+                result = new StepResult.NeedsAttention(unavailable.getMessage());
             } catch (RuntimeException failure) {
                 LOG.warnf(failure, "Unexpected exception executing step %s for publication %s", inProgress.action(),
                         publicationId);

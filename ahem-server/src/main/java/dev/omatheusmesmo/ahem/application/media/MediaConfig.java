@@ -11,4 +11,10 @@ public interface MediaConfig {
 
     @WithDefault("/data/media/.uploads")
     String uploadsDir();
+
+    @WithDefault("#FFFFFF")
+    String instagramJpegBackground();
+
+    @WithDefault("0.92")
+    double instagramJpegQuality();
 }

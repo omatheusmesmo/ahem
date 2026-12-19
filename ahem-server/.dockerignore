@@ -1,4 +1,5 @@
 *
 !target/*-runner
+!target/*.so
 !target/quarkus-app/**
 !src/main/docker/healthcheck.sh

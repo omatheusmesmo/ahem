@@ -5,6 +5,8 @@ description: Expose only the public media gateway and the OAuth callback.
 
 Instagram does not accept an image upload. It downloads each file from an https URL while Ahem is publishing. Those URLs are signed, last 15 minutes by default (`AHEM_PUBLIC_MEDIA_TTL`), and stop working when the publication leaves `PUBLISHING`. Responses send `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`.
 
+Prepare a JPEG from a PNG slide with the authenticated `POST /api/v1/media/{id}/variants/jpeg` endpoint. Ahem stores the result as a content-addressed variant and the signed `jpeg` link serves it without changing the original asset. Set `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` (default `#FFFFFF`) and `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` (default `0.92`) to tune the conversion.
+
 The server itself stays on loopback (`AHEM_HTTP_BIND=127.0.0.1`). A reverse proxy or an outbound tunnel publishes exactly two prefixes:
 
 - `/public/media/` for the signed files

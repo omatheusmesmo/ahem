@@ -99,6 +99,8 @@ jobs:
           cache: maven
       - name: Build the native executables and run the integration tests against them
         run: ./mvnw -B verify -Dnative -Dquarkus.native.enable-reports=true
+      - name: Test image transcoding in the native container
+        run: ./mvnw -B -pl ahem-server -am verify -Dnative -Dquarkus.native.reuse-existing=true -Dquarkus.container-image.build=true -Dit.test=InstagramImageTranscodingIT
       - name: Measure the footprint
         run: .github/scripts/footprint.sh
       - uses: actions/upload-artifact@v7

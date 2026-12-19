@@ -11,6 +11,11 @@
 #
 # The Maven repository is kept in a BuildKit cache mount between builds.
 ###
+FROM quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25 AS awt-runtime-libs
+USER root
+RUN microdnf install -y freetype fontconfig \
+    && microdnf clean all
+
 FROM quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25 AS build
 ENV CI=true
 WORKDIR /project
@@ -26,6 +31,29 @@ RUN --mount=type=cache,target=/home/quarkus/.m2,uid=1001,gid=1001 \
 
 FROM quay.io/quarkus/ubi10-quarkus-micro-image:2.0
 WORKDIR /work/
+COPY --from=awt-runtime-libs \
+    /lib64/libz.so.1 \
+    /lib64/libstdc++.so.6 \
+    /lib64/libfreetype.so.6 \
+    /lib64/libgcc_s.so.1 \
+    /lib64/libbz2.so.1 \
+    /lib64/libpng16.so.16 \
+    /lib64/libm.so.6 \
+    /lib64/libexpat.so.1 \
+    /lib64/libuuid.so.1 \
+    /lib64/libxml2.so.2 \
+    /lib64/libharfbuzz.so.0 \
+    /lib64/libbrotlidec.so.1 \
+    /lib64/libbrotlicommon.so.1 \
+    /lib64/liblzma.so.5 \
+    /lib64/libglib-2.0.so.0 \
+    /lib64/libgraphite2.so.3 \
+    /lib64/
+COPY --from=awt-runtime-libs /usr/lib64/libfontconfig.so.1 /usr/lib64/
+COPY --from=awt-runtime-libs /usr/share/fonts /usr/share/fonts
+COPY --from=awt-runtime-libs /usr/share/fontconfig /usr/share/fontconfig
+COPY --from=awt-runtime-libs /usr/lib/fontconfig /usr/lib/fontconfig
+COPY --from=awt-runtime-libs /etc/fonts /etc/fonts
 RUN chown 1001 /work \
     && chmod "g+rwX" /work \
     && chown 1001:root /work \
@@ -33,6 +61,7 @@ RUN chown 1001 /work \
     && chown 1001:root /data \
     && chmod "g+rwX" /data
 COPY --from=build --chown=1001:root --chmod=0755 /project/ahem-server/target/*-runner /work/application
+COPY --from=build --chown=1001:root /project/ahem-server/target/*.so /work/
 COPY --chown=1001:root --chmod=0755 ahem-server/src/main/docker/healthcheck.sh /work/healthcheck.sh
 
 EXPOSE 8080

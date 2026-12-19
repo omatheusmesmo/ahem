@@ -35,6 +35,8 @@ import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.application.media.MediaContent;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.application.media.MediaService.UploadOutcome;
+import dev.omatheusmesmo.ahem.application.media.MediaVariantContent;
+import dev.omatheusmesmo.ahem.application.media.MediaVariantService;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import dev.omatheusmesmo.ahem.domain.Roles;
 
@@ -44,9 +46,11 @@ public class MediaResource {
     private static final int STREAM_CHUNK_SIZE = 8192;
 
     private final MediaService mediaService;
+    private final MediaVariantService mediaVariantService;
 
-    public MediaResource(MediaService mediaService) {
+    public MediaResource(MediaService mediaService, MediaVariantService mediaVariantService) {
         this.mediaService = mediaService;
+        this.mediaVariantService = mediaVariantService;
     }
 
     @POST
@@ -127,6 +131,22 @@ public class MediaResource {
                 .header(HttpHeaders.CONTENT_TYPE, resolved.asset().contentType())
                 .header(HttpHeaders.CONTENT_LENGTH, length)
                 .header("Content-Range", "bytes " + range.start() + "-" + range.end() + "/" + totalSize)
+                .build();
+    }
+
+    @POST
+    @Path("/{id}/variants/jpeg")
+    @Produces("image/jpeg")
+    @RolesAllowed(Roles.EDITOR)
+    public RestResponse<StreamingOutput> prepareInstagramJpeg(@PathParam("id") UUID id) throws IOException {
+        MediaVariantContent content = mediaVariantService.prepareInstagramJpeg(id)
+                .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
+        long size = Files.size(content.file());
+        StreamingOutput output = streamRange(content.file(), 0, size);
+        return RestResponse.ResponseBuilder.ok(output)
+                .header(HttpHeaders.CONTENT_TYPE, content.contentType())
+                .header(HttpHeaders.CONTENT_LENGTH, size)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .build();
     }
 

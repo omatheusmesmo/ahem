@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.application.media;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,7 +12,9 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
+import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.MediaVariant;
 
 @ApplicationScoped
 public class MediaService {
@@ -20,11 +23,13 @@ public class MediaService {
 
     private final MediaStore store;
     private final MediaAssetRepository assets;
+    private final MediaVariantRepository variants;
     private final Clock clock;
 
-    public MediaService(MediaStore store, MediaAssetRepository assets, Clock clock) {
+    public MediaService(MediaStore store, MediaAssetRepository assets, MediaVariantRepository variants, Clock clock) {
         this.store = store;
         this.assets = assets;
+        this.variants = variants;
         this.clock = clock;
     }
 
@@ -83,11 +88,21 @@ public class MediaService {
             throw new MediaInUseException(
                     "Media asset " + id + " is referenced by an active or unpublished publication");
         }
+        List<MediaVariant> assetVariants = variants.findByAssetId(id);
         boolean deleted = assets.deleteById(id);
         if (deleted) {
-            store.delete(existing.get().storagePath());
+            for (MediaVariant variant : assetVariants) {
+                deleteIfUnreferenced(variant.sha256(), variant.storagePath());
+            }
+            deleteIfUnreferenced(existing.get().sha256(), existing.get().storagePath());
         }
         return deleted;
+    }
+
+    private void deleteIfUnreferenced(String sha256, String storagePath) {
+        if (assets.findBySha256(sha256).isEmpty() && variants.findBySha256(sha256).isEmpty()) {
+            store.delete(storagePath);
+        }
     }
 
     private static String sanitizeFilename(String raw) {

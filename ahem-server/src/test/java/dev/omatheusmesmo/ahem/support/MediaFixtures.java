@@ -1,8 +1,13 @@
 package dev.omatheusmesmo.ahem.support;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+
+import javax.imageio.ImageIO;
 
 public final class MediaFixtures {
 
@@ -23,6 +28,29 @@ public final class MediaFixtures {
         buf.putInt(0);
         buf.put(extraTail);
         return buf.array();
+    }
+
+    public static byte[] transparentPng(int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        int areaWidth = Math.min(150, width);
+        int areaHeight = Math.min(150, height);
+        int left = (width - areaWidth) / 2;
+        int top = (height - areaHeight) / 2;
+        for (int y = top; y < top + areaHeight; y++) {
+            for (int x = left; x < left + areaWidth; x++) {
+                image.setRGB(x, y, 0xFFFF0000);
+            }
+        }
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            if (!ImageIO.write(image, "png", output)) {
+                throw new IOException("PNG writer is unavailable");
+            }
+            return output.toByteArray();
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        } finally {
+            image.flush();
+        }
     }
 
     public static byte[] jpeg(int width, int height) {

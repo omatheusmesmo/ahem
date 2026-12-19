@@ -23,6 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -261,6 +262,21 @@ class PublicationEngineTest {
         assertEquals(PublicationStatus.NEEDS_ATTENTION, attention.status());
         assertEquals("Insufficient credits", attention.failureReason());
         assertEquals(1, fakePublisher.callsFor(attentionId).size());
+    }
+
+    @Test
+    void nativeImageSupportFailureMovesPublicationToNeedsAttention() {
+        UUID publicationId = insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0);
+        fakePublisher.scriptFor(publicationId).intercept(0, ignored -> {
+            throw new ImageTranscodingUnavailableException(new UnsatisfiedLinkError("missing image library"));
+        });
+
+        assertEquals(1, dispatcher.dispatchDue());
+
+        Publication publication = publications.findById(publicationId).orElseThrow();
+        assertEquals(PublicationStatus.NEEDS_ATTENTION, publication.status());
+        assertTrue(publication.failureReason().contains("Native AWT image support is unavailable"));
+        assertEquals(1, fakePublisher.callsFor(publicationId).size());
     }
 
     @Test

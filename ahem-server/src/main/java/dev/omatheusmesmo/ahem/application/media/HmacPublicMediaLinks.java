@@ -20,9 +20,11 @@ import dev.omatheusmesmo.ahem.application.media.PublicMediaToken.Claims;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
+import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.MediaVariant;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 
@@ -38,9 +40,10 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
     private final MediaAssetRepository assets;
     private final PublicationRepository publications;
     private final MediaStore store;
+    private final MediaVariantRepository variants;
 
     public HmacPublicMediaLinks(PublicMediaConfig config, OAuthConfig oauth, Clock clock, MediaAssetRepository assets,
-            PublicationRepository publications, MediaStore store) {
+            PublicationRepository publications, MediaStore store, MediaVariantRepository variants) {
         this.signingKey = PublicMediaToken.keyBytes(config.signingKey().orElse(null));
         this.config = config;
         this.oauth = oauth;
@@ -48,6 +51,7 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         this.assets = assets;
         this.publications = publications;
         this.store = store;
+        this.variants = variants;
     }
 
     @Override
@@ -96,9 +100,15 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         if (asset.isEmpty()) {
             return Optional.empty();
         }
-        Optional<java.nio.file.Path> file = claims.variant() == null
-                ? store.resolve(asset.get().storagePath())
-                : store.resolveVariant(asset.get().storagePath(), claims.variant());
+        Optional<java.nio.file.Path> file;
+        if (claims.variant() == null) {
+            file = store.resolve(asset.get().storagePath());
+        } else {
+            Optional<MediaVariant> variant = variants.findByAssetIdAndName(claims.assetId(), claims.variant());
+            file = variant.isPresent()
+                    ? store.resolve(variant.get().storagePath())
+                    : store.resolveVariant(asset.get().storagePath(), claims.variant());
+        }
         if (file.isEmpty()) {
             return Optional.empty();
         }

@@ -182,6 +182,71 @@ class PublicMediaResourceTest {
         }
     }
 
+    @Test
+    void registeredJpegVariantIsServedFromContentAddressedStorage() throws Exception {
+        byte[] png = MediaFixtures.transparentPng(1080, 1350);
+        Held held = holdPublishing(png);
+        try {
+            byte[] jpeg = ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                    .when().post("/api/v1/media/" + held.assetId + "/variants/jpeg")
+                    .then()
+                    .statusCode(200)
+                    .contentType("image/jpeg")
+                    .extract().asByteArray();
+            String variant = link(held.assetId, held.publicationId, Instant.now().plus(15, ChronoUnit.MINUTES),
+                    "jpeg", "slide.jpg");
+
+            byte[] downloaded = given()
+                    .when().get(variant)
+                    .then()
+                    .statusCode(200)
+                    .contentType("image/jpeg")
+                    .header("Cache-Control", equalTo("private, no-store"))
+                    .extract().asByteArray();
+
+            assertArrayEquals(jpeg, downloaded);
+        } finally {
+            held.close();
+            ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                    .when().delete("/api/v1/media/" + held.assetId)
+                    .then()
+                    .statusCode(204);
+        }
+    }
+
+    @Test
+    void registeredOriginalJpegIsServedThroughItsSignedVariantLink() throws Exception {
+        byte[] jpeg = MediaFixtures.jpeg(1080, 1350);
+        Held held = holdPublishing(jpeg, "slide.jpg", "image/jpeg");
+        try {
+            byte[] prepared = ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                    .when().post("/api/v1/media/" + held.assetId + "/variants/jpeg")
+                    .then()
+                    .statusCode(200)
+                    .contentType("image/jpeg")
+                    .extract().asByteArray();
+            String variant = link(held.assetId, held.publicationId, Instant.now().plus(15, ChronoUnit.MINUTES),
+                    "jpeg", "slide.jpg");
+
+            byte[] downloaded = given()
+                    .when().get(variant)
+                    .then()
+                    .statusCode(200)
+                    .contentType("image/jpeg")
+                    .header("Cache-Control", equalTo("private, no-store"))
+                    .extract().asByteArray();
+
+            assertArrayEquals(jpeg, prepared);
+            assertArrayEquals(jpeg, downloaded);
+        } finally {
+            held.close();
+            ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                    .when().delete("/api/v1/media/" + held.assetId)
+                    .then()
+                    .statusCode(204);
+        }
+    }
+
     protected Map<String, String> datasource() {
         return Map.of(
                 "quarkus.datasource.jdbc.url", ConfigProvider.getConfig().getValue("quarkus.datasource.jdbc.url", String.class),
@@ -191,8 +256,12 @@ class PublicMediaResourceTest {
     }
 
     private Held holdPublishing(byte[] png) throws Exception {
+        return holdPublishing(png, "slide.png", "image/png");
+    }
+
+    private Held holdPublishing(byte[] file, String filename, String contentType) throws Exception {
         String id = ApiKeys.withKey(ApiKeys.secretWith("editor"))
-                .multiPart("file", "slide.png", png, "image/png")
+                .multiPart("file", filename, file, contentType)
                 .when().post("/api/v1/media")
                 .then()
                 .statusCode(201)

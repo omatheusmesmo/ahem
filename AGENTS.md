@@ -87,7 +87,9 @@ Every dependency choice must work in a native executable.
 - Classpath resources read at runtime are listed in `quarkus.native.resources.includes`.
 - No dynamic class loading. No `ServiceLoader` for our own code: use CDI `@All List<Port>`. No state created in static initializers (clients, `SecureRandom`, clocks).
 - `java.awt` and `javax.imageio` are allowed only in the image transcoding adapter (#22).
+- Native images using `quarkus-awt` need the generated `target/*.so` JNI files plus UBI 10 FreeType/fontconfig libraries in the runtime image. Keep the copies in both Dockerfiles and verify them with the container integration test.
 - Uploads and downloads stream from disk. A video is never loaded fully into memory. Content-addressed media lives under `ahem.media.root` (`AHEM_MEDIA_ROOT`, default `/data/media`, layout `ab/cd/<sha256>`), with temporary multipart parts under `ahem.media.uploads-dir` (`AHEM_MEDIA_UPLOADS_DIR`). Media probing uses `java.nio` channel reads only (no `java.awt` or `javax.imageio`).
+- Instagram JPEG variants use `ahem.media.instagram-jpeg-background` (`AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND`, default `#FFFFFF`) and `ahem.media.instagram-jpeg-quality` (`AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY`, default `0.92`).
 - Blocking REST endpoints run on virtual threads through the Quarkus 4 build-time property `quarkus.rest.blocking.signatures.execution.mode=virtual-thread`. Persistence is blocking Hibernate ORM.
 - Quarkus 4 ships Jackson 3: databind and core classes live in `tools.jackson.*`, annotations stay in `com.fasterxml.jackson.annotation`. Never add a Jackson 2 artifact. Do not use Vert.x APIs directly unless an issue says so (Vert.x 5 changed them).
 - Before using an API from memory, check it against the Quarkus documentation for the project version (Quarkus Agent MCP `quarkus_searchDocs` and `quarkus_skills`). Most examples on the web are for Quarkus 3.

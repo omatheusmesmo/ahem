@@ -1,0 +1,40 @@
+package dev.omatheusmesmo.ahem.application.port;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Signed, expiring URLs for networks that download media themselves (Instagram). A bad token is
+ * rejected from the signature alone. The file is streamed only while the publication is
+ * {@code PUBLISHING} and still references the asset.
+ */
+public interface PublicMediaLinks {
+
+    /**
+     * @param ttl lifetime of the link, or {@code null} to use {@code ahem.public-media.ttl}
+     */
+    IssuedPublicLink issue(UUID assetId, UUID publicationId, Duration ttl);
+
+    /**
+     * @param variant derived file name such as {@code jpeg} ({@link #issue(UUID, UUID, Duration)}
+     *        passes none), carried inside the signed payload. The original is served when this is
+     *        {@code null} or blank.
+     */
+    IssuedPublicLink issue(UUID assetId, UUID publicationId, Duration ttl, String variant);
+
+    /**
+     * @param clientAddress requester address written to the access log with the asset id. The token
+     *        is never logged.
+     */
+    Optional<ServedPublicMedia> open(String token, String clientAddress);
+
+    record IssuedPublicLink(URI url, Instant expiresAt) {
+    }
+
+    record ServedPublicMedia(Path file, String contentType, long sizeBytes) {
+    }
+}

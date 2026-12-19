@@ -1,0 +1,282 @@
+package dev.omatheusmesmo.ahem.adapter.in.rest;
+
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
+
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.Test;
+import org.postgresql.Driver;
+
+import dev.omatheusmesmo.ahem.application.media.PublicMediaToken;
+import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.MediaFixtures;
+import dev.omatheusmesmo.ahem.support.PublicationMediaSeeds;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+class PublicMediaResourceTest {
+
+    @Test
+    void validLinkServesBytesAndSupportsHeadAndRange() throws Exception {
+        byte[] png = MediaFixtures.png(64, 64, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
+        Held held = holdPublishing(png);
+        try {
+            String path = link(held.assetId, held.publicationId, Instant.now().plus(15, ChronoUnit.MINUTES), null,
+                    "slide.png");
+
+            byte[] downloaded = given()
+                    .when().get(path)
+                    .then()
+                    .statusCode(200)
+                    .header("Cache-Control", equalTo("private, no-store"))
+                    .header("X-Robots-Tag", equalTo("noindex"))
+                    .header("Accept-Ranges", equalTo("bytes"))
+                    .header("Content-Length", equalTo(String.valueOf(png.length)))
+                    .contentType("image/png")
+                    .extract().asByteArray();
+            assertArrayEquals(png, downloaded);
+
+            byte[] head = given()
+                    .when().head(path)
+                    .then()
+                    .statusCode(200)
+                    .header("Cache-Control", equalTo("private, no-store"))
+                    .header("X-Robots-Tag", equalTo("noindex"))
+                    .header("Content-Length", equalTo(String.valueOf(png.length)))
+                    .contentType("image/png")
+                    .extract().asByteArray();
+            assertArrayEquals(new byte[0], head);
+
+            byte[] partial = given()
+                    .header("Range", "bytes=8-23")
+                    .when().get(path)
+                    .then()
+                    .statusCode(206)
+                    .header("Content-Range", equalTo("bytes 8-23/" + png.length))
+                    .header("Content-Length", equalTo("16"))
+                    .header("Cache-Control", equalTo("private, no-store"))
+                    .header("X-Robots-Tag", equalTo("noindex"))
+                    .extract().asByteArray();
+            assertArrayEquals(Arrays.copyOfRange(png, 8, 24), partial);
+
+            given()
+                    .header("Range", "bytes=999999-1000000")
+                    .when().get(path)
+                    .then()
+                    .statusCode(416)
+                    .header("Cache-Control", equalTo("private, no-store"))
+                    .header("X-Robots-Tag", equalTo("noindex"));
+        } finally {
+            held.close();
+        }
+    }
+
+    @Test
+    void tamperedExpiredFinishedAndUnrelatedTokensAreNotFound() throws Exception {
+        byte[] png = MediaFixtures.png(32, 32, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
+        Held held = holdPublishing(png);
+        UUID otherAccount = UUID.randomUUID();
+        UUID otherPublication = UUID.randomUUID();
+        UUID otherItem = UUID.randomUUID();
+        try (Connection db = database()) {
+            PublicationMediaSeeds.insert(db, otherAccount, otherPublication, otherItem, null, "PUBLISHING");
+            String live = link(held.assetId, held.publicationId, Instant.now().plus(15, ChronoUnit.MINUTES), null,
+                    "slide.png");
+            assertNotFound(flip(live), held.assetId);
+            assertNotFound(link(held.assetId, held.publicationId, Instant.now().minus(1, ChronoUnit.MINUTES), null,
+                    "slide.png"), held.assetId);
+            assertNotFound(link(held.assetId, otherPublication, Instant.now().plus(15, ChronoUnit.MINUTES), null,
+                    "slide.png"), held.assetId);
+
+            PublicationMediaSeeds.updateStatus(db, held.publicationId, "PUBLISHED");
+            assertNotFound(live, held.assetId);
+
+            PublicationMediaSeeds.updateStatus(db, held.publicationId, "PUBLISHING");
+            byte[] again = given().when().get(live).then().statusCode(200).extract().asByteArray();
+            assertArrayEquals(png, again);
+        } finally {
+            try (Connection db = database()) {
+                PublicationMediaSeeds.delete(db, otherAccount, otherPublication);
+            } catch (SQLException ignored) {
+            }
+            held.close();
+        }
+    }
+
+    @Test
+    void assetIdCannotBeUsedAsAToken() throws Exception {
+        byte[] png = MediaFixtures.png(16, 16, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
+        Held held = holdPublishing(png);
+        try {
+            given()
+                    .when().get("/public/media/" + held.assetId + "/slide.png")
+                    .then()
+                    .statusCode(404)
+                    .contentType("application/problem+json")
+                    .body("title", equalTo("Not Found"))
+                    .body("status", equalTo(404))
+                    .body("detail", nullValue());
+
+            given()
+                    .when().get("/public/media/" + held.publicationId + "/slide.png")
+                    .then()
+                    .statusCode(404)
+                    .contentType("application/problem+json");
+
+            given()
+                    .when().get("/api/v1/media/" + held.assetId + "/content")
+                    .then()
+                    .statusCode(401);
+        } finally {
+            held.close();
+        }
+    }
+
+    @Test
+    void jpegVariantIsHiddenUntilTheDerivedFileExists() throws Exception {
+        byte[] png = MediaFixtures.png(8, 8, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
+        byte[] jpeg = MediaFixtures.jpeg(8, 8);
+        Held held = holdPublishing(png);
+        try {
+            String variant = link(held.assetId, held.publicationId, Instant.now().plus(15, ChronoUnit.MINUTES), "jpeg",
+                    "slide.jpg");
+            given().when().get(variant).then().statusCode(404);
+
+            writeVariant(held.assetId, jpeg);
+            byte[] downloaded = given()
+                    .when().get(variant)
+                    .then()
+                    .statusCode(200)
+                    .contentType("image/jpeg")
+                    .header("Cache-Control", equalTo("private, no-store"))
+                    .extract().asByteArray();
+            assertArrayEquals(jpeg, downloaded);
+
+            byte[] original = given()
+                    .when().get(link(held.assetId, held.publicationId, Instant.now().plus(15, ChronoUnit.MINUTES), null,
+                            "slide.png"))
+                    .then()
+                    .statusCode(200)
+                    .contentType("image/png")
+                    .extract().asByteArray();
+            assertArrayEquals(png, original);
+        } finally {
+            held.close();
+        }
+    }
+
+    protected Map<String, String> datasource() {
+        return Map.of(
+                "quarkus.datasource.jdbc.url", ConfigProvider.getConfig().getValue("quarkus.datasource.jdbc.url", String.class),
+                "quarkus.datasource.username", ConfigProvider.getConfig().getValue("quarkus.datasource.username", String.class),
+                "quarkus.datasource.password",
+                ConfigProvider.getConfig().getValue("quarkus.datasource.password", String.class));
+    }
+
+    private Held holdPublishing(byte[] png) throws Exception {
+        String id = ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                .multiPart("file", "slide.png", png, "image/png")
+                .when().post("/api/v1/media")
+                .then()
+                .statusCode(201)
+                .extract().path("id");
+        UUID assetId = UUID.fromString(id);
+        UUID accountId = UUID.randomUUID();
+        UUID publicationId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        try (Connection db = database()) {
+            PublicationMediaSeeds.insert(db, accountId, publicationId, itemId, assetId, "PUBLISHING");
+        }
+        return new Held(assetId, accountId, publicationId);
+    }
+
+    private void assertNotFound(String path, UUID assetId) {
+        String body = given()
+                .when().get(path)
+                .then()
+                .statusCode(404)
+                .contentType("application/problem+json")
+                .body("title", equalTo("Not Found"))
+                .body("detail", nullValue())
+                .extract().asString();
+        assertFalse(body.contains("signature") || body.contains("expired") || body.contains(assetId.toString()));
+    }
+
+    private static String link(UUID assetId, UUID publicationId, Instant expiresAt, String variant, String filename) {
+        String token = PublicMediaToken.sign(SecurityTestResource.PUBLIC_MEDIA_SIGNING_KEY, assetId, publicationId,
+                expiresAt, variant);
+        return "/public/media/" + token + "/" + filename;
+    }
+
+    private static String flip(String path) {
+        int slash = path.lastIndexOf('/');
+        String token = path.substring("/public/media/".length(), slash);
+        int macStart = token.indexOf('.') + 1;
+        char first = token.charAt(macStart);
+        char replacement = first == 'A' ? 'B' : 'A';
+        String tampered = token.substring(0, macStart) + replacement + token.substring(macStart + 1);
+        return "/public/media/" + tampered + path.substring(slash);
+    }
+
+    private void writeVariant(UUID assetId, byte[] bytes) throws Exception {
+        String storagePath;
+        try (Connection db = database();
+                PreparedStatement query = db.prepareStatement("select storage_path from media_asset where id = ?")) {
+            query.setObject(1, assetId);
+            try (ResultSet rows = query.executeQuery()) {
+                if (!rows.next()) {
+                    throw new IllegalStateException("Missing media asset " + assetId);
+                }
+                storagePath = rows.getString(1);
+            }
+        }
+        java.nio.file.Path file = SecurityTestResource.mediaRoot().resolve(storagePath + ".jpeg");
+        Files.createDirectories(file.getParent());
+        Files.write(file, bytes);
+    }
+
+    private Connection database() throws SQLException {
+        Map<String, String> datasource = datasource();
+        Properties credentials = new Properties();
+        credentials.setProperty("user", datasource.get("quarkus.datasource.username"));
+        credentials.setProperty("password", datasource.get("quarkus.datasource.password"));
+        return new Driver().connect(datasource.get("quarkus.datasource.jdbc.url"), credentials);
+    }
+
+    private final class Held implements AutoCloseable {
+        private final UUID assetId;
+        private final UUID accountId;
+        private final UUID publicationId;
+
+        private Held(UUID assetId, UUID accountId, UUID publicationId) {
+            this.assetId = assetId;
+            this.accountId = accountId;
+            this.publicationId = publicationId;
+        }
+
+        @Override
+        public void close() {
+            try (Connection db = database()) {
+                PublicationMediaSeeds.delete(db, accountId, publicationId);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+}

@@ -12,5 +12,11 @@ public interface MediaStore {
 
     Optional<Path> resolve(String storagePath);
 
+    /**
+     * Derived file written beside the original as {@code storagePath + "." + variant} (for example
+     * {@code jpeg} from image transcoding). A missing file means the variant is not ready yet.
+     */
+    Optional<Path> resolveVariant(String storagePath, String variant);
+
     void delete(String storagePath);
 }

@@ -20,6 +20,7 @@ export AHEM_HTTP_PORT="$port"
 export POSTGRES_PASSWORD="footprint-$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
 export AHEM_SESSION_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)"
 export AHEM_VAULT_KEYS_1="$(head -c 32 /dev/urandom | base64)"
+export AHEM_PUBLIC_MEDIA_SIGNING_KEY="$(head -c 32 /dev/urandom | base64)"
 export AHEM_BOOTSTRAP_API_KEY="ahm_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
 compose=(docker compose -p "$project" -f deploy/compose.yaml)
 

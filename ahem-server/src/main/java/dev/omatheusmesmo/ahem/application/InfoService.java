@@ -14,6 +14,7 @@ public class InfoService {
     }
 
     public InfoResponse info() {
-        return new InfoResponse(config.name(), config.version(), config.buildTime());
+        return new InfoResponse(config.name(), config.version(), config.buildTime(), config.commit(),
+                config.sourceUrl());
     }
 }

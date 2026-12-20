@@ -16,7 +16,7 @@ class AhemCliIT {
 
     private static final JqMapper MAPPER = JqMapper.create();
 
-    record Version(String name, String version) {
+    record Version(String name, String version, String commit, String sourceUrl, String license) {
     }
 
     @Test
@@ -27,6 +27,18 @@ class AhemCliIT {
         String version = MAPPER.fromJson(result.getOutput(), Version.class).version();
         assertTrue(version.matches("\\d+\\.\\d+\\.\\d+(-SNAPSHOT)?"), result::getOutput);
         assertFalse(result.getOutput().contains("\u001b"));
+    }
+
+    @Test
+    void versionVerbosePrintsSourceUrlCommitAndLicense(QuarkusMainLauncher launcher) {
+        LaunchResult result = launcher.launch("version", "--verbose");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        Version json = MAPPER.fromJson(result.getOutput(), Version.class);
+        assertTrue(json.version().matches("\\d+\\.\\d+\\.\\d+(-SNAPSHOT)?"), result::getOutput);
+        assertFalse(json.commit() == null || json.commit().isBlank(), result::getOutput);
+        assertEquals("https://github.com/omatheusmesmo/ahem", json.sourceUrl());
+        assertEquals("AGPL-3.0-only", json.license());
     }
 
     @Test

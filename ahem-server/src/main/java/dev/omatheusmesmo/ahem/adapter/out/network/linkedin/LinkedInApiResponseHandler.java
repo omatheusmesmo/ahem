@@ -9,19 +9,13 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import io.hyperfoil.tools.jjq.value.JqValue;
+import io.hyperfoil.tools.jjq.value.JqValues;
 
 @ApplicationScoped
 class LinkedInApiResponseHandler {
 
     private static final String RESTLI_PROTOCOL = "2.0.0";
-
-    private final JsonMapper jsonMapper;
-
-    LinkedInApiResponseHandler(JsonMapper jsonMapper) {
-        this.jsonMapper = jsonMapper;
-    }
 
     static String restliProtocolVersion() {
         return RESTLI_PROTOCOL;
@@ -31,7 +25,7 @@ class LinkedInApiResponseHandler {
         Response response = failure.getResponse();
         int status = response.getStatus();
         String body = readBody(response);
-        JsonNode root = parseBody(body);
+        JqValue root = parseBody(body);
         String message = firstMessage(root, body);
 
         if (status == 401) {
@@ -89,24 +83,24 @@ class LinkedInApiResponseHandler {
         }
     }
 
-    private JsonNode parseBody(String body) {
+    private JqValue parseBody(String body) {
         if (body == null || body.isBlank()) {
-            return jsonMapper.createObjectNode();
+            return JqValues.parse("{}");
         }
         try {
-            return jsonMapper.readTree(body);
+            return JqValues.parse(body);
         } catch (RuntimeException ignored) {
-            return jsonMapper.createObjectNode();
+            return JqValues.parse("{}");
         }
     }
 
-    private static String firstMessage(JsonNode root, String rawBody) {
-        JsonNode message = root.get("message");
-        if (message != null && !message.isNull()) {
+    private static String firstMessage(JqValue root, String rawBody) {
+        JqValue message = root.getField("message");
+        if (!message.isNull()) {
             return message.asText();
         }
-        JsonNode errorDetail = root.get("errorDetail");
-        if (errorDetail != null && !errorDetail.isNull()) {
+        JqValue errorDetail = root.getField("errorDetail");
+        if (!errorDetail.isNull()) {
             return errorDetail.asText();
         }
         return rawBody;

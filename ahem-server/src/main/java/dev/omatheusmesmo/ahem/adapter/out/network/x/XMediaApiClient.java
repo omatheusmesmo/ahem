@@ -15,7 +15,8 @@ import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 import org.jboss.resteasy.reactive.RestForm;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqName;
 
 @RegisterRestClient(configKey = "x-api")
 @Path("/2")
@@ -54,30 +55,35 @@ public interface XMediaApiClient {
             @QueryParam("command") String command,
             @QueryParam("media_id") String mediaId);
 
+    @JqMapped
     record InitializeRequest(
-            @JsonProperty("media_type") String mediaType,
-            @JsonProperty("total_bytes") long totalBytes,
-            @JsonProperty("media_category") String mediaCategory) {
+            @JqName("media_type") String mediaType,
+            @JqName("total_bytes") long totalBytes,
+            @JqName("media_category") String mediaCategory) {
     }
 
     record InitializeResponse(InitializeData data) {
     }
 
+    @JqMapped
     record InitializeData(
             String id,
-            @JsonProperty("media_key") String mediaKey,
-            @JsonProperty("expires_after_secs") Long expiresAfterSecs) {
+            @JqName("media_key") String mediaKey,
+            @JqName("expires_after_secs") Long expiresAfterSecs) {
     }
 
-    record FinalizeResponse(InitializeData data, @JsonProperty("processing_info") ProcessingInfo processingInfo) {
+    @JqMapped
+    record FinalizeResponse(InitializeData data, @JqName("processing_info") ProcessingInfo processingInfo) {
     }
 
+    @JqMapped
     record ProcessingInfo(
             String state,
-            @JsonProperty("check_after_secs") Long checkAfterSecs,
+            @JqName("check_after_secs") Long checkAfterSecs,
             String error) {
     }
 
-    record StatusResponse(@JsonProperty("processing_info") ProcessingInfo processingInfo) {
+    @JqMapped
+    record StatusResponse(@JqName("processing_info") ProcessingInfo processingInfo) {
     }
 }

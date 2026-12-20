@@ -14,8 +14,8 @@ import java.util.logging.LogRecord;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Test;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
+import io.hyperfoil.tools.jjq.mapper.JqMapperException;
 
 class SecretTest {
 
@@ -84,8 +84,8 @@ class SecretTest {
 
         String written;
         try {
-            written = JsonMapper.builder().build().writeValueAsString(new Holder("access", Secret.of(TOKEN)));
-        } catch (JacksonException refused) {
+            written = JqMapper.create().toJson(new Holder("access", Secret.of(TOKEN)));
+        } catch (JqMapperException refused) {
             written = String.valueOf(refused.getMessage());
         }
 

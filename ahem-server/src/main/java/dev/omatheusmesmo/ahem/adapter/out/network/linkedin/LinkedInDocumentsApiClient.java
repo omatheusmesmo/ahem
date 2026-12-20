@@ -10,8 +10,6 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 @RegisterRestClient(configKey = "linkedin-api")
 @Path("/rest")
 public interface LinkedInDocumentsApiClient {
@@ -37,7 +35,7 @@ public interface LinkedInDocumentsApiClient {
     }
 
     record InitializeUploadValue(
-            @JsonProperty("uploadUrl") String uploadUrl,
+            String uploadUrl,
             String document) {
     }
 }

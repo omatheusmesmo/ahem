@@ -11,7 +11,8 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqName;
 
 @RegisterRestClient(configKey = "fake-oauth", baseUri = "http://localhost:1")
 public interface FakeOAuthClient {
@@ -43,16 +44,18 @@ public interface FakeOAuthClient {
     @Produces(MediaType.APPLICATION_JSON)
     FakeIdentityResponse fetchIdentity(@HeaderParam("Authorization") String authorization);
 
+    @JqMapped
     record FakeTokenResponse(
-            @JsonProperty("access_token") String accessToken,
-            @JsonProperty("expires_in") Long expiresIn,
-            @JsonProperty("refresh_token") String refreshToken,
-            @JsonProperty("refresh_token_expires_in") Long refreshTokenExpiresIn) {
+            @JqName("access_token") String accessToken,
+            @JqName("expires_in") Long expiresIn,
+            @JqName("refresh_token") String refreshToken,
+            @JqName("refresh_token_expires_in") Long refreshTokenExpiresIn) {
     }
 
+    @JqMapped
     record FakeIdentityResponse(
-            @JsonProperty("id") String id,
-            @JsonProperty("handle") String handle,
-            @JsonProperty("display_name") String displayName) {
+            @JqName("id") String id,
+            @JqName("handle") String handle,
+            @JqName("display_name") String displayName) {
     }
 }

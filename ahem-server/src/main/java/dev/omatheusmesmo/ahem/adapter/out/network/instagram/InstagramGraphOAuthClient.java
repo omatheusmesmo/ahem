@@ -9,10 +9,9 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
-import tools.jackson.databind.JsonNode;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqName;
+import io.hyperfoil.tools.jjq.value.JqValue;
 
 /**
  * Long-lived exchange, refresh, and identity on {@code graph.instagram.com}. Exchange and refresh
@@ -45,34 +44,34 @@ public interface InstagramGraphOAuthClient {
             @QueryParam("fields") String fields,
             @QueryParam("access_token") String accessToken);
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record LongLivedTokenResponse(
-            @JsonProperty("access_token") String accessToken,
-            @JsonProperty("token_type") String tokenType,
-            @JsonProperty("expires_in") Long expiresIn) {
+            @JqName("access_token") String accessToken,
+            @JqName("token_type") String tokenType,
+            @JqName("expires_in") Long expiresIn) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record MeResponse(
-            @JsonProperty("user_id") JsonNode userId,
+            @JqName("user_id") JqValue userId,
             String username,
-            @JsonProperty("account_type") String accountType,
-            JsonNode id) {
+            @JqName("account_type") String accountType,
+            JqValue id) {
 
         public String userIdText() {
             String fromUserId = text(userId);
             return fromUserId != null ? fromUserId : text(id);
         }
 
-        private static String text(JsonNode node) {
-            if (node == null || node.isNull() || node.isMissingNode()) {
+        private static String text(JqValue value) {
+            if (value == null || value.isNull()) {
                 return null;
             }
-            String value = node.asText();
-            if (value == null || value.isBlank()) {
+            String text = value.asText();
+            if (text == null || text.isBlank()) {
                 return null;
             }
-            return value;
+            return text;
         }
     }
 }

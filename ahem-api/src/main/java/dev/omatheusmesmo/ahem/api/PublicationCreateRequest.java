@@ -18,10 +18,21 @@ public record PublicationCreateRequest(
         @NotBlank String format,
         OffsetDateTime scheduledAt,
         Boolean aiGenerated,
+        Boolean madeForKids,
         @NotEmpty List<@Valid PublicationItemRequest> items) {
 
     public PublicationCreateRequest {
         items = items == null ? List.of() : List.copyOf(items);
+    }
+
+    public PublicationCreateRequest(
+            UUID postId,
+            UUID accountId,
+            String format,
+            OffsetDateTime scheduledAt,
+            Boolean aiGenerated,
+            List<PublicationItemRequest> items) {
+        this(postId, accountId, format, scheduledAt, aiGenerated, null, items);
     }
 
     public boolean effectiveAiGenerated() {

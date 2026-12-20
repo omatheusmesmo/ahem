@@ -24,4 +24,7 @@ public interface OAuthProviderPort {
     OAuthIdentity fetchIdentity(Secret accessToken);
 
     RefreshPolicy refreshPolicy();
+
+    default void revoke(Secret accessToken, Secret refreshToken) {
+    }
 }

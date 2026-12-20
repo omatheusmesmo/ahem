@@ -136,6 +136,42 @@ class PublicationWebTest {
     }
 
     @Test
+    void youtubeConfirmPageShowsExactTermsNoticeAndMadeForKidsSetting() {
+        String slug = "ui-yt-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        UUID ytAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.YOUTUBE, "ext-" + slug, "@yt",
+                "YouTube", AccountStatus.ACTIVE, now, now)).id();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), slug, "YT series",
+                ZoneId.of(Series.DEFAULT_TIMEZONE)));
+        Post post = posts.save(new Post(UUID.randomUUID(), series.id(), 1, "p1", "YT headline",
+                LocalDate.now().plusDays(1)));
+        Publication publication = publications.save(
+                Publication.draft(UUID.randomUUID(), post.id(), ytAccount, PublicationFormat.YOUTUBE_SHORT, false,
+                        List.of(new PublicationItem(UUID.randomUUID(), 0, "YT Title", "YT desc")), now)
+                        .withMadeForKids(false, now)
+                        .scheduledFor(now.plusSeconds(3600), now)
+                        .transitionTo(PublicationStatus.SCHEDULED, now));
+        String session = login();
+
+        given().cookie(SESSION_COOKIE, session)
+                .queryParam("id", publication.id())
+                .when().get("/ui/publication")
+                .then()
+                .statusCode(200)
+                .body(containsString("Made for Kids: no"));
+
+        given().cookie(SESSION_COOKIE, session)
+                .queryParam("id", publication.id())
+                .queryParam("action", "approve")
+                .when().get("/ui/publication/confirm")
+                .then()
+                .statusCode(200)
+                .body(containsString("By clicking 'upload,' you certify that the content you are uploading"))
+                .body(containsString("https://www.youtube.com/t/terms"))
+                .body(containsString("selfDeclaredMadeForKids"));
+    }
+
+    @Test
     void approveConfirmationChangesStatusAndCalendarBlocksSecondSameDay() {
         String slug = "ui-approve-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();

@@ -11,15 +11,19 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
+import org.jboss.logging.Logger;
+
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.AccountHealthEnricher;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import io.quarkus.arc.All;
 
@@ -30,8 +34,11 @@ import io.quarkus.arc.All;
 @ApplicationScoped
 public class AccountService {
 
+    private static final Logger LOG = Logger.getLogger(AccountService.class);
+
     private final SocialAccountRepository accounts;
     private final CredentialVault vault;
+    private final YouTubeQuotaRepository youtubeQuota;
     private final Map<Network, OAuthProviderPort> providers;
     private final List<AccountHealthEnricher> enrichers;
     private final OAuthConfig config;
@@ -40,12 +47,14 @@ public class AccountService {
     public AccountService(
             SocialAccountRepository accounts,
             CredentialVault vault,
+            YouTubeQuotaRepository youtubeQuota,
             OAuthProviderIndex providers,
             @All List<AccountHealthEnricher> enrichers,
             OAuthConfig config,
             Clock clock) {
         this.accounts = accounts;
         this.vault = vault;
+        this.youtubeQuota = youtubeQuota;
         this.providers = providers.all();
         this.enrichers = List.copyOf(enrichers);
         this.config = config;
@@ -93,11 +102,36 @@ public class AccountService {
         return accounts.findById(id);
     }
 
-    @Transactional
     public boolean delete(UUID id) {
-        if (accounts.findById(id).isEmpty()) {
+        Optional<SocialAccount> found = accounts.findById(id);
+        if (found.isEmpty()) {
             return false;
         }
+        revokeTokens(found.get());
+        return purgeAccount(id);
+    }
+
+    private void revokeTokens(SocialAccount account) {
+        OAuthProviderPort provider = providers.get(account.network());
+        if (provider == null) {
+            return;
+        }
+        Secret access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN).map(Credential::secret).orElse(null);
+        Secret refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN).map(Credential::secret).orElse(null);
+        if (access == null && refresh == null) {
+            return;
+        }
+        try {
+            provider.revoke(access, refresh);
+        } catch (RuntimeException failure) {
+            LOG.warnf("Token revocation failed for account %s on %s (%s); proceeding with local purge",
+                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+        }
+    }
+
+    @Transactional
+    boolean purgeAccount(UUID id) {
+        youtubeQuota.deleteByAccount(id);
         vault.delete(id);
         return accounts.deleteById(id);
     }

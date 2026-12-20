@@ -10,6 +10,7 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
+import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
@@ -66,6 +67,10 @@ public class MediaService {
                 probe.audioSampleRate(),
                 probe.audioChannels());
         return new UploadOutcome(assets.save(created), true);
+    }
+
+    public List<MediaAsset> list(PageRequest page) {
+        return assets.list(page);
     }
 
     public Optional<MediaAsset> findById(UUID id) {

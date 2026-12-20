@@ -10,7 +10,13 @@ cp deploy/.env.example deploy/.env
 docker compose -f deploy/compose.yaml up -d
 ```
 
-By default, `deploy/compose.yaml` pulls the published multi-arch image (`ghcr.io/omatheusmesmo/ahem:1.0.0`). Set `AHEM_IMAGE` in `deploy/.env` to pin another release tag or to run a locally built image.
+By default, `deploy/compose.yaml` pulls the published multi-arch image (`ghcr.io/omatheusmesmo/ahem:1.0.0`). Set `AHEM_IMAGE` in `deploy/.env` to pin another release tag, track the rolling `dev` image published on every push to `main` (`ghcr.io/omatheusmesmo/ahem:dev`, which never updates `latest`), or run a locally built image.
+
+Releases follow the Quarkus-style prepare/perform workflow (without JReleaser):
+
+1. Open and merge a PR updating `release.current-version` and `release.next-version` in `.github/project.yml`.
+2. `.github/workflows/release-prepare.yml` bumps POMs, creates and pushes the annotated `v<version>` tag, moves `main` to `next-version`, and triggers `.github/workflows/release-perform.yml`.
+3. `release-perform.yml` calls `.github/workflows/publish-images.yml` (also triggered directly on every push to `main` for the `:dev` tag), builds native CLI archives with SHA-256 checksums, generates the CycloneDX SBOM, attests provenance, and publishes the GitHub Release.
 
 To build from source instead (never run a native build on the Orange Pi itself):
 

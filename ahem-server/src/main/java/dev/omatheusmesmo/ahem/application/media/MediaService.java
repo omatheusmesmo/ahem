@@ -57,7 +57,14 @@ public class MediaService {
                 probe.height(),
                 probe.durationMs(),
                 stored.storagePath(),
-                clock.instant());
+                clock.instant(),
+                probe.videoCodec(),
+                probe.audioCodec(),
+                probe.frameRate(),
+                probe.minFrameRate(),
+                probe.maxFrameRate(),
+                probe.audioSampleRate(),
+                probe.audioChannels());
         return new UploadOutcome(assets.save(created), true);
     }
 

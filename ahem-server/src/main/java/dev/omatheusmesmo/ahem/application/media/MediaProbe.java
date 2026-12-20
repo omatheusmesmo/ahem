@@ -18,6 +18,7 @@ public final class MediaProbe {
     private static final String PNG = "image/png";
     private static final String JPEG = "image/jpeg";
     private static final String MP4 = "video/mp4";
+    private static final String MOV = "video/quicktime";
     private static final String PDF = "application/pdf";
 
     private static final byte[] PNG_SIGNATURE = {
@@ -26,6 +27,8 @@ public final class MediaProbe {
 
     private static final Set<String> NON_VIDEO_FTYP_BRANDS = Set.of(
             "avif", "avis", "heic", "heix", "hevc", "hevx", "mif1", "msf1");
+    private static final Set<String> MP4_CONTAINER_BOXES = Set.of("moov", "mdia", "minf", "stbl");
+    private static final Set<Integer> AAC_OBJECT_TYPES = Set.of(0x40, 0x66, 0x67, 0x68);
 
     private static final int MAX_JPEG_MARKERS = 10_000;
     private static final int MAX_MP4_BOXES = 10_000;
@@ -40,7 +43,7 @@ public final class MediaProbe {
             return switch (contentType) {
                 case PNG -> probePng(channel, size);
                 case JPEG -> probeJpeg(channel, size);
-                case MP4 -> probeMp4(channel, size);
+                case MP4, MOV -> probeMp4(channel, size, contentType);
                 case PDF -> new MediaProbeResult(PDF, null, null, null);
                 default -> throw new UnsupportedMediaTypeException("Unsupported media type: " + contentType);
             };
@@ -72,12 +75,15 @@ public final class MediaProbe {
         }
         if (bytes.length >= 12 && bytes[4] == 'f' && bytes[5] == 't' && bytes[6] == 'y' && bytes[7] == 'p') {
             String brand = new String(bytes, 8, 4, StandardCharsets.US_ASCII);
+            if ("qt  ".equals(brand)) {
+                return MOV;
+            }
             if (!NON_VIDEO_FTYP_BRANDS.contains(brand)) {
                 return MP4;
             }
         }
         throw new UnsupportedMediaTypeException(
-                "Unsupported media format: expected PNG, JPEG, MP4, or PDF");
+                "Unsupported media format: expected PNG, JPEG, MP4, MOV, or PDF");
     }
 
     private static MediaProbeResult probePng(FileChannel channel, long size) throws IOException {
@@ -161,10 +167,12 @@ public final class MediaProbe {
                 || (marker >= 0xCD && marker <= 0xCF);
     }
 
-    private static MediaProbeResult probeMp4(FileChannel channel, long size) throws IOException {
+    private static MediaProbeResult probeMp4(FileChannel channel, long size, String contentType) throws IOException {
         Mp4Metadata metadata = new Mp4Metadata();
-        scanMp4Boxes(channel, 0, size, 0, metadata);
-        return new MediaProbeResult(MP4, metadata.width, metadata.height, metadata.durationMs);
+        scanMp4Boxes(channel, 0, size, 0, metadata, null);
+        return new MediaProbeResult(contentType, metadata.width, metadata.height, metadata.durationMs,
+                metadata.videoCodec, metadata.audioCodec, metadata.frameRate, metadata.minFrameRate,
+                metadata.maxFrameRate, metadata.audioSampleRate, metadata.audioChannels);
     }
 
     private static void scanMp4Boxes(
@@ -172,8 +180,9 @@ public final class MediaProbe {
             long start,
             long end,
             int depth,
-            Mp4Metadata metadata) throws IOException {
-        if (depth > 4) {
+            Mp4Metadata metadata,
+            Mp4Track track) throws IOException {
+        if (depth > 8) {
             return;
         }
         ByteBuffer header = ByteBuffer.allocate(8);
@@ -208,12 +217,24 @@ public final class MediaProbe {
             long payloadStart = pos + headerSize;
             long payloadEnd = Math.min(boxEnd, end);
 
-            if ("moov".equals(type) || "trak".equals(type)) {
-                scanMp4Boxes(channel, payloadStart, payloadEnd, depth + 1, metadata);
+            if ("trak".equals(type)) {
+                Mp4Track childTrack = new Mp4Track();
+                scanMp4Boxes(channel, payloadStart, payloadEnd, depth + 1, metadata, childTrack);
+                metadata.addTrack(childTrack);
+            } else if (MP4_CONTAINER_BOXES.contains(type)) {
+                scanMp4Boxes(channel, payloadStart, payloadEnd, depth + 1, metadata, track);
             } else if ("mvhd".equals(type) && metadata.durationMs == null) {
                 metadata.durationMs = parseMvhdDuration(channel, payloadStart, payloadEnd);
             } else if ("tkhd".equals(type) && metadata.width == null) {
                 parseTkhdDimensions(channel, payloadStart, payloadEnd, metadata);
+            } else if ("hdlr".equals(type) && track != null) {
+                track.handler = parseHandler(channel, payloadStart, payloadEnd);
+            } else if ("mdhd".equals(type) && track != null) {
+                track.timescale = parseMdhdTimescale(channel, payloadStart, payloadEnd);
+            } else if ("stsd".equals(type) && track != null) {
+                parseSampleDescriptions(channel, payloadStart, payloadEnd, track, depth + 1);
+            } else if ("stts".equals(type) && track != null && "vide".equals(track.handler)) {
+                parseSampleTiming(channel, payloadStart, payloadEnd, track);
             }
 
             if (boxEnd <= pos) {
@@ -221,6 +242,240 @@ public final class MediaProbe {
             }
             pos = boxEnd;
         }
+    }
+
+    private static String parseHandler(FileChannel channel, long start, long end) throws IOException {
+        if (start + 12 > end) {
+            return null;
+        }
+        return readType(channel, start + 8);
+    }
+
+    private static Long parseMdhdTimescale(FileChannel channel, long start, long end) throws IOException {
+        if (start + 4 > end) {
+            return null;
+        }
+        ByteBuffer one = ByteBuffer.allocate(1);
+        int version = readUnsignedByte(channel, one, start);
+        long offset = version == 0 ? start + 12 : version == 1 ? start + 20 : -1;
+        if (offset < 0 || offset + 4 > end) {
+            return null;
+        }
+        long timescale = readUnsignedInt(channel, offset, end);
+        return timescale > 0 ? timescale : null;
+    }
+
+    private static void parseSampleDescriptions(FileChannel channel, long start, long end, Mp4Track track,
+            int depth) throws IOException {
+        if (start + 8 > end) {
+            return;
+        }
+        long entryCount = readUnsignedInt(channel, start + 4, end);
+        long pos = start + 8;
+        for (long index = 0; index < entryCount && index < MAX_MP4_BOXES && pos + 8 <= end; index++) {
+            long entrySize = readUnsignedInt(channel, pos, end);
+            String entryType = readType(channel, pos + 4);
+            long entryEnd = pos + entrySize;
+            if (entrySize < 8 || entryEnd > end) {
+                return;
+            }
+            if ("vide".equals(track.handler)) {
+                track.addVideoCodec(videoCodec(entryType));
+            } else if ("soun".equals(track.handler)) {
+                track.addAudioMetadata(audioMetadata(channel, entryType, pos, entryEnd, depth));
+            }
+            pos = entryEnd;
+        }
+    }
+
+    private static String videoCodec(String entryType) {
+        return switch (entryType) {
+            case "avc1", "avc3" -> "H264";
+            case "hvc1", "hev1" -> "HEVC";
+            default -> "UNSUPPORTED";
+        };
+    }
+
+    private static AudioMetadata audioMetadata(FileChannel channel, String entryType, long entryStart, long entryEnd,
+            int depth) throws IOException {
+        Integer channels = null;
+        Integer sampleRate = null;
+        if (entryStart + 36 <= entryEnd) {
+            ByteBuffer shortBuffer = ByteBuffer.allocate(2);
+            channels = readUnsignedShort(channel, shortBuffer, entryStart + 24);
+            long fixedSampleRate = readUnsignedInt(channel, entryStart + 32, entryEnd);
+            long rate = fixedSampleRate >>> 16;
+            if (rate > 0 && rate <= Integer.MAX_VALUE) {
+                sampleRate = (int) rate;
+            }
+        }
+        if (!"mp4a".equals(entryType) || entryStart + 18 > entryEnd) {
+            return new AudioMetadata("UNSUPPORTED", sampleRate, channels);
+        }
+        ByteBuffer versionBuffer = ByteBuffer.allocate(2);
+        int version = readUnsignedShort(channel, versionBuffer, entryStart + 16);
+        long childrenStart = switch (version) {
+            case 0 -> entryStart + 36;
+            case 1 -> entryStart + 52;
+            case 2 -> entryStart + 72;
+            default -> entryEnd;
+        };
+        Integer objectType = findEsdsObjectType(channel, childrenStart, entryEnd, depth);
+        String codec = objectType != null && AAC_OBJECT_TYPES.contains(objectType) ? "AAC" : "UNSUPPORTED";
+        return new AudioMetadata(codec, sampleRate, channels);
+    }
+
+    private static Integer findEsdsObjectType(FileChannel channel, long start, long end, int depth) throws IOException {
+        if (depth > 8) {
+            return null;
+        }
+        long pos = start;
+        for (int index = 0; index < MAX_MP4_BOXES && pos + 8 <= end; index++) {
+            long boxSize = readUnsignedInt(channel, pos, end);
+            String type = readType(channel, pos + 4);
+            if (boxSize < 8 || pos + boxSize > end) {
+                return null;
+            }
+            long payloadStart = pos + 8;
+            long boxEnd = pos + boxSize;
+            if ("esds".equals(type)) {
+                return parseEsdsObjectType(channel, payloadStart, boxEnd);
+            }
+            if ("wave".equals(type) || "sinf".equals(type) || "schi".equals(type)) {
+                Integer nested = findEsdsObjectType(channel, payloadStart, boxEnd, depth + 1);
+                if (nested != null) {
+                    return nested;
+                }
+            }
+            pos = boxEnd;
+        }
+        return null;
+    }
+
+    private static Integer parseEsdsObjectType(FileChannel channel, long start, long end) throws IOException {
+        return parseDescriptors(channel, start + 4, end, 0);
+    }
+
+    private static Integer parseDescriptors(FileChannel channel, long start, long end, int depth) throws IOException {
+        if (depth > 4) {
+            return null;
+        }
+        long pos = start;
+        while (pos < end) {
+            int tag = readUnsignedByte(channel, ByteBuffer.allocate(1), pos++);
+            Descriptor descriptor = readDescriptor(channel, pos, end);
+            if (tag < 0 || descriptor == null) {
+                return null;
+            }
+            if (tag == 0x04 && descriptor.dataStart() < descriptor.end()) {
+                return readUnsignedByte(channel, ByteBuffer.allocate(1), descriptor.dataStart());
+            }
+            if (tag == 0x03) {
+                if (descriptor.dataStart() + 3 > descriptor.end()) {
+                    return null;
+                }
+                long nestedStart = descriptor.dataStart() + 3;
+                int flags = readUnsignedByte(channel, ByteBuffer.allocate(1), descriptor.dataStart() + 2);
+                if (flags < 0) {
+                    return null;
+                }
+                if ((flags & 0x80) != 0) {
+                    nestedStart += 2;
+                }
+                if ((flags & 0x40) != 0) {
+                    int urlLength = readUnsignedByte(channel, ByteBuffer.allocate(1), nestedStart++);
+                    if (urlLength < 0) {
+                        return null;
+                    }
+                    nestedStart += urlLength;
+                }
+                if ((flags & 0x20) != 0) {
+                    nestedStart += 2;
+                }
+                if (nestedStart > descriptor.end()) {
+                    return null;
+                }
+                Integer objectType = parseDescriptors(channel, nestedStart, descriptor.end(), depth + 1);
+                if (objectType != null) {
+                    return objectType;
+                }
+            }
+            pos = descriptor.end();
+        }
+        return null;
+    }
+
+    private static Descriptor readDescriptor(FileChannel channel, long start, long end) throws IOException {
+        int length = 0;
+        int bytes = 0;
+        int current;
+        do {
+            if (start + bytes >= end || bytes == 4) {
+                return null;
+            }
+            current = readUnsignedByte(channel, ByteBuffer.allocate(1), start + bytes++);
+            if (current < 0 || length > (Integer.MAX_VALUE >>> 7)) {
+                return null;
+            }
+            length = (length << 7) | (current & 0x7F);
+        } while ((current & 0x80) != 0);
+        long dataStart = start + bytes;
+        long descriptorEnd = dataStart + length;
+        return descriptorEnd <= end ? new Descriptor(dataStart, descriptorEnd) : null;
+    }
+
+    private static void parseSampleTiming(FileChannel channel, long start, long end, Mp4Track track)
+            throws IOException {
+        if (start + 8 > end || track.timescale == null) {
+            return;
+        }
+        long entryCount = readUnsignedInt(channel, start + 4, end);
+        long pos = start + 8;
+        double samples = 0;
+        double duration = 0;
+        for (long index = 0; index < entryCount && index < MAX_MP4_BOXES && pos + 8 <= end; index++) {
+            long sampleCount = readUnsignedInt(channel, pos, end);
+            long sampleDelta = readUnsignedInt(channel, pos + 4, end);
+            samples += sampleCount;
+            duration += (double) sampleCount * sampleDelta;
+            if (sampleCount > 0) {
+                if (sampleDelta == 0) {
+                    track.minFrameRate = -1.0;
+                    track.maxFrameRate = -1.0;
+                } else {
+                    double frameRate = (double) track.timescale / sampleDelta;
+                    track.minFrameRate = track.minFrameRate == null
+                            ? frameRate
+                            : Math.min(track.minFrameRate, frameRate);
+                    track.maxFrameRate = track.maxFrameRate == null
+                            ? frameRate
+                            : Math.max(track.maxFrameRate, frameRate);
+                }
+            }
+            pos += 8;
+        }
+        if (samples > 0 && duration > 0) {
+            track.frameRate = samples * track.timescale / duration;
+        }
+    }
+
+    private static long readUnsignedInt(FileChannel channel, long pos, long end) throws IOException {
+        if (pos + 4 > end) {
+            return 0;
+        }
+        ByteBuffer buffer = ByteBuffer.allocate(4);
+        readFullyAt(channel, buffer, pos);
+        buffer.flip();
+        return Integer.toUnsignedLong(buffer.getInt());
+    }
+
+    private static String readType(FileChannel channel, long pos) throws IOException {
+        ByteBuffer buffer = ByteBuffer.allocate(4);
+        readFullyAt(channel, buffer, pos);
+        buffer.flip();
+        byte[] type = new byte[4];
+        buffer.get(type);
+        return new String(type, StandardCharsets.US_ASCII);
     }
 
     private static Long parseMvhdDuration(FileChannel channel, long start, long end) throws IOException {
@@ -340,9 +595,86 @@ public final class MediaProbe {
         return true;
     }
 
+    private record Descriptor(long dataStart, long end) {
+    }
+
+    private record AudioMetadata(String codec, Integer sampleRate, Integer channels) {
+    }
+
+    private static final class Mp4Track {
+        String handler;
+        String videoCodec;
+        String audioCodec;
+        Long timescale;
+        Double frameRate;
+        Double minFrameRate;
+        Double maxFrameRate;
+        Integer audioSampleRate;
+        Integer audioChannels;
+
+        void addVideoCodec(String codec) {
+            videoCodec = mergeCodec(videoCodec, codec);
+        }
+
+        void addAudioMetadata(AudioMetadata metadata) {
+            audioCodec = mergeCodec(audioCodec, metadata.codec());
+            audioSampleRate = mergeAudioValue(audioSampleRate, metadata.sampleRate());
+            audioChannels = mergeAudioValue(audioChannels, metadata.channels());
+        }
+
+        private static String mergeCodec(String current, String next) {
+            return current == null || current.equals(next) ? next : "UNSUPPORTED";
+        }
+
+        private static Integer mergeAudioValue(Integer current, Integer next) {
+            if (current == null) {
+                return next;
+            }
+            return next == null || !current.equals(next) ? -1 : current;
+        }
+    }
+
     private static final class Mp4Metadata {
         Integer width;
         Integer height;
         Long durationMs;
+        String videoCodec;
+        String audioCodec;
+        Double frameRate;
+        Double minFrameRate;
+        Double maxFrameRate;
+        Integer audioSampleRate;
+        Integer audioChannels;
+
+        void addTrack(Mp4Track track) {
+            if ("vide".equals(track.handler)) {
+                videoCodec = mergeCodec(videoCodec, track.videoCodec == null ? "UNSUPPORTED" : track.videoCodec);
+                double trackFrameRate = track.frameRate == null ? -1.0 : track.frameRate;
+                double trackMinFrameRate = track.minFrameRate == null ? -1.0 : track.minFrameRate;
+                double trackMaxFrameRate = track.maxFrameRate == null ? -1.0 : track.maxFrameRate;
+                if (frameRate == null || frameRate == trackFrameRate) {
+                    frameRate = trackFrameRate;
+                } else {
+                    frameRate = -1.0;
+                }
+                minFrameRate = minFrameRate == null ? trackMinFrameRate : Math.min(minFrameRate, trackMinFrameRate);
+                maxFrameRate = maxFrameRate == null ? trackMaxFrameRate : Math.max(maxFrameRate, trackMaxFrameRate);
+            } else if ("soun".equals(track.handler)) {
+                audioCodec = mergeCodec(audioCodec, track.audioCodec == null ? "UNSUPPORTED" : track.audioCodec);
+                audioSampleRate = mergeAudioValue(audioSampleRate, track.audioSampleRate);
+                audioChannels = mergeAudioValue(audioChannels, track.audioChannels);
+            }
+        }
+
+        private static String mergeCodec(String current, String next) {
+            return current == null || current.equals(next) ? next : "UNSUPPORTED";
+        }
+
+        private static Integer mergeAudioValue(Integer current, Integer next) {
+            if (current == null) {
+                return next;
+            }
+            return next == null || !current.equals(next) ? -1 : current;
+        }
     }
 }

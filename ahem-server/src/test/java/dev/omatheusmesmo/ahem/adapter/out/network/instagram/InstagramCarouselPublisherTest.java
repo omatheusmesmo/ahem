@@ -229,7 +229,8 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
                 "poll-carousel:0", T0).markDone("resume-carousel", "FINISHED", T0);
         PublicationStep publish = PublicationStep.pending(UUID.randomUUID(), publicationId, 2,
                 "publish-carousel:0", T0).markInProgress(T0);
-        StepContext context = new StepContext(publication, publish, List.of(createCarousel, pollCarousel, publish));
+        StepContext context = new StepContext(publication, publish, List.of(createCarousel, pollCarousel, publish),
+                manualTasks);
         String scenario = "media-already-published";
         wiremock.register(get(urlPathEqualTo("/v27.0/" + IG_USER_ID + "/media"))
                 .inScenario(scenario)
@@ -262,7 +263,10 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
             return Map.of(
                     "quarkus.arc.exclude-types",
                     "dev.omatheusmesmo.ahem.support.FakePublisher,dev.omatheusmesmo.ahem.support.FakeOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.x.XPublisher,dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramAccountHealthEnricher",
-                    "ahem.scheduler.max-waits", "100");
+                    "ahem.scheduler.max-waits", "100",
+                    "ahem.networks.instagram.reel-poll-interval", "1s",
+                    "ahem.networks.instagram.share-to-feed", "false",
+                    "ahem.networks.instagram.reel-thumb-offset-ms", "1500");
         }
     }
 }

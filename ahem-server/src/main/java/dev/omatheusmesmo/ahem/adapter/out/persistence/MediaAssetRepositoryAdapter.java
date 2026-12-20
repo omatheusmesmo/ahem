@@ -34,6 +34,13 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
         entity.width = asset.width();
         entity.height = asset.height();
         entity.durationMs = asset.durationMs();
+        entity.videoCodec = asset.videoCodec();
+        entity.audioCodec = asset.audioCodec();
+        entity.frameRate = asset.frameRate();
+        entity.minFrameRate = asset.minFrameRate();
+        entity.maxFrameRate = asset.maxFrameRate();
+        entity.audioSampleRate = asset.audioSampleRate();
+        entity.audioChannels = asset.audioChannels();
         entity.storagePath = asset.storagePath();
         assets.persist(entity);
         return toDomain(entity);
@@ -86,6 +93,13 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
                 entity.height,
                 entity.durationMs,
                 entity.storagePath,
-                entity.createdAt);
+                entity.createdAt,
+                entity.videoCodec,
+                entity.audioCodec,
+                entity.frameRate,
+                entity.minFrameRate,
+                entity.maxFrameRate,
+                entity.audioSampleRate,
+                entity.audioChannels);
     }
 }

@@ -15,17 +15,53 @@ public record MediaConstraints(
         Long maxDurationMs,
         Integer maxItems,
         Integer maxCaptionCharacters,
-        Integer maxHashtags) {
+        Integer maxHashtags,
+        Integer maxWidth,
+        Set<String> acceptedVideoCodecs,
+        Set<String> acceptedAudioCodecs,
+        Double minFrameRate,
+        Double maxFrameRate,
+        Integer maxAudioSampleRate,
+        Set<Integer> acceptedAudioChannels) {
 
     public MediaConstraints {
         Objects.requireNonNull(acceptedContentTypes, "acceptedContentTypes");
         acceptedContentTypes = Set.copyOf(acceptedContentTypes);
+        Objects.requireNonNull(acceptedVideoCodecs, "acceptedVideoCodecs");
+        acceptedVideoCodecs = Set.copyOf(acceptedVideoCodecs);
+        Objects.requireNonNull(acceptedAudioCodecs, "acceptedAudioCodecs");
+        acceptedAudioCodecs = Set.copyOf(acceptedAudioCodecs);
+        Objects.requireNonNull(acceptedAudioChannels, "acceptedAudioChannels");
+        acceptedAudioChannels = Set.copyOf(acceptedAudioChannels);
     }
 
     public MediaConstraints(long maxSizeBytes, Set<String> acceptedContentTypes, Double minAspectRatio,
             Double maxAspectRatio, Long minDurationMs, Long maxDurationMs, Integer maxItems) {
         this(maxSizeBytes, acceptedContentTypes, minAspectRatio, maxAspectRatio, minDurationMs, maxDurationMs, maxItems,
-                null, null);
+                null, null, null, Set.of(), Set.of(), null, null, null, Set.of());
+    }
+
+    public MediaConstraints(long maxSizeBytes, Set<String> acceptedContentTypes, Double minAspectRatio,
+            Double maxAspectRatio, Long minDurationMs, Long maxDurationMs, Integer maxItems,
+            Integer maxCaptionCharacters, Integer maxHashtags) {
+        this(maxSizeBytes, acceptedContentTypes, minAspectRatio, maxAspectRatio, minDurationMs, maxDurationMs, maxItems,
+                maxCaptionCharacters, maxHashtags, null, Set.of(), Set.of(), null, null, null, Set.of());
+    }
+
+    public MediaConstraints(long maxSizeBytes, Set<String> acceptedContentTypes, Double minAspectRatio,
+            Double maxAspectRatio, Long minDurationMs, Long maxDurationMs, Integer maxItems,
+            Integer maxCaptionCharacters, Integer maxHashtags, Integer maxWidth) {
+        this(maxSizeBytes, acceptedContentTypes, minAspectRatio, maxAspectRatio, minDurationMs, maxDurationMs, maxItems,
+                maxCaptionCharacters, maxHashtags, maxWidth, Set.of(), Set.of(), null, null, null, Set.of());
+    }
+
+    public MediaConstraints(long maxSizeBytes, Set<String> acceptedContentTypes, Double minAspectRatio,
+            Double maxAspectRatio, Long minDurationMs, Long maxDurationMs, Integer maxItems,
+            Integer maxCaptionCharacters, Integer maxHashtags, Integer maxWidth, Set<String> acceptedVideoCodecs,
+            Set<String> acceptedAudioCodecs, Double minFrameRate, Double maxFrameRate) {
+        this(maxSizeBytes, acceptedContentTypes, minAspectRatio, maxAspectRatio, minDurationMs, maxDurationMs, maxItems,
+                maxCaptionCharacters, maxHashtags, maxWidth, acceptedVideoCodecs, acceptedAudioCodecs, minFrameRate,
+                maxFrameRate, null, Set.of());
     }
 
     public void validate(MediaAsset asset) {
@@ -36,7 +72,10 @@ public record MediaConstraints(
         if (maxSizeBytes > 0 && asset.sizeBytes() > maxSizeBytes) {
             throw new DomainException("Media size " + asset.sizeBytes() + " exceeds limit of " + maxSizeBytes + " bytes");
         }
-        if (asset.width() != null && asset.height() != null && asset.height() > 0) {
+        if (minAspectRatio != null || maxAspectRatio != null) {
+            if (asset.width() == null || asset.height() == null || asset.height() <= 0) {
+                throw new DomainException("Media dimensions could not be verified for this format");
+            }
             double ratio = (double) asset.width() / asset.height();
             if (minAspectRatio != null && ratio < minAspectRatio) {
                 throw new DomainException("Media aspect ratio " + ratio + " is below minimum " + minAspectRatio);
@@ -44,6 +83,18 @@ public record MediaConstraints(
             if (maxAspectRatio != null && ratio > maxAspectRatio) {
                 throw new DomainException("Media aspect ratio " + ratio + " exceeds maximum " + maxAspectRatio);
             }
+        }
+        boolean video = asset.contentType().startsWith("video/");
+        if (video && maxWidth != null) {
+            if (asset.width() == null || asset.height() == null || asset.height() <= 0) {
+                throw new DomainException("Video dimensions could not be verified for this format");
+            }
+            if (asset.width() > maxWidth) {
+                throw new DomainException("Video width " + asset.width() + " exceeds maximum " + maxWidth);
+            }
+        }
+        if (video && (minDurationMs != null || maxDurationMs != null) && asset.durationMs() == null) {
+            throw new DomainException("Video duration could not be verified for this format");
         }
         if (asset.durationMs() != null) {
             if (minDurationMs != null && asset.durationMs() < minDurationMs) {
@@ -53,6 +104,38 @@ public record MediaConstraints(
             if (maxDurationMs != null && asset.durationMs() > maxDurationMs) {
                 throw new DomainException(
                         "Media duration " + asset.durationMs() + " ms exceeds maximum " + maxDurationMs + " ms");
+            }
+        }
+        if (video) {
+            if (!acceptedVideoCodecs.isEmpty()
+                    && (asset.videoCodec() == null || !acceptedVideoCodecs.contains(asset.videoCodec()))) {
+                throw new DomainException("Video codec " + asset.videoCodec() + " is not accepted for this format");
+            }
+            if (!acceptedAudioCodecs.isEmpty()
+                    && (asset.audioCodec() == null || !acceptedAudioCodecs.contains(asset.audioCodec()))) {
+                throw new DomainException("Audio codec " + asset.audioCodec() + " is not accepted for this format");
+            }
+            if (maxAudioSampleRate != null && (asset.audioSampleRate() == null
+                    || asset.audioSampleRate() <= 0 || asset.audioSampleRate() > maxAudioSampleRate)) {
+                throw new DomainException("Audio sample rate is outside the accepted range");
+            }
+            if (!acceptedAudioChannels.isEmpty()
+                    && (asset.audioChannels() == null || !acceptedAudioChannels.contains(asset.audioChannels()))) {
+                throw new DomainException("Audio channel count is not accepted for this format");
+            }
+            if (minFrameRate != null || maxFrameRate != null) {
+                Double frameRate = asset.frameRate();
+                Double assetMinFrameRate = asset.minFrameRate();
+                Double assetMaxFrameRate = asset.maxFrameRate();
+                if (frameRate == null || !Double.isFinite(frameRate) || assetMinFrameRate == null
+                        || !Double.isFinite(assetMinFrameRate) || assetMaxFrameRate == null
+                        || !Double.isFinite(assetMaxFrameRate)
+                        || minFrameRate != null && frameRate < minFrameRate
+                        || minFrameRate != null && assetMinFrameRate < minFrameRate
+                        || maxFrameRate != null && frameRate > maxFrameRate
+                        || maxFrameRate != null && assetMaxFrameRate > maxFrameRate) {
+                    throw new DomainException("Video frame rate is outside the accepted range");
+                }
             }
         }
     }

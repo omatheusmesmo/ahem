@@ -1,10 +1,17 @@
 package dev.omatheusmesmo.ahem.adapter.out.network.instagram;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -17,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 class InstagramGraphApiResponseHandlerTest {
 
     private final InstagramGraphApiResponseHandler handler = new InstagramGraphApiResponseHandler(
-            JsonMapper.builder().build());
+            JsonMapper.builder().build(), Clock.fixed(Instant.parse("2026-12-19T20:00:00Z"), ZoneOffset.UTC));
 
     @Test
     void tokenErrorAsksToReconnect() {
@@ -39,12 +46,41 @@ class InstagramGraphApiResponseHandlerTest {
     }
 
     @Test
+    void transientUnknownGraphErrorIsRetryableAndHonoursRetryAfter() {
+        StepResult result = handler.toStepResult(graphError(400, 1, null, "An unknown error occurred", "8"));
+
+        StepResult.Retryable retryable = assertInstanceOf(StepResult.Retryable.class, result);
+        assertEquals(Duration.ofSeconds(8), retryable.retryAfter());
+    }
+
+    @Test
     void http429WithoutAGraphCodeIsRetryable() {
         Response response = Response.status(429).entity("too many").header("Retry-After", "5").build();
         StepResult result = handler.toStepResult(new WebApplicationException(response));
 
         StepResult.Retryable retryable = assertInstanceOf(StepResult.Retryable.class, result);
         assertEquals(Duration.ofSeconds(5), retryable.retryAfter());
+    }
+
+    @Test
+    void rateLimitHonoursBusinessUseCaseResetAndHttpDate() {
+        Response response = Response.status(429)
+                .entity("{\"error\":{\"code\":4,\"message\":\"Application request limit reached\"}}")
+                .header("Retry-After", "3")
+                .header("X-Business-Use-Case-Usage",
+                        "{\"business-id\":[{\"type\":\"instagram\",\"estimated_time_to_regain_access\":9},"
+                                + "{\"type\":\"instagram\",\"estimated_time_to_regain_access\":5}]}")
+                .build();
+        StepResult.Retryable rateLimited = assertInstanceOf(StepResult.Retryable.class,
+                handler.toStepResult(new WebApplicationException(response)));
+        assertEquals(Duration.ofMinutes(9), rateLimited.retryAfter());
+
+        String retryAt = DateTimeFormatter.RFC_1123_DATE_TIME.format(
+                ZonedDateTime.ofInstant(Instant.parse("2026-12-19T20:00:20Z"), ZoneOffset.UTC));
+        Response dateResponse = Response.status(429).entity("too many").header("Retry-After", retryAt).build();
+        StepResult.Retryable dateLimited = assertInstanceOf(StepResult.Retryable.class,
+                handler.toStepResult(new WebApplicationException(dateResponse)));
+        assertEquals(Duration.ofSeconds(20), dateLimited.retryAfter());
     }
 
     @Test
@@ -78,6 +114,30 @@ class InstagramGraphApiResponseHandlerTest {
         StepResult.Retryable withoutHeader = assertInstanceOf(StepResult.Retryable.class,
                 handler.toStepResult(graphError(400, 4, null, "limit", null)));
         assertNull(withoutHeader.retryAfter());
+    }
+
+    @Test
+    void identifiesOnlyExplicitUnsupportedAiLabelErrorsAndRedactsBearerValues() {
+        Response unsupported = Response.status(400)
+                .entity("{\"error\":{\"code\":100,\"message\":\"Unsupported parameter\","
+                        + "\"error_user_msg\":\"is_ai_generated is not supported\"}}")
+                .build();
+        InstagramGraphApiResponseHandler.Failure unsupportedFailure = handler.inspect(
+                new WebApplicationException(unsupported));
+        assertTrue(unsupportedFailure.rejectedParameter("is_ai_generated"));
+
+        InstagramGraphApiResponseHandler.Failure permissionFailure = handler.inspect(
+                graphError(403, 10, null, "Permission denied", null));
+        assertFalse(permissionFailure.rejectedParameter("is_ai_generated"));
+
+        Response leakedValues = Response.status(400)
+                .entity("{\"error\":{\"code\":100,\"message\":\"Invalid /public/media/signed-token/video.mp4 "
+                        + "access_token=secret-token\"}}")
+                .build();
+        StepResult.Fatal fatal = assertInstanceOf(StepResult.Fatal.class,
+                handler.toStepResult(new WebApplicationException(leakedValues)));
+        assertFalse(fatal.reason().contains("signed-token"));
+        assertFalse(fatal.reason().contains("secret-token"));
     }
 
     private static WebApplicationException graphError(int status, int code, Integer subcode, String message,

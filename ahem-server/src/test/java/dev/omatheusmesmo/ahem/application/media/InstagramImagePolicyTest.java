@@ -41,4 +41,18 @@ class InstagramImagePolicyTest {
 
         assertEquals("Instagram feed JPEG images must be no larger than 8 MiB", failure.getMessage());
     }
+
+    @Test
+    void acceptsVerticalReelCoverWithoutApplyingFeedAspectRatio() {
+        assertDoesNotThrow(() -> InstagramImagePolicy.validateReelCoverJpeg(
+                1080, 1920, InstagramImagePolicy.MAX_FILE_SIZE_BYTES));
+        assertDoesNotThrow(() -> InstagramImagePolicy.validateReelCoverDimensions(1920, 1080));
+        DomainException failure = assertThrows(DomainException.class,
+                () -> InstagramImagePolicy.validateReelCoverJpeg(
+                        1080, 1920, InstagramImagePolicy.MAX_FILE_SIZE_BYTES + 1));
+        assertEquals("Instagram Reel cover JPEG images must be no larger than 8 MiB", failure.getMessage());
+        DomainException excessivePixels = assertThrows(DomainException.class,
+                () -> InstagramImagePolicy.validateReelCoverDimensions(4000, 3000));
+        assertEquals("Instagram Reel covers must not exceed 9 megapixels", excessivePixels.getMessage());
+    }
 }

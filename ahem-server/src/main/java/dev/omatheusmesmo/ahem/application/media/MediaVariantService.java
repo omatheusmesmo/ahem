@@ -22,6 +22,7 @@ import dev.omatheusmesmo.ahem.domain.MediaVariant;
 public class MediaVariantService {
 
     public static final String INSTAGRAM_JPEG_VARIANT = "jpeg";
+    public static final String INSTAGRAM_REEL_COVER_JPEG_VARIANT = "reelcoverjpeg";
 
     private final MediaAssetRepository assets;
     private final MediaVariantRepository variants;
@@ -39,54 +40,62 @@ public class MediaVariantService {
     }
 
     public Optional<MediaVariantContent> prepareInstagramJpeg(UUID assetId) {
+        return prepareInstagramJpeg(assetId, INSTAGRAM_JPEG_VARIANT, false);
+    }
+
+    public Optional<MediaVariantContent> prepareInstagramReelCoverJpeg(UUID assetId) {
+        return prepareInstagramJpeg(assetId, INSTAGRAM_REEL_COVER_JPEG_VARIANT, true);
+    }
+
+    private Optional<MediaVariantContent> prepareInstagramJpeg(UUID assetId, String variantName, boolean reelCover) {
         Optional<MediaAsset> found = assets.findById(assetId);
         if (found.isEmpty()) {
             return Optional.empty();
         }
         MediaAsset asset = found.get();
-        InstagramImagePolicy.validateDimensions(asset.width(), asset.height());
+        validateDimensions(asset, reelCover);
         if ("image/jpeg".equals(asset.contentType())) {
-            InstagramImagePolicy.validateJpeg(asset.width(), asset.height(), asset.sizeBytes());
-            return registerOriginalJpeg(asset);
+            validateJpeg(asset.width(), asset.height(), asset.sizeBytes(), reelCover);
+            return registerOriginalJpeg(asset, variantName);
         }
         if (!"image/png".equals(asset.contentType())) {
-            throw new DomainException("Instagram feed images must be PNG or JPEG");
+            throw new DomainException("Instagram images must be PNG or JPEG");
         }
 
-        Optional<MediaVariantContent> cached = resolveCached(asset);
+        Optional<MediaVariantContent> cached = resolveCached(asset, variantName, reelCover);
         if (cached.isPresent()) {
             return cached;
         }
-        return transcode(asset);
+        return transcode(asset, variantName, reelCover);
     }
 
-    private Optional<MediaVariantContent> registerOriginalJpeg(MediaAsset asset) {
+    private Optional<MediaVariantContent> registerOriginalJpeg(MediaAsset asset, String variantName) {
         Optional<Path> file = store.resolve(asset.storagePath());
         if (file.isEmpty()) {
             return Optional.empty();
         }
-        MediaVariant variant = variants.save(new MediaVariant(asset.id(), INSTAGRAM_JPEG_VARIANT, asset.sha256(),
+        MediaVariant variant = variants.save(new MediaVariant(asset.id(), variantName, asset.sha256(),
                 asset.sizeBytes(), asset.storagePath()));
         return Optional.of(new MediaVariantContent("image/jpeg", variant.sha256(), variant.sizeBytes(), file.get()));
     }
 
-    private Optional<MediaVariantContent> resolveCached(MediaAsset asset) {
-        Optional<MediaVariant> existing = variants.findByAssetIdAndName(asset.id(), INSTAGRAM_JPEG_VARIANT);
+    private Optional<MediaVariantContent> resolveCached(MediaAsset asset, String variantName, boolean reelCover) {
+        Optional<MediaVariant> existing = variants.findByAssetIdAndName(asset.id(), variantName);
         if (existing.isEmpty()) {
             return Optional.empty();
         }
         MediaVariant variant = existing.get();
         Optional<Path> file = store.resolve(variant.storagePath());
         if (file.isEmpty()) {
-            variants.deleteByAssetIdAndName(asset.id(), INSTAGRAM_JPEG_VARIANT);
+            variants.deleteByAssetIdAndName(asset.id(), variantName);
             return Optional.empty();
         }
         long actualSize = size(file.get());
-        InstagramImagePolicy.validateJpeg(asset.width(), asset.height(), actualSize);
+        validateJpeg(asset.width(), asset.height(), actualSize, reelCover);
         return Optional.of(new MediaVariantContent("image/jpeg", variant.sha256(), actualSize, file.get()));
     }
 
-    private Optional<MediaVariantContent> transcode(MediaAsset asset) {
+    private Optional<MediaVariantContent> transcode(MediaAsset asset, String variantName, boolean reelCover) {
         Optional<Path> source = store.resolve(asset.storagePath());
         if (source.isEmpty()) {
             return Optional.empty();
@@ -98,12 +107,12 @@ public class MediaVariantService {
             temporaryFile = Files.createTempFile(uploads, "instagram-", ".jpg");
             ImageTranscoder.TranscodedImage converted = transcoder.transcodePngToJpeg(source.get(), temporaryFile);
             long sizeBytes = Files.size(temporaryFile);
-            InstagramImagePolicy.validateJpeg(converted.width(), converted.height(), sizeBytes);
+            validateJpeg(converted.width(), converted.height(), sizeBytes, reelCover);
             StoredMedia stored;
             try (InputStream input = Files.newInputStream(temporaryFile)) {
                 stored = store.store(input);
             }
-            MediaVariant variant = variants.save(new MediaVariant(asset.id(), INSTAGRAM_JPEG_VARIANT,
+            MediaVariant variant = variants.save(new MediaVariant(asset.id(), variantName,
                     stored.sha256(), stored.sizeBytes(), stored.storagePath()));
             Path file = store.resolve(variant.storagePath())
                     .orElseThrow(() -> new IllegalStateException("Stored Instagram JPEG variant is missing"));
@@ -117,6 +126,22 @@ public class MediaVariantService {
                 } catch (IOException ignored) {
                 }
             }
+        }
+    }
+
+    private static void validateDimensions(MediaAsset asset, boolean reelCover) {
+        if (reelCover) {
+            InstagramImagePolicy.validateReelCoverDimensions(asset.width(), asset.height());
+        } else {
+            InstagramImagePolicy.validateDimensions(asset.width(), asset.height());
+        }
+    }
+
+    private static void validateJpeg(int width, int height, long sizeBytes, boolean reelCover) {
+        if (reelCover) {
+            InstagramImagePolicy.validateReelCoverJpeg(width, height, sizeBytes);
+        } else {
+            InstagramImagePolicy.validateJpeg(width, height, sizeBytes);
         }
     }
 

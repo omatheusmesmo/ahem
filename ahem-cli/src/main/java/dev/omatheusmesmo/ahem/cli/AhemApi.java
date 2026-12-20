@@ -23,6 +23,7 @@ import org.jboss.resteasy.reactive.RestForm;
 import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
 import dev.omatheusmesmo.ahem.api.AccountResponse;
+import dev.omatheusmesmo.ahem.api.AgendaResponse;
 import dev.omatheusmesmo.ahem.api.ApiKeyCreateRequest;
 import dev.omatheusmesmo.ahem.api.ApiKeyCreatedResponse;
 import dev.omatheusmesmo.ahem.api.ApiKeyResponse;
@@ -37,6 +38,7 @@ import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.ManualMetricsRequest;
+import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
@@ -280,4 +282,36 @@ public interface AhemApi {
     @Path("/series/{slug}/metrics/compare")
     MetricsComparisonResponse compareSeriesMetrics(@HeaderParam("Authorization") String authorization,
             @PathParam("slug") String slug, @QueryParam("by") String by);
+
+    @GET
+    @Path("/tasks")
+    List<ManualTaskResponse> tasks(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("status") String status,
+            @QueryParam("series") String series,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @POST
+    @Path("/tasks/{id}/complete")
+    ManualTaskResponse completeTask(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+
+    @POST
+    @Path("/tasks/{id}/dismiss")
+    ManualTaskResponse dismissTask(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+
+    @GET
+    @Path("/series/{slug}/agenda")
+    AgendaResponse agenda(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            @QueryParam("lang") String lang);
+
+    @GET
+    @Path("/series/{slug}/agenda")
+    @Produces("text/markdown")
+    String agendaMarkdown(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            @QueryParam("lang") String lang);
 }

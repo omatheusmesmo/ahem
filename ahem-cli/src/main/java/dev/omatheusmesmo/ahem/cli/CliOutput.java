@@ -47,6 +47,10 @@ public class CliOutput {
         System.out.println(table ? String.valueOf(value) : mapper.toJson(value));
     }
 
+    public String toJson(Object value) {
+        return mapper.toJson(value);
+    }
+
     public void error(CliException e) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("error", true);

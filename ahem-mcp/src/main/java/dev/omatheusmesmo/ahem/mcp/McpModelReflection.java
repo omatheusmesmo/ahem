@@ -1,6 +1,9 @@
 package dev.omatheusmesmo.ahem.mcp;
 
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
+import dev.omatheusmesmo.ahem.api.AgendaDayResponse;
+import dev.omatheusmesmo.ahem.api.AgendaPublicationResponse;
+import dev.omatheusmesmo.ahem.api.AgendaResponse;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsRequest;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsResponse;
 import dev.omatheusmesmo.ahem.api.CalendarDayResponse;
@@ -11,6 +14,7 @@ import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.KitImportSkippedResult;
 import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
+import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
 import dev.omatheusmesmo.ahem.api.ProblemViolation;
@@ -79,6 +83,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         KitSkippedPublication.class,
         KitImportSummary.class,
         AccountHealthResponse.class,
+        AgendaDayResponse.class,
+        AgendaPublicationResponse.class,
+        AgendaResponse.class,
         ApplyDefaultSlotsRequest.class,
         ApplyDefaultSlotsResponse.class,
         CalendarDayResponse.class,
@@ -89,6 +96,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         KitImportResponse.class,
         KitImportSkippedResult.class,
         KitScanProblemResponse.class,
+        ManualTaskResponse.class,
         ProblemResponse.class,
         ProblemViolation.class,
         PublicationCreateRequest.class,

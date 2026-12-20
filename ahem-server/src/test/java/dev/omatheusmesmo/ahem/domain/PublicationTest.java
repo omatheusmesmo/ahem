@@ -41,7 +41,7 @@ class PublicationTest {
             PUBLISHING, EnumSet.of(PUBLISHED, FAILED, NEEDS_ATTENTION),
             FAILED, EnumSet.of(APPROVED),
             PUBLISHED, EnumSet.noneOf(PublicationStatus.class),
-            NEEDS_ATTENTION, EnumSet.noneOf(PublicationStatus.class),
+            NEEDS_ATTENTION, EnumSet.of(APPROVED),
             CANCELLED, EnumSet.noneOf(PublicationStatus.class));
 
     static Stream<Arguments> allowedTransitions() {
@@ -90,7 +90,7 @@ class PublicationTest {
         int statuses = PublicationStatus.values().length;
 
         assertEquals(statuses * statuses, allowedTransitions().count() + rejectedTransitions().count());
-        assertEquals(11, allowedTransitions().count());
+        assertEquals(12, allowedTransitions().count());
     }
 
     @Test

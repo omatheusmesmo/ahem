@@ -197,6 +197,35 @@ public class McpReadTools {
         });
     }
 
+    @Tool(name = "list_manual_tasks", description = "List manual follow-up tasks (such as enabling an Instagram AI label or resolving a NEEDS_ATTENTION publication), optionally filtered by status and series slug.", annotations = @Tool.Annotations(readOnlyHint = true))
+    public ToolResponse listManualTasks(
+            @ToolArg(description = "Optional task status (OPEN, DONE, DISMISSED).", required = false) String status,
+            @ToolArg(description = "Optional series slug filter.", required = false) String series,
+            @ToolArg(description = "Zero-based page index (default 0).", required = false, defaultValue = "0") int page,
+            @ToolArg(description = "Page size between 1 and 100 (default 50).", required = false, defaultValue = "50") int size) {
+        return support.execute(() -> {
+            support.requireValidPage(page, size);
+            String auth = support.authorizationHeader();
+            return support.ok(serverClient.listTasks(
+                    auth,
+                    support.blankToNull(status),
+                    support.blankToNull(series),
+                    page,
+                    size));
+        });
+    }
+
+    @Tool(name = "get_agenda", description = "Fetch a human-friendly publishing agenda for a series grouped by local day, including open manual tasks for each publication.", annotations = @Tool.Annotations(readOnlyHint = true))
+    public ToolResponse getAgenda(
+            @ToolArg(description = "Series slug.") String series,
+            @ToolArg(description = "Optional language code (pt or en).", required = false) String lang) {
+        return support.execute(() -> {
+            String slug = support.requireNonBlank(series, "series");
+            String auth = support.authorizationHeader();
+            return support.ok(serverClient.agenda(auth, slug, support.blankToNull(lang)));
+        });
+    }
+
     private static AccountSummary toAccountSummary(AccountHealthResponse account) {
         return new AccountSummary(
                 account.accountId(),

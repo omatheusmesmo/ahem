@@ -1,11 +1,23 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 
+import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.ManualTaskRepository;
 import dev.omatheusmesmo.ahem.domain.ManualTask;
+import dev.omatheusmesmo.ahem.domain.ManualTaskStatus;
+import io.quarkus.panache.common.Sort;
 
 @ApplicationScoped
 class ManualTaskRepositoryAdapter implements ManualTaskRepository {
@@ -39,6 +51,83 @@ class ManualTaskRepositoryAdapter implements ManualTaskRepository {
                 .firstResultOptional()
                 .map(ManualTaskRepositoryAdapter::toDomain)
                 .orElseThrow(() -> new IllegalStateException("Manual task could not be opened"));
+    }
+
+    @Override
+    @Transactional
+    public Optional<ManualTask> findById(UUID id) {
+        return tasks.findByIdOptional(id).map(ManualTaskRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public Optional<ManualTask> findByPublicationAndKind(UUID publicationId, String kind) {
+        return tasks.find("publicationId = ?1 and kind = ?2", publicationId, kind)
+                .firstResultOptional()
+                .map(ManualTaskRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public ManualTask save(ManualTask task) {
+        ManualTaskEntity entity = tasks.findById(task.id());
+        if (entity == null) {
+            entity = new ManualTaskEntity();
+            entity.id = task.id();
+            entity.createdAt = task.createdAt();
+        }
+        entity.publicationId = task.publicationId();
+        entity.kind = task.kind();
+        entity.title = task.title();
+        entity.instructions = task.instructions();
+        entity.link = task.link();
+        entity.status = task.status();
+        entity.completedAt = task.completedAt();
+        tasks.persistAndFlush(entity);
+        return toDomain(entity);
+    }
+
+    @Override
+    @Transactional
+    public List<ManualTask> list(ManualTaskStatus status, String seriesSlug, PageRequest page) {
+        StringBuilder jpql = new StringBuilder("select t from ManualTaskEntity t");
+        List<String> where = new ArrayList<>();
+        Map<String, Object> params = new HashMap<>();
+
+        if (seriesSlug != null && !seriesSlug.isBlank()) {
+            jpql.append(" join PublicationEntity p on p.id = t.publicationId");
+            jpql.append(" join PostEntity post on post.id = p.postId");
+            jpql.append(" join SeriesEntity s on s.id = post.seriesId");
+            where.add("s.slug = :seriesSlug");
+            params.put("seriesSlug", seriesSlug.strip());
+        }
+        if (status != null) {
+            where.add("t.status = :status");
+            params.put("status", status);
+        }
+        if (!where.isEmpty()) {
+            jpql.append(" where ").append(String.join(" and ", where));
+        }
+        jpql.append(" order by t.createdAt asc, t.id asc");
+
+        TypedQuery<ManualTaskEntity> query = entityManager.createQuery(jpql.toString(), ManualTaskEntity.class);
+        params.forEach(query::setParameter);
+        query.setFirstResult(page.page() * page.size());
+        query.setMaxResults(page.size());
+        return query.getResultList().stream().map(ManualTaskRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public List<ManualTask> findOpenByPublicationIds(Collection<UUID> publicationIds) {
+        if (publicationIds == null || publicationIds.isEmpty()) {
+            return List.of();
+        }
+        return tasks.find("publicationId in ?1 and status = ?2", Sort.by("createdAt").and("id"),
+                publicationIds, ManualTaskStatus.OPEN)
+                .stream()
+                .map(ManualTaskRepositoryAdapter::toDomain)
+                .toList();
     }
 
     private static ManualTask toDomain(ManualTaskEntity entity) {

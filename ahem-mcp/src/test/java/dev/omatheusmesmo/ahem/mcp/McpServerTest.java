@@ -95,6 +95,7 @@ class McpServerTest {
                                 "validate_calendar",
                                 "list_publications",
                                 "get_publication",
+                                "get_metrics",
                                 "scan_kit",
                                 "import_kit",
                                 "create_publication",
@@ -125,6 +126,24 @@ class McpServerTest {
                         .withBody("""
                                 [{"accountId":"%s","network":"X","handle":"@tester","status":"ACTIVE","healthStatus":"HEALTHY"}]
                                 """.formatted(ACCOUNT_ID))));
+
+        wiremock.register(get(urlPathEqualTo("/api/v1/series/demo-series/metrics"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(
+                                """
+                                        {"series":"demo-series","timezone":"UTC","checkpointHours":48,"derivedMetricsDisclosure":"Ahem-computed","rows":[{"publicationId":"%s","impressions":1000,"saves":20,"savesPer1000":20.00}]}
+                                        """
+                                        .formatted(PUB_ID))));
+
+        wiremock.register(get(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/metrics"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                [{"publicationId":"%s","hoursAfterPublish":48,"impressions":1000,"saves":20,"source":"API"}]
+                                """.formatted(PUB_ID))));
 
         wiremock.register(post(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/cancel"))
                 .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
@@ -162,6 +181,22 @@ class McpServerTest {
                     .toolsCall("get_publication", Map.of("id", "not-a-uuid"), response -> {
                         assertTrue(response.isError());
                         assertTrue(firstText(response).contains("valid UUID"));
+                    })
+                    .toolsCall("get_metrics", Map.of("series", "demo-series"), response -> {
+                        assertFalse(response.isError());
+                        JsonObject metrics = new JsonObject(firstText(response));
+                        assertEquals("demo-series", metrics.getString("series"));
+                        assertEquals(1, metrics.getJsonArray("rows").size());
+                    })
+                    .toolsCall("get_metrics", Map.of("publicationId", PUB_ID.toString()), response -> {
+                        assertFalse(response.isError());
+                        JsonArray snapshots = new JsonArray(firstText(response));
+                        assertEquals(1, snapshots.size());
+                        assertEquals("API", snapshots.getJsonObject(0).getString("source"));
+                    })
+                    .toolsCall("get_metrics", Map.of(), response -> {
+                        assertTrue(response.isError());
+                        assertTrue(firstText(response).contains("exactly one"));
                     })
                     .thenAssertResults();
         }

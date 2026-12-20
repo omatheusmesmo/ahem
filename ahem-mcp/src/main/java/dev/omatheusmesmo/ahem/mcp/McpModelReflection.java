@@ -11,6 +11,7 @@ import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.KitImportSkippedResult;
 import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
+import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
 import dev.omatheusmesmo.ahem.api.ProblemViolation;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
@@ -23,6 +24,8 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationStepResponse;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
+import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.mcp.McpModels.AccountSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.ApplyCalendarResult;
@@ -98,6 +101,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         PublicationScheduleRequest.class,
         PublicationStepResponse.class,
         PublicationUpdateRequest.class,
+        MetricSnapshotResponse.class,
+        SeriesMetricRowResponse.class,
+        SeriesMetricsResponse.class,
         SeriesResponse.class
 })
 final class McpModelReflection {

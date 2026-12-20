@@ -24,11 +24,13 @@ import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 
 @RegisterRestClient(configKey = "ahem-api")
@@ -143,4 +145,16 @@ public interface AhemServerClient {
             @HeaderParam("Authorization") String authorization,
             KitImportPathRequest request,
             @QueryParam("dryRun") boolean dryRun);
+
+    @GET
+    @Path("/series/{slug}/metrics")
+    SeriesMetricsResponse seriesMetrics(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug);
+
+    @GET
+    @Path("/publications/{id}/metrics")
+    List<MetricSnapshotResponse> publicationMetrics(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id);
 }

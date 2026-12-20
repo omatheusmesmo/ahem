@@ -1,0 +1,241 @@
+package dev.omatheusmesmo.ahem.application.metrics;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+
+import org.jboss.logging.Logger;
+
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
+import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
+import dev.omatheusmesmo.ahem.application.port.MetricsPort;
+import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
+import dev.omatheusmesmo.ahem.domain.MetricSource;
+import dev.omatheusmesmo.ahem.domain.MetricValues;
+import dev.omatheusmesmo.ahem.domain.Publication;
+import io.quarkus.arc.All;
+import io.quarkus.scheduler.Scheduled;
+import io.quarkus.scheduler.Scheduled.ConcurrentExecution;
+import io.smallrye.common.annotation.RunOnVirtualThread;
+
+/**
+ * Periodically collects metrics for published publications at configured checkpoints after publish.
+ * Retryable failures are held in a bounded in-memory backoff table rather than stored as final
+ * snapshots.
+ */
+@ApplicationScoped
+public class MetricsCollectionJob {
+
+    private static final Logger LOG = Logger.getLogger(MetricsCollectionJob.class);
+    private static final int MAX_RETRY_ENTRIES = 10_000;
+
+    private final PublicationRepository publications;
+    private final MetricSnapshotRepository snapshots;
+    private final List<MetricsPort> ports;
+    private final MetricsConfig config;
+    private final Clock clock;
+    private final Map<RetryKey, RetryState> retryStates = Collections.synchronizedMap(
+            new LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<RetryKey, RetryState> eldest) {
+                    return size() > MAX_RETRY_ENTRIES;
+                }
+            });
+
+    public MetricsCollectionJob(
+            PublicationRepository publications,
+            MetricSnapshotRepository snapshots,
+            @All List<MetricsPort> ports,
+            MetricsConfig config,
+            Clock clock) {
+        this.publications = publications;
+        this.snapshots = snapshots;
+        this.ports = List.copyOf(ports);
+        this.config = config;
+        this.clock = clock;
+    }
+
+    @Scheduled(every = "{ahem.metrics.poll-interval}", concurrentExecution = ConcurrentExecution.SKIP, skipExecutionIf = Scheduled.ApplicationNotRunning.class)
+    @RunOnVirtualThread
+    void poll() {
+        collectDue();
+    }
+
+    public int collectDue() {
+        Instant now = clock.instant();
+        int saved = 0;
+        for (int checkpointHours : checkpointsHours()) {
+            Instant cutoff = now.minus(Duration.ofHours(checkpointHours));
+            List<Publication> due = publications.findPublishedDueForCheckpoint(
+                    checkpointHours, cutoff, config.batchSize());
+            for (Publication publication : due) {
+                RetryKey key = new RetryKey(publication.id(), checkpointHours);
+                RetryState pending = retryStates.get(key);
+                if (pending != null && now.isBefore(pending.nextAttemptAt())) {
+                    continue;
+                }
+                if (collectCheckpoint(publication, checkpointHours, now, key)) {
+                    saved++;
+                }
+            }
+        }
+        return saved;
+    }
+
+    public MetricSnapshot collectNow(Publication publication) {
+        Instant now = clock.instant();
+        int hoursAfterPublish = publication.publishedAt() == null
+                ? mainCheckpointHours()
+                : (int) Math.max(0L, Duration.between(publication.publishedAt(), now).toHours());
+        CollectOutcome outcome = invokePort(publication);
+        return switch (outcome) {
+            case CollectOutcome.Saved saved -> snapshots.save(new MetricSnapshot(
+                    UUID.randomUUID(),
+                    publication.id(),
+                    now,
+                    hoursAfterPublish,
+                    saved.values(),
+                    saved.source(),
+                    saved.note()));
+            case CollectOutcome.Retry retry -> throw new MetricsRetryableException(retry.reason(), retry.retryAfter());
+        };
+    }
+
+    public int mainCheckpointHours() {
+        return toHours(config.collectAfter(), "ahem.metrics.collect-after");
+    }
+
+    public List<Integer> checkpointsHours() {
+        TreeSet<Integer> hours = new TreeSet<>();
+        hours.add(mainCheckpointHours());
+        config.extraCheckpoints().ifPresent(extras -> {
+            for (Duration extra : extras) {
+                hours.add(toHours(extra, "ahem.metrics.extra-checkpoints"));
+            }
+        });
+        return new ArrayList<>(hours);
+    }
+
+    public void resetRetryState() {
+        retryStates.clear();
+    }
+
+    private boolean collectCheckpoint(Publication publication, int checkpointHours, Instant now, RetryKey key) {
+        CollectOutcome outcome = invokePort(publication);
+        return switch (outcome) {
+            case CollectOutcome.Saved saved -> {
+                snapshots.save(new MetricSnapshot(
+                        UUID.randomUUID(),
+                        publication.id(),
+                        now,
+                        checkpointHours,
+                        saved.values(),
+                        saved.source(),
+                        saved.note()));
+                retryStates.remove(key);
+                yield true;
+            }
+            case CollectOutcome.Retry retry -> {
+                scheduleRetry(key, now, retry.retryAfter(), retry.reason());
+                yield false;
+            }
+        };
+    }
+
+    private CollectOutcome invokePort(Publication publication) {
+        MetricsPort port = findPort(publication);
+        if (port == null) {
+            String note = "No metrics adapter configured for "
+                    + NetworkClientSettings.slug(publication.network())
+                    + " / " + publication.format().name();
+            return new CollectOutcome.Saved(MetricValues.empty(), MetricSource.UNAVAILABLE, note);
+        }
+        try {
+            CollectResult result = port.collect(publication);
+            return switch (result) {
+                case CollectResult.Collected collected -> new CollectOutcome.Saved(
+                        collected.values(), MetricSource.API, null);
+                case CollectResult.Unavailable unavailable -> new CollectOutcome.Saved(
+                        MetricValues.empty(), MetricSource.UNAVAILABLE, unavailable.reason());
+                case CollectResult.Retryable retryable -> new CollectOutcome.Retry(
+                        retryable.reason(), retryable.retryAfter());
+            };
+        } catch (RuntimeException failure) {
+            LOG.warnf("Metrics collection threw %s for publication %s",
+                    failure.getClass().getSimpleName(), publication.id());
+            return new CollectOutcome.Retry("Metrics adapter error: " + failure.getClass().getSimpleName(), null);
+        }
+    }
+
+    private void scheduleRetry(RetryKey key, Instant now, Duration explicitRetryAfter, String reason) {
+        int attempts = 1;
+        RetryState previous = retryStates.get(key);
+        if (previous != null) {
+            attempts = previous.attempts() + 1;
+        }
+        Duration delay = computeBackoff(attempts, explicitRetryAfter);
+        Instant nextAttemptAt = now.plus(delay);
+        retryStates.put(key, new RetryState(attempts, nextAttemptAt));
+        LOG.warnf("Retrying metrics collection for publication %s checkpoint %dh in %s (attempt %d): %s",
+                key.publicationId(), key.checkpointHours(), delay, attempts, reason);
+    }
+
+    private Duration computeBackoff(int attempts, Duration explicitRetryAfter) {
+        if (explicitRetryAfter != null && !explicitRetryAfter.isNegative() && !explicitRetryAfter.isZero()) {
+            return explicitRetryAfter;
+        }
+        Duration base = config.retryBaseBackoff();
+        Duration max = config.retryMaxBackoff();
+        int shift = Math.min(Math.max(attempts - 1, 0), 20);
+        Duration scaled;
+        try {
+            scaled = base.multipliedBy(1L << shift);
+        } catch (ArithmeticException overflow) {
+            return max;
+        }
+        return scaled.compareTo(max) > 0 ? max : scaled;
+    }
+
+    private MetricsPort findPort(Publication publication) {
+        for (MetricsPort port : ports) {
+            if (port.network() == publication.network() && port.formats().contains(publication.format())) {
+                return port;
+            }
+        }
+        return null;
+    }
+
+    private static int toHours(Duration duration, String key) {
+        long hours = duration.toHours();
+        if (hours <= 0 || !Duration.ofHours(hours).equals(duration)) {
+            throw new DomainException(key + " must be a positive whole number of hours");
+        }
+        return Math.toIntExact(hours);
+    }
+
+    private record RetryKey(UUID publicationId, int checkpointHours) {
+    }
+
+    private record RetryState(int attempts, Instant nextAttemptAt) {
+    }
+
+    private sealed interface CollectOutcome permits CollectOutcome.Saved, CollectOutcome.Retry {
+        record Saved(MetricValues values, MetricSource source, String note) implements CollectOutcome {
+        }
+
+        record Retry(String reason, Duration retryAfter) implements CollectOutcome {
+        }
+    }
+}

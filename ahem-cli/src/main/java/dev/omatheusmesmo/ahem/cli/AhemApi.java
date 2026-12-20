@@ -10,6 +10,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -35,13 +36,17 @@ import dev.omatheusmesmo.ahem.api.InfoResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.ManualMetricsRequest;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
+import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
+import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
 import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 
 @RegisterRestClient(configKey = "ahem-api")
@@ -244,4 +249,35 @@ public interface AhemApi {
     @DELETE
     @Path("/api-keys/{id}")
     void revokeKey(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+
+    @GET
+    @Path("/publications/{id}/metrics")
+    List<MetricSnapshotResponse> publicationMetrics(@HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id);
+
+    @POST
+    @Path("/publications/{id}/metrics/collect")
+    MetricSnapshotResponse collectMetrics(@HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id);
+
+    @PUT
+    @Path("/publications/{id}/metrics/manual")
+    @Consumes(MediaType.APPLICATION_JSON)
+    MetricSnapshotResponse setManualMetrics(@HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id, ManualMetricsRequest request);
+
+    @GET
+    @Path("/series/{slug}/metrics")
+    SeriesMetricsResponse seriesMetrics(@HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug);
+
+    @GET
+    @Path("/series/{slug}/metrics.csv")
+    @Produces("text/csv")
+    String seriesMetricsCsv(@HeaderParam("Authorization") String authorization, @PathParam("slug") String slug);
+
+    @GET
+    @Path("/series/{slug}/metrics/compare")
+    MetricsComparisonResponse compareSeriesMetrics(@HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug, @QueryParam("by") String by);
 }

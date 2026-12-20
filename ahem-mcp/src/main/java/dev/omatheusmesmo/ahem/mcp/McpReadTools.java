@@ -178,6 +178,25 @@ public class McpReadTools {
         });
     }
 
+    @Tool(name = "get_metrics", description = "Fetch collected and manual metrics either for a series summary at its main checkpoint or for one publication's snapshot history. Pass exactly one of series or publicationId. Derived per-1,000 fields are explicitly labeled as Ahem-computed.", annotations = @Tool.Annotations(readOnlyHint = true))
+    public ToolResponse getMetrics(
+            @ToolArg(description = "Optional series slug to fetch aggregated series metrics.", required = false) String series,
+            @ToolArg(description = "Optional publication UUID to fetch individual metric snapshots.", required = false) String publicationId) {
+        return support.execute(() -> {
+            String slug = support.blankToNull(series);
+            String pubRaw = support.blankToNull(publicationId);
+            if ((slug == null) == (pubRaw == null)) {
+                throw new IllegalArgumentException("Provide exactly one of series or publicationId");
+            }
+            String auth = support.authorizationHeader();
+            if (slug != null) {
+                return support.ok(serverClient.seriesMetrics(auth, slug));
+            }
+            UUID parsedId = support.parseRequiredUuid(pubRaw, "publicationId");
+            return support.ok(serverClient.publicationMetrics(auth, parsedId));
+        });
+    }
+
     private static AccountSummary toAccountSummary(AccountHealthResponse account) {
         return new AccountSummary(
                 account.accountId(),

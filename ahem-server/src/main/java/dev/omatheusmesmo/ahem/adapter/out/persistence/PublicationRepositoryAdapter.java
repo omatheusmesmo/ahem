@@ -23,6 +23,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.domain.MetricSource;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
@@ -201,6 +202,46 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
         TypedQuery<PublicationEntity> query = entityManager.createQuery(jpql.toString(), PublicationEntity.class);
         params.forEach(query::setParameter);
+        return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public List<Publication> findPublishedBySeries(String seriesSlug) {
+        TypedQuery<PublicationEntity> query = entityManager.createQuery("""
+                select p from PublicationEntity p
+                join PostEntity post on post.id = p.postId
+                join SeriesEntity series on series.id = post.seriesId
+                where series.slug = :seriesSlug
+                  and p.status = :published
+                order by post.ordinal asc, p.publishedAt asc nulls last, p.id asc
+                """, PublicationEntity.class);
+        query.setParameter("seriesSlug", seriesSlug);
+        query.setParameter("published", PublicationStatus.PUBLISHED);
+        return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public List<Publication> findPublishedDueForCheckpoint(int checkpointHours, Instant cutoff, int limit) {
+        TypedQuery<PublicationEntity> query = entityManager.createQuery("""
+                select p from PublicationEntity p
+                where p.status = :published
+                  and p.publishedAt is not null
+                  and p.publishedAt <= :cutoff
+                  and not exists (
+                      select 1 from MetricSnapshotEntity m
+                      where m.publicationId = p.id
+                        and m.hoursAfterPublish = :checkpointHours
+                        and m.source <> :manual
+                  )
+                order by p.publishedAt asc, p.id asc
+                """, PublicationEntity.class);
+        query.setParameter("published", PublicationStatus.PUBLISHED);
+        query.setParameter("cutoff", cutoff);
+        query.setParameter("checkpointHours", checkpointHours);
+        query.setParameter("manual", MetricSource.MANUAL);
+        query.setMaxResults(limit);
         return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }
 

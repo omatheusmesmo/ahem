@@ -16,6 +16,7 @@ import org.jboss.logging.Logger;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.AccountHealthEnricher;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
+import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
@@ -38,6 +39,7 @@ public class AccountService {
 
     private final SocialAccountRepository accounts;
     private final CredentialVault vault;
+    private final MetricSnapshotRepository metricSnapshots;
     private final YouTubeQuotaRepository youtubeQuota;
     private final Map<Network, OAuthProviderPort> providers;
     private final List<AccountHealthEnricher> enrichers;
@@ -47,6 +49,7 @@ public class AccountService {
     public AccountService(
             SocialAccountRepository accounts,
             CredentialVault vault,
+            MetricSnapshotRepository metricSnapshots,
             YouTubeQuotaRepository youtubeQuota,
             OAuthProviderIndex providers,
             @All List<AccountHealthEnricher> enrichers,
@@ -54,6 +57,7 @@ public class AccountService {
             Clock clock) {
         this.accounts = accounts;
         this.vault = vault;
+        this.metricSnapshots = metricSnapshots;
         this.youtubeQuota = youtubeQuota;
         this.providers = providers.all();
         this.enrichers = List.copyOf(enrichers);
@@ -131,6 +135,7 @@ public class AccountService {
 
     @Transactional
     boolean purgeAccount(UUID id) {
+        metricSnapshots.deleteNonManualByAccount(id);
         youtubeQuota.deleteByAccount(id);
         vault.delete(id);
         return accounts.deleteById(id);

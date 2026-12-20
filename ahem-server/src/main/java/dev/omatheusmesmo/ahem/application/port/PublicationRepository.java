@@ -38,6 +38,10 @@ public interface PublicationRepository {
 
     List<Publication> findScheduledBySeries(String seriesSlug, Instant from, Instant to);
 
+    List<Publication> findPublishedBySeries(String seriesSlug);
+
+    List<Publication> findPublishedDueForCheckpoint(int checkpointHours, Instant cutoff, int limit);
+
     EnumMap<PublicationStatus, Long> countByStatus();
 
     List<Publication> findNextScheduled(Instant from, int limit);

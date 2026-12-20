@@ -2,18 +2,13 @@ package dev.omatheusmesmo.ahem.adapter.out.network.instagram;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.Locale;
-import java.util.Objects;
-import java.util.Optional;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.application.publishing.RetryAfterParser;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
@@ -127,52 +122,10 @@ class InstagramGraphApiResponseHandler {
     }
 
     private Duration retryAfter(Response response) {
-        Optional<String> header = Optional.ofNullable(response.getHeaderString("retry-after"));
-        Duration retryAfter = header.map(this::parseRetryAfter).filter(Objects::nonNull).orElse(null);
-        Duration businessUseCaseDelay = businessUseCaseDelay(response);
-        if (retryAfter == null) {
-            return businessUseCaseDelay;
-        }
-        if (businessUseCaseDelay == null || retryAfter.compareTo(businessUseCaseDelay) >= 0) {
-            return retryAfter;
-        }
-        return businessUseCaseDelay;
-    }
-
-    private Duration parseRetryAfter(String value) {
-        String header = value.trim();
-        try {
-            return Duration.ofSeconds(Math.max(0, Long.parseLong(header)));
-        } catch (NumberFormatException ignored) {
-            try {
-                Instant retryAt = ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
-                Duration delay = Duration.between(clock.instant(), retryAt);
-                return delay.isNegative() ? Duration.ZERO : delay;
-            } catch (DateTimeParseException invalid) {
-                return null;
-            }
-        }
-    }
-
-    private Duration businessUseCaseDelay(Response response) {
-        String header = response.getHeaderString("x-business-use-case-usage");
-        if (header == null || header.isBlank()) {
-            return null;
-        }
-        JqValue usage = parseBody(header);
-        Duration longestDelay = null;
-        for (JqValue group : usage.asMap().values()) {
-            for (JqValue limit : group.asList()) {
-                long minutes = limit.getField("estimated_time_to_regain_access").asLong(-1);
-                if (minutes > 0) {
-                    Duration delay = Duration.ofMinutes(minutes);
-                    if (longestDelay == null || delay.compareTo(longestDelay) > 0) {
-                        longestDelay = delay;
-                    }
-                }
-            }
-        }
-        return longestDelay;
+        Duration retryAfter = RetryAfterParser.parseRetryAfter(response.getHeaderString("retry-after"), clock);
+        Duration businessUseCaseDelay = RetryAfterParser
+                .parseInstagramBusinessUseCaseDelay(response.getHeaderString("x-business-use-case-usage"));
+        return RetryAfterParser.max(retryAfter, businessUseCaseDelay);
     }
 
     private String readBody(Response response) {

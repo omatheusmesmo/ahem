@@ -12,8 +12,10 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
+import org.eclipse.microprofile.rest.client.annotation.RegisterProvider;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.OutboundRequestLoggingFilter;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqName;
 
@@ -21,6 +23,7 @@ import io.hyperfoil.tools.jjq.mapper.JqName;
  * Versioned Instagram Graph calls shared with publishing (#24, #25) and insights (#30).
  */
 @RegisterRestClient(configKey = "instagram-graph")
+@RegisterProvider(OutboundRequestLoggingFilter.class)
 public interface InstagramGraphApiClient {
 
     @GET

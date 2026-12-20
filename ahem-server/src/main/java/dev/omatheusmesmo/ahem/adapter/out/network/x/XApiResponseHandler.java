@@ -1,7 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.out.network.x;
 
+import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -9,12 +9,19 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.application.publishing.RetryAfterParser;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
 
 @ApplicationScoped
 class XApiResponseHandler {
+
+    private final Clock clock;
+
+    XApiResponseHandler(Clock clock) {
+        this.clock = clock;
+    }
 
     StepResult toStepResult(WebApplicationException failure) {
         Response response = failure.getResponse();
@@ -50,32 +57,13 @@ class XApiResponseHandler {
     }
 
     private Duration retryAfter(Response response, int status) {
-        Optional<String> retryHeader = optionalHeader(response, "retry-after");
-        if (retryHeader.isPresent()) {
-            try {
-                long seconds = Long.parseLong(retryHeader.get().trim());
-                return Duration.ofSeconds(Math.max(0, seconds));
-            } catch (NumberFormatException ignored) {
-                try {
-                    Instant reset = Instant.parse(retryHeader.get().trim());
-                    return Duration.between(Instant.now(), reset).isNegative()
-                            ? Duration.ZERO
-                            : Duration.between(Instant.now(), reset);
-                } catch (Exception ignoredAgain) {
-                }
-            }
+        Duration parsed = RetryAfterParser.parseRetryAfter(response.getHeaderString("retry-after"), clock);
+        if (parsed != null) {
+            return parsed;
         }
         if (status == 429) {
             return optionalHeader(response, "x-rate-limit-reset")
-                    .map(value -> {
-                        try {
-                            long epochSeconds = Long.parseLong(value);
-                            Duration wait = Duration.between(Instant.now(), Instant.ofEpochSecond(epochSeconds));
-                            return wait.isNegative() ? Duration.ZERO : wait;
-                        } catch (NumberFormatException invalid) {
-                            return Duration.ofMinutes(1);
-                        }
-                    })
+                    .map(value -> RetryAfterParser.parseEpochSecondsReset(value, clock, Duration.ofMinutes(1)))
                     .orElse(Duration.ofMinutes(1));
         }
         return null;

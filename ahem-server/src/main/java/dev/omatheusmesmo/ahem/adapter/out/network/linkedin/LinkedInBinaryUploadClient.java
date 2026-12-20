@@ -7,12 +7,15 @@ import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.core.MediaType;
 
+import org.eclipse.microprofile.rest.client.annotation.RegisterProvider;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.OutboundRequestLoggingFilter;
 import io.quarkus.rest.client.reactive.Url;
 
-@RegisterRestClient(configKey = "linkedin-api")
+@RegisterRestClient(configKey = "linkedin-upload")
+@RegisterProvider(OutboundRequestLoggingFilter.class)
 public interface LinkedInBinaryUploadClient {
 
     @PUT

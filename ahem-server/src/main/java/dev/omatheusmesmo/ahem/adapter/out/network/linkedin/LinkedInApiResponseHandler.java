@@ -1,13 +1,13 @@
 package dev.omatheusmesmo.ahem.adapter.out.network.linkedin;
 
+import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.Optional;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.application.publishing.RetryAfterParser;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
@@ -16,6 +16,12 @@ import io.hyperfoil.tools.jjq.value.JqValues;
 class LinkedInApiResponseHandler {
 
     private static final String RESTLI_PROTOCOL = "2.0.0";
+
+    private final Clock clock;
+
+    LinkedInApiResponseHandler(Clock clock) {
+        this.clock = clock;
+    }
 
     static String restliProtocolVersion() {
         return RESTLI_PROTOCOL;
@@ -48,28 +54,14 @@ class LinkedInApiResponseHandler {
     }
 
     private Duration retryAfter(Response response, int status) {
-        Optional<String> retryHeader = optionalHeader(response, "retry-after");
-        if (retryHeader.isPresent()) {
-            try {
-                long seconds = Long.parseLong(retryHeader.get().trim());
-                return Duration.ofSeconds(Math.max(0, seconds));
-            } catch (NumberFormatException ignored) {
-                try {
-                    Instant reset = Instant.parse(retryHeader.get().trim());
-                    Duration wait = Duration.between(Instant.now(), reset);
-                    return wait.isNegative() ? Duration.ZERO : wait;
-                } catch (Exception ignoredAgain) {
-                }
-            }
+        Duration parsed = RetryAfterParser.parseRetryAfter(response.getHeaderString("retry-after"), clock);
+        if (parsed != null) {
+            return parsed;
         }
         if (status == 429) {
             return Duration.ofMinutes(1);
         }
         return null;
-    }
-
-    private static Optional<String> optionalHeader(Response response, String name) {
-        return Optional.ofNullable(response.getHeaderString(name));
     }
 
     private String readBody(Response response) {

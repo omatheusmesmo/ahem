@@ -10,7 +10,8 @@ import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqName;
 
 @RegisterRestClient(configKey = "google-oauth")
 public interface GoogleOAuthApiClient {
@@ -33,11 +34,12 @@ public interface GoogleOAuthApiClient {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     RestResponse<Void> revoke(@FormParam("token") String token);
 
+    @JqMapped
     record TokenResponse(
-            @JsonProperty("access_token") String accessToken,
-            @JsonProperty("expires_in") Long expiresIn,
-            @JsonProperty("refresh_token") String refreshToken,
-            @JsonProperty("scope") String scope,
-            @JsonProperty("token_type") String tokenType) {
+            @JqName("access_token") String accessToken,
+            @JqName("expires_in") Long expiresIn,
+            @JqName("refresh_token") String refreshToken,
+            @JqName("scope") String scope,
+            @JqName("token_type") String tokenType) {
     }
 }

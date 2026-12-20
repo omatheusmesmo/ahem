@@ -16,8 +16,8 @@ import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaClock;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import io.hyperfoil.tools.jjq.value.JqValue;
+import io.hyperfoil.tools.jjq.value.JqValues;
 
 @ApplicationScoped
 class YouTubeApiResponseHandler {
@@ -47,11 +47,9 @@ class YouTubeApiResponseHandler {
             "videonotfound",
             "badrequest");
 
-    private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    YouTubeApiResponseHandler(JsonMapper jsonMapper, Clock clock) {
-        this.jsonMapper = jsonMapper;
+    YouTubeApiResponseHandler(Clock clock) {
         this.clock = clock;
     }
 
@@ -61,7 +59,7 @@ class YouTubeApiResponseHandler {
     }
 
     StepResult toStepResult(int status, String body, String retryAfterHeader) {
-        JsonNode root = parseBody(body);
+        JqValue root = parseBody(body);
         String reason = firstErrorReason(root);
         String normalizedReason = reason == null ? "" : reason.toLowerCase(Locale.ROOT);
         String message = firstErrorMessage(root, body);
@@ -96,15 +94,15 @@ class YouTubeApiResponseHandler {
     }
 
     String extractVideoId(String json) {
-        JsonNode root = parseBody(json);
-        JsonNode id = root.get("id");
-        return id == null || id.isNull() || id.asText().isBlank() ? null : id.asText();
+        JqValue root = parseBody(json);
+        JqValue id = root.getField("id");
+        return id.isNull() || id.asText().isBlank() ? null : id.asText();
     }
 
     boolean isInvalidGrant(String body) {
-        JsonNode root = parseBody(body);
-        JsonNode error = root.get("error");
-        if (error != null && "invalid_grant".equalsIgnoreCase(error.asText())) {
+        JqValue root = parseBody(body);
+        JqValue error = root.getField("error");
+        if (!error.isNull() && "invalid_grant".equalsIgnoreCase(error.asText())) {
             return true;
         }
         return body != null && body.toLowerCase(Locale.ROOT).contains("invalid_grant");
@@ -140,44 +138,44 @@ class YouTubeApiResponseHandler {
         }
     }
 
-    private JsonNode parseBody(String body) {
+    private JqValue parseBody(String body) {
         if (body == null || body.isBlank()) {
-            return jsonMapper.createObjectNode();
+            return JqValues.parse("{}");
         }
         try {
-            return jsonMapper.readTree(body);
+            return JqValues.parse(body);
         } catch (RuntimeException ignored) {
-            return jsonMapper.createObjectNode();
+            return JqValues.parse("{}");
         }
     }
 
-    private static String firstErrorReason(JsonNode root) {
-        JsonNode error = root.get("error");
-        if (error == null || error.isNull()) {
+    private static String firstErrorReason(JqValue root) {
+        JqValue error = root.getField("error");
+        if (error.isNull()) {
             return null;
         }
-        JsonNode errors = error.get("errors");
-        if (errors != null && errors.isArray() && !errors.isEmpty()) {
-            JsonNode reason = errors.get(0).get("reason");
-            if (reason != null && !reason.isNull() && !reason.asText().isBlank()) {
+        JqValue errors = error.getField("errors");
+        if (errors.isArray() && !errors.isEmpty()) {
+            JqValue reason = errors.getElement(0).getField("reason");
+            if (!reason.isNull() && !reason.asText().isBlank()) {
                 return reason.asText();
             }
         }
-        JsonNode status = error.get("status");
-        return status == null || status.isNull() ? null : status.asText();
+        JqValue status = error.getField("status");
+        return status.isNull() ? null : status.asText();
     }
 
-    private static String firstErrorMessage(JsonNode root, String rawBody) {
-        JsonNode error = root.get("error");
-        if (error != null && !error.isNull()) {
-            JsonNode message = error.get("message");
-            if (message != null && !message.isNull() && !message.asText().isBlank()) {
+    private static String firstErrorMessage(JqValue root, String rawBody) {
+        JqValue error = root.getField("error");
+        if (!error.isNull()) {
+            JqValue message = error.getField("message");
+            if (!message.isNull() && !message.asText().isBlank()) {
                 return message.asText();
             }
-            JsonNode errors = error.get("errors");
-            if (errors != null && errors.isArray() && !errors.isEmpty()) {
-                JsonNode nested = errors.get(0).get("message");
-                if (nested != null && !nested.isNull() && !nested.asText().isBlank()) {
+            JqValue errors = error.getField("errors");
+            if (errors.isArray() && !errors.isEmpty()) {
+                JqValue nested = errors.getElement(0).getField("message");
+                if (!nested.isNull() && !nested.asText().isBlank()) {
                     return nested.asText();
                 }
             }

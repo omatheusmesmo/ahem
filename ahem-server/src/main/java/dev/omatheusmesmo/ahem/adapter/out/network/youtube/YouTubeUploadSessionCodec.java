@@ -2,22 +2,22 @@ package dev.omatheusmesmo.ahem.adapter.out.network.youtube;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
-import tools.jackson.databind.json.JsonMapper;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 
 @ApplicationScoped
 class YouTubeUploadSessionCodec {
 
-    private final JsonMapper jsonMapper;
+    private final JqMapper jsonMapper;
 
-    YouTubeUploadSessionCodec(JsonMapper jsonMapper) {
+    YouTubeUploadSessionCodec(JqMapper jsonMapper) {
         this.jsonMapper = jsonMapper;
     }
 
     String write(YouTubeUploadSession session) {
-        return jsonMapper.writeValueAsString(session);
+        return jsonMapper.toJson(session);
     }
 
     YouTubeUploadSession read(String json) {
-        return jsonMapper.readValue(json, YouTubeUploadSession.class);
+        return jsonMapper.fromJson(json, YouTubeUploadSession.class);
     }
 }

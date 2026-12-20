@@ -15,8 +15,8 @@ import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
+import io.hyperfoil.tools.jjq.mapper.JqInclude;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
 
 @RegisterRestClient(configKey = "youtube-api")
 public interface YouTubeApiClient {
@@ -59,26 +59,28 @@ public interface YouTubeApiClient {
             @QueryParam("part") String part,
             @QueryParam("id") String id);
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record ChannelsResponse(List<ChannelItem> items) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record ChannelItem(String id, ChannelSnippet snippet) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record ChannelSnippet(String title, String customUrl) {
     }
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JqMapped
+    @JqInclude(JqInclude.Include.NON_NULL)
     record InsertVideoRequest(
             VideoSnippet snippet,
             VideoStatus status,
             PaidProductPlacementDetails paidProductPlacementDetails) {
     }
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JqMapped
+    @JqInclude(JqInclude.Include.NON_NULL)
     record VideoSnippet(
             String title,
             String description,
@@ -87,7 +89,8 @@ public interface YouTubeApiClient {
             String defaultLanguage) {
     }
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JqMapped
+    @JqInclude(JqInclude.Include.NON_NULL)
     record VideoStatus(
             String privacyStatus,
             String publishAt,
@@ -95,21 +98,22 @@ public interface YouTubeApiClient {
             Boolean containsSyntheticMedia) {
     }
 
+    @JqMapped
     record PaidProductPlacementDetails(boolean hasPaidProductPlacement) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record VideosListResponse(List<VideoItem> items) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record VideoItem(
             String id,
             VideoItemStatus status,
             ProcessingDetails processingDetails) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record VideoItemStatus(
             String uploadStatus,
             String failureReason,
@@ -119,7 +123,7 @@ public interface YouTubeApiClient {
             Boolean selfDeclaredMadeForKids) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record ProcessingDetails(String processingStatus, String processingFailureReason) {
     }
 }

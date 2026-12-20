@@ -13,14 +13,12 @@ import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaClock;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
-import tools.jackson.databind.json.JsonMapper;
 
 class YouTubeApiResponseHandlerTest {
 
     private static final Instant NOW = Instant.parse("2026-12-17T20:00:00Z");
 
     private final YouTubeApiResponseHandler handler = new YouTubeApiResponseHandler(
-            JsonMapper.builder().build(),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test

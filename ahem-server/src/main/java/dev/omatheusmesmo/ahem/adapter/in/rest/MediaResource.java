@@ -8,13 +8,17 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.NotFoundException;
@@ -32,6 +36,7 @@ import org.jboss.resteasy.reactive.RestResponse;
 import org.jboss.resteasy.reactive.multipart.FileUpload;
 
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
+import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.media.MediaContent;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.application.media.MediaService.UploadOutcome;
@@ -73,6 +78,18 @@ public class MediaResource {
                     .build();
         }
         return RestResponse.ok(response);
+    }
+
+    @GET
+    @Path("/list")
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed(Roles.READER)
+    public List<MediaAssetResponse> list(
+            @QueryParam("page") @DefaultValue("0") @Min(0) int page,
+            @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
+        return mediaService.list(new PageRequest(page, size)).stream()
+                .map(MediaResource::toResponse)
+                .toList();
     }
 
     @GET

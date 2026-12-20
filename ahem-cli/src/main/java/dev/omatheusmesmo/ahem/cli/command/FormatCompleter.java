@@ -1,0 +1,22 @@
+package dev.omatheusmesmo.ahem.cli.command;
+
+import java.util.List;
+
+import io.quarkus.runtime.annotations.RegisterForReflection;
+
+@RegisterForReflection
+public class FormatCompleter extends ValuesCompleter {
+
+    public static final List<String> VALUES = List.of(
+            "X_THREAD",
+            "LINKEDIN_DOCUMENT",
+            "LINKEDIN_VIDEO",
+            "INSTAGRAM_CAROUSEL",
+            "INSTAGRAM_REEL",
+            "YOUTUBE_SHORT",
+            "YOUTUBE_VIDEO");
+
+    public FormatCompleter() {
+        super(VALUES);
+    }
+}

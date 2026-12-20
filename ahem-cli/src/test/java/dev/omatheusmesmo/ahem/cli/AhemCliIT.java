@@ -1,10 +1,25 @@
 package dev.omatheusmesmo.ahem.cli;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.test.junit.main.LaunchResult;
@@ -17,6 +32,15 @@ class AhemCliIT {
     private static final JqMapper MAPPER = JqMapper.create();
 
     record Version(String name, String version) {
+    }
+
+    record PubItem(String id, String network, String status) {
+    }
+
+    record PubPage(List<PubItem> items, String nextCursor) {
+    }
+
+    record KitResult(List<Object> created, List<Object> updated, List<Object> skipped) {
     }
 
     @Test
@@ -40,5 +64,51 @@ class AhemCliIT {
     @Test
     void unknownOptionExitsWithCodeTwo(QuarkusMainLauncher launcher) {
         assertEquals(2, launcher.launch("version", "--bogus").exitCode());
+    }
+
+    @Test
+    void kitImportDryRunAndPubListRunAgainstServer(QuarkusMainLauncher launcher, @TempDir Path kitRoot)
+            throws IOException {
+        Path network = kitRoot.resolve("01-hello/01-linkedin-carousel");
+        Files.createDirectories(network);
+        Files.writeString(network.resolve("post.txt"), "Hello from integration test.");
+        Files.writeString(network.resolve("document-title.txt"), "Title");
+        Files.writeString(network.resolve("carousel.pdf"), "pdf");
+
+        WireMockServer wiremock = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+        wiremock.start();
+        try {
+            String server = "http://localhost:" + wiremock.port();
+            wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import-path"))
+                    .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                            .withBody("{\"created\":[],\"updated\":[],\"skipped\":[],"
+                                    + "\"scanProblems\":[],\"calendarFindings\":[]}")));
+            wiremock.stubFor(get(urlPathEqualTo("/api/v1/publications"))
+                    .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                            .withBody("{\"items\":[{\"id\":\"11111111-1111-1111-1111-111111111111\","
+                                    + "\"postId\":null,\"accountId\":null,\"network\":\"linkedin\","
+                                    + "\"format\":\"LINKEDIN_DOCUMENT\",\"status\":\"DRAFT\","
+                                    + "\"scheduledAt\":null,\"approvedAt\":null,\"publishedAt\":null,"
+                                    + "\"externalId\":null,\"permalink\":null,\"failureReason\":null,"
+                                    + "\"aiGenerated\":false,\"estimatedCostUsd\":null,\"version\":0,"
+                                    + "\"createdAt\":\"2026-12-20T10:00:00Z\",\"updatedAt\":\"2026-12-20T10:00:00Z\","
+                                    + "\"items\":[],\"steps\":[],\"allowedActions\":[]}],\"nextCursor\":null}")));
+
+            LaunchResult dryRun = launcher.launch("kit", "import", kitRoot.toString(), "--dry-run",
+                    "--server", server, "--api-key", "ahm_test");
+            LaunchResult list = launcher.launch("pub", "list", "--server", server, "--api-key", "ahm_test");
+
+            assertEquals(0, dryRun.exitCode(), dryRun::getErrorOutput);
+            assertTrue(MAPPER.fromJson(dryRun.getOutput(), KitResult.class).created().isEmpty());
+            wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/kits/import-path")));
+
+            assertEquals(0, list.exitCode(), list::getErrorOutput);
+            PubPage page = MAPPER.fromJson(list.getOutput(), PubPage.class);
+            assertEquals(1, page.items().size());
+            assertEquals("linkedin", page.items().getFirst().network());
+            wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/publications")));
+        } finally {
+            wiremock.stop();
+        }
     }
 }

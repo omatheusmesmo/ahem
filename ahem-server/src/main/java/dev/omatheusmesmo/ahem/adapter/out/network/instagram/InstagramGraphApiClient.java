@@ -14,8 +14,8 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqName;
 
 /**
  * Versioned Instagram Graph calls shared with publishing (#24, #25) and insights (#30).
@@ -172,39 +172,39 @@ public interface InstagramGraphApiClient {
             @QueryParam("fields") String fields,
             @QueryParam("access_token") String accessToken);
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record PublishingLimitResponse(List<PublishingLimitEntry> data) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record PublishingLimitEntry(
-            @JsonProperty("quota_usage") Integer quotaUsage,
+            @JqName("quota_usage") Integer quotaUsage,
             PublishingLimitConfig config) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record PublishingLimitConfig(
-            @JsonProperty("quota_total") Integer quotaTotal,
-            @JsonProperty("quota_duration") Integer quotaDuration) {
+            @JqName("quota_total") Integer quotaTotal,
+            @JqName("quota_duration") Integer quotaDuration) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record MediaContainerResponse(String id) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    record ContainerStatusResponse(@JsonProperty("status_code") String statusCode, String status) {
+    @JqMapped
+    record ContainerStatusResponse(@JqName("status_code") String statusCode, String status) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record RecentMediaResponse(List<RecentMedia> data) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record RecentMedia(String id, String caption, String timestamp) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record MediaDetailsResponse(String id, String permalink) {
     }
 }

@@ -8,7 +8,8 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqName;
 
 @RegisterRestClient(configKey = "linkedin-api")
 @Path("/v2")
@@ -19,6 +20,7 @@ public interface LinkedInUserInfoApiClient {
     @Produces(MediaType.APPLICATION_JSON)
     UserInfoResponse userinfo(@HeaderParam("Authorization") String authorization);
 
-    record UserInfoResponse(String sub, String name, @JsonProperty("given_name") String givenName) {
+    @JqMapped
+    record UserInfoResponse(String sub, String name, @JqName("given_name") String givenName) {
     }
 }

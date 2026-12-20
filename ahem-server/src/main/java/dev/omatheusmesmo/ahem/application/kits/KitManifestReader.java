@@ -11,14 +11,14 @@ import dev.omatheusmesmo.ahem.kit.KitFiles;
 import dev.omatheusmesmo.ahem.kit.KitManifest;
 import dev.omatheusmesmo.ahem.kit.KitProblem;
 import dev.omatheusmesmo.ahem.kit.KitProblemKind;
-import tools.jackson.databind.json.JsonMapper;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 
 @ApplicationScoped
 public class KitManifestReader {
 
-    private final JsonMapper jsonMapper;
+    private final JqMapper jsonMapper;
 
-    KitManifestReader(JsonMapper jsonMapper) {
+    KitManifestReader(JqMapper jsonMapper) {
         this.jsonMapper = jsonMapper;
     }
 
@@ -28,7 +28,7 @@ public class KitManifestReader {
             return null;
         }
         try {
-            return jsonMapper.readValue(Files.readString(manifestPath), KitManifest.class);
+            return jsonMapper.fromJson(Files.readString(manifestPath), KitManifest.class);
         } catch (RuntimeException failure) {
             problems.add(new KitProblem(
                     KitProblemKind.PARSE_ERROR,

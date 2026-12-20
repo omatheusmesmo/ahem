@@ -11,8 +11,8 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqName;
 
 /**
  * Short-lived code exchange on {@code api.instagram.com}. The JSON shape differs across API
@@ -34,9 +34,9 @@ public interface InstagramOAuthApiClient {
             @FormParam("redirect_uri") String redirectUri,
             @FormParam("code") String code);
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JqMapped
     record ShortLivedTokenResponse(
-            @JsonProperty("access_token") String accessToken,
+            @JqName("access_token") String accessToken,
             List<ShortLivedTokenEntry> data) {
 
         public String token() {
@@ -55,7 +55,7 @@ public interface InstagramOAuthApiClient {
         }
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    record ShortLivedTokenEntry(@JsonProperty("access_token") String accessToken) {
+    @JqMapped
+    record ShortLivedTokenEntry(@JqName("access_token") String accessToken) {
     }
 }

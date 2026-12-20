@@ -1,11 +1,11 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Set;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.security.credential.TokenCredential;
 import io.quarkus.security.identity.IdentityProviderManager;
 import io.quarkus.security.identity.SecurityIdentity;
@@ -17,7 +17,6 @@ import io.quarkus.vertx.http.runtime.security.HttpCredentialTransport;
 import io.quarkus.vertx.http.runtime.security.HttpSecurityUtils;
 import io.smallrye.mutiny.Uni;
 import io.vertx.ext.web.RoutingContext;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Authenticates machine clients that send {@code Authorization: Bearer ahm_...}. A request without
@@ -34,9 +33,9 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
     private static final String BEARER = "Bearer ";
     private static final String PROBLEM_JSON = "application/problem+json";
 
-    private final JsonMapper json;
+    private final JqMapper json;
 
-    public ApiKeyAuthenticationMechanism(JsonMapper json) {
+    public ApiKeyAuthenticationMechanism(JqMapper json) {
         this.json = json;
     }
 
@@ -64,14 +63,10 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
      */
     @Override
     public Uni<Boolean> sendChallenge(RoutingContext context) {
-        Map<String, Object> problem = new LinkedHashMap<>();
-        problem.put("type", "about:blank");
-        problem.put("status", 401);
-        problem.put("title", "Unauthorized");
-        problem.put("instance", context.normalizedPath());
+        Problem problem = new Problem("about:blank", 401, "Unauthorized", context.normalizedPath());
         context.response().setStatusCode(401).putHeader("WWW-Authenticate", "Bearer")
                 .putHeader("Content-Type", PROBLEM_JSON);
-        context.response().end(json.writeValueAsString(problem));
+        context.response().end(json.toJson(problem));
         return Uni.createFrom().item(true);
     }
 
@@ -84,5 +79,9 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
     public Uni<HttpCredentialTransport> getCredentialTransport(RoutingContext context) {
         return Uni.createFrom()
                 .item(new HttpCredentialTransport(HttpCredentialTransport.Type.AUTHORIZATION, "bearer", SCHEME));
+    }
+
+    @JqMapped
+    record Problem(String type, int status, String title, String instance) {
     }
 }

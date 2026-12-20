@@ -14,7 +14,8 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqName;
 
 @RegisterRestClient(configKey = "x-api")
 @Path("/2")
@@ -38,26 +39,30 @@ public interface XPublishingApiClient {
             @QueryParam("max_results") int maxResults,
             @QueryParam("tweet.fields") String tweetFields);
 
+    @JqMapped
     record CreateTweetRequest(
             String text,
             MediaPayload media,
             ReplyPayload reply,
-            @JsonProperty("made_with_ai") Boolean madeWithAi) {
+            @JqName("made_with_ai") Boolean madeWithAi) {
     }
 
-    record MediaPayload(@JsonProperty("media_ids") List<String> mediaIds) {
+    @JqMapped
+    record MediaPayload(@JqName("media_ids") List<String> mediaIds) {
     }
 
-    record ReplyPayload(@JsonProperty("in_reply_to_tweet_id") String inReplyToTweetId) {
+    @JqMapped
+    record ReplyPayload(@JqName("in_reply_to_tweet_id") String inReplyToTweetId) {
     }
 
     record CreateTweetResponse(TweetData data) {
     }
 
+    @JqMapped
     record TweetData(
             String id,
             String text,
-            @JsonProperty("referenced_tweets") List<ReferencedTweet> referencedTweets) {
+            @JqName("referenced_tweets") List<ReferencedTweet> referencedTweets) {
     }
 
     record ReferencedTweet(String type, String id) {

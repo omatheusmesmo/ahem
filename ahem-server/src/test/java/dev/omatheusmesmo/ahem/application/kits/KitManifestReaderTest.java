@@ -23,7 +23,7 @@ class KitManifestReaderTest {
     KitManifestReader reader;
 
     @Test
-    void parsesAhemJsonWithQuarkusJackson(@TempDir Path root) throws Exception {
+    void parsesAhemJsonWithJjq(@TempDir Path root) throws Exception {
         Files.writeString(
                 root.resolve("ahem.json"),
                 """

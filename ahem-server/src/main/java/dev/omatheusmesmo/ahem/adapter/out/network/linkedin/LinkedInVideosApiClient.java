@@ -14,8 +14,6 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 @RegisterRestClient(configKey = "linkedin-api")
 @Path("/rest")
 public interface LinkedInVideosApiClient {
@@ -71,7 +69,7 @@ public interface LinkedInVideosApiClient {
     }
 
     record UploadInstruction(
-            @JsonProperty("uploadUrl") String uploadUrl,
+            String uploadUrl,
             long firstByte,
             long lastByte) {
     }

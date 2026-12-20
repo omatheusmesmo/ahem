@@ -9,7 +9,8 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqName;
 
 @RegisterRestClient(configKey = "linkedin-oauth")
 @Path("/oauth/v2")
@@ -27,11 +28,12 @@ public interface LinkedInOAuthApiClient {
             @FormParam("client_secret") String clientSecret,
             @FormParam("refresh_token") String refreshToken);
 
+    @JqMapped
     record TokenResponse(
-            @JsonProperty("access_token") String accessToken,
-            @JsonProperty("expires_in") Long expiresIn,
-            @JsonProperty("refresh_token") String refreshToken,
-            @JsonProperty("refresh_token_expires_in") Long refreshTokenExpiresIn,
-            @JsonProperty("scope") String scope) {
+            @JqName("access_token") String accessToken,
+            @JqName("expires_in") Long expiresIn,
+            @JqName("refresh_token") String refreshToken,
+            @JqName("refresh_token_expires_in") Long refreshTokenExpiresIn,
+            @JqName("scope") String scope) {
     }
 }

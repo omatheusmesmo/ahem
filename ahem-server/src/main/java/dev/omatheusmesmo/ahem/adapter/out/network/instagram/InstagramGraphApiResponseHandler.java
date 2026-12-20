@@ -15,8 +15,8 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import io.hyperfoil.tools.jjq.value.JqValue;
+import io.hyperfoil.tools.jjq.value.JqValues;
 
 /**
  * Maps an Instagram Graph error payload to an engine result. Code 190 means the token must be
@@ -27,11 +27,9 @@ import tools.jackson.databind.json.JsonMapper;
 @ApplicationScoped
 class InstagramGraphApiResponseHandler {
 
-    private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    InstagramGraphApiResponseHandler(JsonMapper jsonMapper, Clock clock) {
-        this.jsonMapper = jsonMapper;
+    InstagramGraphApiResponseHandler(Clock clock) {
         this.clock = clock;
     }
 
@@ -46,12 +44,17 @@ class InstagramGraphApiResponseHandler {
         }
         int status = response.getStatus();
         String body = readBody(response);
-        JsonNode error = parseBody(body).path("error");
-        Integer code = error.hasNonNull("code") ? error.get("code").asInt() : null;
-        Integer subcode = error.hasNonNull("error_subcode") ? error.get("error_subcode").asInt() : null;
-        String message = error.hasNonNull("message") ? error.get("message").asText() : null;
-        String userMessage = error.hasNonNull("error_user_msg") ? error.get("error_user_msg").asText() : null;
-        String userTitle = error.hasNonNull("error_user_title") ? error.get("error_user_title").asText() : null;
+        JqValue error = parseBody(body).getField("error");
+        JqValue codeValue = error.getField("code");
+        JqValue subcodeValue = error.getField("error_subcode");
+        JqValue messageValue = error.getField("message");
+        JqValue userMessageValue = error.getField("error_user_msg");
+        JqValue userTitleValue = error.getField("error_user_title");
+        Integer code = codeValue.isNull() ? null : codeValue.asInt(0);
+        Integer subcode = subcodeValue.isNull() ? null : subcodeValue.asInt(0);
+        String message = messageValue.isNull() ? null : messageValue.asText();
+        String userMessage = userMessageValue.isNull() ? null : userMessageValue.asText();
+        String userTitle = userTitleValue.isNull() ? null : userTitleValue.asText();
         return new Failure(status, code, subcode, message, userMessage, userTitle, retryAfter(response), body);
     }
 
@@ -156,11 +159,11 @@ class InstagramGraphApiResponseHandler {
         if (header == null || header.isBlank()) {
             return null;
         }
-        JsonNode usage = parseBody(header);
+        JqValue usage = parseBody(header);
         Duration longestDelay = null;
-        for (JsonNode group : usage) {
-            for (JsonNode limit : group) {
-                long minutes = limit.path("estimated_time_to_regain_access").asLong(-1);
+        for (JqValue group : usage.asMap().values()) {
+            for (JqValue limit : group.asList()) {
+                long minutes = limit.getField("estimated_time_to_regain_access").asLong(-1);
                 if (minutes > 0) {
                     Duration delay = Duration.ofMinutes(minutes);
                     if (longestDelay == null || delay.compareTo(longestDelay) > 0) {
@@ -187,14 +190,14 @@ class InstagramGraphApiResponseHandler {
         }
     }
 
-    private JsonNode parseBody(String body) {
+    private JqValue parseBody(String body) {
         if (body == null || body.isBlank()) {
-            return jsonMapper.createObjectNode();
+            return JqValues.parse("{}");
         }
         try {
-            return jsonMapper.readTree(body);
+            return JqValues.parse(body);
         } catch (RuntimeException ignored) {
-            return jsonMapper.createObjectNode();
+            return JqValues.parse("{}");
         }
     }
 }

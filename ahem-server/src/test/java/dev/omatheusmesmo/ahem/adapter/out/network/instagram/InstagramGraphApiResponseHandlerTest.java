@@ -19,12 +19,11 @@ import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
-import tools.jackson.databind.json.JsonMapper;
 
 class InstagramGraphApiResponseHandlerTest {
 
     private final InstagramGraphApiResponseHandler handler = new InstagramGraphApiResponseHandler(
-            JsonMapper.builder().build(), Clock.fixed(Instant.parse("2026-12-19T20:00:00Z"), ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2026-12-19T20:00:00Z"), ZoneOffset.UTC));
 
     @Test
     void tokenErrorAsksToReconnect() {

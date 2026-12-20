@@ -3,26 +3,26 @@ package dev.omatheusmesmo.ahem.adapter.out.network.linkedin;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInVideosApiClient.InitializeVideoUploadValue;
-import tools.jackson.databind.json.JsonMapper;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 
 @ApplicationScoped
 class LinkedInVideoSessionCodec {
 
-    private final JsonMapper jsonMapper;
+    private final JqMapper jsonMapper;
 
-    LinkedInVideoSessionCodec(JsonMapper jsonMapper) {
+    LinkedInVideoSessionCodec(JqMapper jsonMapper) {
         this.jsonMapper = jsonMapper;
     }
 
     String write(LinkedInVideoSession session) {
-        return jsonMapper.writeValueAsString(session);
+        return jsonMapper.toJson(session);
     }
 
     LinkedInVideoSession read(String json) {
         if (json == null || json.isBlank()) {
             throw new IllegalStateException("Missing LinkedIn video session state");
         }
-        return jsonMapper.readValue(json, LinkedInVideoSession.class);
+        return jsonMapper.fromJson(json, LinkedInVideoSession.class);
     }
 
     static LinkedInVideoSession fromInitializeResponse(InitializeVideoUploadValue value, java.util.UUID mediaAssetId) {

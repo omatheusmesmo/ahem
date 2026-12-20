@@ -10,23 +10,17 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import io.hyperfoil.tools.jjq.value.JqValue;
+import io.hyperfoil.tools.jjq.value.JqValues;
 
 @ApplicationScoped
 class XApiResponseHandler {
-
-    private final JsonMapper jsonMapper;
-
-    XApiResponseHandler(JsonMapper jsonMapper) {
-        this.jsonMapper = jsonMapper;
-    }
 
     StepResult toStepResult(WebApplicationException failure) {
         Response response = failure.getResponse();
         int status = response.getStatus();
         String body = readBody(response);
-        JsonNode root = parseBody(body);
+        JqValue root = parseBody(body);
         String type = textAt(root, "type");
         String detail = firstErrorDetail(root, body);
 
@@ -102,35 +96,35 @@ class XApiResponseHandler {
         }
     }
 
-    private JsonNode parseBody(String body) {
+    private JqValue parseBody(String body) {
         if (body == null || body.isBlank()) {
-            return jsonMapper.createObjectNode();
+            return JqValues.parse("{}");
         }
         try {
-            return jsonMapper.readTree(body);
+            return JqValues.parse(body);
         } catch (RuntimeException ignored) {
-            return jsonMapper.createObjectNode();
+            return JqValues.parse("{}");
         }
     }
 
-    private static String textAt(JsonNode root, String field) {
-        JsonNode node = root.get(field);
-        return node == null || node.isNull() ? null : node.asText();
+    private static String textAt(JqValue root, String field) {
+        JqValue value = root.getField(field);
+        return value.isNull() ? null : value.asText();
     }
 
-    private static String firstErrorDetail(JsonNode root, String rawBody) {
-        JsonNode detail = root.get("detail");
-        if (detail != null && !detail.isNull()) {
+    private static String firstErrorDetail(JqValue root, String rawBody) {
+        JqValue detail = root.getField("detail");
+        if (!detail.isNull()) {
             return detail.asText();
         }
-        JsonNode errors = root.get("errors");
-        if (errors != null && errors.isArray() && !errors.isEmpty()) {
-            JsonNode first = errors.get(0);
+        JqValue errors = root.getField("errors");
+        if (errors.isArray() && !errors.isEmpty()) {
+            JqValue first = errors.getElement(0);
             if (first.has("detail")) {
-                return first.get("detail").asText();
+                return first.getField("detail").asText();
             }
             if (first.has("message")) {
-                return first.get("message").asText();
+                return first.getField("message").asText();
             }
         }
         return rawBody;

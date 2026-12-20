@@ -1,0 +1,34 @@
+package dev.omatheusmesmo.ahem.cli.command;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.aesh.command.CommandDefinition;
+import org.aesh.command.option.Mixin;
+
+import dev.omatheusmesmo.ahem.api.InfoResponse;
+import dev.omatheusmesmo.ahem.cli.AhemApi;
+import dev.omatheusmesmo.ahem.cli.CliException;
+import dev.omatheusmesmo.ahem.cli.Session;
+
+@CommandDefinition(name = "info", description = "Show the name, version and build time of the server")
+public class InfoCommand extends AhemCommand {
+
+    @Mixin
+    GlobalOptions options;
+
+    @Override
+    protected GlobalOptions options() {
+        return options;
+    }
+
+    @Override
+    protected void run(Session session) throws CliException {
+        InfoResponse info = session.api().call(session.settings(), AhemApi::info);
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("name", info.name());
+        fields.put("version", info.version());
+        fields.put("buildTime", info.buildTime() == null ? null : info.buildTime().toString());
+        session.output().print(fields);
+    }
+}

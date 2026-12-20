@@ -1,0 +1,118 @@
+# Deploying Ahem
+
+This directory runs Ahem and PostgreSQL 18 with Docker Compose, sized for a single-board computer such as an Orange Pi 5 (8 GB RAM shared with other services). Each container is capped at 512 MB.
+
+## Quick start
+
+```shell
+cp deploy/.env.example deploy/.env
+# Edit deploy/.env and set the required secrets (see comments inside .env.example).
+docker compose -f deploy/compose.yaml up -d
+```
+
+By default, `deploy/compose.yaml` pulls the published multi-arch image (`ghcr.io/omatheusmesmo/ahem:1.0.0`). Set `AHEM_IMAGE` in `deploy/.env` to pin another release tag or to run a locally built image.
+
+To build from source instead (never run a native build on the Orange Pi itself):
+
+```shell
+docker build -t ahem:dev .
+# Set AHEM_IMAGE=ahem:dev in deploy/.env, then:
+docker compose -f deploy/compose.yaml up -d
+```
+
+Verify readiness and version metadata:
+
+```shell
+curl http://127.0.0.1:8080/q/health/ready
+curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://127.0.0.1:8080/api/v1/info
+```
+
+## Upgrading
+
+1. Back up the database, media volume and `deploy/.env` (see below).
+2. Update `AHEM_IMAGE` in `deploy/.env` to the new release tag.
+3. Pull and restart:
+
+```shell
+docker compose -f deploy/compose.yaml pull
+docker compose -f deploy/compose.yaml up -d
+```
+
+Flyway applies pending database migrations automatically when the server starts. If a release fails to start after a migration, restore the previous image tag and the database dump taken before upgrading.
+
+## Backup and restore
+
+A complete backup needs three pieces:
+
+1. **PostgreSQL database** (`ahem-postgres` volume):
+
+```shell
+docker compose -f deploy/compose.yaml exec -T postgres \
+  pg_dump -U "${POSTGRES_USER:-ahem}" -Fc "${POSTGRES_DB:-ahem}" > "ahem-db-$(date -u +%Y%m%dT%H%M%SZ).dump"
+```
+
+2. **Media volume** (`ahem-data`, mounted at `/data`):
+
+```shell
+docker run --rm \
+  -v ahem_ahem-data:/data:ro \
+  -v "$(pwd)":/backup \
+  alpine tar -czf "/backup/ahem-media-$(date -u +%Y%m%dT%H%M%SZ).tar.gz" -C /data .
+```
+
+3. **Environment secrets and vault key** (`deploy/.env`):
+
+Store an encrypted copy of `deploy/.env` outside the host, especially:
+
+- `AHEM_VAULT_KEYS_*` and `AHEM_VAULT_ACTIVE_KEY_VERSION` (losing the active vault key makes stored OAuth tokens unreadable and forces reconnecting every account)
+- `AHEM_SESSION_ENCRYPTION_KEY`
+- `AHEM_PUBLIC_MEDIA_SIGNING_KEY`
+- `POSTGRES_PASSWORD`
+
+To restore PostgreSQL from a dump into a fresh instance:
+
+```shell
+docker compose -f deploy/compose.yaml up -d postgres
+docker compose -f deploy/compose.yaml exec -T postgres \
+  pg_restore -U "${POSTGRES_USER:-ahem}" -d "${POSTGRES_DB:-ahem}" --clean --if-exists < ahem-db.dump
+docker compose -f deploy/compose.yaml up -d ahem
+```
+
+## Installing the CLI
+
+Use the installer script, which downloads the release archive for your Linux architecture (`amd64` or `arm64`) and verifies its SHA-256 checksum before installing:
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash
+```
+
+To install a specific version or directory:
+
+```shell
+AHEM_VERSION=1.0.0 INSTALL_DIR=/usr/local/bin bash deploy/install-cli.sh
+```
+
+After installation, check the version, commit, source URL and licence:
+
+```shell
+ahem version --verbose
+```
+
+## Licence and source code
+
+Ahem is licensed under `AGPL-3.0-only`. The corresponding source URL is exposed in:
+
+- `GET /api/v1/info` (`sourceUrl` and `commit`)
+- The web UI footer (both authenticated shell and sign-in page)
+- `ahem version --verbose` (`sourceUrl`, `commit` and `license`)
+
+Dependency licences are shipped inside the server container at `/work/THIRD-PARTY.txt`. The repository licence is at `/work/LICENSE` (when built from the root `Dockerfile`) and in the CLI release archive.
+
+## Platform terms and operational checklist
+
+These operational reminders come from [`docs/adr/0002-platform-terms.md`](../docs/adr/0002-platform-terms.md):
+
+- **Before cutting a release tag**: check every official policy URL listed in `docs/adr/0002-platform-terms.md`. Re-read any document whose `Last updated` or `Last revised` date changed since `2026-12-17` (and check undated pages quarterly). Update the ADR and affected guardrails if terms changed.
+- **LinkedIn security incidents**: report any security incident affecting LinkedIn data within **24 hours** to `security@linkedin.com` (LinkedIn API Terms Sec 7.1.d).
+- **Meta (Instagram) 28-day inactivity**: Meta Platform Terms Sec 7.e.iii allows Meta to suspend or revoke unused permissions or APIs after **28 days** of inactivity. Check account health and permissions before scheduling after an idle period.
+- **YouTube 90-day inactivity**: YouTube Developer Policies Sec III.D.4 notes that an API project inactive for **90 consecutive days** may have its quota or credentials disabled or curtailed. Keep auth/video reconfirmation within 30 days as well (Sec III.E.4).

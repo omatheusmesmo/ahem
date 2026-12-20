@@ -84,7 +84,7 @@ docker compose -f deploy/compose.yaml up -d
 curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://localhost:8080/api/v1/info
 ```
 
-Every variable is described in [`deploy/.env.example`](deploy/.env.example).
+Every variable is described in [`deploy/.env.example`](deploy/.env.example). Upgrades, backups, CLI installation and platform terms reminders live in [`deploy/README.md`](deploy/README.md).
 
 ## Access
 

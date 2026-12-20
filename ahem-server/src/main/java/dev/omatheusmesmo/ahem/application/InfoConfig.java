@@ -12,4 +12,8 @@ public interface InfoConfig {
     String version();
 
     Instant buildTime();
+
+    String commit();
+
+    String sourceUrl();
 }

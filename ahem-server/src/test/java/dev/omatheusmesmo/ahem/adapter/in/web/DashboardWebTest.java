@@ -73,7 +73,19 @@ class DashboardWebTest {
                 .then()
                 .statusCode(200)
                 .body(containsString("data-status=\"SCHEDULED\""))
-                .body(containsString("Seeded headline"));
+                .body(containsString("Seeded headline"))
+                .body(containsString("https://github.com/omatheusmesmo/ahem"))
+                .body(containsString("AGPL-3.0-only"));
+    }
+
+    @Test
+    void loginPageLinksToSourceCodeAndLicense() {
+        given()
+                .when().get("/ui/login")
+                .then()
+                .statusCode(200)
+                .body(containsString("https://github.com/omatheusmesmo/ahem"))
+                .body(containsString("AGPL-3.0-only"));
     }
 
     @Test

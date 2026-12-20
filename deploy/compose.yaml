@@ -8,9 +8,7 @@ name: ahem
 
 services:
   ahem:
-    image: ${AHEM_IMAGE:-ahem:dev}
-    build:
-      context: ..
+    image: ${AHEM_IMAGE:-ghcr.io/omatheusmesmo/ahem:1.0.0}
     restart: unless-stopped
     command: ["-Xmx${AHEM_MAX_HEAP:-256m}"]
     environment:

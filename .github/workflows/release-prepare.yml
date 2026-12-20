@@ -1,0 +1,138 @@
+name: Prepare Release
+
+# Triggered when a PR updating .github/project.yml is merged into main.
+# If release.current-version is a non-SNAPSHOT version, it bumps the Maven POMs,
+# creates and pushes an annotated v<version> tag, resets POMs and .github/project.yml
+# to release.next-version, and triggers Perform Release for the new tag.
+
+on:
+  pull_request:
+    types:
+      - closed
+    paths:
+      - '.github/project.yml'
+
+permissions: {}
+
+concurrency:
+  group: release-prepare-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VERSIONS_PLUGIN: org.codehaus.mojo:versions-maven-plugin:2.26.0
+
+jobs:
+  prepare-release:
+    name: Prepare Release
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract versions from .github/project.yml
+        id: version
+        run: |
+          set -euo pipefail
+          python3 - <<'PYEOF'
+          import os, re, sys
+
+          with open(".github/project.yml", "r", encoding="utf-8") as fh:
+              text = fh.read()
+
+          def field(name):
+              m = re.search(rf"^\s*{re.escape(name)}:\s*['\"]?([^'\"\s#]+)['\"]?", text, re.MULTILINE)
+              if not m:
+                  raise SystemExit(f"Missing {name} in .github/project.yml")
+              return m.group(1)
+
+          current_v = field("current-version")
+          next_v = field("next-version")
+          pattern = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$")
+          if not pattern.match(current_v):
+              raise SystemExit(f"Invalid current-version: {current_v}")
+          if not pattern.match(next_v):
+              raise SystemExit(f"Invalid next-version: {next_v}")
+
+          skip = current_v.endswith("-SNAPSHOT")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"release_version={current_v}\n")
+              out.write(f"next_version={next_v}\n")
+              out.write(f"skip={'true' if skip else 'false'}\n")
+          print(f"current-version={current_v} next-version={next_v} skip={skip}")
+          PYEOF
+
+      - name: Skip SNAPSHOT version
+        if: steps.version.outputs.skip == 'true'
+        run: |
+          echo "Skipping release prepare because current-version is a SNAPSHOT (${{ steps.version.outputs.release_version }})." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        if: steps.version.outputs.skip == 'false'
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Configure git
+        if: steps.version.outputs.skip == 'false'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Set release version, tag and push
+        if: steps.version.outputs.skip == 'false'
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.release_version }}
+        run: |
+          set -euo pipefail
+          tag="v${RELEASE_VERSION}"
+          if git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
+            echo "::error::Tag ${tag} already exists"
+            exit 1
+          fi
+          ./mvnw -B "$VERSIONS_PLUGIN:set" "-DnewVersion=${RELEASE_VERSION}" -DgenerateBackupPoms=false
+          git add -A
+          git commit -m "chore: set version to ${RELEASE_VERSION} for release"
+          git tag -a "$tag" -m "Release ${RELEASE_VERSION}"
+          git push origin "$tag"
+
+      - name: Set next SNAPSHOT version and push main
+        if: steps.version.outputs.skip == 'false'
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.next_version }}
+        run: |
+          set -euo pipefail
+          next_snapshot="${NEXT_VERSION}"
+          if [[ "$next_snapshot" != *-SNAPSHOT ]]; then
+            next_snapshot="${next_snapshot}-SNAPSHOT"
+          fi
+          ./mvnw -B "$VERSIONS_PLUGIN:set" "-DnewVersion=${next_snapshot}" -DgenerateBackupPoms=false
+          NEXT_SNAPSHOT="$next_snapshot" python3 - <<'PYEOF'
+          import os, re
+          next_s = os.environ["NEXT_SNAPSHOT"]
+          with open(".github/project.yml", "r", encoding="utf-8") as fh:
+              text = fh.read()
+          text = re.sub(r"(^\s*current-version:\s*).*$", rf"\g<1>{next_s}", text, flags=re.MULTILINE)
+          text = re.sub(r"(^\s*next-version:\s*).*$", rf"\g<1>{next_s}", text, flags=re.MULTILINE)
+          with open(".github/project.yml", "w", encoding="utf-8") as fh:
+              fh.write(text)
+          PYEOF
+          git add -A
+          git commit -m "chore: set version to ${next_snapshot} after release"
+          git push origin main
+
+      - name: Trigger Perform Release
+        if: steps.version.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: v${{ steps.version.outputs.release_version }}
+        run: |
+          gh workflow run release-perform.yml --ref "$RELEASE_TAG" -f "tag=${RELEASE_TAG}" -f "dry_run=false"

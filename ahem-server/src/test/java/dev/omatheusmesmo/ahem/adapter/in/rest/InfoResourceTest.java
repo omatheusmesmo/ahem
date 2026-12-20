@@ -23,7 +23,9 @@ class InfoResourceTest {
                 .contentType("application/json")
                 .body("name", equalTo("ahem"))
                 .body("version", not(emptyString()))
-                .body("buildTime", matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"));
+                .body("buildTime", matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"))
+                .body("commit", not(emptyString()))
+                .body("sourceUrl", equalTo("https://github.com/omatheusmesmo/ahem"));
     }
 
     @Test

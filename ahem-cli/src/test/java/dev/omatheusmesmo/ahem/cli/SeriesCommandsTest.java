@@ -1,0 +1,162 @@
+package dev.omatheusmesmo.ahem.cli;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
+import io.quarkus.test.junit.main.LaunchResult;
+import io.quarkus.test.junit.main.QuarkusMainLauncher;
+import io.quarkus.test.junit.main.QuarkusMainTest;
+
+@QuarkusMainTest
+class SeriesCommandsTest {
+
+    private static final JqMapper MAPPER = JqMapper.create();
+    private static final String FIRST_ID = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
+    private static final String SECOND_ID = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+
+    private static WireMockServer wiremock;
+    private static String server;
+
+    record Series(String id, String slug, String title, String timezone) {
+    }
+
+    record ErrorOutput(boolean error, int status, String title, String detail) {
+    }
+
+    @BeforeAll
+    static void startServer() {
+        wiremock = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+        wiremock.start();
+        server = "http://localhost:" + wiremock.port();
+    }
+
+    @AfterAll
+    static void stopServer() {
+        wiremock.stop();
+    }
+
+    @BeforeEach
+    void clean() {
+        wiremock.resetMappings();
+        wiremock.resetRequests();
+    }
+
+    private static String seriesBody(String id, String slug, String title) {
+        return "{\"id\":\"" + id + "\",\"slug\":\"" + slug + "\",\"title\":\"" + title + "\","
+                + "\"timezone\":\"Europe/Lisbon\"}";
+    }
+
+    private static String seriesListBody() {
+        return "[" + seriesBody(FIRST_ID, "launch-log", "Launch Log") + ","
+                + seriesBody(SECOND_ID, "field-notes", "Field Notes") + "]";
+    }
+
+    @Test
+    void listSendsDefaultPagingAndPrintsTheSeries(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/series"))
+                .withQueryParam("page", equalTo("0"))
+                .withQueryParam("size", equalTo("20"))
+                .withHeader("Authorization", equalTo("Bearer ahm_test"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(seriesListBody())));
+
+        LaunchResult result = launcher.launch("series", "list", "--server", server, "--api-key", "ahm_test");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        Series[] rows = MAPPER.fromJson(result.getOutput(), Series[].class);
+        assertEquals(2, rows.length);
+        assertEquals("launch-log", rows[0].slug());
+        assertEquals("Launch Log", rows[0].title());
+        assertEquals("Europe/Lisbon", rows[0].timezone());
+        assertEquals("field-notes", rows[1].slug());
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/series"))
+                .withQueryParam("page", equalTo("0"))
+                .withQueryParam("size", equalTo("20"))
+                .withHeader("Authorization", equalTo("Bearer ahm_test")));
+    }
+
+    @Test
+    void listSendsTheRequestedPaging(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/series"))
+                .withQueryParam("page", equalTo("1"))
+                .withQueryParam("size", equalTo("5"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(seriesListBody())));
+
+        LaunchResult result = launcher.launch("series", "list", "--server", server, "--api-key", "ahm_test",
+                "--page", "1", "--size", "5");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        Series[] rows = MAPPER.fromJson(result.getOutput(), Series[].class);
+        assertEquals(2, rows.length);
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/series"))
+                .withQueryParam("page", equalTo("1"))
+                .withQueryParam("size", equalTo("5")));
+    }
+
+    @Test
+    void listReportsAServerProblem(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/series")).willReturn(aResponse().withStatus(500)
+                .withHeader("Content-Type", "application/problem+json").withBody(
+                        "{\"type\":\"about:blank\",\"title\":\"Internal Server Error\",\"status\":500,"
+                                + "\"detail\":\"Database unavailable\",\"instance\":\"/api/v1/series\"}")));
+
+        LaunchResult result = launcher.launch("series", "list", "--server", server, "--api-key", "ahm_test");
+
+        assertEquals(1, result.exitCode());
+        assertEquals("", result.getOutput());
+        ErrorOutput error = MAPPER.fromJson(result.getErrorOutput(), ErrorOutput.class);
+        assertTrue(error.error());
+        assertEquals(500, error.status());
+        assertEquals("Internal Server Error", error.title());
+    }
+
+    @Test
+    void getPrintsTheSeries(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/series/launch-log"))
+                .withHeader("Authorization", equalTo("Bearer ahm_test"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(seriesBody(FIRST_ID, "launch-log", "Launch Log"))));
+
+        LaunchResult result = launcher.launch("series", "get", "--server", server, "--api-key", "ahm_test",
+                "launch-log");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        Series series = MAPPER.fromJson(result.getOutput(), Series.class);
+        assertEquals(FIRST_ID, series.id());
+        assertEquals("launch-log", series.slug());
+        assertEquals("Launch Log", series.title());
+        assertEquals("Europe/Lisbon", series.timezone());
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/series/launch-log"))
+                .withHeader("Authorization", equalTo("Bearer ahm_test")));
+    }
+
+    @Test
+    void getReportsAServerProblem(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/series/missing")).willReturn(aResponse().withStatus(404)
+                .withHeader("Content-Type", "application/problem+json").withBody(
+                        "{\"type\":\"about:blank\",\"title\":\"Not Found\",\"status\":404,"
+                                + "\"detail\":\"There is no series missing\",\"instance\":\"/api/v1/series/missing\"}")));
+
+        LaunchResult result = launcher.launch("series", "get", "--server", server, "--api-key", "ahm_test", "missing");
+
+        assertEquals(1, result.exitCode());
+        assertEquals("", result.getOutput());
+        ErrorOutput error = MAPPER.fromJson(result.getErrorOutput(), ErrorOutput.class);
+        assertTrue(error.error());
+        assertEquals(404, error.status());
+        assertEquals("Not Found", error.title());
+    }
+}

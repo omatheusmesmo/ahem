@@ -48,6 +48,7 @@ RUN chown 1001 /work \
     && chmod "g+rwX" /data
 COPY --chown=1001:root --chmod=0755 target/*-runner /work/application
 COPY --chown=1001:root target/*.so /work/
+COPY --chown=1001:root target/THIRD-PARTY.txt /work/THIRD-PARTY.txt
 COPY --chown=1001:root --chmod=0755 src/main/docker/healthcheck.sh /work/healthcheck.sh
 
 EXPOSE 8080

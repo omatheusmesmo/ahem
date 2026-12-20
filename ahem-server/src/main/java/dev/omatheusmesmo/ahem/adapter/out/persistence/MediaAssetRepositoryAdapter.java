@@ -1,13 +1,17 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
+import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import io.quarkus.panache.common.Page;
+import io.quarkus.panache.common.Sort;
 
 @ApplicationScoped
 class MediaAssetRepositoryAdapter implements MediaAssetRepository {
@@ -44,6 +48,15 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
         entity.storagePath = asset.storagePath();
         assets.persist(entity);
         return toDomain(entity);
+    }
+
+    @Override
+    @Transactional
+    public List<MediaAsset> list(PageRequest page) {
+        return assets.findAll(Sort.by("createdAt", Sort.Direction.Descending)).page(Page.of(page.page(), page.size()))
+                .stream()
+                .map(MediaAssetRepositoryAdapter::toDomain)
+                .toList();
     }
 
     @Override

@@ -1,14 +1,48 @@
 package dev.omatheusmesmo.ahem.cli;
 
+import java.io.File;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.PATCH;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+import org.jboss.resteasy.reactive.RestForm;
 
+import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
+import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
+import dev.omatheusmesmo.ahem.api.AccountResponse;
+import dev.omatheusmesmo.ahem.api.ApiKeyCreateRequest;
+import dev.omatheusmesmo.ahem.api.ApiKeyCreatedResponse;
+import dev.omatheusmesmo.ahem.api.ApiKeyResponse;
+import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsRequest;
+import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsResponse;
+import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
+import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
+import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
+import dev.omatheusmesmo.ahem.api.CalendarResponse;
 import dev.omatheusmesmo.ahem.api.InfoResponse;
+import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
+import dev.omatheusmesmo.ahem.api.KitImportRequest;
+import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
+import dev.omatheusmesmo.ahem.api.PostResponse;
+import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
+import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
+import dev.omatheusmesmo.ahem.api.PublicationResponse;
+import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
+import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.SeriesResponse;
 
 @RegisterRestClient(configKey = "ahem-api")
 @Path("/api/v1")
@@ -18,4 +52,196 @@ public interface AhemApi {
     @GET
     @Path("/info")
     InfoResponse info(@HeaderParam("Authorization") String authorization);
+
+    @GET
+    @Path("/accounts")
+    List<AccountResponse> accounts(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @GET
+    @Path("/accounts/health")
+    List<AccountHealthResponse> accountHealth(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @GET
+    @Path("/accounts/{id}")
+    AccountResponse account(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+
+    @POST
+    @Path("/accounts/connect/{network}")
+    AccountConnectResponse connect(@HeaderParam("Authorization") String authorization,
+            @PathParam("network") String network);
+
+    @DELETE
+    @Path("/accounts/{id}")
+    void removeAccount(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+
+    @POST
+    @Path("/media")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    MediaAssetResponse upload(@HeaderParam("Authorization") String authorization,
+            @RestForm("file") File file);
+
+    @GET
+    @Path("/media/list")
+    List<MediaAssetResponse> listMedia(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @GET
+    @Path("/media")
+    MediaAssetResponse findBySha256(@HeaderParam("Authorization") String authorization,
+            @QueryParam("sha256") String sha256);
+
+    @GET
+    @Path("/media/{id}")
+    MediaAssetResponse media(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+
+    @GET
+    @Path("/series")
+    List<SeriesResponse> series(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @GET
+    @Path("/series/{slug}")
+    SeriesResponse series(@HeaderParam("Authorization") String authorization, @PathParam("slug") String slug);
+
+    @GET
+    @Path("/series/{slug}/posts")
+    List<PostResponse> posts(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @GET
+    @Path("/publications")
+    PublicationPageResponse publications(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("status") String status,
+            @QueryParam("network") String network,
+            @QueryParam("series") String series,
+            @QueryParam("from") String from,
+            @QueryParam("to") String to,
+            @QueryParam("cursor") String cursor,
+            @QueryParam("size") int size);
+
+    @GET
+    @Path("/publications/{id}")
+    PublicationResponse publication(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+
+    @POST
+    @Path("/publications")
+    @Consumes(MediaType.APPLICATION_JSON)
+    PublicationResponse createPublication(@HeaderParam("Authorization") String authorization,
+            PublicationCreateRequest request);
+
+    @PATCH
+    @Path("/publications/{id}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    PublicationResponse updatePublication(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("If-Match") String ifMatch,
+            @PathParam("id") UUID id,
+            PublicationUpdateRequest request);
+
+    @POST
+    @Path("/publications/{id}/schedule")
+    @Consumes(MediaType.APPLICATION_JSON)
+    PublicationResponse schedulePublication(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id,
+            PublicationScheduleRequest request);
+
+    @POST
+    @Path("/publications/{id}/approve")
+    PublicationResponse approvePublication(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id,
+            @QueryParam("force") boolean force);
+
+    @POST
+    @Path("/publications/{id}/unapprove")
+    PublicationResponse unapprovePublication(@HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id);
+
+    @POST
+    @Path("/publications/{id}/cancel")
+    PublicationResponse cancelPublication(@HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id);
+
+    @POST
+    @Path("/publications/{id}/retry")
+    PublicationResponse retryPublication(@HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id);
+
+    @POST
+    @Path("/publications/{id}/publish-now")
+    PublicationResponse publishNow(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+
+    @POST
+    @Path("/publications/approve")
+    @Consumes(MediaType.APPLICATION_JSON)
+    BulkApproveResponse bulkApprove(@HeaderParam("Authorization") String authorization, BulkApproveRequest request);
+
+    @GET
+    @Path("/series/{slug}/calendar")
+    CalendarResponse calendar(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            @QueryParam("from") String from,
+            @QueryParam("to") String to);
+
+    @POST
+    @Path("/series/{slug}/calendar/validate")
+    List<CalendarFindingResponse> validateCalendar(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            @QueryParam("from") String from,
+            @QueryParam("to") String to);
+
+    @POST
+    @Path("/series/{slug}/calendar/apply-default-slots")
+    @Consumes(MediaType.APPLICATION_JSON)
+    ApplyDefaultSlotsResponse applyDefaultSlots(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            ApplyDefaultSlotsRequest request);
+
+    @POST
+    @Path("/kits/import")
+    @Consumes(MediaType.APPLICATION_JSON)
+    KitImportResponse importKit(@HeaderParam("Authorization") String authorization, KitImportRequest request);
+
+    @POST
+    @Path("/kits/import-path")
+    @Consumes(MediaType.APPLICATION_JSON)
+    KitImportResponse importPath(
+            @HeaderParam("Authorization") String authorization,
+            KitImportPathRequest request,
+            @QueryParam("dryRun") boolean dryRun);
+
+    @POST
+    @Path("/api-keys")
+    @Consumes(MediaType.APPLICATION_JSON)
+    ApiKeyCreatedResponse createKey(@HeaderParam("Authorization") String authorization,
+            ApiKeyCreateRequest request);
+
+    @GET
+    @Path("/api-keys")
+    List<ApiKeyResponse> keys(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @DELETE
+    @Path("/api-keys/{id}")
+    void revokeKey(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
 }

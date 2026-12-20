@@ -62,6 +62,8 @@ RUN chown 1001 /work \
     && chmod "g+rwX" /data
 COPY --from=build --chown=1001:root --chmod=0755 /project/ahem-server/target/*-runner /work/application
 COPY --from=build --chown=1001:root /project/ahem-server/target/*.so /work/
+COPY --from=build --chown=1001:root /project/ahem-server/target/THIRD-PARTY.txt /work/THIRD-PARTY.txt
+COPY --chown=1001:root LICENSE /work/LICENSE
 COPY --chown=1001:root --chmod=0755 ahem-server/src/main/docker/healthcheck.sh /work/healthcheck.sh
 
 EXPOSE 8080

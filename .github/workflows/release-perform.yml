@@ -1,0 +1,372 @@
+name: Perform Release
+
+run-name: Perform ${{ github.event.inputs.tag || github.ref_name }} Release
+
+# Called when a v* tag is pushed (or dispatched manually with dry_run=true by default).
+# Calls publish-images.yml to build, smoke test and publish the multi-arch native server
+# images, builds native CLI binaries (linux/amd64 and linux/arm64) with SHA-256 checksums,
+# generates a CycloneDX SBOM, builds release notes from conventional commits, attests
+# provenance, and publishes the GitHub Release when dry_run is false.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v1.0.0)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Build and smoke test without pushing images, publishing a release, or attesting'
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: release-perform-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  VERSIONS_PLUGIN: org.codehaus.mojo:versions-maven-plugin:2.26.0
+
+jobs:
+  prepare:
+    name: Compute release metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+      commit: ${{ steps.meta.outputs.commit }}
+      source_url: ${{ steps.meta.outputs.source_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+      - name: Compute release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            tag="$REF_NAME"
+            dry_run="false"
+          else
+            tag="$INPUT_TAG"
+            if [ "${INPUT_DRY_RUN:-true}" = "false" ]; then
+              dry_run="false"
+            else
+              dry_run="true"
+            fi
+          fi
+
+          raw_version="${tag#v}"
+          if ! [[ "$raw_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version string: $raw_version"
+            exit 1
+          fi
+
+          suffix="${BASH_REMATCH[4]:-}"
+          is_prerelease="false"
+          if [ -n "$suffix" ]; then
+            is_prerelease="true"
+          fi
+
+          commit=$(git rev-parse HEAD)
+          source_url="https://github.com/${REPOSITORY}"
+
+          {
+            echo "tag=${tag}"
+            echo "version=${raw_version}"
+            echo "is_prerelease=${is_prerelease}"
+            echo "dry_run=${dry_run}"
+            echo "commit=${commit}"
+            echo "source_url=${source_url}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Prepared tag=${tag} version=${raw_version} dry_run=${dry_run} commit=${commit}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate release notes from conventional commits
+        env:
+          CURRENT_TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SOURCE_URL: ${{ steps.meta.outputs.source_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-notes
+          prev_tag=$(git tag --list 'v*' --sort=-v:refname | grep -Fxv "$CURRENT_TAG" | head -n 1 || true)
+          export PREV_TAG="$prev_tag"
+          python3 - <<'PYEOF'
+          import os
+          import re
+          import subprocess
+          from collections import defaultdict
+
+          prev_tag = os.environ.get("PREV_TAG", "").strip()
+          current_tag = os.environ.get("CURRENT_TAG", "").strip()
+          version = os.environ["VERSION"]
+          source_url = os.environ["SOURCE_URL"]
+
+          log_range = f"{prev_tag}..HEAD" if prev_tag else "HEAD"
+          raw = subprocess.check_output(
+              ["git", "log", "--no-merges", "--pretty=format:%h%x09%s", log_range],
+              text=True,
+          )
+
+          pattern = re.compile(r"^(feat|fix|perf|refactor|docs|test|chore|build|ci)(\([^)]+\))?(!)?:\s*(.+)$")
+          section_order = [
+              ("breaking", "Breaking changes"),
+              ("feat", "Features"),
+              ("fix", "Fixes"),
+              ("perf", "Performance"),
+              ("refactor", "Refactoring"),
+              ("docs", "Documentation"),
+              ("chore", "Maintenance"),
+              ("other", "Other changes"),
+          ]
+          groups = defaultdict(list)
+
+          for line in raw.splitlines():
+              if not line.strip():
+                  continue
+              sha, subject = line.split("\t", 1)
+              match = pattern.match(subject.strip())
+              if match:
+                  ctype, scope, breaking, desc = match.groups()
+                  scope_prefix = f"**{scope[1:-1]}:** " if scope else ""
+                  entry = f"- {scope_prefix}{desc} (`{sha}`)"
+                  if breaking:
+                      groups["breaking"].append(entry)
+                  elif ctype in ("feat", "fix", "perf", "refactor", "docs"):
+                      groups[ctype].append(entry)
+                  else:
+                      groups["chore"].append(entry)
+              else:
+                  groups["other"].append(f"- {subject.strip()} (`{sha}`)")
+
+          lines = [f"## Ahem {version}", ""]
+          if prev_tag:
+              lines.append(f"Changes since `{prev_tag}`:")
+          else:
+              lines.append("Initial release changes:")
+          lines.append("")
+
+          emitted = False
+          for key, title in section_order:
+              items = groups.get(key)
+              if items:
+                  emitted = True
+                  lines.append(f"### {title}")
+                  lines.append("")
+                  lines.extend(items)
+                  lines.append("")
+
+          if not emitted:
+              lines.append("No non-merge commits found.")
+              lines.append("")
+
+          lines.append("### Source and licence")
+          lines.append("")
+          lines.append("- Licence: `AGPL-3.0-only`")
+          lines.append(f"- Source code: {source_url}")
+          lines.append("- Third-party licences: `/work/THIRD-PARTY.txt` inside the server image")
+          lines.append("- Platform terms checklist: verify `docs/adr/0002-platform-terms.md` before deploying")
+          lines.append("")
+
+          if prev_tag and current_tag.startswith("v"):
+              lines.append(f"**Full changelog**: {source_url}/compare/{prev_tag}...{current_tag}")
+              lines.append("")
+
+          with open("release-notes/release-notes.md", "w", encoding="utf-8") as fh:
+              fh.write("\n".join(lines))
+          PYEOF
+          cat release-notes/release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-notes
+          path: release-notes/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  images:
+    name: Server images
+    needs: prepare
+    uses: ./.github/workflows/publish-images.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      ref: ${{ needs.prepare.outputs.tag }}
+      push: ${{ needs.prepare.outputs.dry_run == 'false' }}
+      commit: ${{ needs.prepare.outputs.commit }}
+
+  cli:
+    name: CLI native (${{ matrix.arch }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Set release version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          ./mvnw -B "$VERSIONS_PLUGIN:set" "-DnewVersion=${VERSION}" -DgenerateBackupPoms=false
+      - name: Build native ahem-cli (${{ matrix.arch }})
+        env:
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+        run: |
+          ./mvnw -B package -Dnative -DskipTests -pl ahem-cli -am "-Dahem.build.commit=${COMMIT}"
+      - name: Smoke test and package CLI (${{ matrix.arch }})
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+          SOURCE_URL: ${{ needs.prepare.outputs.source_url }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          bin=$(ls ahem-cli/target/*-runner)
+          out=$("$bin" version --verbose)
+          echo "CLI version --verbose: ${out}"
+          printf '%s' "$out" | python3 -c '
+          import json, os, sys
+          data = json.load(sys.stdin)
+          assert data.get("name") == "ahem-cli", data
+          assert data.get("version") == os.environ["VERSION"], data
+          assert data.get("commit") == os.environ["COMMIT"], data
+          assert data.get("sourceUrl") == os.environ["SOURCE_URL"], data
+          assert data.get("license") == "AGPL-3.0-only", data
+          '
+
+          stage="dist/stage"
+          archive="ahem-cli-${VERSION}-linux-${ARCH}.tar.gz"
+          mkdir -p "$stage"
+          install -m 0755 "$bin" "$stage/ahem"
+          cp LICENSE "$stage/LICENSE"
+          tar -C "$stage" -czf "dist/${archive}" ahem LICENSE
+          (cd dist && sha256sum "$archive" > "${archive}.sha256")
+          rm -rf "$stage"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cli-linux-${{ matrix.arch }}
+          path: |
+            dist/ahem-cli-*.tar.gz
+            dist/ahem-cli-*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  sbom:
+    name: CycloneDX SBOM
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Set release version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          ./mvnw -B "$VERSIONS_PLUGIN:set" "-DnewVersion=${VERSION}" -DgenerateBackupPoms=false
+      - name: Generate CycloneDX SBOM
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+        run: |
+          set -euo pipefail
+          ./mvnw -B package -DskipTests -Psbom "-Dahem.build.commit=${COMMIT}"
+          mkdir -p sbom
+          cp target/bom.json "sbom/ahem-${VERSION}.cdx.json"
+          cp target/bom.xml "sbom/ahem-${VERSION}.cdx.xml"
+          (cd sbom && sha256sum "ahem-${VERSION}.cdx.json" > "ahem-${VERSION}.cdx.json.sha256")
+          (cd sbom && sha256sum "ahem-${VERSION}.cdx.xml" > "ahem-${VERSION}.cdx.xml.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sbom
+          path: sbom/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, images, cli, sbom]
+    if: needs.prepare.outputs.dry_run == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-linux-amd64
+          path: release-assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-linux-arm64
+          path: release-assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: release-assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: release-notes
+      - name: Attest CLI and SBOM provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-assets/*
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Ahem ${{ needs.prepare.outputs.version }}
+          body_path: release-notes/release-notes.md
+          prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
+          files: release-assets/*
+          fail_on_unmatched_files: true

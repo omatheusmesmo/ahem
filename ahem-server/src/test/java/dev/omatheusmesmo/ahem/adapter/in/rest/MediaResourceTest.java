@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
@@ -31,6 +32,29 @@ class MediaResourceTest {
     private static final String URL = "quarkus.datasource.jdbc.url";
     private static final String USERNAME = "quarkus.datasource.username";
     private static final String PASSWORD = "quarkus.datasource.password";
+
+    @Test
+    void listsMediaAssetsInPages() {
+        byte[] png = MediaFixtures.png(64, 64, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
+        String filename = "list-" + UUID.randomUUID() + ".png";
+
+        ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                .multiPart("file", filename, png, "image/png")
+                .when().post("/api/v1/media")
+                .then().statusCode(201);
+
+        ApiKeys.withKey(ApiKeys.secretWith("reader"))
+                .queryParam("page", 0)
+                .queryParam("size", 100)
+                .when().get("/api/v1/media/list")
+                .then()
+                .statusCode(200)
+                .body("originalFilename", hasItem(filename));
+
+        given()
+                .when().get("/api/v1/media/list")
+                .then().statusCode(401);
+    }
 
     @Test
     void enforcesRolesAndRejectsInvalidMagicBytes() {

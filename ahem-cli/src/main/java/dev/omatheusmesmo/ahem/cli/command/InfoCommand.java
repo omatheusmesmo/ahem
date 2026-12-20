@@ -29,6 +29,8 @@ public class InfoCommand extends AhemCommand {
         fields.put("name", info.name());
         fields.put("version", info.version());
         fields.put("buildTime", info.buildTime() == null ? null : info.buildTime().toString());
+        fields.put("commit", info.commit());
+        fields.put("sourceUrl", info.sourceUrl());
         session.output().print(fields);
     }
 }

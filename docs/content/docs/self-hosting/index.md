@@ -3,4 +3,323 @@ title: Self-hosting
 description: Running Ahem on your own hardware.
 ---
 
-Coming with [#36](https://github.com/omatheusmesmo/ahem/issues/36).
+Ahem runs as a native executable in a container alongside PostgreSQL 18. It is sized for an Orange Pi 5 (`linux/arm64`, 8 GB RAM) that also hosts other services, and it runs just as well on `linux/amd64`.
+
+If you plan to connect Instagram, or you need OAuth callbacks reachable from outside your LAN, also read [Public access](/docs/self-hosting/public-access/). For developer app setup on each social network, see [Networks](/docs/networks/).
+
+## Prerequisites
+
+- Docker with Docker Compose (or Podman Compose).
+- PostgreSQL 18 (provided by `deploy/compose.yaml`, no separate install needed).
+- `openssl` for generating random secrets, and `mkpasswd` (from `whois` on Debian/Ubuntu) for generating the web UI bcrypt password hash.
+- Outbound HTTPS access to the social network APIs you enable.
+- An HTTPS origin (reverse proxy or outbound tunnel such as Cloudflare Tunnel) exposing only `/oauth/callback/` and `/public/media/` when connecting external accounts or publishing to Instagram.
+
+If you build the container image from source instead of pulling a prebuilt image, you need a machine with enough RAM for a Mandrel native build. Do not run the native build on the Orange Pi 5 itself. Cross-build for arm64 from a larger host:
+
+```shell
+docker buildx build --platform linux/arm64 -t ahem:dev-arm64 --load .
+```
+
+## Reference deployment (Orange Pi 5, arm64, 8 GB RAM)
+
+`deploy/compose.yaml` sets explicit memory limits and conservative PostgreSQL settings so Ahem leaves room for other services on the board:
+
+| Service | Container memory limit | Key settings |
+| --- | --- | --- |
+| `ahem` | `512m` | `-Xmx256m` (`AHEM_MAX_HEAP`), JDBC pool max `8`, bound to `127.0.0.1:8080` by default |
+| `postgres` | `512m` | `postgres:18`, `shared_buffers=128MB`, `max_connections=20`, `work_mem=4MB`, `maintenance_work_mem=32MB`, `effective_cache_size=256MB` |
+
+A native executable sizes its heap from the host memory it sees unless told otherwise, so `AHEM_MAX_HEAP` is passed explicitly as the container command (`-Xmx256m`).
+
+### Storage and volumes
+
+`deploy/compose.yaml` defines two named volumes:
+
+- `ahem-data` mounted at `/data`: holds content-addressed media under `/data/media` (`ab/cd/<sha256>`), temporary multipart uploads under `/data/media/.uploads`, and optional kit directories under `/data/kits`.
+- `ahem-postgres` mounted at `/var/lib/postgresql`: holds the PostgreSQL 18 data directory.
+
+On a single-board computer with small eMMC or SD storage, bind-mount `/data` (or configure Docker's data root) onto an SSD or NVMe drive. Large video uploads and multipart staging files are streamed from disk, so keeping `/data` off slow flash avoids wear and out-of-space failures.
+
+## Step 1: Copy the environment file
+
+Copy `deploy/.env.example` to `deploy/.env`. The `.env` file is ignored by git and must never be committed.
+
+```shell
+cp deploy/.env.example deploy/.env
+```
+
+## Step 2: Generate secrets and vault keys
+
+Generate each required secret separately and paste the values into `deploy/.env`:
+
+```shell
+# Database password
+openssl rand -base64 32
+
+# Bootstrap admin API key (must start with ahm_)
+echo "ahm_$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+
+# Web UI session cookie encryption key
+openssl rand -base64 32
+
+# Vault encryption key version 1 (32 random bytes, base64)
+openssl rand -base64 32
+
+# Public media URL HMAC signing key
+openssl rand -base64 32
+```
+
+Generate the bcrypt hash for the single web UI user (`AHEM_ADMIN_USERNAME`, default `admin`):
+
+```shell
+mkpasswd -m bcrypt -R 12
+```
+
+Keep single quotes around `AHEM_ADMIN_PASSWORD_HASH` in `deploy/.env` because bcrypt hashes contain `$` characters:
+
+```dotenv
+AHEM_ADMIN_USERNAME=admin
+AHEM_ADMIN_PASSWORD_HASH='$2b$12$...'
+```
+
+While `AHEM_ADMIN_PASSWORD_HASH` is empty, nobody can sign in to `/ui/`.
+
+> Back up `AHEM_VAULT_KEYS_1` (and any newer vault key version) outside the host. Account OAuth tokens are encrypted at rest with AES-256-GCM using these keys. Losing the active key means reconnecting every social account.
+
+## Step 3: Start the stack
+
+Edit `deploy/.env` with at least these required values:
+
+- `POSTGRES_PASSWORD`
+- `AHEM_BOOTSTRAP_API_KEY`
+- `AHEM_ADMIN_PASSWORD_HASH`
+- `AHEM_SESSION_ENCRYPTION_KEY`
+- `AHEM_VAULT_KEYS_1`
+- `AHEM_PUBLIC_MEDIA_SIGNING_KEY`
+- `AHEM_PUBLIC_BASE_URL`
+
+Then start Ahem and PostgreSQL:
+
+```shell
+docker compose -f deploy/compose.yaml up -d
+```
+
+Flyway runs database migrations automatically at startup. Check readiness:
+
+```shell
+curl http://127.0.0.1:8080/q/health/ready
+```
+
+The container image ships `bash` without `curl` or `wget`; its built-in health check script probes `http://127.0.0.1:8080/q/health/ready` directly over a TCP socket.
+
+Verify the API with your bootstrap key:
+
+```shell
+curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://127.0.0.1:8080/api/v1/info
+```
+
+## Step 4: Create API keys and retire the bootstrap key
+
+`AHEM_BOOTSTRAP_API_KEY` is registered with the `admin` role only when the server starts and has no API keys yet. Use it to create dedicated keys for humans and agents, then revoke it and remove it from `deploy/.env`.
+
+Roles are `reader`, `editor`, `approver`, and `admin`, each including the permissions of the previous ones. Give AI agents at most an `editor` key so they can draft and schedule while a human keeps final approval.
+
+```shell
+# Create an editor key for an agent or script
+curl -X POST http://127.0.0.1:8080/api/v1/api-keys \
+  -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"agent-editor","roles":["editor"]}'
+
+# Create an admin key for your own CLI or administration tasks
+curl -X POST http://127.0.0.1:8080/api/v1/api-keys \
+  -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"maintainer-admin","roles":["admin"]}'
+```
+
+The secret (`ahm_...`) is returned only once in the creation response. Ahem stores only its SHA-256 hash.
+
+List existing keys to find the bootstrap key ID, then revoke it using your new admin key:
+
+```shell
+curl -H "Authorization: Bearer $NEW_ADMIN_KEY" http://127.0.0.1:8080/api/v1/api-keys
+curl -X DELETE -H "Authorization: Bearer $NEW_ADMIN_KEY" http://127.0.0.1:8080/api/v1/api-keys/<bootstrap-key-id>
+```
+
+Finally, clear `AHEM_BOOTSTRAP_API_KEY=` in `deploy/.env`.
+
+## Access model
+
+Ahem separates authentication mechanisms by path:
+
+- `/q/health`, `/q/health/*`, `/oauth/callback/*`, `/public/media/*`, and the `/ui/login` page are reachable without credentials.
+- `/api/*`, `/mcp/*`, and `/q/openapi` accept only an API key (`Authorization: Bearer ahm_...`).
+- `/ui/*` accepts only the form session cookie (`ahem-session`).
+- Everything else is denied by default.
+
+Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/callback/` through your reverse proxy or tunnel. See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx examples.
+
+## Configuration reference
+
+All environment variables below come from `deploy/.env.example`, `deploy/compose.yaml`, `application.properties`, and the `@ConfigMapping` interfaces in `ahem-server`. Every variable is read at runtime unless noted.
+
+### Core and security
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `POSTGRES_DB` | `ahem` | PostgreSQL database name used by Compose. |
+| `POSTGRES_USER` | `ahem` | PostgreSQL user name used by Compose. |
+| `POSTGRES_PASSWORD` | required | PostgreSQL password. |
+| `AHEM_BOOTSTRAP_API_KEY` | empty | Registered as `admin` only when no API key exists yet. Must start with `ahm_`. |
+| `AHEM_ADMIN_USERNAME` | `admin` | Web UI username. |
+| `AHEM_ADMIN_PASSWORD_HASH` | empty | Bcrypt hash in modular crypt format, wrapped in single quotes in `.env`. |
+| `AHEM_SESSION_ENCRYPTION_KEY` | required | Passed to `QUARKUS_HTTP_AUTH_SESSION_ENCRYPTION_KEY` by Compose. Rotating it signs everyone out. |
+| `AHEM_VAULT_KEYS_1`, `_2`, `_3` | empty | 32-byte base64 AES-256-GCM keys by version. Never reuse a version number. |
+| `AHEM_VAULT_ACTIVE_KEY_VERSION` | `1` | Vault key version used for new writes. |
+| `AHEM_PUBLIC_BASE_URL` | `http://localhost:8080` | Public origin for `{AHEM_PUBLIC_BASE_URL}/oauth/callback/{network}` and `/public/media/...`. Must be `https` for Instagram. |
+| `AHEM_PUBLIC_MEDIA_SIGNING_KEY` | required | HMAC-SHA256 key signing temporary public media URLs. |
+| `AHEM_PUBLIC_MEDIA_TTL` | `PT15M` | ISO-8601 lifetime for signed public media URLs. Reel video and cover links use 25 hours while publishing. |
+| `AHEM_IMAGE` | `ahem:dev` | Container image tag in Compose. |
+| `AHEM_HTTP_BIND` | `127.0.0.1` | Host interface binding in Compose. |
+| `AHEM_HTTP_PORT` | `8080` | Host port mapping in Compose. |
+| `AHEM_MAX_HEAP` | `256m` | Native heap limit passed as `-Xmx${AHEM_MAX_HEAP}`. |
+
+### Media and kits
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `AHEM_MEDIA_ROOT` | `/data/media` | Content-addressed media root directory. |
+| `AHEM_MEDIA_UPLOADS_DIR` | `/data/media/.uploads` | Temporary multipart and upload staging directory. |
+| `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | `#RRGGBB` fill color used when flattening transparent PNGs to JPEG for Instagram. |
+| `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality (0 to 1) for Instagram variants. |
+| `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports (not passed through Compose by default; add to `deploy/compose.yaml` if overriding). |
+
+### Publishing engine, caps, and calendar
+
+Variables marked "not in Compose" can be added to the `environment:` block of `deploy/compose.yaml` when you need to override the server default.
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing (not in Compose). LinkedIn and Instagram always enforce approval even if set to `false`. |
+| `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications (not in Compose). |
+| `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap (not in Compose). |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account (not in Compose). |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative daily cap per LinkedIn account (not in Compose). |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_INSTAGRAM` | `10` | Conservative daily cap per Instagram account (not in Compose). |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE` | `5` | Conservative daily cap per YouTube channel (not in Compose). |
+| `AHEM_CALENDAR_MIN_LEAD_TIME` | `5m` | Minimum lead time before a scheduled slot (not in Compose). |
+| `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule (not in Compose). |
+
+### Network credentials and options
+
+Per-network variables are documented in detail in the individual network guides under [Networks](/docs/networks/). Compose passes the core OAuth client variables for all four networks plus the Instagram Reel options; add X pricing or LinkedIn version/scope overrides to `deploy/compose.yaml` if you change their defaults.
+
+| Variable | Default | Network |
+| --- | --- | --- |
+| `AHEM_NETWORKS_X_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [X](/docs/networks/x/) |
+| `AHEM_NETWORKS_X_PRICE_POST` | `0.015` | [X](/docs/networks/x/) (not in Compose) |
+| `AHEM_NETWORKS_X_PRICE_POST_WITH_URL` | `0.20` | [X](/docs/networks/x/) (not in Compose) |
+| `AHEM_NETWORKS_X_PRICE_POST_READ` | `0.001` | [X](/docs/networks/x/) (not in Compose) |
+| `AHEM_NETWORKS_X_MONTHLY_BUDGET` | unset | [X](/docs/networks/x/) (not in Compose) |
+| `AHEM_NETWORKS_LINKEDIN_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [LinkedIn](/docs/networks/linkedin/) |
+| `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | [LinkedIn](/docs/networks/linkedin/) (not in Compose) |
+| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | [LinkedIn](/docs/networks/linkedin/) (not in Compose) |
+| `AHEM_NETWORKS_INSTAGRAM_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [Instagram](/docs/networks/instagram/) |
+| `AHEM_NETWORKS_INSTAGRAM_API_VERSION` | `v27.0` | [Instagram](/docs/networks/instagram/) |
+| `AHEM_NETWORKS_INSTAGRAM_SCOPES` | `instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights` | [Instagram](/docs/networks/instagram/) (not in Compose) |
+| `AHEM_NETWORKS_INSTAGRAM_SHARE_TO_FEED` | `true` | [Instagram](/docs/networks/instagram/) |
+| `AHEM_NETWORKS_INSTAGRAM_REEL_THUMB_OFFSET_MS` | `0` | [Instagram](/docs/networks/instagram/) |
+| `AHEM_NETWORKS_INSTAGRAM_REEL_POLL_INTERVAL` | `1m` | [Instagram](/docs/networks/instagram/) |
+| `AHEM_NETWORKS_YOUTUBE_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [YouTube](/docs/networks/youtube/) |
+
+## Backups and restore
+
+Back up three things together:
+
+1. **PostgreSQL database**: contains publications, accounts, encrypted OAuth credentials, and API key hashes.
+2. **`ahem-data` volume (`/data`)**: contains uploaded media assets and cached JPEG variants.
+3. **Secrets**: store `deploy/.env` (especially `AHEM_VAULT_KEYS_*`) in an external password manager or encrypted backup. A database dump without the active vault key cannot decrypt stored tokens.
+
+### Backup
+
+```shell
+# Dump PostgreSQL
+docker compose -f deploy/compose.yaml exec -T postgres \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' \
+  > ahem-db-$(date +%Y%m%d).dump
+
+# Archive the media volume
+docker run --rm -v ahem_ahem-data:/data:ro -v "$(pwd)":/backup alpine \
+  tar czf /backup/ahem-data-$(date +%Y%m%d).tar.gz -C /data .
+```
+
+### Restore
+
+Stop the `ahem` service, restore both artifacts, then start it again with the matching vault keys in `deploy/.env`:
+
+```shell
+docker compose -f deploy/compose.yaml stop ahem
+
+docker compose -f deploy/compose.yaml exec -T postgres \
+  sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' \
+  < ahem-db-YYYYMMDD.dump
+
+docker run --rm -v ahem_ahem-data:/data -v "$(pwd)":/backup alpine \
+  sh -c 'rm -rf /data/* && tar xzf /backup/ahem-data-YYYYMMDD.tar.gz -C /data'
+
+docker compose -f deploy/compose.yaml start ahem
+```
+
+## Vault key rotation
+
+Never reuse a vault key version number, and never remove an old key before rotating every stored row. `deploy/compose.yaml` passes versions `1`, `2`, and `3` out of the box.
+
+1. Generate a new 32-byte base64 key:
+
+   ```shell
+   openssl rand -base64 32
+   ```
+
+2. Add it to `deploy/.env` as `AHEM_VAULT_KEYS_2` (leaving `AHEM_VAULT_KEYS_1` intact) and set:
+
+   ```dotenv
+   AHEM_VAULT_ACTIVE_KEY_VERSION=2
+   ```
+
+3. Restart Ahem so it loads both keys:
+
+   ```shell
+   docker compose -f deploy/compose.yaml up -d ahem
+   ```
+
+4. Re-encrypt all stored credentials with an `admin` API key:
+
+   ```shell
+   curl -X POST -H "Authorization: Bearer $ADMIN_KEY" \
+     http://127.0.0.1:8080/api/v1/admin/vault/rotate
+   ```
+
+   The response returns `activeKeyVersion` and the count of re-encrypted rows (`reencrypted`). Calling the endpoint again is safe and changes nothing.
+
+5. Only after rotation succeeds and you have backed up the new key, remove `AHEM_VAULT_KEYS_1` from `deploy/.env` and restart.
+
+## Upgrades
+
+1. Back up PostgreSQL and check that your vault keys are backed up off-machine.
+2. Pull or load the new image tag and update `AHEM_IMAGE` in `deploy/.env` (or rebuild from the updated checkout).
+3. Recreate only the server container:
+
+   ```shell
+   docker compose -f deploy/compose.yaml up -d ahem
+   ```
+
+4. Watch startup logs and confirm readiness:
+
+   ```shell
+   docker compose -f deploy/compose.yaml logs -f ahem
+   curl http://127.0.0.1:8080/q/health/ready
+   ```
+
+Flyway applies new database migrations automatically on startup, and Hibernate validates the schema before serving requests. Keep `AHEM_VAULT_KEYS_*` and `AHEM_PUBLIC_MEDIA_SIGNING_KEY` unchanged across normal upgrades.

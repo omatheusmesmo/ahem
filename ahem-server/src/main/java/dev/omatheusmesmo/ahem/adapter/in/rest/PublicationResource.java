@@ -80,7 +80,7 @@ public class PublicationResource {
         Instant scheduledAt = request.scheduledAt() == null ? null : request.scheduledAt().toInstant();
         List<PublicationItem> items = toDomainItems(request.items());
         PublicationDetail detail = publicationService.create(request.postId(), request.accountId(), format,
-                scheduledAt, request.effectiveAiGenerated(), items);
+                scheduledAt, request.effectiveAiGenerated(), request.madeForKids(), items);
         return withEtag(RestResponse.Status.CREATED, detail);
     }
 
@@ -133,7 +133,7 @@ public class PublicationResource {
         Instant scheduledAt = request.scheduledAt() == null ? null : request.scheduledAt().toInstant();
         List<PublicationItem> items = request.items() == null ? null : toDomainItems(request.items());
         PublicationDetail detail = publicationService.update(id, expectedVersion, scheduledAt, request.aiGenerated(),
-                items);
+                request.madeForKids(), items);
         return withEtag(RestResponse.Status.OK, detail);
     }
 
@@ -244,6 +244,7 @@ public class PublicationResource {
                 publication.permalink(),
                 publication.failureReason(),
                 publication.aiGenerated(),
+                publication.madeForKids(),
                 publication.estimatedCostUsd(),
                 publication.version() == null ? 0L : publication.version(),
                 publication.createdAt(),

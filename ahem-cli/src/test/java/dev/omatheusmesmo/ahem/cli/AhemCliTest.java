@@ -32,7 +32,7 @@ class AhemCliTest {
 
     private static final Path CONFIG = Path.of("target/cli-test/config.json");
     private static final JqMapper MAPPER = JqMapper.create();
-    private static final String INFO_BODY = "{\"name\":\"ahem\",\"version\":\"1.2.3\",\"buildTime\":\"2026-12-19T10:00:00Z\"}";
+    private static final String INFO_BODY = "{\"name\":\"ahem\",\"version\":\"1.2.3\",\"buildTime\":\"2026-12-19T10:00:00Z\",\"commit\":\"abc1234\",\"sourceUrl\":\"https://github.com/omatheusmesmo/ahem\"}";
 
     private static WireMockServer wiremock;
     private static String server;
@@ -49,7 +49,10 @@ class AhemCliTest {
         wiremock.stop();
     }
 
-    record Version(String name, String version) {
+    record Version(String name, String version, String commit, String sourceUrl, String license) {
+    }
+
+    record ServerInfo(String name, String version, String buildTime, String commit, String sourceUrl) {
     }
 
     record ErrorOutput(boolean error, int status, String title, String detail) {
@@ -83,6 +86,29 @@ class AhemCliTest {
     }
 
     @Test
+    void versionVerbosePrintsCommitSourceUrlAndLicense(QuarkusMainLauncher launcher) {
+        LaunchResult result = launcher.launch("version", "--verbose");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        Version json = read(result.getOutput(), Version.class);
+        assertTrue(json.version().matches("\\d+\\.\\d+\\.\\d+(-SNAPSHOT)?"), result::getOutput);
+        assertFalse(json.commit() == null || json.commit().isBlank(), result::getOutput);
+        assertEquals("https://github.com/omatheusmesmo/ahem", json.sourceUrl());
+        assertEquals("AGPL-3.0-only", json.license());
+        assertEquals("", result.getErrorOutput());
+    }
+
+    @Test
+    void versionVerboseAsTablePrintsSourceUrlAndLicense(QuarkusMainLauncher launcher) {
+        LaunchResult result = launcher.launch("version", "--verbose", "--output", "table");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        assertTrue(result.getOutput().contains("sourceUrl"), result::getOutput);
+        assertTrue(result.getOutput().contains("https://github.com/omatheusmesmo/ahem"), result::getOutput);
+        assertTrue(result.getOutput().contains("AGPL-3.0-only"), result::getOutput);
+    }
+
+    @Test
     void versionAsTableHasNoJsonAndNoEscapeCodes(QuarkusMainLauncher launcher) {
         LaunchResult result = launcher.launch("version", "--output", "table");
 
@@ -99,9 +125,11 @@ class AhemCliTest {
         LaunchResult result = launcher.launch("info", "--server", server, "--api-key", "ahm_secret");
 
         assertEquals(0, result.exitCode(), result::getErrorOutput);
-        Version json = read(result.getOutput(), Version.class);
+        ServerInfo json = read(result.getOutput(), ServerInfo.class);
         assertEquals("ahem", json.name());
         assertEquals("1.2.3", json.version());
+        assertEquals("abc1234", json.commit());
+        assertEquals("https://github.com/omatheusmesmo/ahem", json.sourceUrl());
         assertEquals("", result.getErrorOutput());
     }
 

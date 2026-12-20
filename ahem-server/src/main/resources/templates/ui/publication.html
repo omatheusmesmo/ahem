@@ -5,6 +5,9 @@
 {#if page.permalink}<p><a href="{page.permalink}">Permalink</a></p>{/if}
 {#if page.failureReason}<p class="ui-alert">{page.failureReason}</p>{/if}
 <p>AI disclosure: {#if page.aiGenerated}yes{#else}no{/if}</p>
+{#if page.youTube}
+<p>Made for Kids: {#if page.madeForKids == null}not set (reminder task after upload){#else if page.madeForKids}yes{#else}no{/if}</p>
+{/if}
 
 <h2>Content</h2>
 {#for item in page.items}

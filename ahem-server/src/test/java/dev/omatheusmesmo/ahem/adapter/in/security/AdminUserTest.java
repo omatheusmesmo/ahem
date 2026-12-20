@@ -15,18 +15,30 @@ import org.junit.jupiter.params.provider.ValueSource;
 class AdminUserTest {
 
     private static final String PASSWORD = "correct horse battery staple";
+    private static final String ARGON2_CLI_VECTOR = "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQxMjM0NTY3OA$iqbHhgtqJMWWf23kIatRWniYNRyhFWif/l6I+m/2Exw";
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "$2a$10$E7d2GBNWFVJQUgx4onO4Ve95hZJdoVWQhfvlz1SzLre8kGd.iE3lu",
-            "$2b$10$fDYNfPUu2d/y/pbmCemlHuJr3RtCzuBmABMDNa5OjsartdKI0fbdC"
-    })
-    void hashMadeWithMkpasswdIsAccepted(String hash) {
-        AdminUser admin = adminWith(Optional.of(hash));
+    private final Argon2idPasswordHasher hasher = new Argon2idPasswordHasher();
+
+    @Test
+    void hashMadeWithArgon2CliIsAccepted() {
+        AdminUser admin = adminWith(Optional.of(ARGON2_CLI_VECTOR));
 
         assertTrue(admin.matches("matheus", PASSWORD.toCharArray()));
         assertFalse(admin.matches("matheus", "correct horse battery stapler".toCharArray()));
         assertFalse(admin.matches("someone-else", PASSWORD.toCharArray()));
+    }
+
+    @Test
+    void distinguishesUtf8PasswordsLongerThanSeventyTwoBytes() {
+        String prefix = "é".repeat(40);
+        String first = prefix + "a";
+        String second = prefix + "b";
+        String encoded = hasher.hash(first.toCharArray(), 64, 1, 1);
+        AdminUser admin = adminWith(Optional.of(encoded));
+
+        assertTrue(hasher.isValidPhcHash(encoded));
+        assertTrue(admin.matches("matheus", first.toCharArray()));
+        assertFalse(admin.matches("matheus", second.toCharArray()));
     }
 
     @Test
@@ -37,8 +49,15 @@ class AdminUserTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "plain-text-password", "$2b$10$tooshort",
-            "{bcrypt}$2a$10$E7d2GBNWFVJQUgx4onO4Ve95hZJdoVWQhfvlz1SzLre8kGd.iE3lu" })
+    @ValueSource(strings = {
+            "plain-text-password",
+            "$2b$10$fDYNfPUu2d/y/pbmCemlHuJr3RtCzuBmABMDNa5OjsartdKI0fbdC",
+            "$argon2i$v=19$m=19456,t=2,p=1$c29tZXNhbHQxMjM0NTY3OA$iqbHhgtqJMWWf23kIatRWniYNRyhFWif/l6I+m/2Exw",
+            "$argon2id$v=19$m=19456,t=2,p=1$c2hvcnQ$iqbHhgtqJMWWf23kIatRWniYNRyhFWif/l6I+m/2Exw",
+            "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQxMjM0NTY3OA$c2hvcnRoYXNo",
+            "$argon2id$v=19$m=262144,t=2,p=1$c29tZXNhbHQxMjM0NTY3OA$iqbHhgtqJMWWf23kIatRWniYNRyhFWif/l6I+m/2Exw",
+            "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQxMjM0NTY3OA==$iqbHhgtqJMWWf23kIatRWniYNRyhFWif/l6I+m/2Exw="
+    })
     void malformedHashStopsTheStartupWithoutBeingQuoted(String hash) {
         AdminUser admin = adminWith(Optional.of(hash));
 
@@ -50,19 +69,19 @@ class AdminUserTest {
 
     @Test
     void wellFormedOrAbsentHashLetsTheServerStart() {
-        adminWith(Optional.of("$2a$10$E7d2GBNWFVJQUgx4onO4Ve95hZJdoVWQhfvlz1SzLre8kGd.iE3lu")).onStart(null);
+        adminWith(Optional.of(ARGON2_CLI_VECTOR)).onStart(null);
         adminWith(Optional.empty()).onStart(null);
     }
 
     @Test
     void adminHoldsEveryRole() {
-        AdminUser admin = adminWith(Optional.of("$2a$10$E7d2GBNWFVJQUgx4onO4Ve95hZJdoVWQhfvlz1SzLre8kGd.iE3lu"));
+        AdminUser admin = adminWith(Optional.of(ARGON2_CLI_VECTOR));
 
         assertEquals(Set.of("reader", "editor", "approver", "admin"), admin.identity().getRoles());
         assertEquals("matheus", admin.identity().getPrincipal().getName());
     }
 
-    private static AdminUser adminWith(Optional<String> passwordHash) {
+    private AdminUser adminWith(Optional<String> passwordHash) {
         return new AdminUser(new AdminConfig() {
             @Override
             public String username() {
@@ -73,6 +92,6 @@ class AdminUserTest {
             public Optional<String> passwordHash() {
                 return passwordHash;
             }
-        });
+        }, hasher);
     }
 }

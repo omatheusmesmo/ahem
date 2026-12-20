@@ -10,7 +10,7 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import io.quarkus.elytron.security.common.BcryptUtil;
+import dev.omatheusmesmo.ahem.adapter.in.security.Argon2idPasswordHasher;
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
 
 /**
@@ -28,7 +28,9 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
     public static final String PUBLIC_MEDIA_SIGNING_KEY = "test-only-public-media-signing-key";
     public static final int ACTIVE_VAULT_KEY_VERSION = 2;
     private static volatile Path mediaRootPath;
-    private static final int LOWEST_BCRYPT_COST = 4;
+    private static final int TEST_ARGON2_MEMORY_KB = 64;
+    private static final int TEST_ARGON2_ITERATIONS = 1;
+    private static final int TEST_ARGON2_PARALLELISM = 1;
 
     private Path mediaRoot;
     private Path kitsRoot;
@@ -44,7 +46,8 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
         }
         return Map.of(
                 "ahem.bootstrap.api-key", ADMIN_KEY,
-                "ahem.admin.password-hash", BcryptUtil.bcryptHash(ADMIN_PASSWORD.toCharArray(), LOWEST_BCRYPT_COST),
+                "ahem.admin.password-hash", new Argon2idPasswordHasher().hash(ADMIN_PASSWORD.toCharArray(),
+                        TEST_ARGON2_MEMORY_KB, TEST_ARGON2_ITERATIONS, TEST_ARGON2_PARALLELISM),
                 "quarkus.http.auth.session.encryption-key", "test-only-session-encryption-key",
                 "ahem.vault.keys.1", VAULT_KEY_1,
                 "ahem.vault.keys.2", VAULT_KEY_2,

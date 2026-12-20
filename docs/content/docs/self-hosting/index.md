@@ -11,7 +11,7 @@ If you plan to connect Instagram, or you need OAuth callbacks reachable from out
 
 - Docker with Docker Compose (or Podman Compose).
 - PostgreSQL 18 (provided by `deploy/compose.yaml`, no separate install needed).
-- `openssl` for generating random secrets, and `mkpasswd` (from `whois` on Debian/Ubuntu) for generating the web UI bcrypt password hash.
+- `openssl` for generating random secrets, and `argon2` for generating the web UI Argon2id password hash.
 - Outbound HTTPS access to the social network APIs you enable.
 - An HTTPS origin (reverse proxy or outbound tunnel such as Cloudflare Tunnel) exposing only `/oauth/callback/` and `/public/media/` when connecting external accounts or publishing to Instagram.
 
@@ -70,17 +70,17 @@ openssl rand -base64 32
 openssl rand -base64 32
 ```
 
-Generate the bcrypt hash for the single web UI user (`AHEM_ADMIN_USERNAME`, default `admin`):
+Generate the Argon2id hash (256-bit output, OWASP / post-quantum baseline) for the single web UI user (`AHEM_ADMIN_USERNAME`, default `admin`):
 
 ```shell
-mkpasswd -m bcrypt -R 12
+printf '%s' 'your-password' | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -l 32 -e
 ```
 
-Keep single quotes around `AHEM_ADMIN_PASSWORD_HASH` in `deploy/.env` because bcrypt hashes contain `$` characters:
+Keep single quotes around `AHEM_ADMIN_PASSWORD_HASH` in `deploy/.env` because Argon2id PHC hashes contain `$` characters:
 
 ```dotenv
 AHEM_ADMIN_USERNAME=admin
-AHEM_ADMIN_PASSWORD_HASH='$2b$12$...'
+AHEM_ADMIN_PASSWORD_HASH='$argon2id$v=19$m=19456,t=2,p=1$...'
 ```
 
 While `AHEM_ADMIN_PASSWORD_HASH` is empty, nobody can sign in to `/ui/`.
@@ -174,7 +174,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `POSTGRES_PASSWORD` | required | PostgreSQL password. |
 | `AHEM_BOOTSTRAP_API_KEY` | empty | Registered as `admin` only when no API key exists yet. Must start with `ahm_`. |
 | `AHEM_ADMIN_USERNAME` | `admin` | Web UI username. |
-| `AHEM_ADMIN_PASSWORD_HASH` | empty | Bcrypt hash in modular crypt format, wrapped in single quotes in `.env`. |
+| `AHEM_ADMIN_PASSWORD_HASH` | empty | Argon2id PHC hash (`$argon2id$v=19$...`, 16-byte+ salt, 32-byte+ output), wrapped in single quotes in `.env`. |
 | `AHEM_SESSION_ENCRYPTION_KEY` | required | Passed to `QUARKUS_HTTP_AUTH_SESSION_ENCRYPTION_KEY` by Compose. Rotating it signs everyone out. |
 | `AHEM_VAULT_KEYS_1`, `_2`, `_3` | empty | 32-byte base64 AES-256-GCM keys by version. Never reuse a version number. |
 | `AHEM_VAULT_ACTIVE_KEY_VERSION` | `1` | Vault key version used for new writes. |

@@ -3,13 +3,11 @@ package dev.omatheusmesmo.ahem.adapter.in.security;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 
 import dev.omatheusmesmo.ahem.domain.Role;
-import io.quarkus.elytron.security.common.BcryptUtil;
 import io.quarkus.runtime.StartupEvent;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.quarkus.security.runtime.QuarkusPrincipal;
@@ -22,14 +20,12 @@ import io.quarkus.security.runtime.QuarkusSecurityIdentity;
 @ApplicationScoped
 public class AdminUser {
 
-    private static final Pattern BCRYPT_HASH = Pattern.compile("\\$2[abxy]?\\$\\d{2}\\$[./A-Za-z0-9]{53}");
-    private static final String CURRENT_BCRYPT_PREFIX = "$2b$";
-    private static final String ACCEPTED_BCRYPT_PREFIX = "$2a$";
-
     private final AdminConfig config;
+    private final Argon2idPasswordHasher hasher;
 
-    public AdminUser(AdminConfig config) {
+    public AdminUser(AdminConfig config, Argon2idPasswordHasher hasher) {
         this.config = config;
+        this.hasher = hasher;
     }
 
     /**
@@ -37,10 +33,10 @@ public class AdminUser {
      */
     void onStart(@Observes StartupEvent started) {
         passwordHash().ifPresent(hash -> {
-            if (!BCRYPT_HASH.matcher(hash).matches()) {
-                throw new IllegalStateException("ahem.admin.password-hash is not a bcrypt hash in modular crypt"
-                        + " format. It starts with $2a$, $2b$ or $2y$, then the cost, then 53 characters."
-                        + " In a Compose .env file the value needs single quotes.");
+            if (!hasher.isValidPhcHash(hash)) {
+                throw new IllegalStateException("ahem.admin.password-hash is not a valid Argon2id PHC hash"
+                        + " ($argon2id$v=19$m=...,t=...,p=...$<salt>$<hash>) with at least a 16-byte salt and"
+                        + " 32-byte hash. In a Compose .env file the value needs single quotes.");
             }
         });
     }
@@ -54,7 +50,7 @@ public class AdminUser {
         if (hash.isEmpty()) {
             return false;
         }
-        boolean passwordMatches = BcryptUtil.matches(password, verifiable(hash.get()));
+        boolean passwordMatches = hasher.verify(password, hash.get());
         return isAdmin(username) && passwordMatches;
     }
 
@@ -73,15 +69,5 @@ public class AdminUser {
 
     private Optional<String> passwordHash() {
         return config.passwordHash().map(String::strip).filter(hash -> !hash.isEmpty());
-    }
-
-    /**
-     * Current tools write the {@code $2b$} prefix, which the bcrypt implementation of the platform
-     * does not know. For passwords of ordinary length it is the same algorithm as {@code $2a$}.
-     */
-    private static String verifiable(String hash) {
-        return hash.startsWith(CURRENT_BCRYPT_PREFIX)
-                ? ACCEPTED_BCRYPT_PREFIX + hash.substring(CURRENT_BCRYPT_PREFIX.length())
-                : hash;
     }
 }

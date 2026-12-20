@@ -13,7 +13,8 @@ Ahem is a self-hosted social publishing service for your own accounts, built for
 | --- | --- |
 | `ahem-api` | Request and response records shared by the server and the CLI. No Quarkus runtime dependency. |
 | `ahem-kit` | Pure Java library for the content kit scanner. No Quarkus. |
-| `ahem-server` | The Quarkus application: REST, scheduler, MCP, web UI and network adapters. |
+| `ahem-server` | The Quarkus application: REST, scheduler, web UI and network adapters (`jjq`-based). |
+| `ahem-mcp` | Standalone Quarkus MCP server (Streamable HTTP on `/mcp`) forwarding Bearer API keys to `ahem-server`. |
 | `ahem-cli` | A Quarkus command-mode application. |
 
 ## Requirements
@@ -90,7 +91,31 @@ Every variable is described in [`deploy/.env.example`](deploy/.env.example). Upg
 
 Health checks, the OAuth callback and signed public media URLs are reachable without credentials. Everything else needs an API key or the web UI session.
 
-- **API and MCP**: an API key sent as `Authorization: Bearer ahm_...`. The first one comes from `AHEM_BOOTSTRAP_API_KEY`; the others are created with `POST /api/v1/api-keys` (name and roles), listed with `GET` and revoked with `DELETE /api/v1/api-keys/{id}`. A key is shown once and stored only as a hash.
+- **API and MCP**: an API key sent as `Authorization: Bearer ahm_...`. The first one comes from `AHEM_BOOTSTRAP_API_KEY`; the others are created with `POST /api/v1/api-keys` (name and roles), listed with `GET` and revoked with `DELETE /api/v1/api-keys/{id}`. A key is shown once and stored only as a hash. `ahem-mcp` runs separately on port `8081` (`AHEM_MCP_HTTP_PORT`) pointing to `AHEM_MCP_SERVER_URL` (default `http://localhost:8080`) because `quarkus-mcp-server-http` requires `quarkus-jackson` while `ahem-server` uses `jjq-quarkus` (`quarkiverse/quarkus-mcp-server#1210`).
+
+### MCP client configuration
+
+Claude Code (`claude mcp add`):
+
+```shell
+claude mcp add --transport http ahem http://localhost:8081/mcp --header "Authorization: Bearer ahm_..."
+```
+
+Generic Streamable HTTP MCP client:
+
+```json
+{
+  "mcpServers": {
+    "ahem": {
+      "type": "http",
+      "url": "http://localhost:8081/mcp",
+      "headers": {
+        "Authorization": "Bearer ahm_..."
+      }
+    }
+  }
+}
+```
 - **Roles**: `reader`, `editor`, `approver`, `admin`, each including the ones before it. Give an agent an `editor` key: it can draft and schedule, and only an `approver` can approve or publish.
 - **Web UI**: server-rendered Qute pages at `/ui/` (see [ADR 0003](docs/adr/0003-web-ui-qute.md)) for the single user set with `AHEM_ADMIN_USERNAME` and `AHEM_ADMIN_PASSWORD_HASH` (bcrypt).
 - **Tokens at rest**: the OAuth tokens of the connected accounts are encrypted with AES-256-GCM under `AHEM_VAULT_KEYS_<version>`. To change the key, add the next version, set `AHEM_VAULT_ACTIVE_KEY_VERSION`, restart and call `POST /api/v1/admin/vault/rotate`. Back the active key up: without it every account has to be connected again.

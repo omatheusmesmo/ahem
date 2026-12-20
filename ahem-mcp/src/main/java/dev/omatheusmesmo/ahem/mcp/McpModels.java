@@ -1,0 +1,258 @@
+package dev.omatheusmesmo.ahem.mcp;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+public final class McpModels {
+
+    private McpModels() {
+    }
+
+    public record MediaInput(
+            @NotBlank String mediaAssetId,
+            @Min(0) int position,
+            @NotBlank String role) {
+    }
+
+    public record ItemInput(
+            @Min(0) int position,
+            @Size(max = 255) String title,
+            @NotNull String text,
+            List<@Valid MediaInput> media) {
+
+        public ItemInput {
+            media = media == null ? List.of() : List.copyOf(media);
+        }
+    }
+
+    public record AccountSummary(
+            UUID id,
+            String network,
+            String handle,
+            String status,
+            String healthStatus,
+            Instant accessTokenExpiresAt,
+            Instant refreshTokenExpiresAt,
+            Instant reauthRequiredBy,
+            Integer publishingQuotaUsed,
+            Integer publishingQuotaLimit,
+            String permissionHint) {
+    }
+
+    public record SeriesSummary(
+            UUID id,
+            String slug,
+            String title,
+            String timezone) {
+    }
+
+    public record CalendarFindingSummary(
+            String rule,
+            String severity,
+            LocalDate date,
+            List<UUID> publicationIds,
+            String message) {
+    }
+
+    public record CalendarEntry(
+            UUID id,
+            String format,
+            String status,
+            String scheduledLocalTime,
+            boolean aiGenerated,
+            String textPreview) {
+    }
+
+    public record CalendarDaySummary(
+            LocalDate date,
+            List<CalendarEntry> publications) {
+    }
+
+    public record CalendarResult(
+            String seriesSlug,
+            String timezone,
+            List<CalendarDaySummary> days,
+            List<CalendarFindingSummary> findings) {
+    }
+
+    public record CalendarValidationResult(
+            String seriesSlug,
+            int errorCount,
+            int warningCount,
+            int infoCount,
+            List<CalendarFindingSummary> findings) {
+    }
+
+    public record CalendarRulesResult(
+            String minLeadTime,
+            Map<String, String> defaultSlots,
+            Map<String, String> rules,
+            Map<String, Integer> dailyPublishingCaps,
+            String sourceNote) {
+    }
+
+    public record ApplyCalendarResult(
+            String seriesSlug,
+            LocalDate startDate,
+            int scheduledCount) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PublicationSummary(
+            UUID id,
+            UUID postId,
+            UUID accountId,
+            String network,
+            String format,
+            String status,
+            Instant scheduledAt,
+            String scheduledLocalTime,
+            String timezone,
+            boolean aiGenerated,
+            Boolean madeForKids,
+            BigDecimal estimatedCostUsd,
+            long version,
+            String textPreview,
+            boolean textTruncated,
+            String externalId,
+            String permalink,
+            String failureReason,
+            List<String> allowedNextActions,
+            String approvalNote) {
+    }
+
+    public record PublicationPageResult(
+            List<PublicationSummary> items,
+            String nextCursor) {
+    }
+
+    public record PublicationMediaDetail(
+            UUID mediaAssetId,
+            int position,
+            String role) {
+    }
+
+    public record PublicationItemDetail(
+            UUID id,
+            int position,
+            String title,
+            String text,
+            List<PublicationMediaDetail> media) {
+    }
+
+    public record PublicationStepDetail(
+            UUID id,
+            int position,
+            String action,
+            String status,
+            String externalRef,
+            int attempts,
+            int waitCount,
+            Instant nextAttemptAt,
+            String lastError,
+            Instant updatedAt) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PublicationDetailResult(
+            UUID id,
+            UUID postId,
+            UUID accountId,
+            String network,
+            String format,
+            String status,
+            Instant scheduledAt,
+            String scheduledLocalTime,
+            String timezone,
+            Instant approvedAt,
+            Instant publishedAt,
+            String externalId,
+            String permalink,
+            String failureReason,
+            boolean aiGenerated,
+            Boolean madeForKids,
+            BigDecimal estimatedCostUsd,
+            long version,
+            List<PublicationItemDetail> items,
+            List<PublicationStepDetail> steps,
+            List<String> allowedNextActions,
+            String confirmationHash,
+            String youtubeUploadNotice,
+            String madeForKidsNote,
+            String approvalNote) {
+    }
+
+    public record KitProblemSummary(
+            String kind,
+            String path,
+            String message) {
+    }
+
+    public record KitPublicationPreview(
+            String folder,
+            String format,
+            String scheduledTime,
+            Boolean aiGenerated,
+            int itemCount,
+            String textPreview,
+            int mediaCount) {
+    }
+
+    public record KitPostPreview(
+            String folder,
+            int ordinal,
+            String slug,
+            String title,
+            LocalDate plannedDate,
+            Boolean aiGenerated,
+            List<KitPublicationPreview> publications) {
+    }
+
+    public record KitScanSummary(
+            String path,
+            String seriesSlug,
+            String seriesTitle,
+            String timezone,
+            Boolean seriesAiGenerated,
+            Map<String, String> accounts,
+            List<KitPostPreview> posts,
+            List<KitProblemSummary> problems) {
+    }
+
+    public record KitImportedPublication(
+            UUID publicationId,
+            String postFolder,
+            String publicationFolder,
+            String format,
+            boolean aiGenerated) {
+    }
+
+    public record KitSkippedPublication(
+            UUID publicationId,
+            String postFolder,
+            String publicationFolder,
+            String reason) {
+    }
+
+    public record KitImportSummary(
+            boolean dryRun,
+            List<KitImportedPublication> created,
+            List<KitImportedPublication> updated,
+            List<KitSkippedPublication> skipped,
+            List<KitProblemSummary> problems,
+            List<CalendarFindingSummary> calendarFindings,
+            String approvalNote) {
+    }
+}

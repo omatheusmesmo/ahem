@@ -11,6 +11,15 @@ items:
         url: /docs/self-hosting/public-access/
   - title: Networks
     url: /docs/networks/
+    children:
+      - title: X
+        url: /docs/networks/x/
+      - title: LinkedIn
+        url: /docs/networks/linkedin/
+      - title: Instagram
+        url: /docs/networks/instagram/
+      - title: YouTube
+        url: /docs/networks/youtube/
   - title: Kit format
     url: /docs/kit-format/
   - title: CLI

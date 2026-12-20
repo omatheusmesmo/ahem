@@ -1,0 +1,135 @@
+---
+title: LinkedIn
+description: Developer app setup, separate Community Management app rules, document/video publishing, and compliance for LinkedIn.
+---
+
+Ahem publishes approved PDF document posts and native MP4 videos to your own LinkedIn member profile using the official versioned Posts, Documents, and Videos APIs.
+
+Facts in this guide were verified against the official LinkedIn / Microsoft Learn documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
+
+## What you need
+
+- A LinkedIn account and a **LinkedIn Page** to associate with the developer app.
+- A public HTTPS callback origin configured as `AHEM_PUBLIC_BASE_URL`.
+- Only if you want automated post analytics via the Community Management API (App B below): a registered legal organization, verified business email, website, privacy policy, and a LinkedIn Page whose super admin verifies the app.
+
+## Two separate apps (posting vs analytics)
+
+LinkedIn does **not** allow adding the Community Management API to an app that already holds other products. The access request option is grayed out on apps with existing products.
+
+- **App A (posting, required)**: uses self-serve products for connecting your profile and publishing posts.
+- **App B (analytics, optional)**: a dedicated second app holding only the Community Management API product. For a solo developer without a registered legal organization, **manual metrics entry is the normal path**.
+
+## Create App A (posting, required)
+
+1. Go to [LinkedIn Developer Apps](https://www.linkedin.com/developers/apps) and create a new app.
+2. Do not put "LinkedIn" or "Microsoft" in the app name. Associate the app with your LinkedIn Page.
+3. Under **Products**, request both self-serve products:
+   - **Sign In with LinkedIn using OpenID Connect**
+   - **Share on LinkedIn**
+4. Under **Auth**, add this **Authorized redirect URL**:
+
+   ```text
+   {AHEM_PUBLIC_BASE_URL}/oauth/callback/linkedin
+   ```
+
+   LinkedIn requires an absolute HTTPS URL with no `#` fragment.
+5. Do **not** add Community Management to this app.
+6. Copy the **Client ID** and **Client Secret** into `deploy/.env`.
+
+### First-connection check (unconfirmed in official docs)
+
+LinkedIn's Documents and Videos API pages list the `w_member_social` permission without explicitly naming the Share on LinkedIn product, and the older Share on LinkedIn page only documents `/v2/ugcPosts` and `/v2/assets`. Before relying on App A in production, run one live test with a throwaway PDF to verify that your Share on LinkedIn app can call `POST https://api.linkedin.com/rest/documents?action=initializeUpload` and that `urn:li:person:{sub}` (from `/v2/userinfo`) is accepted as the document owner and post author.
+
+## Optional: App B (Community Management API for analytics)
+
+The `r_member_postAnalytics` permission belongs solely to the **Community Management API** product ([Increasing Access](https://learn.microsoft.com/en-us/linkedin/marketing/getting-access), [App Review](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review)). Only apply if all of these apply:
+
+- You have a registered legal organization (legal name, registered address, website, privacy policy).
+- You have a verified business email (personal email addresses fail vetting).
+- A super admin of the organization's LinkedIn Page can verify the app.
+
+Create a **brand-new** developer app with no other products and request **Community Management API (Development tier)**. Note that a rejected request cannot be resubmitted on the same app.
+
+Development tier limits (confirmed in ADR 0001):
+
+- 500 API calls per app per 24 hours.
+- 100 API calls per member per 24 hours.
+- No `BATCH_GET` calls and no push notifications for social actions.
+- The integration must be completed within 12 months of provisioning.
+
+Standard tier requires a separate request with screen recordings of each use case, test credentials, and a valid privacy policy.
+
+## Scopes
+
+Default scopes requested by Ahem (`AHEM_NETWORKS_LINKEDIN_SCOPES`):
+
+- `openid`
+- `profile`
+- `w_member_social`
+
+Changing `AHEM_NETWORKS_LINKEDIN_SCOPES` invalidates previously issued tokens and forces you to reconnect.
+
+## Environment variables
+
+```dotenv
+AHEM_NETWORKS_LINKEDIN_ENABLED=true
+AHEM_NETWORKS_LINKEDIN_CLIENT_ID=<your-client-id>
+AHEM_NETWORKS_LINKEDIN_CLIENT_SECRET=<your-client-secret>
+```
+
+Optional overrides (add them to `deploy/compose.yaml` if overriding defaults):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | `Linkedin-Version` header sent on versioned `/rest/*` calls. Version `202601` sunsets on 2027-01-15. |
+| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | Space-separated OAuth scopes requested during connect. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative per-account daily post cap enforced locally by Ahem. |
+
+Every versioned call also sends `X-Restli-Protocol-Version: 2.0.0`.
+
+## Document and video publishing
+
+- **Documents** (`LINKEDIN_DOCUMENT`): initializes upload via `POST /rest/documents?action=initializeUpload`, uploads the PDF to the returned `uploadUrl`, and posts via `POST /rest/posts` with escaped commentary (reserved characters `| { } @ [ ] ( ) < > # \ * _ ~`). Document limits: up to **100 MB** and **300 pages** (PDF, PPT, PPTX, DOC, DOCX; Ahem publishes PDFs).
+- **Videos** (`LINKEDIN_VIDEO`): initializes upload via `POST /rest/videos?action=initializeUpload`, streams parts to the returned upload URLs, finalizes with the part `ETag` values, polls until `AVAILABLE`, and creates the post via `POST /rest/posts`. Documented MP4 limits: 3 seconds to 30 minutes, 75 KB to 500 MB (4 MB parts).
+- Post IDs are read from the `x-restli-id` response header (`urn:li:share:...` or `urn:li:ugcPost:...`).
+
+## What works without review
+
+Both **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn** are open self-serve products under LinkedIn API Terms Sec 1.4 (`< 100,000` lifetime users, `< 100,000` daily calls, not advertising). No vetting is required for App A.
+
+Suggested use-case description (from ADR 0002):
+
+> Ahem is a private, self-hosted personal publishing workspace for my own LinkedIn account (`w_member_social`, `openid`, `profile`). I author my own PDF document posts and native videos locally, explicitly review and approve every post and schedule slot in the UI, and Ahem submits only my approved posts via the official versioned Posts, Documents and Videos APIs. No automated engagement, scraping, third-party onboarding, or unattended bot posting is performed.
+
+## Token lifetime and re-authorization
+
+- Self-serve LinkedIn apps issue access tokens that last **60 days** (`expires_in` 5,184,000 seconds) with **no refresh token**.
+- Authorization codes live 30 minutes.
+- Ahem models LinkedIn as `reauthOnly` with a 7-day warning window before expiry (`GET /api/v1/accounts/health`). Reconnect before day 60; if you are logged in to `linkedin.com` and the previous token has not expired, LinkedIn skips the consent screen.
+- Requesting a different scope than before invalidates earlier access tokens.
+
+## Rate limits and daily caps
+
+- Daily application and per-member quotas reset at **midnight UTC** ([Rate Limiting](https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/rate-limits)).
+- LinkedIn does not publish global static per-endpoint numbers. Check your app's **Analytics** tab in the Developer Portal after creation. Developer Admins receive an email warning at **75%** of daily quota.
+- Ahem enforces a conservative default cap of **5 posts per day** per LinkedIn account (`AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN`).
+
+## Compliance rules (ADR 0002)
+
+- **Mandatory human approval**: LinkedIn API Terms Sec 1.4 allows self-serve publishing tools while Sec 3.1.26 and User Agreement Sec 8.2 forbid unattended automated posting bots. To satisfy both, **setting `AHEM_APPROVAL_REQUIRED=false` never bypasses approval for LinkedIn**. Both `PublicationDispatcher` and `PublicationStepTransactions` enforce `APPROVED` status unconditionally for LinkedIn.
+- **No engagement automation**: no automated likes, comments, reshares, invites, or engagement pods.
+- **Profile data refresh**: LinkedIn API Terms Sec 4.3 restricts refreshing `userinfo` to active user sessions, not unattended background cron jobs.
+- **Disconnect purge**: `DELETE /api/v1/accounts/{id}` immediately deletes stored LinkedIn tokens and profile data.
+- **AI and sponsorship disclosure**: LinkedIn's Posts API has no confirmed AI-disclosure boolean field. If a post depicts synthetic/manipulated media or is sponsored, include a clear disclosure in the post text.
+- **Security incidents**: LinkedIn API Terms Sec 7.1.d requires reporting any security incident affecting LinkedIn data within **24 hours** to `security@linkedin.com`.
+- **Branding**: do not include "LinkedIn" or "Microsoft" in your app name or external branding without prior written approval.
+
+## Common errors and what Ahem shows
+
+| HTTP / error | Cause | Ahem behavior |
+| --- | --- | --- |
+| `401` | Token expired (60 days), revoked, or invalidated by a scope change. | Marked `NeedsAttention` (`LinkedIn access token is not valid; reconnect the account`). |
+| `429` or `5xx` | Daily/member rate limit hit or transient server error. | `Retryable`, honoring `retry-after` (seconds or timestamp), falling back to 1 minute. |
+| `400` or `422` | Invalid commentary, media format, URN mismatch, or API version issue. | Marked `Fatal` with LinkedIn's `message` or `errorDetail`. |
+| Other `4xx` | Missing product permission (for example calling `/rest/documents` without access) or policy rejection. | Marked `Fatal` (never retried). |

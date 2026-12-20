@@ -1,20 +1,48 @@
 package dev.omatheusmesmo.ahem.cli;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Arrays;
+
+import org.aesh.AeshConsoleRunner;
+import org.aesh.AeshRuntimeRunner;
+import org.aesh.AeshRuntimeRunner.AnsiMode;
+import org.aesh.AeshRuntimeRunner.UsageErrorMode;
+import org.aesh.command.settings.SettingsBuilder;
+
+import dev.omatheusmesmo.ahem.cli.command.AhemRootCommand;
+import dev.omatheusmesmo.ahem.cli.command.AuthCommand;
+import dev.omatheusmesmo.ahem.cli.command.CompletionCommand;
+import dev.omatheusmesmo.ahem.cli.command.InfoCommand;
+import dev.omatheusmesmo.ahem.cli.command.VersionCommand;
 import io.quarkus.runtime.QuarkusApplication;
 import io.quarkus.runtime.annotations.QuarkusMain;
 
 @QuarkusMain
 public class AhemCli implements QuarkusApplication {
 
-    private final CliConfig config;
+    private final SettingsStore store;
 
-    public AhemCli(CliConfig config) {
-        this.config = config;
+    public AhemCli(SettingsStore store) {
+        this.store = store;
     }
 
     @Override
-    public int run(String... args) {
-        System.out.println(config.version());
+    public int run(String... args) throws IOException {
+        if (args.length == 0 && System.console() != null && System.console().isTerminal()) {
+            return interactive();
+        }
+        AnsiMode ansi = Arrays.asList(args).contains("--no-color") ? AnsiMode.OFF : AnsiMode.AUTO;
+        return AeshRuntimeRunner.builder().command(AhemRootCommand.class).args(args).ansiMode(ansi)
+                .usageErrorMode(UsageErrorMode.HINT_ONLY).execute().getExitCode();
+    }
+
+    private int interactive() throws IOException {
+        Files.createDirectories(store.historyFile().getParent());
+        AeshConsoleRunner.builder().commands(VersionCommand.class, InfoCommand.class, AuthCommand.class,
+                CompletionCommand.class).settings(
+                        SettingsBuilder.builder().historyFile(store.historyFile().toFile()).build())
+                .prompt("ahem> ").addExitCommand().start();
         return 0;
     }
 }

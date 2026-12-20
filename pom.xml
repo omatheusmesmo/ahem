@@ -42,6 +42,8 @@
         <impsort-plugin.version>1.13.0</impsort-plugin.version>
         <javaparser-core.version>3.28.2</javaparser-core.version>
         <quarkus-wiremock.version>2.0.0</quarkus-wiremock.version>
+        <aesh.version>3.19.3</aesh.version>
+        <jjq.version>0.3.0</jjq.version>
 
         <skipITs>false</skipITs>
     </properties>

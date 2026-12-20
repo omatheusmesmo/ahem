@@ -1,0 +1,252 @@
+package dev.omatheusmesmo.ahem.cli.command;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import org.aesh.command.CommandDefinition;
+import org.aesh.command.option.Argument;
+import org.aesh.command.option.Mixin;
+import org.aesh.command.option.Option;
+
+import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
+import dev.omatheusmesmo.ahem.api.KitAccountRequest;
+import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
+import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
+import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
+import dev.omatheusmesmo.ahem.api.KitImportRequest;
+import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.KitImportSkippedResult;
+import dev.omatheusmesmo.ahem.api.KitItemRequest;
+import dev.omatheusmesmo.ahem.api.KitMediaRequest;
+import dev.omatheusmesmo.ahem.api.KitPostRequest;
+import dev.omatheusmesmo.ahem.api.KitPublicationRequest;
+import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
+import dev.omatheusmesmo.ahem.api.KitSeriesRequest;
+import dev.omatheusmesmo.ahem.cli.CliException;
+import dev.omatheusmesmo.ahem.cli.Session;
+import dev.omatheusmesmo.ahem.kit.KitDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitItemDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitMediaRef;
+import dev.omatheusmesmo.ahem.kit.KitPostDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitPublicationDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitScanResult;
+import dev.omatheusmesmo.ahem.kit.KitScanner;
+import dev.omatheusmesmo.ahem.kit.KitSeriesDescriptor;
+
+@CommandDefinition(name = "import", description = "Import a local kit into the server")
+public class KitImportCommand extends AhemCommand {
+
+    @Mixin
+    GlobalOptions options;
+
+    @Argument(description = "Directory of the kit to import")
+    String directory;
+
+    @Option(name = "start", description = "Start date of the import (yyyy-MM-dd)")
+    String start;
+
+    @Option(name = "dry-run", hasValue = false, description = "Let the server validate the kit without importing")
+    boolean dryRun;
+
+    @Option(name = "ai-generated", hasValue = false, description = "Mark every imported element as AI generated")
+    boolean aiGenerated;
+
+    @Override
+    protected GlobalOptions options() {
+        return options;
+    }
+
+    @Override
+    protected void run(Session session) throws CliException {
+        Path root = Path.of(requireDirectory());
+        LocalDate startDate = start == null || start.isBlank() ? null : parseDate(start);
+
+        KitScanResult scan;
+        try {
+            scan = KitScanner.scan(root);
+        } catch (IOException e) {
+            throw CliException.usage("Cannot scan kit: " + e.getMessage());
+        }
+        KitDescriptor descriptor = scan.descriptor();
+        KitDescriptorRequest request = toRequest(descriptor, aiGenerated);
+
+        if (dryRun) {
+            KitImportResponse response = session.api().call(session.settings(), (api, auth) -> api.importPath(
+                    auth,
+                    new KitImportPathRequest(root.toString(), startDate, true, aiGenerated),
+                    true));
+            printResponse(session, response);
+            return;
+        }
+
+        Map<String, Path> files = mediaFiles(root, descriptor);
+        Set<String> known = knownHashes(session, files.keySet());
+        int uploaded = 0;
+        for (Map.Entry<String, Path> entry : files.entrySet()) {
+            if (known.contains(entry.getKey())) {
+                continue;
+            }
+            Path file = entry.getValue();
+            session.api().call(session.settings(), (api, auth) -> api.upload(auth, file.toFile()));
+            uploaded++;
+            if (System.console() != null) {
+                System.err.println("uploaded " + uploaded + "/" + files.size() + " files");
+            }
+        }
+
+        KitImportResponse response = session.api().call(session.settings(), (api, auth) -> api.importKit(auth,
+                new KitImportRequest(request, startDate, false, aiGenerated)));
+        printResponse(session, response);
+    }
+
+    private String requireDirectory() throws CliException {
+        if (directory == null || directory.isBlank()) {
+            throw CliException.usage("Pass the kit directory");
+        }
+        return directory.strip();
+    }
+
+    private static LocalDate parseDate(String value) throws CliException {
+        try {
+            return LocalDate.parse(value.strip());
+        } catch (DateTimeParseException e) {
+            throw CliException.usage("--start must be an ISO date (yyyy-MM-dd)");
+        }
+    }
+
+    private static KitDescriptorRequest toRequest(KitDescriptor descriptor, boolean aiGenerated) {
+        KitSeriesDescriptor series = descriptor.series();
+        Boolean seriesAi = aiGenerated ? Boolean.TRUE : series.aiGenerated();
+        KitSeriesRequest seriesRequest = new KitSeriesRequest(series.slug(), series.title(), series.timezone(),
+                seriesAi);
+        List<KitPostRequest> posts = descriptor.posts().stream().map(post -> toPost(post, aiGenerated)).toList();
+        List<KitAccountRequest> accounts = descriptor.accounts().stream()
+                .map(account -> new KitAccountRequest(account.network(), account.handle()))
+                .toList();
+        return new KitDescriptorRequest(seriesRequest, posts, accounts);
+    }
+
+    private static KitPostRequest toPost(KitPostDescriptor post, boolean aiGenerated) {
+        Boolean postAi = aiGenerated ? Boolean.TRUE : post.aiGenerated();
+        List<KitPublicationRequest> publications = post.publications().stream()
+                .map(publication -> toPublication(publication, aiGenerated))
+                .toList();
+        return new KitPostRequest(post.kitFolder(), post.ordinal(), post.slug(), post.title(), post.plannedDate(),
+                postAi, publications);
+    }
+
+    private static KitPublicationRequest toPublication(KitPublicationDescriptor publication, boolean aiGenerated) {
+        Boolean publicationAi = aiGenerated ? Boolean.TRUE : publication.aiGenerated();
+        List<KitItemRequest> items = publication.items().stream().map(KitImportCommand::toItem).toList();
+        return new KitPublicationRequest(publication.kitFolder(), publication.format().name(),
+                publication.scheduledTime(), publicationAi, items);
+    }
+
+    private static KitItemRequest toItem(KitItemDescriptor item) {
+        List<KitMediaRequest> media = item.media().stream()
+                .map(reference -> new KitMediaRequest(reference.sha256(), reference.relativePath(),
+                        reference.fileName()))
+                .toList();
+        return new KitItemRequest(item.position(), item.title(), item.text(), media);
+    }
+
+    private static Map<String, Path> mediaFiles(Path root, KitDescriptor descriptor) {
+        Map<String, Path> files = new LinkedHashMap<>();
+        for (KitPostDescriptor post : descriptor.posts()) {
+            for (KitPublicationDescriptor publication : post.publications()) {
+                for (KitItemDescriptor item : publication.items()) {
+                    for (KitMediaRef reference : item.media()) {
+                        String hash = reference.sha256() == null ? null
+                                : reference.sha256().strip().toLowerCase(Locale.ROOT);
+                        if (hash == null || hash.isBlank() || reference.relativePath() == null) {
+                            continue;
+                        }
+                        files.putIfAbsent(hash, root.resolve(reference.relativePath()));
+                    }
+                }
+            }
+        }
+        return files;
+    }
+
+    private static Set<String> knownHashes(Session session, Set<String> hashes) throws CliException {
+        Set<String> known = new HashSet<>();
+        for (String hash : hashes) {
+            try {
+                session.api().call(session.settings(), (api, auth) -> api.findBySha256(auth, hash));
+                known.add(hash);
+            } catch (CliException e) {
+                if (e.status() != 404) {
+                    throw e;
+                }
+            }
+        }
+        return known;
+    }
+
+    private void printResponse(Session session, KitImportResponse response) throws CliException {
+        if (!options.table()) {
+            session.output().print(toMap(response));
+            return;
+        }
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("created", response.created().size());
+        fields.put("updated", response.updated().size());
+        fields.put("skipped", response.skipped().size());
+        fields.put("scanProblems", response.scanProblems().size());
+        fields.put("calendarFindings", response.calendarFindings().size());
+        session.output().print(fields);
+        for (KitScanProblemResponse problem : response.scanProblems()) {
+            System.out.println("problem  " + problem.kind() + "  " + problem.path() + "  " + problem.message());
+        }
+        for (CalendarFindingResponse finding : response.calendarFindings()) {
+            System.out.println("finding  " + finding.rule() + "  " + finding.date() + "  " + finding.message());
+        }
+    }
+
+    private static Map<String, Object> toMap(KitImportResponse response) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("created", response.created().stream().map(KitImportCommand::toPublicationResultMap).toList());
+        out.put("updated", response.updated().stream().map(KitImportCommand::toPublicationResultMap).toList());
+        out.put("skipped", response.skipped().stream().map(KitImportCommand::toSkippedMap).toList());
+        out.put("scanProblems", response.scanProblems().stream().map(KitImportCommand::toProblemMap).toList());
+        out.put("calendarFindings",
+                response.calendarFindings().stream().map(CalendarCommand::findingFields).toList());
+        return out;
+    }
+
+    private static Map<String, Object> toPublicationResultMap(KitImportPublicationResult result) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("publicationId", result.publicationId() == null ? null : result.publicationId().toString());
+        out.put("postKitFolder", result.postKitFolder());
+        out.put("publicationKitFolder", result.publicationKitFolder());
+        out.put("format", result.format());
+        out.put("aiGenerated", result.aiGenerated());
+        return out;
+    }
+
+    private static Map<String, Object> toSkippedMap(KitImportSkippedResult result) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("publicationId", result.publicationId() == null ? null : result.publicationId().toString());
+        out.put("postKitFolder", result.postKitFolder());
+        out.put("publicationKitFolder", result.publicationKitFolder());
+        out.put("reason", result.reason());
+        return out;
+    }
+
+    private static Map<String, Object> toProblemMap(KitScanProblemResponse problem) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("kind", problem.kind());
+        out.put("path", problem.path());
+        out.put("message", problem.message());
+        return out;
+    }
+}

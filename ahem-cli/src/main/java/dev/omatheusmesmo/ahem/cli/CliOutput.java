@@ -1,7 +1,10 @@
 package dev.omatheusmesmo.ahem.cli;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 
@@ -21,6 +24,27 @@ public class CliOutput {
         } else {
             System.out.println(mapper.toJson(fields));
         }
+    }
+
+    public void printList(List<Map<String, Object>> rows) {
+        if (table) {
+            if (rows.isEmpty()) {
+                System.out.println("(none)");
+                return;
+            }
+            List<String> keys = new ArrayList<>(rows.getFirst().keySet());
+            System.out.println(String.join("  ", keys));
+            for (Map<String, Object> row : rows) {
+                System.out.println(keys.stream().map(key -> String.valueOf(row.get(key)))
+                        .collect(Collectors.joining("  ")));
+            }
+        } else {
+            System.out.println(mapper.toJson(rows));
+        }
+    }
+
+    public void printRaw(Object value) {
+        System.out.println(table ? String.valueOf(value) : mapper.toJson(value));
     }
 
     public void error(CliException e) {

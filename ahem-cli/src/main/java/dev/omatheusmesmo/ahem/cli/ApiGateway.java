@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.cli;
 
 import java.net.URI;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -27,6 +28,13 @@ public class ApiGateway {
         } finally {
             close(api);
         }
+    }
+
+    public void callVoid(Settings settings, BiConsumer<AhemApi, String> request) throws CliException {
+        call(settings, (api, authorization) -> {
+            request.accept(api, authorization);
+            return null;
+        });
     }
 
     private static CliException fromResponse(WebApplicationException e) {

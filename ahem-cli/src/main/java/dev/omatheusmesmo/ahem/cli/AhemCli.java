@@ -10,10 +10,17 @@ import org.aesh.AeshRuntimeRunner.AnsiMode;
 import org.aesh.AeshRuntimeRunner.UsageErrorMode;
 import org.aesh.command.settings.SettingsBuilder;
 
+import dev.omatheusmesmo.ahem.cli.command.AccountsCommand;
 import dev.omatheusmesmo.ahem.cli.command.AhemRootCommand;
 import dev.omatheusmesmo.ahem.cli.command.AuthCommand;
+import dev.omatheusmesmo.ahem.cli.command.CalendarCommand;
 import dev.omatheusmesmo.ahem.cli.command.CompletionCommand;
 import dev.omatheusmesmo.ahem.cli.command.InfoCommand;
+import dev.omatheusmesmo.ahem.cli.command.KeysCommand;
+import dev.omatheusmesmo.ahem.cli.command.KitCommand;
+import dev.omatheusmesmo.ahem.cli.command.MediaCommand;
+import dev.omatheusmesmo.ahem.cli.command.PubCommand;
+import dev.omatheusmesmo.ahem.cli.command.SeriesCommand;
 import dev.omatheusmesmo.ahem.cli.command.VersionCommand;
 import io.quarkus.runtime.QuarkusApplication;
 import io.quarkus.runtime.annotations.QuarkusMain;
@@ -40,7 +47,8 @@ public class AhemCli implements QuarkusApplication {
     private int interactive() throws IOException {
         Files.createDirectories(store.historyFile().getParent());
         AeshConsoleRunner.builder().commands(VersionCommand.class, InfoCommand.class, AuthCommand.class,
-                CompletionCommand.class).settings(
+                AccountsCommand.class, MediaCommand.class, SeriesCommand.class, PubCommand.class,
+                CalendarCommand.class, KitCommand.class, KeysCommand.class, CompletionCommand.class).settings(
                         SettingsBuilder.builder().historyFile(store.historyFile().toFile()).build())
                 .prompt("ahem> ").addExitCommand().start();
         return 0;

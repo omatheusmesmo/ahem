@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Ahem is a self-hosted social publishing service for your own accounts. One core, four front doors: a REST API, an MCP server, a web UI and a CLI. It targets Quarkus 4 and Java 25, and is built to run as a GraalVM (Mandrel) native executable in a small container on `linux/arm64` (a home lab Orange Pi 5 with 8 GB of RAM is the reference) and `linux/amd64`.
+Ahem is a self-hosted social publishing service for your own accounts, built for both humans and agents. One core, four front doors: a web UI and a CLI for drafting, scheduling, reviewing and publishing directly, plus a REST API and an MCP server so agents can draft and schedule while humans keep final approval. It targets Quarkus 4 and Java 25, and is built to run as a GraalVM (Mandrel) native executable in a small container on `linux/arm64` (a home lab Orange Pi 5 with 8 GB of RAM is the reference) and `linux/amd64`.
 
 ## Modules
 

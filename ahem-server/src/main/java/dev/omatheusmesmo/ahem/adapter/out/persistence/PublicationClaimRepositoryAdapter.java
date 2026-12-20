@@ -31,8 +31,8 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
               )
               and (
                   (p.status = 'APPROVED' and p.scheduled_at <= :now)
-                  or (:includeScheduled = true and p.status = 'SCHEDULED'
-                      and p.network <> 'LINKEDIN' and p.scheduled_at <= :now)
+                  or (:includeUnapproved = true and p.status = 'SCHEDULED'
+                      and p.network not in ('LINKEDIN', 'INSTAGRAM') and p.scheduled_at <= :now)
                   or (
                       p.status = 'PUBLISHING'
                       and exists (
@@ -62,7 +62,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
 
     @Override
     @Transactional
-    public List<UUID> claimDuePublications(Instant now, boolean includeScheduledNonLinkedIn, String workerId,
+    public List<UUID> claimDuePublications(Instant now, boolean includeScheduledWithoutApproval, String workerId,
             Instant leaseUntil, int limit) {
         if (limit <= 0) {
             return List.of();
@@ -70,7 +70,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
         @SuppressWarnings("unchecked")
         List<Object[]> rows = entityManager.createNativeQuery(CLAIM_SQL)
                 .setParameter("now", now)
-                .setParameter("includeScheduled", includeScheduledNonLinkedIn)
+                .setParameter("includeUnapproved", includeScheduledWithoutApproval)
                 .setMaxResults(Math.max(limit * 4, limit))
                 .getResultList();
 

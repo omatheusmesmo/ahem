@@ -470,6 +470,53 @@ class PublicationResourceTest {
         }
     }
 
+    @Test
+    void instagramCaptionRejectsMoreThanThirtyHashtags() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        UUID imageId = uploadMedia("slide.png", "image/png", MediaFixtures.png(1080, 1080, uniqueTail()));
+        try (Connection db = database()) {
+            insertAccount(db, accountId, "INSTAGRAM");
+        }
+
+        try {
+            Map<String, Object> media = Map.of(
+                    "mediaAssetId", imageId,
+                    "position", 0,
+                    "role", "PRIMARY");
+            Map<String, Object> item = Map.of(
+                    "position", 0,
+                    "text", "#tag ".repeat(30),
+                    "media", List.of(media));
+
+            ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                    .contentType(ContentType.JSON)
+                    .body(Map.of(
+                            "accountId", accountId,
+                            "format", "INSTAGRAM_CAROUSEL",
+                            "items", List.of(item)))
+                    .when().post("/api/v1/publications")
+                    .then()
+                    .statusCode(201);
+
+            Map<String, Object> invalidItem = Map.of(
+                    "position", 0,
+                    "text", "#tag ".repeat(31),
+                    "media", List.of(media));
+            ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                    .contentType(ContentType.JSON)
+                    .body(Map.of(
+                            "accountId", accountId,
+                            "format", "INSTAGRAM_CAROUSEL",
+                            "items", List.of(invalidItem)))
+                    .when().post("/api/v1/publications")
+                    .then()
+                    .statusCode(422)
+                    .contentType("application/problem+json");
+        } finally {
+            deleteAccountAndMedia(accountId, imageId);
+        }
+    }
+
     private static UUID createDraftX(String key, UUID postId, UUID accountId, String text, UUID mediaId) {
         Map<String, Object> item = mediaId == null
                 ? Map.of("position", 0, "text", text)

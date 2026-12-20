@@ -32,7 +32,7 @@ public final class MediaConstraintPolicy {
         map.put(PublicationFormat.LINKEDIN_VIDEO, new MediaConstraints(
                 512 * MB, Set.of("video/mp4", "image/png", "image/jpeg"), null, null, 3_000L, 600_000L, 2));
         map.put(PublicationFormat.INSTAGRAM_CAROUSEL, new MediaConstraints(
-                30 * MB, Set.of("image/png", "image/jpeg"), 0.8, 1.91, null, null, 10));
+                30 * MB, Set.of("image/png", "image/jpeg"), 0.8, 1.91, null, null, 10, 2200, 30));
         map.put(PublicationFormat.INSTAGRAM_REEL, new MediaConstraints(
                 300 * MB, Set.of("video/mp4", "image/png", "image/jpeg"), 0.5, 1.0, 3_000L, 90_000L, 2));
         map.put(PublicationFormat.YOUTUBE_SHORT, new MediaConstraints(

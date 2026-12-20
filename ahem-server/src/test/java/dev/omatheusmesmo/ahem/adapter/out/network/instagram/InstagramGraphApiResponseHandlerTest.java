@@ -48,6 +48,16 @@ class InstagramGraphApiResponseHandlerTest {
     }
 
     @Test
+    void serverErrorsAreRetryableAndHonourRetryAfter() {
+        Response response = Response.status(503).entity("temporarily unavailable")
+                .header("Retry-After", "15").build();
+        StepResult result = handler.toStepResult(new WebApplicationException(response));
+
+        StepResult.Retryable retryable = assertInstanceOf(StepResult.Retryable.class, result);
+        assertEquals(Duration.ofSeconds(15), retryable.retryAfter());
+    }
+
+    @Test
     void permissionErrorsNeedAttention() {
         for (int code : new int[] { 10, 200, 299 }) {
             StepResult result = handler.toStepResult(graphError(403, code, 33, "permission denied", null));

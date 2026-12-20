@@ -69,7 +69,8 @@ class PublicationStepTransactions {
         List<PublicationStatusChanged> transitions = new ArrayList<>();
 
         if (publication.status() == PublicationStatus.SCHEDULED) {
-            if (approvalConfig.required() || publication.network() == Network.LINKEDIN) {
+            if (approvalConfig.required() || publication.network() == Network.LINKEDIN
+                    || publication.network() == Network.INSTAGRAM) {
                 claims.releaseLease(publicationId);
                 return new PreparedRun(null, List.of(), List.of());
             }

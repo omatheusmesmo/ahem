@@ -23,7 +23,7 @@ Use **design 1: Instagram Login**.
 - Code exchange: form POST `https://api.instagram.com/oauth/access_token`, then `GET https://graph.instagram.com/access_token?grant_type=ig_exchange_token` for a long-lived token (about 60 days).
 - Refresh: `GET https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token`. The same long-lived token is stored as the access token and the refresh token. Refresh runs only when the token is at least 24 hours old and inside a 7 day window before expiry.
 - Identity: `GET /{version}/me?fields=user_id,username,account_type`. Personal accounts are rejected with instructions to switch to a professional account in the Instagram app.
-- Graph version: `ahem.networks.instagram.api-version`, default `v21.0`.
+- Graph version: `ahem.networks.instagram.api-version`, default `v27.0` as of 2026-12-19. The [Instagram Graph API media reference](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media) lists v27.0 as the latest version; the [general Graph API versions table](https://developers.facebook.com/docs/graph-api/changelog/versions) still lists v26.0, so recheck both before each release. Version v21.0 expires on 2027-01-21.
 - Account health reports `content_publishing_limit` (posts used in the quota window against the limit) and a hint about Meta's 28 day unused-permission rule.
 - Issue **#25 publishes Reels with `video_url`** through the public media gateway (#21). It does not send `upload_type=resumable` and does not call `rupload.facebook.com`.
 
@@ -36,7 +36,7 @@ If a live Reel test shows `video_url` fails for the file sizes Ahem sends, revis
 - The Meta app is an Instagram product with Instagram Login, not a Facebook Login product. No Facebook Page is required.
 - #25's upload step is a container create with `video_url`, then status polling, then media publish. The resumable session described in earlier notes does not apply.
 - Disconnect (`DELETE /api/v1/accounts/{id}`) already deletes vault credentials and the account row, which is the stored profile. Insights cached later (#30) must be deleted on the same path.
-- Graph calls stay on `graph.instagram.com` at the configured version. One error mapper turns token errors (code 190) into a reconnect result, rate limits (codes 4, 17, 32, 613) into `Retryable`, permission errors (code 10 and 200-299) into `NeedsAttention`, and every other Graph error into `Fatal`.
+- Graph calls stay on `graph.instagram.com` at the configured version. One error mapper turns token errors (code 190) into a reconnect result, rate limits (codes 4, 17, 32, 613) and HTTP 429/5xx responses into `Retryable` while honoring `Retry-After`, permission errors (code 10 and 200-299) into `NeedsAttention`, and other Graph errors into `Fatal`.
 
 ## Alternatives considered
 

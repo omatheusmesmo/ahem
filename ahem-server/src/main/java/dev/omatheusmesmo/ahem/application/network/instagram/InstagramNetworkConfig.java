@@ -6,7 +6,7 @@ import io.smallrye.config.WithDefault;
 @ConfigMapping(prefix = "ahem.networks.instagram")
 public interface InstagramNetworkConfig {
 
-    @WithDefault("v21.0")
+    @WithDefault("v27.0")
     String apiVersion();
 
     @WithDefault("instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights")

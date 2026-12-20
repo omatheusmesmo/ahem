@@ -59,8 +59,8 @@ public class PublicationDispatcher {
     public int dispatchDue(String workerId) {
         Instant now = clock.instant();
         Instant leaseUntil = now.plus(schedulerConfig.leaseDuration());
-        boolean includeScheduledNonLinkedIn = !approvalConfig.required();
-        List<UUID> claimed = claimRepository.claimDuePublications(now, includeScheduledNonLinkedIn, workerId,
+        boolean includeScheduledWithoutApproval = !approvalConfig.required();
+        List<UUID> claimed = claimRepository.claimDuePublications(now, includeScheduledWithoutApproval, workerId,
                 leaseUntil, schedulerConfig.batchSize());
         if (claimed.isEmpty()) {
             return 0;
@@ -110,6 +110,6 @@ public class PublicationDispatcher {
     }
 
     public boolean allowsUnapprovedExecution(Network network) {
-        return !approvalConfig.required() && network != Network.LINKEDIN;
+        return !approvalConfig.required() && network != Network.LINKEDIN && network != Network.INSTAGRAM;
     }
 }

@@ -49,6 +49,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationDispatcher;
+import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
@@ -60,6 +61,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.restassured.response.Response;
@@ -96,6 +98,9 @@ abstract class InstagramCarouselPublisherTestSupport {
 
     @Inject
     InstagramCarouselPublisher publisher;
+
+    @Inject
+    ManualTasks manualTasks;
 
     @Inject
     MutableClock clock;
@@ -207,6 +212,20 @@ abstract class InstagramCarouselPublisherTestSupport {
         return List.copyOf(images);
     }
 
+    UUID uploadReelVideo() {
+        MediaService.UploadOutcome uploaded = mediaService.upload(
+                new ByteArrayInputStream(MediaFixtures.mp4Header(1080, 1920, 1000, 30_000)), "reel.mp4");
+        uploadedMedia.add(uploaded.asset().id());
+        return uploaded.asset().id();
+    }
+
+    UUID uploadReelCover() {
+        MediaService.UploadOutcome uploaded = mediaService.upload(
+                new ByteArrayInputStream(MediaFixtures.transparentPng(1080, 1920)), "reel-cover.png");
+        uploadedMedia.add(uploaded.asset().id());
+        return uploaded.asset().id();
+    }
+
     UUID createPublication(String caption, boolean aiGenerated, List<UUID> assets) {
         List<PublicationItemMedia> attachments = new ArrayList<>(assets.size());
         for (int i = 0; i < assets.size(); i++) {
@@ -221,6 +240,29 @@ abstract class InstagramCarouselPublisherTestSupport {
                 .transitionTo(PublicationStatus.APPROVED, T0);
         publications.save(publication);
         return id;
+    }
+
+    UUID createReelPublication(String caption, boolean aiGenerated, UUID videoId, UUID coverId) {
+        List<PublicationItemMedia> attachments = new ArrayList<>();
+        attachments.add(new PublicationItemMedia(videoId, 0, MediaRole.PRIMARY));
+        if (coverId != null) {
+            attachments.add(new PublicationItemMedia(coverId, 1, MediaRole.THUMBNAIL));
+        }
+        UUID id = UUID.randomUUID();
+        PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, null, caption, attachments);
+        Publication publication = Publication.draft(id, null, accountId, PublicationFormat.INSTAGRAM_REEL,
+                aiGenerated, List.of(item), T0)
+                .scheduledFor(T0, T0)
+                .transitionTo(PublicationStatus.SCHEDULED, T0)
+                .transitionTo(PublicationStatus.APPROVED, T0);
+        publications.save(publication);
+        return id;
+    }
+
+    long manualTaskCount(UUID publicationId) {
+        return ((Number) entityManager.createNativeQuery(
+                "select count(*) from manual_task where publication_id = :publicationId")
+                .setParameter("publicationId", publicationId).getSingleResult()).longValue();
     }
 
     void stubQuota(int used, int total) {

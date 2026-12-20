@@ -50,6 +50,65 @@ class MediaProbeTest {
         assertEquals(1080, result.width());
         assertEquals(1920, result.height());
         assertEquals(15_500L, result.durationMs());
+        assertEquals("H264", result.videoCodec());
+        assertEquals("AAC", result.audioCodec());
+        assertEquals(30.0, result.frameRate());
+        assertEquals(30.0, result.minFrameRate());
+        assertEquals(30.0, result.maxFrameRate());
+        assertEquals(48_000, result.audioSampleRate());
+        assertEquals(2, result.audioChannels());
+    }
+
+    @Test
+    void probesQuickTimeMovieContainer() throws Exception {
+        Path file = Files.write(tempDir.resolve("sample.mov"), MediaFixtures.movHeader(1080, 1920, 1000, 15_500));
+        MediaProbeResult result = MediaProbe.probe(file);
+
+        assertEquals("video/quicktime", result.contentType());
+        assertEquals(1080, result.width());
+        assertEquals(1920, result.height());
+        assertEquals(15_500L, result.durationMs());
+        assertEquals("H264", result.videoCodec());
+        assertEquals("AAC", result.audioCodec());
+        assertEquals(30.0, result.frameRate());
+        assertEquals(30.0, result.minFrameRate());
+        assertEquals(30.0, result.maxFrameRate());
+        assertEquals(48_000, result.audioSampleRate());
+        assertEquals(2, result.audioChannels());
+    }
+
+    @Test
+    void probesUnsupportedVideoAndAudioCodecsAndOutOfRangeFrameRate() throws Exception {
+        Path file = Files.write(tempDir.resolve("unsupported.mp4"),
+                MediaFixtures.mp4Header(1080, 1920, 1000, 15_500, "vp09", "alac", 22));
+        MediaProbeResult result = MediaProbe.probe(file);
+
+        assertEquals("UNSUPPORTED", result.videoCodec());
+        assertEquals("UNSUPPORTED", result.audioCodec());
+        assertEquals(22.0, result.frameRate());
+        assertEquals(22.0, result.minFrameRate());
+        assertEquals(22.0, result.maxFrameRate());
+    }
+
+    @Test
+    void probesFastAndSlowSegmentsInVariableFrameRateVideo() throws Exception {
+        Path file = Files.write(tempDir.resolve("variable-frame-rate.mp4"),
+                MediaFixtures.mp4HeaderWithVariableFrameRate(1080, 1920));
+        MediaProbeResult result = MediaProbe.probe(file);
+
+        assertEquals(28.4375, result.frameRate());
+        assertEquals(5.0, result.minFrameRate());
+        assertEquals(30.0, result.maxFrameRate());
+    }
+
+    @Test
+    void probesAudioSampleRateAndChannelsAboveReelLimits() throws Exception {
+        Path file = Files.write(tempDir.resolve("audio-limits.mp4"),
+                MediaFixtures.mp4Header(1080, 1920, 1000, 15_500, "avc1", "mp4a", 30, 48_001, 6));
+        MediaProbeResult result = MediaProbe.probe(file);
+
+        assertEquals(48_001, result.audioSampleRate());
+        assertEquals(6, result.audioChannels());
     }
 
     @Test

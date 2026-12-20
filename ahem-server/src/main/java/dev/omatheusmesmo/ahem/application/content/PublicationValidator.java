@@ -9,6 +9,7 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.media.InstagramImagePolicy;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -82,7 +83,7 @@ public class PublicationValidator {
             case LINKEDIN_DOCUMENT -> validateLinkedInDocument(items, primaryAssets);
             case LINKEDIN_VIDEO -> validateVideoFormat("LINKEDIN_VIDEO", items, LINKEDIN_MAX_TEXT, false, primaryAssets);
             case INSTAGRAM_CAROUSEL -> validateInstagramCarousel(items, primaryAssets, constraints);
-            case INSTAGRAM_REEL -> validateVideoFormat("INSTAGRAM_REEL", items, INSTAGRAM_MAX_TEXT, false, primaryAssets);
+            case INSTAGRAM_REEL -> validateInstagramReel(items, primaryAssets, constraints);
             case YOUTUBE_SHORT -> validateVideoFormat("YOUTUBE_SHORT", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
             case YOUTUBE_VIDEO -> validateVideoFormat("YOUTUBE_VIDEO", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
         }
@@ -132,6 +133,29 @@ public class PublicationValidator {
         }
     }
 
+    private void validateInstagramReel(List<PublicationItem> items, List<MediaAsset> primaryAssets,
+            MediaConstraints constraints) {
+        PublicationItem item = requireSingleItem("INSTAGRAM_REEL", items);
+        constraints.validateCaption(item.text());
+        if (primaryAssets.size() != 1 || !isInstagramVideo(primaryAssets.getFirst().contentType())) {
+            throw new DomainException("INSTAGRAM_REEL requires exactly one MP4 or MOV video attachment");
+        }
+        for (PublicationItemMedia attachment : item.media()) {
+            if (attachment.role() == MediaRole.THUMBNAIL) {
+                MediaAsset cover = mediaAssets.findById(attachment.mediaAssetId())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "There is no media asset " + attachment.mediaAssetId()));
+                if (!"image/png".equals(cover.contentType()) && !"image/jpeg".equals(cover.contentType())) {
+                    throw new DomainException("Instagram Reel covers must be PNG or JPEG images");
+                }
+                InstagramImagePolicy.validateReelCoverDimensions(cover.width(), cover.height());
+                if (cover.sizeBytes() > 8L * 1024 * 1024) {
+                    throw new DomainException("Instagram Reel covers must be no larger than 8 MiB");
+                }
+            }
+        }
+    }
+
     private void validateVideoFormat(String label, List<PublicationItem> items, int maxText, boolean requireTitle,
             List<MediaAsset> primaryAssets) {
         PublicationItem item = requireSingleItem(label, items);
@@ -153,6 +177,10 @@ public class PublicationValidator {
         if (videoCount != 1 || primaryAssets.size() != 1) {
             throw new DomainException(label + " requires exactly one primary video attachment");
         }
+    }
+
+    private static boolean isInstagramVideo(String contentType) {
+        return "video/mp4".equals(contentType) || "video/quicktime".equals(contentType);
     }
 
     private static PublicationItem requireSingleItem(String formatName, List<PublicationItem> items) {

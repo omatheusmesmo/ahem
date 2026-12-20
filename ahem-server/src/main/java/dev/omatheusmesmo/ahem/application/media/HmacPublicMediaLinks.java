@@ -153,7 +153,7 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         if (cleaned.length() > 200) {
             cleaned = cleaned.substring(cleaned.length() - 200);
         }
-        if ("jpeg".equals(variant)) {
+        if (isJpegVariant(variant)) {
             int dot = cleaned.lastIndexOf('.');
             String stem = dot > 0 ? cleaned.substring(0, dot) : cleaned;
             return stem + ".jpg";
@@ -162,9 +162,14 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
     }
 
     static String contentType(MediaAsset asset, String variant) {
-        if ("jpeg".equals(variant)) {
+        if (isJpegVariant(variant)) {
             return "image/jpeg";
         }
         return asset.contentType();
+    }
+
+    private static boolean isJpegVariant(String variant) {
+        return MediaVariantService.INSTAGRAM_JPEG_VARIANT.equals(variant)
+                || MediaVariantService.INSTAGRAM_REEL_COVER_JPEG_VARIANT.equals(variant);
     }
 }

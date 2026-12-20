@@ -173,6 +173,74 @@ class InstagramCarouselPublisherIT {
                 .withQueryParam("fields", equalTo("permalink")));
     }
 
+    @Test
+    void publishesSingleReelInPackagedApplication() throws Exception {
+        String instagramUserId = "ig-reel-" + UUID.randomUUID();
+        stubOAuth(instagramUserId);
+        String authorizationUrl = ApiKeys.asAdmin()
+                .when().post("/api/v1/accounts/connect/instagram")
+                .then().statusCode(200)
+                .extract().path("authorizationUrl");
+        Map<String, String> authorizationQuery = parseQuery(URI.create(authorizationUrl));
+
+        given()
+                .queryParam("code", "reel-auth-code")
+                .queryParam("state", authorizationQuery.get("state"))
+                .redirects().follow(false)
+                .when().get("/oauth/callback/instagram")
+                .then().statusCode(303);
+
+        String accountIdRaw = ApiKeys.withKey(ApiKeys.secretWith("reader"))
+                .queryParam("size", 100)
+                .when().get("/api/v1/accounts")
+                .then().statusCode(200)
+                .extract().path("find { it.externalId == '" + instagramUserId + "' }.id");
+        accountId = UUID.fromString(accountIdRaw);
+
+        UUID videoId = uploadVideo("reel.mp4", MediaFixtures.mp4Header(1080, 1920, 1000, 30_000));
+        stubGraphReelPublishing(instagramUserId);
+        publicationId = UUID.fromString(ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "accountId", accountId,
+                        "format", "INSTAGRAM_REEL",
+                        "items", List.of(Map.of(
+                                "position", 0,
+                                "text", "Native Reel integration",
+                                "media", List.of(Map.of(
+                                        "mediaAssetId", videoId,
+                                        "position", 0,
+                                        "role", "PRIMARY"))))))
+                .when().post("/api/v1/publications")
+                .then().statusCode(201)
+                .extract().path("id"));
+
+        ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                .contentType(ContentType.JSON)
+                .body(Map.of("scheduledAt", Instant.now().plus(Duration.ofHours(1)).toString()))
+                .when().post("/api/v1/publications/" + publicationId + "/schedule")
+                .then().statusCode(200);
+        ApiKeys.withKey(ApiKeys.secretWith("approver"))
+                .when().post("/api/v1/publications/" + publicationId + "/approve")
+                .then().statusCode(200);
+        makePublicationDue(publicationId);
+
+        String publishedResponse = awaitPublicationStatus(publicationId);
+        assertEquals("PUBLISHED", ApiKeys.withKey(ApiKeys.secretWith("reader"))
+                .when().get("/api/v1/publications/" + publicationId)
+                .then().statusCode(200)
+                .extract().path("status"), publishedResponse);
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
+                .withRequestBody(containing("media_type=REELS"))
+                .withRequestBody(containing("video_url="))
+                .withRequestBody(containing("share_to_feed=true"))
+                .withRequestBody(containing("thumb_offset=2500")));
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo(VERSION + "/reel-container"))
+                .withQueryParam("fields", equalTo("status_code,status")));
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media_publish"))
+                .withRequestBody(containing("creation_id=reel-container")));
+    }
+
     private void stubOAuth(String instagramUserId) {
         wiremock.register(post(urlEqualTo("/oauth/access_token"))
                 .willReturn(json("{\"access_token\":\"ig-short-lived\",\"user_id\":17841400000000000,"
@@ -224,9 +292,40 @@ class InstagramCarouselPublisherIT {
                 .willReturn(json("{\"permalink\":\"https://www.instagram.com/p/carousel-media/\"}")));
     }
 
+    private void stubGraphReelPublishing(String instagramUserId) {
+        wiremock.register(get(urlPathEqualTo(VERSION + "/" + instagramUserId + "/content_publishing_limit"))
+                .willReturn(json("{\"data\":[{\"quota_usage\":0,\"config\":{\"quota_total\":100,"
+                        + "\"quota_duration\":86400}}]}")));
+        wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
+                .withRequestBody(containing("media_type=REELS"))
+                .withRequestBody(containing("video_url="))
+                .willReturn(json("{\"id\":\"reel-container\"}")));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/reel-container"))
+                .withQueryParam("fields", equalTo("status_code,status"))
+                .willReturn(json("{\"status_code\":\"FINISHED\",\"status\":\"FINISHED\"}")));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
+                .willReturn(json("{\"data\":[]}")));
+        wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media_publish"))
+                .withRequestBody(containing("creation_id=reel-container"))
+                .willReturn(json("{\"id\":\"reel-media\"}")));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/reel-media"))
+                .withQueryParam("fields", equalTo("permalink"))
+                .willReturn(json("{\"permalink\":\"https://www.instagram.com/reel/reel-media/\"}")));
+    }
+
     private UUID uploadImage(String filename, byte[] image) {
         UUID id = UUID.fromString(ApiKeys.withKey(ApiKeys.secretWith("editor"))
                 .multiPart("file", filename, image, "image/png")
+                .when().post("/api/v1/media")
+                .then().statusCode(201)
+                .extract().path("id"));
+        mediaIds.add(id);
+        return id;
+    }
+
+    private UUID uploadVideo(String filename, byte[] video) {
+        UUID id = UUID.fromString(ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                .multiPart("file", filename, video, "video/mp4")
                 .when().post("/api/v1/media")
                 .then().statusCode(201)
                 .extract().path("id"));
@@ -294,6 +393,9 @@ class InstagramCarouselPublisherIT {
                     "dev.omatheusmesmo.ahem.support.FakeNonRefreshableOAuthProvider,dev.omatheusmesmo.ahem.support.FakeOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.x.XPublisher,dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInOAuthProvider",
                     "quarkus.scheduler.enabled", "true",
                     "ahem.scheduler.poll-interval", "200ms",
+                    "ahem.networks.instagram.reel-poll-interval", "1s",
+                    "ahem.networks.instagram.share-to-feed", "true",
+                    "ahem.networks.instagram.reel-thumb-offset-ms", "2500",
                     "ahem.public-base-url", "https://public.test");
         }
     }

@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import javax.imageio.ImageIO;
 
@@ -66,7 +67,51 @@ public final class MediaFixtures {
     }
 
     public static byte[] mp4Header(int width, int height, int timescale, int duration) {
-        byte[] ftyp = box("ftyp", new byte[] { 'i', 's', 'o', 'm', 0, 0, 2, 0, 'i', 's', 'o', 'm' });
+        return videoHeader("isom", width, height, timescale, duration);
+    }
+
+    public static byte[] mp4Header(int width, int height, int timescale, int duration,
+            String videoCodec, String audioCodec, int frameRate) {
+        return mp4Header(width, height, timescale, duration, videoCodec, audioCodec, frameRate, 48_000, 2);
+    }
+
+    public static byte[] mp4Header(int width, int height, int timescale, int duration, String videoCodec,
+            String audioCodec, int frameRate, int audioSampleRate, int audioChannels) {
+        return videoHeader("isom", width, height, timescale, duration, videoCodec, audioCodec, frameRate,
+                audioSampleRate, audioChannels);
+    }
+
+    public static byte[] mp4HeaderWithVariableFrameRate(int width, int height) {
+        return videoHeader("isom", width, height, 1000, 3200, "avc1", "mp4a", 30, 48_000, 2,
+                new int[] { 90, 1 }, new int[] { 1000, 6000 });
+    }
+
+    public static byte[] movHeader(int width, int height, int timescale, int duration) {
+        return videoHeader("qt  ", width, height, timescale, duration);
+    }
+
+    private static byte[] videoHeader(String brand, int width, int height, int timescale, int duration) {
+        return videoHeader(brand, width, height, timescale, duration, "avc1", "mp4a", 30);
+    }
+
+    private static byte[] videoHeader(String brand, int width, int height, int timescale, int duration,
+            String videoCodec, String audioCodec, int frameRate) {
+        return videoHeader(brand, width, height, timescale, duration, videoCodec, audioCodec, frameRate, 48_000, 2);
+    }
+
+    private static byte[] videoHeader(String brand, int width, int height, int timescale, int duration,
+            String videoCodec, String audioCodec, int frameRate, int audioSampleRate, int audioChannels) {
+        double durationSeconds = (double) duration / timescale;
+        int samples = Math.max(1, (int) Math.round(durationSeconds * frameRate));
+        return videoHeader(brand, width, height, timescale, duration, videoCodec, audioCodec, frameRate,
+                audioSampleRate, audioChannels, new int[] { samples }, new int[] { 1000 });
+    }
+
+    private static byte[] videoHeader(String brand, int width, int height, int timescale, int duration,
+            String videoCodec, String audioCodec, int frameRate, int audioSampleRate, int audioChannels,
+            int[] sampleCounts, int[] sampleDeltas) {
+        byte[] ftyp = box("ftyp", new byte[] { (byte) brand.charAt(0), (byte) brand.charAt(1),
+                (byte) brand.charAt(2), (byte) brand.charAt(3), 0, 0, 2, 0, 'i', 's', 'o', 'm' });
 
         ByteBuffer mvhdBody = ByteBuffer.allocate(100);
         mvhdBody.putInt(0);
@@ -76,17 +121,92 @@ public final class MediaFixtures {
         mvhdBody.putInt(duration);
         byte[] mvhd = box("mvhd", mvhdBody.array());
 
+        int samples = Arrays.stream(sampleCounts).sum();
+        int videoDuration = 0;
+        for (int index = 0; index < sampleCounts.length; index++) {
+            videoDuration += sampleCounts[index] * sampleDeltas[index];
+        }
+        int trackTimescale = frameRate * 1000;
+        byte[] videoStsd = sampleDescription("vide", videoCodec);
+        byte[] videoStts = sampleTiming(sampleCounts, sampleDeltas);
+        byte[] videoTrack = track("vide", width, height, trackTimescale, videoDuration,
+                concat(videoStsd, videoStts));
+        byte[] audioStsd = sampleDescription("soun", audioCodec, audioSampleRate, audioChannels);
+        byte[] audioTrack = track("soun", 0, 0, 48_000,
+                (int) Math.round((double) videoDuration / trackTimescale * 48_000), audioStsd);
+
+        byte[] moovPayload = concat(concat(mvhd, videoTrack), audioTrack);
+        byte[] moov = box("moov", moovPayload);
+        return concat(ftyp, moov);
+    }
+
+    private static byte[] track(String handler, int width, int height, int timescale, int duration, byte[] sampleTable) {
         ByteBuffer tkhdBody = ByteBuffer.allocate(84);
         tkhdBody.putInt(0);
         tkhdBody.position(76);
         tkhdBody.putInt(width << 16);
         tkhdBody.putInt(height << 16);
         byte[] tkhd = box("tkhd", tkhdBody.array());
-        byte[] trak = box("trak", tkhd);
 
-        byte[] moovPayload = concat(mvhd, trak);
-        byte[] moov = box("moov", moovPayload);
-        return concat(ftyp, moov);
+        ByteBuffer mdhdBody = ByteBuffer.allocate(24);
+        mdhdBody.putInt(0);
+        mdhdBody.putInt(0);
+        mdhdBody.putInt(0);
+        mdhdBody.putInt(timescale);
+        mdhdBody.putInt(duration);
+        mdhdBody.putShort((short) 0);
+        mdhdBody.putShort((short) 0);
+        byte[] mdhd = box("mdhd", mdhdBody.array());
+        ByteBuffer hdlrBody = ByteBuffer.allocate(12);
+        hdlrBody.putInt(0);
+        hdlrBody.putInt(0);
+        hdlrBody.put(handler.getBytes(StandardCharsets.US_ASCII));
+        byte[] hdlr = box("hdlr", hdlrBody.array());
+        byte[] minf = box("minf", box("stbl", sampleTable));
+        byte[] mdia = box("mdia", concat(concat(mdhd, hdlr), minf));
+        return box("trak", concat(tkhd, mdia));
+    }
+
+    private static byte[] sampleDescription(String handler, String codec) {
+        return sampleDescription(handler, codec, 48_000, 2);
+    }
+
+    private static byte[] sampleDescription(String handler, String codec, int audioSampleRate, int audioChannels) {
+        ByteBuffer stsdHeader = ByteBuffer.allocate(8);
+        stsdHeader.putInt(0);
+        stsdHeader.putInt(1);
+        byte[] sampleEntry;
+        if ("vide".equals(handler)) {
+            sampleEntry = box(codec, new byte[78]);
+        } else if ("mp4a".equals(codec)) {
+            ByteBuffer audioSample = ByteBuffer.allocate(28);
+            audioSample.position(16);
+            audioSample.putShort((short) audioChannels);
+            audioSample.putShort((short) 16);
+            audioSample.putShort((short) 0);
+            audioSample.putShort((short) 0);
+            audioSample.putInt(audioSampleRate << 16);
+            byte[] esds = box("esds", concat(new byte[4], new byte[] {
+                    0x03, 0x16, 0, 1, 0,
+                    0x04, 0x0D, 0x40, 0x15, 0, 0, 0, 0, 0, 3, (byte) 0xE8, 0, 0, 3, (byte) 0xE8,
+                    0x05, 0x02, 0x12, 0x10
+            }));
+            sampleEntry = box(codec, concat(audioSample.array(), esds));
+        } else {
+            sampleEntry = box(codec, new byte[28]);
+        }
+        return box("stsd", concat(stsdHeader.array(), sampleEntry));
+    }
+
+    private static byte[] sampleTiming(int[] sampleCounts, int[] sampleDeltas) {
+        ByteBuffer stts = ByteBuffer.allocate(8 + sampleCounts.length * 8);
+        stts.putInt(0);
+        stts.putInt(sampleCounts.length);
+        for (int index = 0; index < sampleCounts.length; index++) {
+            stts.putInt(sampleCounts[index]);
+            stts.putInt(sampleDeltas[index]);
+        }
+        return box("stts", stts.array());
     }
 
     public static byte[] pdf() {

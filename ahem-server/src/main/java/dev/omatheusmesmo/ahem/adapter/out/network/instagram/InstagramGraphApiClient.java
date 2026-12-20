@@ -82,6 +82,37 @@ public interface InstagramGraphApiClient {
     @Path("/{version}/{igUserId}/media")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse createReel(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("media_type") String mediaType,
+            @FormParam("video_url") String videoUrl,
+            @FormParam("caption") String caption,
+            @FormParam("share_to_feed") boolean shareToFeed,
+            @FormParam("cover_url") String coverUrl,
+            @FormParam("thumb_offset") Long thumbOffset,
+            @FormParam("access_token") String accessToken);
+
+    @POST
+    @Path("/{version}/{igUserId}/media")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse createAiReel(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("media_type") String mediaType,
+            @FormParam("video_url") String videoUrl,
+            @FormParam("caption") String caption,
+            @FormParam("share_to_feed") boolean shareToFeed,
+            @FormParam("cover_url") String coverUrl,
+            @FormParam("thumb_offset") Long thumbOffset,
+            @FormParam("is_ai_generated") boolean aiGenerated,
+            @FormParam("access_token") String accessToken);
+
+    @POST
+    @Path("/{version}/{igUserId}/media")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
     MediaContainerResponse createCarousel(
             @PathParam("version") String version,
             @PathParam("igUserId") String igUserId,
@@ -162,7 +193,7 @@ public interface InstagramGraphApiClient {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record ContainerStatusResponse(@JsonProperty("status_code") String statusCode) {
+    record ContainerStatusResponse(@JsonProperty("status_code") String statusCode, String status) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

@@ -36,6 +36,27 @@ public class MediaAssetEntity extends PanacheEntityBase {
     @Column(name = "duration_ms")
     public Long durationMs;
 
+    @Column(name = "video_codec", length = 32)
+    public String videoCodec;
+
+    @Column(name = "audio_codec", length = 32)
+    public String audioCodec;
+
+    @Column(name = "frame_rate")
+    public Double frameRate;
+
+    @Column(name = "min_frame_rate")
+    public Double minFrameRate;
+
+    @Column(name = "max_frame_rate")
+    public Double maxFrameRate;
+
+    @Column(name = "audio_sample_rate")
+    public Integer audioSampleRate;
+
+    @Column(name = "audio_channels")
+    public Integer audioChannels;
+
     @Column(name = "storage_path", nullable = false, length = 512)
     public String storagePath;
 

@@ -15,6 +15,7 @@ import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableExcep
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.PreparedRun;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.StepCommitOutcome;
+import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
@@ -31,13 +32,15 @@ public class PublicationStepExecutor {
     private final PublicationStepTransactions transactions;
     private final PublisherRegistry publishers;
     private final Event<PublicationStatusChanged> statusChangedEvent;
+    private final ManualTasks manualTasks;
     private final Clock clock;
 
     PublicationStepExecutor(PublicationStepTransactions transactions, PublisherRegistry publishers,
-            Event<PublicationStatusChanged> statusChangedEvent, Clock clock) {
+            Event<PublicationStatusChanged> statusChangedEvent, ManualTasks manualTasks, Clock clock) {
         this.transactions = transactions;
         this.publishers = publishers;
         this.statusChangedEvent = statusChangedEvent;
+        this.manualTasks = manualTasks;
         this.clock = clock;
     }
 
@@ -78,7 +81,7 @@ public class PublicationStepExecutor {
 
             StepResult result;
             try {
-                result = publisher.execute(new StepContext(publication, inProgress, steps));
+                result = publisher.execute(new StepContext(publication, inProgress, steps, manualTasks));
             } catch (ImageTranscodingUnavailableException unavailable) {
                 result = new StepResult.NeedsAttention(unavailable.getMessage());
             } catch (RuntimeException failure) {

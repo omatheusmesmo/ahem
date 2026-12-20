@@ -30,6 +30,7 @@ public class PublicationValidator {
     private static final int INSTAGRAM_MAX_TEXT = 2200;
     private static final int YOUTUBE_MAX_TITLE = 100;
     private static final int YOUTUBE_MAX_DESCRIPTION = 5000;
+    private static final long YOUTUBE_MAX_THUMBNAIL_BYTES = 50L * 1024 * 1024;
 
     private final SocialAccountRepository accounts;
     private final PostRepository posts;
@@ -77,7 +78,7 @@ public class PublicationValidator {
         }
         constraints.validateItemCount(totalMedia);
 
-        List<MediaAsset> primaryAssets = new ArrayListAssets().resolveAndValidate(items, constraints);
+        List<MediaAsset> primaryAssets = new ArrayListAssets().resolveAndValidate(items, constraints, format);
         switch (format) {
             case X_THREAD -> validateXThread(items);
             case LINKEDIN_DOCUMENT -> validateLinkedInDocument(items, primaryAssets);
@@ -163,15 +164,27 @@ public class PublicationValidator {
             if (item.title() == null || item.title().isBlank()) {
                 throw new DomainException(label + " requires a non-blank title");
             }
-            if (item.title().length() > YOUTUBE_MAX_TITLE) {
+            if (item.title().codePointCount(0, item.title().length()) > YOUTUBE_MAX_TITLE) {
                 throw new DomainException(label + " title exceeds " + YOUTUBE_MAX_TITLE + " characters");
             }
             if (item.title().indexOf('<') >= 0 || item.title().indexOf('>') >= 0) {
                 throw new DomainException(label + " title cannot contain '<' or '>'");
             }
         }
-        if (item.text().length() > maxText) {
+        if (item.text().codePointCount(0, item.text().length()) > maxText) {
             throw new DomainException(label + " text exceeds " + maxText + " characters");
+        }
+        if (requireTitle) {
+            for (PublicationItemMedia attachment : item.media()) {
+                if (attachment.role() == MediaRole.THUMBNAIL) {
+                    MediaAsset thumbnail = mediaAssets.findById(attachment.mediaAssetId())
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "There is no media asset " + attachment.mediaAssetId()));
+                    if (thumbnail.sizeBytes() > YOUTUBE_MAX_THUMBNAIL_BYTES) {
+                        throw new DomainException(label + " thumbnail exceeds 50 MiB");
+                    }
+                }
+            }
         }
         long videoCount = primaryAssets.stream().filter(a -> "video/mp4".equals(a.contentType())).count();
         if (videoCount != 1 || primaryAssets.size() != 1) {
@@ -192,7 +205,8 @@ public class PublicationValidator {
 
     private final class ArrayListAssets {
 
-        List<MediaAsset> resolveAndValidate(List<PublicationItem> items, MediaConstraints constraints) {
+        List<MediaAsset> resolveAndValidate(List<PublicationItem> items, MediaConstraints constraints,
+                PublicationFormat format) {
             List<MediaAsset> primaryAssets = new ArrayList<>();
             for (PublicationItem item : items) {
                 int thumbnails = 0;
@@ -200,16 +214,19 @@ public class PublicationValidator {
                     MediaAsset asset = mediaAssets.findById(attachment.mediaAssetId())
                             .orElseThrow(() -> new ResourceNotFoundException(
                                     "There is no media asset " + attachment.mediaAssetId()));
-                    constraints.validate(asset);
                     if (attachment.role() == MediaRole.THUMBNAIL) {
                         if (!"image/png".equals(asset.contentType()) && !"image/jpeg".equals(asset.contentType())) {
                             throw new DomainException("Thumbnail must be PNG or JPEG");
+                        }
+                        if (format != PublicationFormat.YOUTUBE_SHORT && format != PublicationFormat.YOUTUBE_VIDEO) {
+                            constraints.validate(asset);
                         }
                         thumbnails++;
                         if (thumbnails > 1) {
                             throw new DomainException("At most one thumbnail is allowed per item");
                         }
                     } else {
+                        constraints.validate(asset);
                         primaryAssets.add(asset);
                     }
                 }

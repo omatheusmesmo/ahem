@@ -12,5 +12,13 @@ import jakarta.validation.Valid;
 public record PublicationUpdateRequest(
         OffsetDateTime scheduledAt,
         Boolean aiGenerated,
+        Boolean madeForKids,
         List<@Valid PublicationItemRequest> items) {
+
+    public PublicationUpdateRequest(
+            OffsetDateTime scheduledAt,
+            Boolean aiGenerated,
+            List<PublicationItemRequest> items) {
+        this(scheduledAt, aiGenerated, null, items);
+    }
 }

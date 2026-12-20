@@ -274,6 +274,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         entity.permalink = publication.permalink();
         entity.failureReason = publication.failureReason();
         entity.aiGenerated = publication.aiGenerated();
+        entity.madeForKids = publication.madeForKids();
         entity.estimatedCostUsd = publication.estimatedCostUsd();
         entity.updatedAt = publication.updatedAt();
         copyItems(publication, entity);
@@ -319,7 +320,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
                 }).toList();
         return new Publication(entity.id, entity.postId, entity.accountId, entity.network, entity.format,
                 entity.status, entity.scheduledAt, entity.approvedAt, entity.publishedAt, entity.externalId,
-                entity.permalink, entity.failureReason, entity.aiGenerated, entity.estimatedCostUsd, items,
-                entity.version, entity.createdAt, entity.updatedAt);
+                entity.permalink, entity.failureReason, entity.aiGenerated, entity.madeForKids, entity.estimatedCostUsd,
+                items, entity.version, entity.createdAt, entity.updatedAt);
     }
 }

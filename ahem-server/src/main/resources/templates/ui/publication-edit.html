@@ -20,6 +20,15 @@
   {#if page.editableAi}
   <label><input type="checkbox" name="aiGenerated" value="true" {#if page.aiGenerated}checked{/if}> AI-generated content</label>
   {/if}
+  {#if page.youTube}
+  <label>Made for Kids (<code>selfDeclaredMadeForKids</code>)
+    <select name="madeForKids">
+      <option value="" {#if page.madeForKids == null}selected{/if}>Not set (remind in YouTube Studio)</option>
+      <option value="false" {#if page.madeForKids == false}selected{/if}>No, not made for kids</option>
+      <option value="true" {#if page.madeForKids == true}selected{/if}>Yes, made for kids</option>
+    </select>
+  </label>
+  {/if}
   <button type="submit">Save</button>
 </form>
 {/include}

@@ -22,6 +22,7 @@ public record PublicationResponse(
         String permalink,
         String failureReason,
         boolean aiGenerated,
+        Boolean madeForKids,
         BigDecimal estimatedCostUsd,
         long version,
         Instant createdAt,

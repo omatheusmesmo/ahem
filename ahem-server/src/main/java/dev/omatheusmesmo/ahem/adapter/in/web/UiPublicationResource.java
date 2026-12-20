@@ -93,6 +93,7 @@ public class UiPublicationResource {
             @FormParam("id") UUID id,
             @FormParam("version") long version,
             @FormParam("aiGenerated") String aiGenerated,
+            @FormParam("madeForKids") String madeForKids,
             @FormParam("csrf-token") String token) {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
@@ -103,7 +104,8 @@ public class UiPublicationResource {
         }
         List<PublicationItem> items = mergeItems(current);
         Boolean ai = current.editableAi() ? aiFlagged(aiGenerated) : null;
-        publications.update(id, version, null, ai, items);
+        Boolean kids = current.youTube() ? parseMadeForKids(madeForKids) : null;
+        publications.update(id, version, null, ai, kids, items);
         return UiWebFlash.redirect("/ui/publication?id=" + id, "Publication updated.");
     }
 
@@ -199,6 +201,16 @@ public class UiPublicationResource {
 
     private static boolean aiFlagged(String value) {
         return "true".equals(value) || "on".equalsIgnoreCase(value);
+    }
+
+    private static Boolean parseMadeForKids(String value) {
+        if ("true".equals(value)) {
+            return Boolean.TRUE;
+        }
+        if ("false".equals(value)) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 
     private static String encodeFlash(String value) {

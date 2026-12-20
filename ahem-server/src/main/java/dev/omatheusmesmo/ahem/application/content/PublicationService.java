@@ -64,6 +64,12 @@ public class PublicationService {
     @Transactional
     public PublicationDetail create(UUID postId, UUID accountId, PublicationFormat format, Instant scheduledAt,
             boolean aiGenerated, List<PublicationItem> items) {
+        return create(postId, accountId, format, scheduledAt, aiGenerated, null, items);
+    }
+
+    @Transactional
+    public PublicationDetail create(UUID postId, UUID accountId, PublicationFormat format, Instant scheduledAt,
+            boolean aiGenerated, Boolean madeForKids, List<PublicationItem> items) {
         validator.requireMatchingAccount(accountId, format);
         validator.requirePostIfPresent(postId);
         validator.requireFutureSchedule(scheduledAt);
@@ -71,6 +77,9 @@ public class PublicationService {
 
         Instant now = clock.instant();
         Publication draft = Publication.draft(UUID.randomUUID(), postId, accountId, format, aiGenerated, items, now);
+        if (madeForKids != null) {
+            draft = draft.withMadeForKids(madeForKids, now);
+        }
         if (scheduledAt != null) {
             draft = draft.scheduledFor(scheduledAt, now);
         }
@@ -91,6 +100,12 @@ public class PublicationService {
     @Transactional
     public PublicationDetail update(UUID id, long expectedVersion, Instant scheduledAt, Boolean aiGenerated,
             List<PublicationItem> items) {
+        return update(id, expectedVersion, scheduledAt, aiGenerated, null, items);
+    }
+
+    @Transactional
+    public PublicationDetail update(UUID id, long expectedVersion, Instant scheduledAt, Boolean aiGenerated,
+            Boolean madeForKids, List<PublicationItem> items) {
         Publication current = requirePublication(id);
         if (current.version() == null || current.version() != expectedVersion) {
             throw new PreconditionFailedException(
@@ -112,6 +127,9 @@ public class PublicationService {
         }
         if (aiGenerated != null) {
             updated = updated.withAiGenerated(aiGenerated, now);
+        }
+        if (madeForKids != null) {
+            updated = updated.withMadeForKids(madeForKids, now);
         }
         if (items != null) {
             updated = withXEstimatedCost(updated, items, now);

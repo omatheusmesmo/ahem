@@ -67,6 +67,9 @@ public class PublicationEntity extends PanacheEntityBase {
     @Column(name = "ai_generated", nullable = false)
     public boolean aiGenerated;
 
+    @Column(name = "made_for_kids")
+    public Boolean madeForKids;
+
     @Column(name = "estimated_cost_usd", precision = 12, scale = 6)
     public BigDecimal estimatedCostUsd;
 

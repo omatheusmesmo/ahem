@@ -1,0 +1,185 @@
+package dev.omatheusmesmo.ahem.mcp;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.github.tomakehurst.wiremock.client.WireMock;
+
+import io.quarkiverse.mcp.server.TextContent;
+import io.quarkiverse.mcp.server.TextResourceContents;
+import io.quarkiverse.mcp.server.ToolResponse;
+import io.quarkiverse.mcp.server.test.McpAssured;
+import io.quarkiverse.mcp.server.test.McpAssured.McpStreamableTestClient;
+import io.quarkiverse.wiremock.devservice.ConnectWireMock;
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
+
+@QuarkusTest
+@ConnectWireMock(restClient = "ahem-api")
+class McpServerTest {
+
+    private static final String TEST_KEY = "ahm_mcp_test_key";
+    private static final UUID ACCOUNT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID PUB_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+
+    @TestHTTPResource("/")
+    URI baseUri;
+
+    WireMock wiremock;
+
+    @BeforeEach
+    void reset() {
+        wiremock.resetMappings();
+        wiremock.resetRequests();
+    }
+
+    @Test
+    void rejectsMissingOrInvalidBearerTokenWith401() throws Exception {
+        HttpClient http = HttpClient.newHttpClient();
+        HttpRequest anonymous = HttpRequest.newBuilder()
+                .uri(baseUri.resolve("/mcp"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}"))
+                .build();
+        HttpResponse<String> response = http.send(anonymous, HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, response.statusCode());
+        assertTrue(response.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
+
+        HttpRequest wrongPrefix = HttpRequest.newBuilder()
+                .uri(baseUri.resolve("/mcp"))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer not_ahem_key")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}"))
+                .build();
+        assertEquals(401, http.send(wrongPrefix, HttpResponse.BodyHandlers.ofString()).statusCode());
+    }
+
+    @Test
+    void hidesApprovalAndPublishToolsAndExposesCalendarResource() {
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            assertNotNull(client.initResult().instructions());
+            assertTrue(client.initResult().instructions().contains("approve"));
+
+            client.when()
+                    .toolsList(page -> {
+                        Set<String> names = page.tools().stream()
+                                .map(McpAssured.ToolInfo::name)
+                                .collect(Collectors.toSet());
+                        assertTrue(names.containsAll(Set.of(
+                                "list_accounts",
+                                "list_series",
+                                "get_calendar",
+                                "validate_calendar",
+                                "list_publications",
+                                "get_publication",
+                                "scan_kit",
+                                "import_kit",
+                                "create_publication",
+                                "update_publication",
+                                "schedule_publication",
+                                "apply_calendar",
+                                "cancel_publication")));
+                        assertFalse(names.contains("approve_publication"));
+                        assertFalse(names.contains("publish_now"));
+                        assertFalse(names.contains("retry_publication"));
+                    })
+                    .resourcesRead("ahem://rules/calendar", resource -> {
+                        TextResourceContents text = (TextResourceContents) resource.contents().getFirst();
+                        JsonObject json = new JsonObject(text.text());
+                        assertEquals("PT15M", json.getString("minLeadTime"));
+                        assertEquals(5, json.getJsonObject("dailyPublishingCaps").getInteger("youtube"));
+                    })
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
+    void forwardsBearerHeaderAndHandlesValidationAndForbiddenErrors() {
+        wiremock.register(get(urlPathEqualTo("/api/v1/accounts/health"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                [{"accountId":"%s","network":"X","handle":"@tester","status":"ACTIVE","healthStatus":"HEALTHY"}]
+                                """.formatted(ACCOUNT_ID))));
+
+        wiremock.register(post(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/cancel"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .willReturn(aResponse()
+                        .withStatus(403)
+                        .withHeader("Content-Type", "application/problem+json")
+                        .withBody(
+                                """
+                                        {"type":"about:blank","title":"Forbidden","status":403,"detail":"Role editor required","instance":"/api/v1/publications/%s/cancel"}
+                                        """
+                                        .formatted(PUB_ID))));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("list_accounts", Map.of(), response -> {
+                        assertFalse(response.isError());
+                        JsonArray accounts = new JsonArray(firstText(response));
+                        assertEquals(1, accounts.size());
+                        assertEquals("@tester", accounts.getJsonObject(0).getString("handle"));
+                    })
+                    .toolsCall("cancel_publication", Map.of("id", PUB_ID.toString()), response -> {
+                        assertTrue(response.isError());
+                        String msg = firstText(response);
+                        assertTrue(msg.contains("403"), msg);
+                        assertTrue(msg.contains("Forbidden"), msg);
+                        assertFalse(msg.contains("Exception"), msg);
+                    })
+                    .toolsCall("create_publication", Map.of(
+                            "accountId", ACCOUNT_ID.toString(),
+                            "format", "X_THREAD",
+                            "items", List.of()), response -> {
+                                assertTrue(response.isError());
+                                assertTrue(firstText(response).contains("items must not be empty"));
+                            })
+                    .toolsCall("get_publication", Map.of("id", "not-a-uuid"), response -> {
+                        assertTrue(response.isError());
+                        assertTrue(firstText(response).contains("valid UUID"));
+                    })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/accounts/health"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY)));
+    }
+
+    private McpStreamableTestClient clientWithKey(String key) {
+        return McpAssured.newStreamableClient()
+                .setBaseUri(baseUri)
+                .setMcpPath("/mcp")
+                .setBearerToken(key)
+                .build()
+                .connect();
+    }
+
+    private static String firstText(ToolResponse response) {
+        return ((TextContent) response.firstContent()).text();
+    }
+}

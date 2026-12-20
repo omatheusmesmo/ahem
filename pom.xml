@@ -23,6 +23,7 @@
         <module>ahem-kit</module>
         <module>ahem-server</module>
         <module>ahem-cli</module>
+        <module>ahem-mcp</module>
     </modules>
 
     <properties>

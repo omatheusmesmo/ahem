@@ -64,6 +64,7 @@ import io.quarkus.test.junit.TestProfile;
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "x-api")
+@ConnectWireMock(restClient = "x-media")
 @TestProfile(XPublisherTest.XPublisherProfile.class)
 class XPublisherTest {
 

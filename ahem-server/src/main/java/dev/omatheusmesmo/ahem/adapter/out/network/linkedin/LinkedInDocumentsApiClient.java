@@ -8,9 +8,13 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
+import org.eclipse.microprofile.rest.client.annotation.RegisterProvider;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.OutboundRequestLoggingFilter;
+
 @RegisterRestClient(configKey = "linkedin-api")
+@RegisterProvider(OutboundRequestLoggingFilter.class)
 @Path("/rest")
 public interface LinkedInDocumentsApiClient {
 

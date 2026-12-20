@@ -60,6 +60,7 @@ import io.quarkus.test.junit.TestProfile;
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "linkedin-api")
+@ConnectWireMock(restClient = "linkedin-upload")
 @TestProfile(LinkedInDocumentPublisherTest.LinkedInPublisherProfile.class)
 class LinkedInDocumentPublisherTest {
 

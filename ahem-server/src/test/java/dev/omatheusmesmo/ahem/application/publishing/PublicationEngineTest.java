@@ -415,6 +415,7 @@ class PublicationEngineTest {
                     "ahem.scheduler.max-backoff", "PT60S",
                     "ahem.scheduler.max-lateness", "PT2H",
                     "ahem.scheduler.lease-duration", "PT2M",
+                    "ahem.resilience.circuit-breaker-request-volume-threshold", "20",
                     "ahem.publishing.network-daily-caps.x", "3");
         }
     }

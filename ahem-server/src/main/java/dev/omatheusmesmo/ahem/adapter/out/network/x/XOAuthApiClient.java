@@ -10,12 +10,15 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
+import org.eclipse.microprofile.rest.client.annotation.RegisterProvider;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.OutboundRequestLoggingFilter;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqName;
 
 @RegisterRestClient(configKey = "x-api")
+@RegisterProvider(OutboundRequestLoggingFilter.class)
 @Path("/2")
 public interface XOAuthApiClient {
 

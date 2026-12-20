@@ -1,21 +1,28 @@
 package dev.omatheusmesmo.ahem.application.publishing;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
 
 import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.domain.Network;
+import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.scheduler.Scheduled;
 import io.quarkus.scheduler.Scheduled.ConcurrentExecution;
 import io.smallrye.common.annotation.RunOnVirtualThread;
@@ -33,15 +40,23 @@ public class PublicationDispatcher {
     private final PublicationStepExecutor executor;
     private final SchedulerConfig schedulerConfig;
     private final ApprovalConfig approvalConfig;
+    private final ResilienceConfig resilienceConfig;
+    private final DispatcherHeartbeat heartbeat;
     private final Clock clock;
     private final String defaultWorkerId;
+    private final AtomicBoolean shuttingDown = new AtomicBoolean(false);
+    private final AtomicInteger activePublications = new AtomicInteger(0);
+    private final Set<UUID> activePublicationIds = ConcurrentHashMap.newKeySet();
 
     public PublicationDispatcher(PublicationClaimRepository claimRepository, PublicationStepExecutor executor,
-            SchedulerConfig schedulerConfig, ApprovalConfig approvalConfig, Clock clock) {
+            SchedulerConfig schedulerConfig, ApprovalConfig approvalConfig, ResilienceConfig resilienceConfig,
+            DispatcherHeartbeat heartbeat, Clock clock) {
         this.claimRepository = claimRepository;
         this.executor = executor;
         this.schedulerConfig = schedulerConfig;
         this.approvalConfig = approvalConfig;
+        this.resilienceConfig = resilienceConfig;
+        this.heartbeat = heartbeat;
         this.clock = clock;
         this.defaultWorkerId = "ahem-" + UUID.randomUUID();
     }
@@ -49,7 +64,35 @@ public class PublicationDispatcher {
     @Scheduled(every = "{ahem.scheduler.poll-interval}", concurrentExecution = ConcurrentExecution.SKIP, skipExecutionIf = Scheduled.ApplicationNotRunning.class)
     @RunOnVirtualThread
     void poll() {
+        if (shuttingDown.get()) {
+            return;
+        }
         dispatchDue();
+        heartbeat.recordPoll();
+    }
+
+    void onShutdown(@Observes ShutdownEvent event) {
+        beginShutdown();
+        awaitDrain(resilienceConfig.shutdownTimeout());
+        releaseRemainingLeases();
+    }
+
+    public void beginShutdown() {
+        if (shuttingDown.compareAndSet(false, true)) {
+            LOG.info("Dispatcher entering graceful shutdown; no new publications will be claimed");
+        }
+    }
+
+    public void resumeDispatching() {
+        shuttingDown.set(false);
+    }
+
+    public boolean isShuttingDown() {
+        return shuttingDown.get();
+    }
+
+    public int activeCount() {
+        return activePublications.get();
     }
 
     public int dispatchDue() {
@@ -57,6 +100,9 @@ public class PublicationDispatcher {
     }
 
     public int dispatchDue(String workerId) {
+        if (shuttingDown.get()) {
+            return 0;
+        }
         Instant now = clock.instant();
         Instant leaseUntil = now.plus(schedulerConfig.leaseDuration());
         boolean includeScheduledWithoutApproval = !approvalConfig.required();
@@ -99,13 +145,43 @@ public class PublicationDispatcher {
     }
 
     private void runOne(UUID publicationId, String workerId) {
+        activePublications.incrementAndGet();
+        activePublicationIds.add(publicationId);
         try {
-            executor.execute(publicationId, workerId);
+            executor.execute(publicationId, workerId, shuttingDown::get);
         } catch (Error crash) {
             LOG.errorf(crash, "Simulated crash or fatal JVM error on publication %s", publicationId);
             throw crash;
         } catch (RuntimeException failure) {
             LOG.warnf(failure, "Failed processing publication %s", publicationId);
+        } finally {
+            activePublicationIds.remove(publicationId);
+            activePublications.decrementAndGet();
+        }
+    }
+
+    private void awaitDrain(Duration timeout) {
+        long deadlineNanos = System.nanoTime() + Math.max(0L, timeout.toNanos());
+        while (activePublications.get() > 0 && System.nanoTime() < deadlineNanos) {
+            try {
+                Thread.sleep(50L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+    }
+
+    private void releaseRemainingLeases() {
+        List<UUID> remaining = List.copyOf(activePublicationIds);
+        for (UUID publicationId : remaining) {
+            try {
+                claimRepository.releaseLease(publicationId);
+                LOG.infof("Released lease for publication %s during graceful shutdown", publicationId);
+            } catch (RuntimeException failure) {
+                LOG.warnf("Failed releasing lease for publication %s during shutdown: %s", publicationId,
+                        failure.getMessage());
+            }
         }
     }
 

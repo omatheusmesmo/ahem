@@ -9,8 +9,10 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
+import org.eclipse.microprofile.rest.client.annotation.RegisterProvider;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.OutboundRequestLoggingFilter;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqName;
 
@@ -20,6 +22,7 @@ import io.hyperfoil.tools.jjq.mapper.JqName;
  * properties are ignored.
  */
 @RegisterRestClient(configKey = "instagram-oauth")
+@RegisterProvider(OutboundRequestLoggingFilter.class)
 @Path("/oauth")
 public interface InstagramOAuthApiClient {
 

@@ -316,10 +316,10 @@ public class UiSecurityResource {
     private static boolean isLocalPath(String candidate) {
         return candidate != null && candidate.startsWith("/") && !candidate.startsWith("//")
                 && !candidate.contains("\\") && !hasControlCharacter(candidate)
-                && (!isOAuthPath(candidate) || isConsentPath(candidate));
+                && (!isProtocolPath(candidate) || isConsentPath(candidate));
     }
 
-    private static boolean isOAuthPath(String candidate) {
+    private static boolean isProtocolPath(String candidate) {
         return OAUTH_SEGMENT.equals(candidate.substring(1).split("[/?#]", 2)[0]);
     }
 

@@ -21,7 +21,7 @@ public class AuditActorResolver {
     }
 
     public ActorInfo current() {
-        String address = clientAddress(routingContext);
+        String address = ClientAddressResolver.resolve(routingContext.request());
         if (identity == null || identity.isAnonymous() || identity.getPrincipal() == null) {
             return new ActorInfo("anonymous", "anonymous", address);
         }
@@ -33,21 +33,6 @@ public class AuditActorResolver {
             return new ActorInfo(principal, "api-key", address);
         }
         return new ActorInfo(principal, "oauth", address);
-    }
-
-    public static String clientAddress(RoutingContext context) {
-        if (context == null || context.request() == null) {
-            return null;
-        }
-        String forwarded = context.request().getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            String first = (comma >= 0 ? forwarded.substring(0, comma) : forwarded).strip();
-            if (!first.isEmpty()) {
-                return first;
-            }
-        }
-        return context.request().remoteAddress() == null ? null : context.request().remoteAddress().hostAddress();
     }
 
     public record ActorInfo(String actor, String actorType, String clientAddress) {

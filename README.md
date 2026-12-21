@@ -174,6 +174,8 @@ Preview it locally with `./mvnw quarkus:dev` inside `docs/`, then open http://lo
 
 Read [AGENTS.md](AGENTS.md) first: it holds the workflow, architecture, native image and testing rules for humans and coding agents alike.
 
+Found a security issue? Report it privately, never in a public issue: see [SECURITY.md](SECURITY.md).
+
 ## Licence
 
 Ahem is licensed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE).

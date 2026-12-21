@@ -12,7 +12,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
@@ -53,7 +53,7 @@ public class OAuthCallbackResource {
             @QueryParam("state") String state,
             @QueryParam("error") String error,
             @QueryParam("error_description") String errorDescription) {
-        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         if (!rateLimiter.tryAcquire("oauth-callback", clientAddress,
                 securityConfig.rateLimit().oauthCallbackPerMinute())) {
             audit.record("anonymous", "anonymous", "RATE_LIMITED", "/oauth/callback/" + rawNetwork, "DENIED",

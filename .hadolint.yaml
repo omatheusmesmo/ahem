@@ -1,0 +1,4 @@
+# DL3041 asks for a version on every microdnf package. The packages come from the UBI repositories
+# of the pinned base image, so their versions follow that image.
+ignored:
+  - DL3041

@@ -21,7 +21,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingEnrolment;
@@ -134,7 +134,7 @@ public class UiSecurityResource {
         }
         PendingEnrolment pending = newPending(session);
         if (session.totpEnrolled()) {
-            users.recordTotpReplacementStarted(session.userId(), AuditActorResolver.clientAddress(routingContext));
+            users.recordTotpReplacementStarted(session.userId(), ClientAddressResolver.resolve(routingContext.request()));
         }
         return Response.seeOther(URI.create(TOTP_PAGE))
                 .cookie(codec.pendingEnrolmentCookie(codec.encodePendingEnrolment(pending),
@@ -158,7 +158,7 @@ public class UiSecurityResource {
         if (pending.isEmpty()) {
             return Response.seeOther(URI.create(TOTP_PAGE)).build();
         }
-        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         if (!rateLimiter.tryAcquire(TOTP_CONFIRM_BUCKET, session.userId().toString(),
                 config.rateLimit().totpConfirmPerMinute())) {
             audit.record(session.username(), "web", "RATE_LIMITED", TOTP_PAGE + "/confirm", "DENIED", clientAddress);
@@ -222,7 +222,7 @@ public class UiSecurityResource {
         }
         WebSessionInfo session = stepUp.currentSession();
         String safeTarget = safeReturnTo(returnTo);
-        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean verified = users.verifyWebStepUpCode(session.userId(), code, session.username(), clientAddress);
         if (!verified) {
             return Response.seeOther(URI.create("/ui/security/step-up?error=1&returnTo="
@@ -245,7 +245,7 @@ public class UiSecurityResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         WebSessionInfo session = stepUp.currentSession();
-        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         users.signOutEverywhere(session.userId(), session.username(), clientAddress);
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         return Response.seeOther(URI.create("/ui/login"))

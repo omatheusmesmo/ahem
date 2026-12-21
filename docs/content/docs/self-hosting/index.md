@@ -161,6 +161,24 @@ Ahem separates authentication mechanisms by path:
 
 Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/callback/` through your reverse proxy or tunnel. See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx examples.
 
+## Second factor and step-up
+
+The web UI at `/ui/` requires a TOTP second factor (`AHEM_SECURITY_TOTP_REQUIRED=true`, the default). The admin enrols an authenticator app at first sign-in and receives 10 single-use recovery codes.
+
+Step-up is a fresh TOTP verification for sensitive actions in the web UI. A verification stays fresh for `AHEM_SECURITY_STEP_UP_MAX_AGE` (ISO-8601, default `PT15M`). When an action needs a fresh verification and there is none, the browser goes to `/ui/security/step-up` and, after a valid code, returns to the confirmation page of that action (for a kit import, to the import form, where the import is started again; for an account connection, to the connect request itself). One verification covers every action inside the window. A user without a second factor enrolled is not asked.
+
+The web actions that ask for step-up:
+
+- Approve, publish now and retry of a single publication.
+- Bulk approval of publications, at any size.
+- Kit import run.
+- Starting an account connection.
+- Disconnecting an account.
+
+The web actions that do not ask: scheduling, editing, unapproving and cancelling a publication. They do not send anything outward.
+
+REST and MCP keep their own rules. When a second factor is enrolled, the REST calls that require step-up need a valid code in the `X-Ahem-Totp` header. The bulk approval threshold (`AHEM_SECURITY_STEP_UP_BULK_APPROVE_THRESHOLD`, default `5`) applies to REST only; the web UI asks for bulk approval at any size.
+
 ## Configuration reference
 
 All environment variables below come from `deploy/.env.example`, `deploy/compose.yaml`, `application.properties`, and the `@ConfigMapping` interfaces in `ahem-server`. Every variable is read at runtime unless noted.

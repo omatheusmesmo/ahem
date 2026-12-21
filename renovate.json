@@ -91,6 +91,13 @@
         "aquasec/trivy"
       ],
       "groupName": "security scanners"
+    },
+    {
+      "description": "cloudflared connector image of the Cloudflare Tunnel overlay, pinned by tag and digest",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["cloudflare/cloudflared"],
+      "matchFileNames": ["deploy/compose.cloudflared.yaml"],
+      "groupName": "cloudflared"
     }
   ]
 }

@@ -26,3 +26,7 @@ nb-configuration.xml
 .env
 .certs/
 .quarkus/
+
+# Cloudflare Tunnel: the connector config and the tunnel credentials are local secrets
+deploy/cloudflared/config.yml
+deploy/cloudflared/*.json

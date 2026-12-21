@@ -1,0 +1,43 @@
+# Copy this file to deploy/cloudflared/config.yml (ignored by git) and replace every <PLACEHOLDER>.
+# Never commit config.yml or the tunnel credentials file (<TUNNEL_UUID>.json).
+#
+# The hardened deployment page explains each rule and the Access application it depends on:
+# docs/content/docs/self-hosting/hardened-deployment.md
+#
+# Rules are matched in order and the first match wins. The last rule must stay: it answers 404
+# to every path that no rule names, so nothing else reaches Ahem.
+
+tunnel: <TUNNEL_UUID>
+credentials-file: /home/nonroot/.cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  # Signed media that Instagram downloads. Public on purpose: no Access application covers it.
+  - hostname: ahem.example.com
+    path: ^/public/media/
+    service: http://ahem:8080
+
+  # OAuth redirect from the networks. Public on purpose: no Access application covers it.
+  - hostname: ahem.example.com
+    path: ^/oauth/callback/
+    service: http://ahem:8080
+
+  # Owner web UI, its static assets and the OAuth consent page. Behind Cloudflare Access.
+  # access.required makes cloudflared reject any request without a valid Access token for this application.
+  - hostname: ahem.example.com
+    path: ^/(ui($|/)|_static/|oauth/authorize$)
+    service: http://ahem:8080
+    originRequest:
+      access:
+        required: true
+        teamName: <TEAM_NAME>
+        audTag:
+          - <ACCESS_APP_AUD>
+
+  # Opt-in only. Do not uncomment until you have created the Service Auth application described in the
+  # hardened deployment page. Keep this rule out of the default configuration.
+  # - hostname: ahem.example.com
+  #   path: ^/(api/|q/openapi$|oauth/(register|token|revoke)$|\.well-known/oauth-authorization-server$)
+  #   service: http://ahem:8080
+
+  # Everything else, including /q/health and the MCP server (not part of this stack), stays unreachable.
+  - service: http_status:404

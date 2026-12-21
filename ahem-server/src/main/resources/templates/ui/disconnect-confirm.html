@@ -1,6 +1,9 @@
 {#include ui/layout title='Disconnect account' active=active}
 <h1 class="ui-title">Disconnect account?</h1>
 <p>This removes stored OAuth tokens and cached profile data for account {id}.</p>
+{#if !stepUpFresh}
+<p class="ui-muted">This action needs your second factor: you will be asked for a fresh code before it runs.</p>
+{/if}
 <form method="post" action="/ui/accounts/disconnect">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <input type="hidden" name="id" value="{id}">

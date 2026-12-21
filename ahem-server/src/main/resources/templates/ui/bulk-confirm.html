@@ -3,6 +3,9 @@
 {#if calendarBlocked}
 <p class="ui-alert">{calendarMessage}</p>
 {/if}
+{#if !stepUpFresh}
+<p class="ui-muted">This action needs your second factor: you will be asked for a fresh code before it runs.</p>
+{/if}
 <ul class="ui-list">
   {#for row in rows}
   <li>{row.postTitle} · {row.network} · {row.status} · {row.scheduledAt} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>

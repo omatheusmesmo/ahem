@@ -3,6 +3,9 @@
 <p>{page.postTitle} · {page.network} · {page.status}</p>
 <p>Scheduled: {page.scheduledAt}</p>
 <p>AI disclosure: {#if page.aiGenerated}yes{#else}no{/if}</p>
+{#if !stepUpFresh}
+<p class="ui-muted">This action needs your second factor: you will be asked for a fresh code before it runs.</p>
+{/if}
 {#if calendarBlocked}
 <p class="ui-alert">{calendarMessage}</p>
 {/if}

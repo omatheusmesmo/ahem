@@ -15,6 +15,7 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
 import io.quarkus.qute.Location;
@@ -28,6 +29,7 @@ public class UiKitImportResource {
     private final Template kitImport;
     private final Template kitResult;
     private final KitImportUiService views;
+    private final StepUpGuard stepUp;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
@@ -36,11 +38,13 @@ public class UiKitImportResource {
             @Location("ui/import.html") Template kitImport,
             @Location("ui/import-result.html") Template kitResult,
             KitImportUiService views,
+            StepUpGuard stepUp,
             UiCsrf csrf,
             RoutingContext routingContext) {
         this.kitImport = kitImport;
         this.kitResult = kitResult;
         this.views = views;
+        this.stepUp = stepUp;
         this.csrf = csrf;
         this.routingContext = routingContext;
     }
@@ -76,7 +80,8 @@ public class UiKitImportResource {
                 .data("path", path)
                 .data("startDate", startDate)
                 .data("importAi", ai)
-                .data("response", response);
+                .data("response", response)
+                .data("stepUpFresh", stepUp.isWebStepUpFresh());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -90,6 +95,9 @@ public class UiKitImportResource {
             @FormParam("csrf-token") String token) {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/import");
         }
         boolean ai = aiFlagged(importAi);
         KitImportResponse response = views.run(path, startDate, ai);

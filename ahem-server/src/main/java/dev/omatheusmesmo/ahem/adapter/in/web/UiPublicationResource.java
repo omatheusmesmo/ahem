@@ -21,6 +21,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
@@ -42,6 +43,7 @@ public class UiPublicationResource {
     private final PublicationService publications;
     private final AuditService audit;
     private final AuditActorResolver actorResolver;
+    private final StepUpGuard stepUp;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
@@ -54,6 +56,7 @@ public class UiPublicationResource {
             PublicationService publications,
             AuditService audit,
             AuditActorResolver actorResolver,
+            StepUpGuard stepUp,
             UiCsrf csrf,
             RoutingContext routingContext) {
         this.publication = publication;
@@ -63,6 +66,7 @@ public class UiPublicationResource {
         this.audit = audit;
         this.actorResolver = actorResolver;
         this.actionConfirm = actionConfirm;
+        this.stepUp = stepUp;
         this.csrf = csrf;
         this.routingContext = routingContext;
     }
@@ -132,7 +136,8 @@ public class UiPublicationResource {
                 .data("page", page)
                 .data("action", action)
                 .data("calendarBlocked", calendarBlocked)
-                .data("calendarMessage", blankToNull(flash));
+                .data("calendarMessage", blankToNull(flash))
+                .data("stepUpFresh", stepUp.isWebStepUpFresh());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -145,6 +150,9 @@ public class UiPublicationResource {
             @FormParam("csrf-token") String token) {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        if (requiresStepUp(action) && !stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/publication/confirm?id=" + id + "&action=" + action);
         }
         boolean forced = force != null && force.equals("true");
         try {
@@ -233,6 +241,10 @@ public class UiPublicationResource {
             return Boolean.FALSE;
         }
         return null;
+    }
+
+    private static boolean requiresStepUp(String action) {
+        return "approve".equals(action) || "publish_now".equals(action) || "retry".equals(action);
     }
 
     private static String encodeFlash(String value) {

@@ -36,7 +36,10 @@ class ForwardedHeadersIgnoredTest {
                 .when().post("/ui/j_security_check")
                 .then().statusCode(302)
                 .extract();
-        for (String cookie : login.headers().getValues("Set-Cookie")) {
+        List<String> setCookies = login.headers().getValues("Set-Cookie");
+        assertTrue(setCookies.stream().anyMatch(value -> value.startsWith("ahem-totp-challenge=")),
+                "Expected the challenge cookie in " + setCookies);
+        for (String cookie : setCookies) {
             assertFalse(cookie.contains("Secure"), "Forwarding is off, cookie must not be Secure: " + cookie);
         }
 

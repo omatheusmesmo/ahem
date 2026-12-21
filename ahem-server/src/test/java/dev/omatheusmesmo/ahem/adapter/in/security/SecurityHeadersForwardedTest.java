@@ -18,7 +18,7 @@ class SecurityHeadersForwardedTest {
         given()
                 .header("X-Forwarded-For", "198.51.100.80, 203.0.113.80")
                 .header("X-Forwarded-Proto", "https")
-                .when().get("/q/health/live")
+                .when().get("/.well-known/oauth-authorization-server")
                 .then().statusCode(200)
                 .header("Strict-Transport-Security", equalTo("max-age=31536000"));
     }
@@ -27,7 +27,7 @@ class SecurityHeadersForwardedTest {
     void hstsIsNotSentWhenTheResolvedSchemeIsHttp() {
         given()
                 .header("X-Forwarded-For", "198.51.100.81, 203.0.113.81")
-                .when().get("/q/health/live")
+                .when().get("/.well-known/oauth-authorization-server")
                 .then().statusCode(200)
                 .header("Strict-Transport-Security", nullValue());
     }

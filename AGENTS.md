@@ -112,11 +112,11 @@ Every dependency choice must work in a native executable.
 - `-march=compatibility` stays on, for arm64 as well, so the binary runs on any ARMv8-A board. Mandrel's serial garbage collector stays too.
 - No `--initialize-at-run-time` and no reflection JSON without a failing test that proves the need.
 - The native CI job runs on an arm64 runner because arm64 is the deployment architecture. Never build the native image on the Orange Pi itself.
-- The runtime image has bash but no curl: the container health check is `ahem-server/src/main/docker/healthcheck.sh`. The native heap is capped with `-Xmx` as the container command.
+- The runtime image has bash but no curl: the container health check is `ahem-server/src/main/docker/healthcheck.sh`, which reads the management interface (`QUARKUS_MANAGEMENT_HOST` and `QUARKUS_MANAGEMENT_PORT`, default `127.0.0.1:9000`). The native heap is capped with `-Xmx` as the container command.
 
 ## Security rules
 
-- Nothing is reachable anonymously except `/q/health/*`, `/oauth/callback/*`, `/public/media/*` and the sign-in page. The path policy is in `application.properties` (`quarkus.http.auth.permission.*`) and ends with a deny for everything else: a new public path is added there on purpose, never by accident.
+- Nothing is reachable anonymously except `/oauth/callback/*`, `/public/media/*` and the sign-in page. Health (`/q/health/*`) is served only on the management interface (`quarkus.management.*`, its own port, bound to loopback by default, never published by a compose file and never routed by a reverse proxy or a tunnel); the application listener answers it like any unknown path. The path policy is in `application.properties` (`quarkus.http.auth.permission.*`) and ends with a deny for everything else: a new public path is added there on purpose, never by accident.
 - `/api/*`, `/mcp/*` and `/q/openapi` take only an API key (`Authorization: Bearer ahm_...`, mechanism `api-key`). `/ui/*` takes only the form session. Neither opens the other.
 - Roles are `reader`, `editor`, `approver` and `admin`, each including the ones before it (`Role.implied()`). Every REST resource method declares its role with `@RolesAllowed` and a constant from `Roles`. Approving, publishing now and retrying need `approver`: default agent keys are at most `editor`, and MCP approval (`#15`) is opt-in (`ahem.mcp.allow-approval=false` by default) and requires an `approver` key plus explicit two-step human confirmation.
 - An API key is stored as its SHA-256 only. The secret exists in `CreatedApiKey` and in the creation response, nowhere else: never log it, never put it in an exception message, never return it again.

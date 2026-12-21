@@ -3,6 +3,8 @@ package dev.omatheusmesmo.ahem.adapter.in.security;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,8 +18,16 @@ class PathPolicyTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "/q/health/live", "/q/health/ready", "/q/health" })
-    void healthIsPublic(String path) {
-        given().when().get(path).then().statusCode(200);
+    void healthIsNotAnsweredOnTheApplicationListener(String path) {
+        PathPolicyAnswer health = PathPolicyAnswer.anonymous(path);
+        assertNotEquals(200, health.status());
+        assertEquals(PathPolicyAnswer.anonymous("/anything-else"), health);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "/q/health/live", "/q/health/ready", "/q/health" })
+    void healthIsDeniedToAnAdminKeyLikeAnyUnknownPath(String path) {
+        assertEquals(PathPolicyAnswer.asAdmin("/anything-else"), PathPolicyAnswer.asAdmin(path));
     }
 
     @ParameterizedTest

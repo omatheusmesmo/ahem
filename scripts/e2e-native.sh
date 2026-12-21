@@ -178,7 +178,7 @@ srv_cid=$(docker run -d --name "${project}-ahem" --network "$net_name" --network
 base_url="http://127.0.0.1:${server_port}"
 ready_ok=0
 for _ in $(seq 1 120); do
-  if curl -fsS "$base_url/q/health/ready" >/dev/null 2>&1; then
+  if docker exec "$srv_cid" /work/healthcheck.sh >/dev/null 2>&1; then
     ready_ok=1
     break
   fi

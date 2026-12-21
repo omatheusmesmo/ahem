@@ -108,10 +108,10 @@ docker compose -f deploy/compose.yaml up -d
 Flyway runs database migrations automatically at startup. Check readiness:
 
 ```shell
-curl http://127.0.0.1:8080/q/health/ready
+docker compose -f deploy/compose.yaml exec ahem /work/healthcheck.sh && echo ready
 ```
 
-The container image ships `bash` without `curl` or `wget`; its built-in health check script probes `http://127.0.0.1:8080/q/health/ready` directly over a TCP socket.
+Health is served on the management interface (`127.0.0.1:9000` inside the container), not on the public port. The container image ships `bash` without `curl` or `wget`, so its built-in health check script probes that address directly over a TCP socket. The management port is never published: do not route it through a reverse proxy or a tunnel.
 
 Verify the API with your bootstrap key:
 
@@ -154,7 +154,7 @@ Finally, clear `AHEM_BOOTSTRAP_API_KEY=` in `deploy/.env`. Until you do, the ser
 
 Ahem separates authentication mechanisms by path:
 
-- `/q/health`, `/q/health/*`, `/oauth/callback/*`, `/public/media/*`, and the `/ui/login` page are reachable without credentials.
+- `/oauth/callback/*`, `/public/media/*`, and the `/ui/login` page are reachable without credentials. Health (`/q/health/*`) is not on the public port at all: it is served on the management interface, which is never published.
 - `/api/*`, `/mcp/*`, and `/q/openapi` accept only an API key (`Authorization: Bearer ahm_...`).
 - `/ui/*` accepts only the form session cookie (`ahem-session`).
 - Everything else is denied by default.
@@ -444,7 +444,7 @@ This repository's Renovate configuration does not update `deploy/.env`, so move 
 
    ```shell
    docker compose -f deploy/compose.yaml logs -f ahem
-   curl http://127.0.0.1:8080/q/health/ready
+   docker compose -f deploy/compose.yaml exec ahem /work/healthcheck.sh && echo ready
    ```
 
 Flyway applies new database migrations automatically on startup, and Hibernate validates the schema before serving requests. Keep `AHEM_VAULT_KEYS_*` and `AHEM_PUBLIC_MEDIA_SIGNING_KEY` unchanged across normal upgrades.

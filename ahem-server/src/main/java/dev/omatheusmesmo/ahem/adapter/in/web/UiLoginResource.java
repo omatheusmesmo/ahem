@@ -215,12 +215,10 @@ public class UiLoginResource {
     }
 
     private static String safeRedirect(String candidate) {
-        if (candidate == null || candidate.isBlank() || !candidate.startsWith("/") || candidate.startsWith("//")) {
-            return "/ui/dashboard";
+        String target = UiRedirectTargets.localTarget(candidate);
+        if (target.startsWith("/ui/login") || target.startsWith("/ui/j_security_check")) {
+            return UiRedirectTargets.DEFAULT_TARGET;
         }
-        if (candidate.startsWith("/ui/login") || candidate.startsWith("/ui/j_security_check")) {
-            return "/ui/dashboard";
-        }
-        return candidate;
+        return target;
     }
 }

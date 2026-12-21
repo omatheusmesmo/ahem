@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -29,11 +30,14 @@ import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.ExtractableResponse;
+import io.restassured.response.Response;
 
 @QuarkusTest
 class CalendarWebTest {
 
     private static final String SESSION_COOKIE = "ahem-session";
+    private static final String INVALID_MONTH_NOTICE = "Month must be a year and month, for example 2027-07.";
 
     @Inject
     SocialAccountRepository accounts;
@@ -74,6 +78,28 @@ class CalendarWebTest {
                 .statusCode(200)
                 .body(containsString("Calendar"))
                 .body(containsString("Cal headline"));
+    }
+
+    @Test
+    void rescheduleRefusesAMonthThatIsNotAYearAndMonthAndCarriesTheNoticeEncoded() {
+        String session = login();
+        String slug = "ui-cal-" + UUID.randomUUID().toString().substring(0, 8);
+
+        ExtractableResponse<Response> refused = given().redirects().follow(false)
+                .cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/calendar"))
+                .formParam("id", UUID.randomUUID().toString())
+                .formParam("series", slug)
+                .formParam("month", "2027-07&flash=injected")
+                .formParam("localDateTime", "2027-07-15T10:00:00")
+                .when().post("/ui/calendar/reschedule")
+                .then()
+                .extract();
+
+        assertEquals(303, refused.statusCode());
+        assertEquals("/ui/calendar?series=" + WebStepUpSupport.encode(slug) + "&flash="
+                + WebStepUpSupport.encode(INVALID_MONTH_NOTICE),
+                WebStepUpSupport.pathAndQuery(refused.header("Location")));
     }
 
     private static String login() {

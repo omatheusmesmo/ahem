@@ -152,7 +152,8 @@ public class UiPublicationResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         if (requiresStepUp(action) && !stepUp.isWebStepUpFresh()) {
-            return UiSecurityResource.redirectToStepUp("/ui/publication/confirm?id=" + id + "&action=" + action);
+            return UiSecurityResource.redirectToStepUp(
+                    "/ui/publication/confirm?id=" + id + "&action=" + encodeFlash(String.valueOf(action)));
         }
         boolean forced = force != null && force.equals("true");
         try {

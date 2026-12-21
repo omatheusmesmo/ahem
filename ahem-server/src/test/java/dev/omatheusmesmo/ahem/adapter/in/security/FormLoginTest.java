@@ -68,6 +68,17 @@ class FormLoginTest {
     }
 
     @Test
+    void unencodedConsentReturnIsFollowedAfterLoginWithItsQueryIntact() {
+        String consent = "/oauth/authorize?response_type=code&client_id=c"
+                + "&redirect_uri=http://127.0.0.1:53682/callback&state=s&code_challenge=x&code_challenge_method=S256";
+
+        URI location = URI.create(loginReturnLocation(consent));
+
+        assertEquals("/oauth/authorize", location.getRawPath());
+        assertEquals(consent.substring(consent.indexOf('?') + 1), location.getRawQuery());
+    }
+
+    @Test
     void wrongPasswordAndWrongUserNameOpenNoSession() {
         ExtractableResponse<Response> wrongPassword = login(SecurityTestResource.ADMIN_USERNAME, "not-the-password");
         ExtractableResponse<Response> wrongUser = login("root", SecurityTestResource.ADMIN_PASSWORD);
@@ -107,6 +118,12 @@ class FormLoginTest {
     }
 
     private static void assertReturnAfterLogin(String savedRedirect, String expectedPath) {
+        String location = loginReturnLocation(savedRedirect);
+        assertEquals(expectedPath, URI.create(location).getRawPath());
+        assertFalse(location.contains("example.com"));
+    }
+
+    private static String loginReturnLocation(String savedRedirect) {
         ExtractableResponse<Response> login = given().redirects().follow(false)
                 .cookie(WebSessionCodec.REDIRECT_COOKIE, savedRedirect)
                 .formParam("j_username", SecurityTestResource.ADMIN_USERNAME)
@@ -114,9 +131,7 @@ class FormLoginTest {
                 .when().post("/ui/j_security_check")
                 .then().statusCode(302)
                 .extract();
-        String location = login.header("Location");
-        assertEquals(expectedPath, URI.create(location).getRawPath());
-        assertFalse(location.contains("example.com"));
+        return login.header("Location");
     }
 
     private static ExtractableResponse<Response> login(String username, String password) {

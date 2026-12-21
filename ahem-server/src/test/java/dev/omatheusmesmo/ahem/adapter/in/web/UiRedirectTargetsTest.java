@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -16,6 +17,8 @@ class UiRedirectTargetsTest {
     private static final String CONSENT_RETURN = "/oauth/authorize?response_type=code&client_id=ahem-client"
             + "&redirect_uri=https%3A%2F%2Fclient.example%2Fcallback&state=abc&code_challenge=xyz"
             + "&code_challenge_method=S256&scope=editor";
+    private static final String UNENCODED_CONSENT_RETURN = "/oauth/authorize?response_type=code&client_id=c"
+            + "&redirect_uri=http://127.0.0.1:53682/callback&state=s&code_challenge=x&code_challenge_method=S256";
 
     static Stream<Arguments> allowedTargets() {
         return Stream.of(
@@ -23,8 +26,10 @@ class UiRedirectTargetsTest {
                 Arguments.of("/ui/accounts"),
                 Arguments.of("/ui/publication/confirm?id=2d1c4f0e-0000-4000-8000-000000000001&action=approve"),
                 Arguments.of("/ui/calendar?series=weekly-blog&month=2027-07#day-1"),
+                Arguments.of("/ui/calendar?next=http://example.com"),
                 Arguments.of("/ui/accounts/connect/X"),
-                Arguments.of(CONSENT_RETURN));
+                Arguments.of(CONSENT_RETURN),
+                Arguments.of(UNENCODED_CONSENT_RETURN));
     }
 
     static Stream<Arguments> refusedTargets() {
@@ -64,7 +69,9 @@ class UiRedirectTargetsTest {
                 Arguments.of("/ui/a b"),
                 Arguments.of("/ui/caf\u00E9"),
                 Arguments.of("/ui/x//y"),
-                Arguments.of("/ui/calendar?next=http://example.com"),
+                Arguments.of("/ui//x"),
+                Arguments.of("/ui/a?b=%0d%0aSet-Cookie:x=1"),
+                Arguments.of("/ui/a?b=\\"),
                 Arguments.of("/ui/x#a#b"),
                 Arguments.of("/ui/a%zz"));
     }
@@ -85,7 +92,15 @@ class UiRedirectTargetsTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "/ui/calendar?series=weekly-blog&month=2027-07", "/ui/a?b=%2F%2F", "/ui/a?x=%2e%2e" })
-    void queryStringsAreKeptAndOnlyThePathIsChecked(String candidate) {
+    void encodedSlashesAndDotsInTheQueryAreData(String candidate) {
         assertTrue(UiRedirectTargets.isAllowed(candidate));
+    }
+
+    @Test
+    void refusedTargetIsDescribedByItsPathOnlyWithoutControlCharactersAndCapped() {
+        assertEquals("/ui/xSet-Cookie: y", UiRedirectTargets.describeRefused("/ui/x\r\nSet-Cookie: y?code=secret&state=abc"));
+        assertEquals("/ui/a", UiRedirectTargets.describeRefused("/ui/a#secret"));
+        assertEquals(120, UiRedirectTargets.describeRefused("/ui/" + "a".repeat(300)).length());
+        assertEquals("", UiRedirectTargets.describeRefused(null));
     }
 }

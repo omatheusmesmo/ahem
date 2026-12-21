@@ -51,6 +51,7 @@
         <th>Prefix</th>
         <th>Roles</th>
         <th>Last used</th>
+        <th>Expires</th>
         <th>Status</th>
         <th></th>
       </tr>
@@ -61,8 +62,14 @@
         <td>{key.name}</td>
         <td><code>{key.prefix}</code></td>
         <td><code>{key.roles}</code></td>
-        <td>{key.lastUsedAt ?: 'never'}</td>
-        <td>{#if key.active}Active{#else}Revoked{/if}</td>
+        <td>
+          {key.lastUsedAt ?: 'never'}
+          {#if key.stale}
+          <span class="ui-badge-warn">Unused 90+ days</span>
+          {/if}
+        </td>
+        <td>{key.expiresAt ?: 'never'}</td>
+        <td>{key.status}</td>
         <td>
           {#if key.active}
           <form method="post" action="/ui/access/keys/revoke" class="inline-form">

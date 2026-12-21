@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -16,8 +18,11 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
+import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
 import dev.omatheusmesmo.ahem.domain.OAuthGrant;
@@ -36,6 +41,10 @@ public class UiAccessResource {
     private final Template accessTemplate;
     private final OAuthAuthorizationServerService oauthServer;
     private final ApiKeyService apiKeys;
+    private final WebSecurityConfig securityConfig;
+    private final AuditService audit;
+    private final AuditActorResolver actorResolver;
+    private final Clock clock;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
@@ -44,11 +53,19 @@ public class UiAccessResource {
             @Location("ui/access.html") Template accessTemplate,
             OAuthAuthorizationServerService oauthServer,
             ApiKeyService apiKeys,
+            WebSecurityConfig securityConfig,
+            AuditService audit,
+            AuditActorResolver actorResolver,
+            Clock clock,
             UiCsrf csrf,
             RoutingContext routingContext) {
         this.accessTemplate = accessTemplate;
         this.oauthServer = oauthServer;
         this.apiKeys = apiKeys;
+        this.securityConfig = securityConfig;
+        this.audit = audit;
+        this.actorResolver = actorResolver;
+        this.clock = clock;
         this.csrf = csrf;
         this.routingContext = routingContext;
     }
@@ -57,8 +74,12 @@ public class UiAccessResource {
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance page(@QueryParam("flash") String flash) {
         PageRequest page = new PageRequest(0, DEFAULT_PAGE_SIZE);
+        Instant now = clock.instant();
+        Duration staleThreshold = Duration.ofDays(Math.max(1, securityConfig.apiKey().staleWarningDays()));
         List<GrantView> grants = oauthServer.listGrants(page).stream().map(UiAccessResource::toGrantView).toList();
-        List<ApiKeyView> keys = apiKeys.list(page).stream().map(UiAccessResource::toApiKeyView).toList();
+        List<ApiKeyView> keys = apiKeys.list(page).stream()
+                .map(key -> toApiKeyView(key, now, staleThreshold))
+                .toList();
         TemplateInstance rendered = accessTemplate
                 .data("active", "access")
                 .data("flash", flash == null || flash.isBlank() ? null : flash)
@@ -86,6 +107,11 @@ public class UiAccessResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         boolean found = id != null && apiKeys.revoke(id);
+        if (found) {
+            AuditActorResolver.ActorInfo actor = actorResolver.current();
+            audit.record(actor.actor(), actor.actorType(), "API_KEY_REVOKED", id.toString(), "SUCCESS",
+                    actor.clientAddress());
+        }
         return UiWebFlash.redirect("/ui/access", found ? "API key revoked." : "API key not found.");
     }
 
@@ -102,8 +128,12 @@ public class UiAccessResource {
                 !grant.isRevoked());
     }
 
-    private static ApiKeyView toApiKeyView(ApiKey key) {
+    private static ApiKeyView toApiKeyView(ApiKey key, Instant now, Duration staleThreshold) {
         String roles = key.roles().stream().sorted().map(Role::roleName).collect(Collectors.joining(", "));
+        boolean expired = key.isExpired(now);
+        boolean active = key.isActive(now);
+        String status = key.isRevoked() ? "Revoked" : (expired ? "Expired" : "Active");
+        boolean stale = key.isStale(now, staleThreshold);
         return new ApiKeyView(
                 key.id(),
                 key.name(),
@@ -111,8 +141,11 @@ public class UiAccessResource {
                 roles,
                 key.createdAt(),
                 key.lastUsedAt(),
+                key.expiresAt(),
                 key.revokedAt(),
-                !key.isRevoked());
+                active,
+                status,
+                stale);
     }
 
     @RegisterForReflection
@@ -136,7 +169,10 @@ public class UiAccessResource {
             String roles,
             Instant createdAt,
             Instant lastUsedAt,
+            Instant expiresAt,
             Instant revokedAt,
-            boolean active) {
+            boolean active,
+            String status,
+            boolean stale) {
     }
 }

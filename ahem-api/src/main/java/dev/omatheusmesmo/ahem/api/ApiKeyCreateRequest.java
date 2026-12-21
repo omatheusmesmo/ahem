@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.api;
 
+import java.time.Instant;
 import java.util.Set;
 
 import jakarta.validation.constraints.NotBlank;
@@ -13,8 +14,14 @@ import jakarta.validation.constraints.Size;
  *
  * @param name label that tells the keys apart, for example the client that will use it
  * @param roles roles granted to the key: {@code reader}, {@code editor}, {@code approver} or {@code admin}
+ * @param expiresAt optional expiration timestamp; absent means the key does not expire automatically
  */
 public record ApiKeyCreateRequest(
         @NotBlank @Size(max = 128) String name,
-        @NotEmpty Set<@NotNull @Pattern(regexp = "reader|editor|approver|admin", message = "must be one of reader, editor, approver, admin") String> roles) {
+        @NotEmpty Set<@NotNull @Pattern(regexp = "reader|editor|approver|admin", message = "must be one of reader, editor, approver, admin") String> roles,
+        Instant expiresAt) {
+
+    public ApiKeyCreateRequest(String name, Set<String> roles) {
+        this(name, roles, null);
+    }
 }

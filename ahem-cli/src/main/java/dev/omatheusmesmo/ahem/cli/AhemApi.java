@@ -29,6 +29,7 @@ import dev.omatheusmesmo.ahem.api.ApiKeyCreatedResponse;
 import dev.omatheusmesmo.ahem.api.ApiKeyResponse;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsRequest;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsResponse;
+import dev.omatheusmesmo.ahem.api.AuditEventResponse;
 import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
 import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
@@ -314,4 +315,11 @@ public interface AhemApi {
             @HeaderParam("Authorization") String authorization,
             @PathParam("slug") String slug,
             @QueryParam("lang") String lang);
+
+    @GET
+    @Path("/admin/audit")
+    List<AuditEventResponse> audit(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
 }

@@ -6,6 +6,7 @@ import dev.omatheusmesmo.ahem.api.AgendaPublicationResponse;
 import dev.omatheusmesmo.ahem.api.AgendaResponse;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsRequest;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsResponse;
+import dev.omatheusmesmo.ahem.api.AuditEventResponse;
 import dev.omatheusmesmo.ahem.api.CalendarDayResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
@@ -88,6 +89,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         AgendaResponse.class,
         ApplyDefaultSlotsRequest.class,
         ApplyDefaultSlotsResponse.class,
+        AuditEventResponse.class,
         CalendarDayResponse.class,
         CalendarFindingResponse.class,
         CalendarResponse.class,

@@ -27,6 +27,8 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
 import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
@@ -41,6 +43,7 @@ import dev.omatheusmesmo.ahem.api.PublicationStepResponse;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.AllowedActions;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService.PublicationDetail;
@@ -66,10 +69,21 @@ public class PublicationResource {
 
     private final PublicationService publicationService;
     private final SecurityIdentity identity;
+    private final StepUpGuard stepUp;
+    private final AuditService audit;
+    private final AuditActorResolver actorResolver;
 
-    public PublicationResource(PublicationService publicationService, SecurityIdentity identity) {
+    public PublicationResource(
+            PublicationService publicationService,
+            SecurityIdentity identity,
+            StepUpGuard stepUp,
+            AuditService audit,
+            AuditActorResolver actorResolver) {
         this.publicationService = publicationService;
         this.identity = identity;
+        this.stepUp = stepUp;
+        this.audit = audit;
+        this.actorResolver = actorResolver;
     }
 
     @POST
@@ -155,7 +169,11 @@ public class PublicationResource {
     public RestResponse<PublicationResponse> approve(
             @PathParam("id") UUID id,
             @QueryParam("force") @DefaultValue("false") boolean force) {
-        return withEtag(RestResponse.Status.OK, publicationService.approve(id, force));
+        PublicationDetail detail = publicationService.approve(id, force);
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", id.toString(), "SUCCESS",
+                actor.clientAddress());
+        return withEtag(RestResponse.Status.OK, detail);
     }
 
     @POST
@@ -176,25 +194,41 @@ public class PublicationResource {
     @Path("/{id}/retry")
     @RolesAllowed(Roles.APPROVER)
     public RestResponse<PublicationResponse> retry(@PathParam("id") UUID id) {
-        return withEtag(RestResponse.Status.OK, publicationService.retry(id));
+        PublicationDetail detail = publicationService.retry(id);
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_RETRIED", id.toString(), "SUCCESS",
+                actor.clientAddress());
+        return withEtag(RestResponse.Status.OK, detail);
     }
 
     @POST
     @Path("/{id}/publish-now")
     @RolesAllowed(Roles.APPROVER)
     public RestResponse<PublicationResponse> publishNow(@PathParam("id") UUID id) {
-        return withEtag(RestResponse.Status.OK, publicationService.publishNow(id));
+        PublicationDetail detail = publicationService.publishNow(id);
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_PUBLISH_NOW", id.toString(), "SUCCESS",
+                actor.clientAddress());
+        return withEtag(RestResponse.Status.OK, detail);
     }
 
     @POST
     @Path("/approve")
     @Consumes(MediaType.APPLICATION_JSON)
     @RolesAllowed(Roles.APPROVER)
-    public RestResponse<BulkApproveResponse> bulkApprove(@Valid BulkApproveRequest request) {
+    public RestResponse<BulkApproveResponse> bulkApprove(
+            @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode,
+            @Valid BulkApproveRequest request) {
+        if (request.ids() == null || request.ids().size() > stepUp.bulkApproveThreshold()) {
+            stepUp.requireRestStepUp(totpCode);
+        }
         Instant from = request.from() == null ? null : request.from().toInstant();
         Instant to = request.to() == null ? null : request.to().toInstant();
         boolean force = Boolean.TRUE.equals(request.force());
         List<UUID> approved = publicationService.bulkApprove(request.ids(), request.series(), from, to, force);
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
+                "count=" + approved.size(), "SUCCESS", actor.clientAddress());
         return RestResponse.ok(new BulkApproveResponse(approved, approved.size()));
     }
 

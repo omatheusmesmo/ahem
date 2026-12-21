@@ -43,6 +43,7 @@ class ApiKeyRepositoryAdapter implements ApiKeyRepository {
         entity.prefix = apiKey.prefix();
         entity.roles = apiKey.roles().stream().sorted().map(Role::name).collect(Collectors.joining(ROLE_SEPARATOR));
         entity.lastUsedAt = apiKey.lastUsedAt();
+        entity.expiresAt = apiKey.expiresAt();
         entity.revokedAt = apiKey.revokedAt();
         apiKeys.persist(entity);
         return toDomain(entity);
@@ -84,6 +85,6 @@ class ApiKeyRepositoryAdapter implements ApiKeyRepository {
         Set<Role> roles = Arrays.stream(entity.roles.split(ROLE_SEPARATOR)).map(Role::valueOf)
                 .collect(Collectors.toUnmodifiableSet());
         return new ApiKey(entity.id, entity.name, entity.keyHash, entity.prefix, roles, entity.createdAt,
-                entity.lastUsedAt, entity.revokedAt);
+                entity.lastUsedAt, entity.expiresAt, entity.revokedAt);
     }
 }

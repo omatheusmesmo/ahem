@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -17,10 +18,13 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
 import dev.omatheusmesmo.ahem.api.AccountResponse;
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
@@ -36,10 +40,21 @@ public class AccountResource {
 
     private final OAuthService oauthService;
     private final AccountService accountService;
+    private final StepUpGuard stepUp;
+    private final AuditService audit;
+    private final AuditActorResolver actorResolver;
 
-    public AccountResource(OAuthService oauthService, AccountService accountService) {
+    public AccountResource(
+            OAuthService oauthService,
+            AccountService accountService,
+            StepUpGuard stepUp,
+            AuditService audit,
+            AuditActorResolver actorResolver) {
         this.oauthService = oauthService;
         this.accountService = accountService;
+        this.stepUp = stepUp;
+        this.audit = audit;
+        this.actorResolver = actorResolver;
     }
 
     @POST
@@ -48,6 +63,9 @@ public class AccountResource {
     public AccountConnectResponse connect(@PathParam("network") String rawNetwork) {
         Network network = NetworkPathParser.parse(rawNetwork);
         OAuthAuthorization authorization = oauthService.startConnect(network);
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED",
+                NetworkClientSettings.slug(network), "SUCCESS", actor.clientAddress());
         return new AccountConnectResponse(authorization.authorizationUrl(), authorization.expiresAt());
     }
 
@@ -84,10 +102,16 @@ public class AccountResource {
     @DELETE
     @Path("/{id}")
     @RolesAllowed(Roles.ADMIN)
-    public void delete(@PathParam("id") UUID id) {
+    public void delete(
+            @PathParam("id") UUID id,
+            @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode) {
+        stepUp.requireRestStepUp(totpCode);
         if (!accountService.delete(id)) {
             throw new NotFoundException("There is no account " + id);
         }
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id.toString(), "SUCCESS",
+                actor.clientAddress());
     }
 
     private static AccountResponse toResponse(SocialAccount account) {

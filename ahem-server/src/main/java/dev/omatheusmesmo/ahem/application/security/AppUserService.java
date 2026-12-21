@@ -1,0 +1,404 @@
+package dev.omatheusmesmo.ahem.application.security;
+
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
+import dev.omatheusmesmo.ahem.application.port.PasswordHasher;
+import dev.omatheusmesmo.ahem.application.port.RecoveryCodeRepository;
+import dev.omatheusmesmo.ahem.application.vault.AesGcmCipher;
+import dev.omatheusmesmo.ahem.application.vault.VaultKeys;
+import dev.omatheusmesmo.ahem.domain.AppUser;
+import dev.omatheusmesmo.ahem.domain.RecoveryCode;
+
+@ApplicationScoped
+public class AppUserService {
+
+    public static final int RECOVERY_CODE_COUNT = 10;
+    private static final char[] RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
+    private static final Duration MAX_LOCKOUT_DELAY = Duration.ofSeconds(5);
+
+    private final AppUserRepository users;
+    private final RecoveryCodeRepository recoveryCodes;
+    private final PasswordHasher hasher;
+    private final VaultKeys vaultKeys;
+    private final WebSecurityConfig config;
+    private final AuditService audit;
+    private final Clock clock;
+    private final SecureRandom random;
+    private volatile String dummyPasswordHash;
+
+    public AppUserService(
+            AppUserRepository users,
+            RecoveryCodeRepository recoveryCodes,
+            PasswordHasher hasher,
+            VaultKeys vaultKeys,
+            WebSecurityConfig config,
+            AuditService audit,
+            Clock clock) {
+        this.users = users;
+        this.recoveryCodes = recoveryCodes;
+        this.hasher = hasher;
+        this.vaultKeys = vaultKeys;
+        this.config = config;
+        this.audit = audit;
+        this.clock = clock;
+        this.random = new SecureRandom();
+    }
+
+    /**
+     * Seeds the initial admin user from configuration only when {@code app_user} is empty.
+     */
+    @Transactional
+    public boolean seedIfEmpty(String username, String passwordHash) {
+        if (passwordHash == null || passwordHash.isBlank()) {
+            return false;
+        }
+        String trimmedHash = passwordHash.strip();
+        if (!hasher.isValidPhcHash(trimmedHash)) {
+            throw new IllegalStateException("ahem.admin.password-hash is not a valid Argon2id PHC hash"
+                    + " ($argon2id$v=19$m=...,t=...,p=...$<salt>$<hash>) with at least a 16-byte salt and"
+                    + " 32-byte hash. In a Compose .env file the value needs single quotes.");
+        }
+        if (!users.isEmpty()) {
+            return false;
+        }
+        Instant now = clock.instant();
+        String effectiveUser = username == null || username.isBlank() ? "admin" : username.strip();
+        users.save(new AppUser(UUID.randomUUID(), effectiveUser, trimmedHash, null, null, null, false, null, 1, 0, null,
+                now, now));
+        return true;
+    }
+
+    @Transactional
+    public Optional<AppUser> findById(UUID id) {
+        return users.findById(id);
+    }
+
+    @Transactional
+    public Optional<AppUser> findPrimaryUser() {
+        List<AppUser> all = users.findAll();
+        return all.isEmpty() ? Optional.empty() : Optional.of(all.getFirst());
+    }
+
+    @Transactional
+    public boolean isAnyTotpEnabled() {
+        return users.findAll().stream().anyMatch(AppUser::totpEnabled);
+    }
+
+    @Transactional
+    public PasswordResult verifyPassword(String username, char[] password, String clientAddress) {
+        Instant now = clock.instant();
+        String safeUser = username == null ? "" : username.strip();
+        Optional<AppUser> found = safeUser.isEmpty() ? Optional.empty() : users.findByUsername(safeUser);
+        if (found.isEmpty()) {
+            hasher.verify(password == null ? new char[0] : password, dummyHash());
+            audit.record(safeUser.isEmpty() ? "unknown" : safeUser, "web", "LOGIN_FAILED", "password", "FAILURE",
+                    clientAddress);
+            return PasswordResult.failed();
+        }
+        AppUser user = found.get();
+        if (user.isLocked(now)) {
+            hasher.verify(password == null ? new char[0] : password, user.passwordHash());
+            audit.record(user.username(), "web", "LOGIN_LOCKED", "password", "DENIED", clientAddress);
+            return PasswordResult.failed();
+        }
+        boolean matched = hasher.verify(password == null ? new char[0] : password, user.passwordHash());
+        if (!matched) {
+            recordFailure(user, now, "LOGIN_FAILED", "password", clientAddress);
+            return PasswordResult.failed();
+        }
+        if (user.totpEnabled()) {
+            return PasswordResult.totpRequired(user);
+        }
+        AppUser updated = users.save(user.withLoginSucceeded(null, now));
+        if (config.totp().required()) {
+            audit.record(updated.username(), "web", "LOGIN_SUCCESS", "totp-enrolment-required", "SUCCESS",
+                    clientAddress);
+            return PasswordResult.enrolmentRequired(updated);
+        }
+        audit.record(updated.username(), "web", "LOGIN_SUCCESS", "password", "SUCCESS", clientAddress);
+        return PasswordResult.authenticated(updated);
+    }
+
+    @Transactional
+    public TotpEnrolment beginTotpEnrolment(UUID userId) {
+        AppUser user = users.findById(userId)
+                .orElseThrow(() -> new IllegalStateException("Unknown user: " + userId));
+        byte[] secret = TotpCodec.generateSecret(random);
+        try {
+            AesGcmCipher.Sealed sealed = AesGcmCipher.encrypt(vaultKeys.active(), secret, aad(user.id()), random);
+            users.save(user.withPendingTotpSecret(sealed.ciphertext(), sealed.nonce(), vaultKeys.activeVersion(),
+                    clock.instant()));
+            String base32 = TotpCodec.encodeBase32(secret);
+            String uri = TotpCodec.otpauthUri(config.totp().issuer(), user.username(), base32);
+            String svg = QrSvgGenerator.toSvg(uri);
+            return new TotpEnrolment(base32, uri, svg);
+        } catch (GeneralSecurityException failure) {
+            throw new IllegalStateException("Failed to encrypt TOTP secret", failure);
+        } finally {
+            Arrays.fill(secret, (byte) 0);
+        }
+    }
+
+    @Transactional
+    public Optional<List<String>> confirmTotpEnrolment(UUID userId, String code, String clientAddress) {
+        AppUser user = users.findById(userId)
+                .orElseThrow(() -> new IllegalStateException("Unknown user: " + userId));
+        if (user.totpSecretEnc() == null || user.totpSecretNonce() == null || user.totpKeyVersion() == null) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant();
+        byte[] secret = decryptTotpSecret(user);
+        try {
+            OptionalLong matchedStep = TotpCodec.verify(secret, code, now, null);
+            if (matchedStep.isEmpty()) {
+                audit.record(user.username(), "web", "TOTP_ENROLMENT_FAILED", "totp", "FAILURE", clientAddress);
+                return Optional.empty();
+            }
+            users.save(user.withTotpEnabled(matchedStep.getAsLong(), now));
+            recoveryCodes.deleteByUserId(user.id());
+            List<String> plaintextCodes = new ArrayList<>(RECOVERY_CODE_COUNT);
+            for (int i = 0; i < RECOVERY_CODE_COUNT; i++) {
+                String plain = generateRecoveryCode();
+                plaintextCodes.add(plain);
+                String normalized = normalizeRecoveryCode(plain);
+                char[] chars = normalized.toCharArray();
+                try {
+                    String hashed = hasher.hash(chars);
+                    recoveryCodes.save(new RecoveryCode(UUID.randomUUID(), user.id(), hashed, null, now));
+                } finally {
+                    Arrays.fill(chars, '\0');
+                }
+            }
+            audit.record(user.username(), "web", "TOTP_ENROLLED", "totp", "SUCCESS", clientAddress);
+            return Optional.of(List.copyOf(plaintextCodes));
+        } finally {
+            Arrays.fill(secret, (byte) 0);
+        }
+    }
+
+    @Transactional
+    public Optional<AppUser> verifySecondFactor(UUID userId, String submittedCode, String clientAddress) {
+        Optional<AppUser> found = users.findById(userId);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        AppUser user = found.get();
+        Instant now = clock.instant();
+        if (!user.totpEnabled() || user.totpSecretEnc() == null || user.isLocked(now)) {
+            audit.record(user.username(), "web", user.isLocked(now) ? "LOGIN_LOCKED" : "LOGIN_TOTP_FAILED", "totp",
+                    "DENIED", clientAddress);
+            return Optional.empty();
+        }
+        byte[] secret = decryptTotpSecret(user);
+        try {
+            OptionalLong matchedStep = TotpCodec.verify(secret, submittedCode, now, user.totpLastStep());
+            if (matchedStep.isPresent()) {
+                AppUser updated = users.save(user.withLoginSucceeded(matchedStep.getAsLong(), now));
+                audit.record(updated.username(), "web", "LOGIN_SUCCESS", "totp", "SUCCESS", clientAddress);
+                return Optional.of(updated);
+            }
+        } finally {
+            Arrays.fill(secret, (byte) 0);
+        }
+
+        if (submittedCode != null && !submittedCode.isBlank()) {
+            String normalized = normalizeRecoveryCode(submittedCode);
+            char[] candidate = normalized.toCharArray();
+            try {
+                for (RecoveryCode rc : recoveryCodes.findUnusedByUserId(user.id())) {
+                    if (hasher.verify(candidate, rc.codeHash())) {
+                        recoveryCodes.save(rc.markUsed(now));
+                        AppUser updated = users.save(user.withLoginSucceeded(null, now));
+                        audit.record(updated.username(), "web", "LOGIN_SUCCESS", "recovery-code", "SUCCESS",
+                                clientAddress);
+                        return Optional.of(updated);
+                    }
+                }
+            } finally {
+                Arrays.fill(candidate, '\0');
+            }
+        }
+
+        recordFailure(user, now, "LOGIN_TOTP_FAILED", "totp", clientAddress);
+        return Optional.empty();
+    }
+
+    @Transactional
+    public boolean verifyStepUpCode(UUID userId, String code, String actor, String actorType, String clientAddress) {
+        Optional<AppUser> found = users.findById(userId);
+        if (found.isEmpty()) {
+            return false;
+        }
+        AppUser user = found.get();
+        Instant now = clock.instant();
+        if (!user.totpEnabled() || user.totpSecretEnc() == null || user.isLocked(now)) {
+            audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "DENIED", clientAddress);
+            return false;
+        }
+        byte[] secret = decryptTotpSecret(user);
+        try {
+            OptionalLong matchedStep = TotpCodec.verify(secret, code, now, user.totpLastStep());
+            if (matchedStep.isPresent()) {
+                users.save(user.withTotpLastStep(matchedStep.getAsLong(), now));
+                audit.record(actor, actorType, "STEP_UP_VERIFIED", "totp", "SUCCESS", clientAddress);
+                return true;
+            }
+        } finally {
+            Arrays.fill(secret, (byte) 0);
+        }
+        recordFailure(user, now, "STEP_UP_FAILED", "totp", clientAddress);
+        return false;
+    }
+
+    @Transactional
+    public void signOutEverywhere(UUID userId, String actor, String clientAddress) {
+        users.findById(userId).ifPresent(user -> {
+            users.save(user.withIncrementedSessionVersion(clock.instant()));
+            audit.record(actor, "web", "SIGN_OUT_EVERYWHERE", user.username(), "SUCCESS", clientAddress);
+        });
+    }
+
+    @Transactional
+    public int reencryptTotpSecrets() {
+        int activeVersion = vaultKeys.activeVersion();
+        int count = 0;
+        Instant now = clock.instant();
+        for (AppUser user : users.findAll()) {
+            if (user.totpSecretEnc() != null && user.totpKeyVersion() != null
+                    && user.totpKeyVersion() != activeVersion) {
+                byte[] secret = decryptTotpSecret(user);
+                try {
+                    AesGcmCipher.Sealed sealed = AesGcmCipher.encrypt(vaultKeys.active(), secret, aad(user.id()),
+                            random);
+                    users.save(user.withReencryptedTotpSecret(sealed.ciphertext(), sealed.nonce(), activeVersion, now));
+                    count++;
+                } catch (GeneralSecurityException failure) {
+                    throw new IllegalStateException("Failed to re-encrypt TOTP secret for user " + user.id(), failure);
+                } finally {
+                    Arrays.fill(secret, (byte) 0);
+                }
+            }
+        }
+        return count;
+    }
+
+    private void recordFailure(AppUser user, Instant now, String action, String target, String clientAddress) {
+        int nextAttempts = user.failedAttempts() + 1;
+        int maxAttempts = Math.max(1, config.lockout().maxAttempts());
+        Instant lockedUntil = nextAttempts >= maxAttempts ? now.plus(config.lockout().duration()) : null;
+        users.save(user.withFailedAttempt(nextAttempts, lockedUntil, now));
+        audit.record(user.username(), "web", lockedUntil != null ? "LOGIN_LOCKED" : action, target, "FAILURE",
+                clientAddress);
+        applyBoundedDelay(nextAttempts);
+    }
+
+    private void applyBoundedDelay(int attempts) {
+        Duration base = config.lockout().baseDelay();
+        if (base == null || base.isZero() || base.isNegative()) {
+            return;
+        }
+        long millis = Math.min(base.toMillis() * Math.max(1, attempts), MAX_LOCKOUT_DELAY.toMillis());
+        if (millis <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private byte[] decryptTotpSecret(AppUser user) {
+        try {
+            return AesGcmCipher.decrypt(vaultKeys.key(user.totpKeyVersion()), user.totpSecretEnc(),
+                    user.totpSecretNonce(), aad(user.id()));
+        } catch (GeneralSecurityException failure) {
+            throw new IllegalStateException("Failed to decrypt TOTP secret", failure);
+        }
+    }
+
+    private static byte[] aad(UUID userId) {
+        return ("app_user:" + userId + ":totp_secret").getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String generateRecoveryCode() {
+        StringBuilder code = new StringBuilder(14);
+        for (int i = 0; i < 12; i++) {
+            if (i == 4 || i == 8) {
+                code.append('-');
+            }
+            code.append(RECOVERY_ALPHABET[random.nextInt(RECOVERY_ALPHABET.length)]);
+        }
+        return code.toString();
+    }
+
+    private static String normalizeRecoveryCode(String raw) {
+        return raw.toUpperCase(Locale.ROOT).replace("-", "").replace(" ", "").strip();
+    }
+
+    private String dummyHash() {
+        String existing = dummyPasswordHash;
+        if (existing != null) {
+            return existing;
+        }
+        Optional<AppUser> primary = findPrimaryUser();
+        if (primary.isPresent()) {
+            dummyPasswordHash = primary.get().passwordHash();
+            return dummyPasswordHash;
+        }
+        char[] dummy = "dummy-password-for-constant-time-check".toCharArray();
+        try {
+            String computed = hasher.hash(dummy);
+            dummyPasswordHash = computed;
+            return computed;
+        } finally {
+            Arrays.fill(dummy, '\0');
+        }
+    }
+
+    public enum PasswordOutcome {
+        FAILED,
+        TOTP_REQUIRED,
+        ENROLMENT_REQUIRED,
+        AUTHENTICATED
+    }
+
+    public record PasswordResult(PasswordOutcome outcome, AppUser user) {
+
+        static PasswordResult failed() {
+            return new PasswordResult(PasswordOutcome.FAILED, null);
+        }
+
+        static PasswordResult totpRequired(AppUser user) {
+            return new PasswordResult(PasswordOutcome.TOTP_REQUIRED, user);
+        }
+
+        static PasswordResult enrolmentRequired(AppUser user) {
+            return new PasswordResult(PasswordOutcome.ENROLMENT_REQUIRED, user);
+        }
+
+        static PasswordResult authenticated(AppUser user) {
+            return new PasswordResult(PasswordOutcome.AUTHENTICATED, user);
+        }
+    }
+
+    public record TotpEnrolment(String base32Secret, String otpauthUri, String qrSvg) {
+    }
+}

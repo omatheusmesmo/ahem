@@ -16,6 +16,9 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthAuthorization;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
@@ -34,6 +37,9 @@ public class UiAccountsResource {
     private final AccountsUiService views;
     private final OAuthService oauth;
     private final AccountService accountService;
+    private final StepUpGuard stepUp;
+    private final AuditService audit;
+    private final AuditActorResolver actorResolver;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
@@ -44,6 +50,9 @@ public class UiAccountsResource {
             AccountsUiService views,
             OAuthService oauth,
             AccountService accountService,
+            StepUpGuard stepUp,
+            AuditService audit,
+            AuditActorResolver actorResolver,
             UiCsrf csrf,
             RoutingContext routingContext) {
         this.accounts = accounts;
@@ -51,6 +60,9 @@ public class UiAccountsResource {
         this.views = views;
         this.oauth = oauth;
         this.accountService = accountService;
+        this.stepUp = stepUp;
+        this.audit = audit;
+        this.actorResolver = actorResolver;
         this.csrf = csrf;
         this.routingContext = routingContext;
     }
@@ -80,6 +92,9 @@ public class UiAccountsResource {
     public Response connect(@PathParam("network") String rawNetwork) {
         Network network = parseNetwork(rawNetwork);
         OAuthAuthorization authorization = oauth.startConnect(network);
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED", rawNetwork, "SUCCESS",
+                actor.clientAddress());
         return Response.seeOther(authorization.authorizationUrl()).build();
     }
 
@@ -90,7 +105,13 @@ public class UiAccountsResource {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/accounts/disconnect-confirm?id=" + id);
+        }
         accountService.delete(id);
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id == null ? null : id.toString(),
+                "SUCCESS", actor.clientAddress());
         return UiWebFlash.redirect("/ui/accounts", "Account disconnected.");
     }
 

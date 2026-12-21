@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Two-factor verification · \\ahem</title>
+  <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/fraunces/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/atkinson-hyperlegible-next/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/jetbrains-mono/wght.css">
+  <link rel="stylesheet" href="/ui/assets/ahem.css">
+</head>
+<body class="ui-auth">
+  <main class="auth-card">
+    <h1 class="brand"><img src="/ui/assets/ahem-mark.svg" alt=""><span><span class="bell">\\a</span>hem</span></h1>
+    <p class="tagline">Enter the 6-digit code from your authenticator app, or a single-use recovery code.</p>
+    {#if showError}
+    <p class="ui-alert" role="alert">The verification code was not accepted.</p>
+    {/if}
+    <form method="post" action="/ui/login/totp">
+      <label>
+        <span>Authenticator or recovery code</span>
+        <input name="code" autocomplete="one-time-code" inputmode="text" required autofocus>
+      </label>
+      <button type="submit">Verify</button>
+    </form>
+    <p class="auth-footer">
+      <a href="/ui/login">Back to sign in</a>
+    </p>
+  </main>
+</body>
+</html>

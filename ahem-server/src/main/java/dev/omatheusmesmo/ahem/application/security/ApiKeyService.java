@@ -16,6 +16,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.ApiKeyRepository;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Role;
 
 @ApplicationScoped
@@ -36,20 +37,30 @@ public class ApiKeyService {
 
     @Transactional
     public CreatedApiKey create(String name, Set<Role> roles) {
+        return create(name, roles, null);
+    }
+
+    @Transactional
+    public CreatedApiKey create(String name, Set<Role> roles, Instant expiresAt) {
+        Instant now = clock.instant();
+        if (expiresAt != null && !expiresAt.isAfter(now)) {
+            throw new DomainException("API key expiresAt must be in the future");
+        }
         String secret = ApiKeySecret.generate(random);
-        return new CreatedApiKey(apiKeys.save(newKey(name, roles, secret)), secret);
+        return new CreatedApiKey(apiKeys.save(newKey(name, roles, secret, expiresAt)), secret);
     }
 
     /**
-     * The valid key that matches the secret, if any. A revoked key and an unknown one look the same.
+     * The valid key that matches the secret, if any. A revoked, expired or unknown key look the same.
      */
     @Transactional
     public Optional<ApiKey> authenticate(String secret) {
         if (!ApiKeySecret.isWellFormed(secret)) {
             return Optional.empty();
         }
-        Optional<ApiKey> valid = apiKeys.findByKeyHash(ApiKeySecret.hash(secret)).filter(key -> !key.isRevoked());
         Instant now = clock.instant();
+        Optional<ApiKey> valid = apiKeys.findByKeyHash(ApiKeySecret.hash(secret))
+                .filter(key -> key.isActive(now));
         valid.ifPresent(key -> apiKeys.recordUse(key.id(), now, now.minus(USE_RESOLUTION)));
         return valid;
     }
@@ -86,12 +97,12 @@ public class ApiKeyService {
         if (!apiKeys.isEmpty()) {
             return false;
         }
-        apiKeys.save(newKey(BOOTSTRAP_KEY_NAME, EnumSet.of(Role.ADMIN), secret));
+        apiKeys.save(newKey(BOOTSTRAP_KEY_NAME, EnumSet.of(Role.ADMIN), secret, null));
         return true;
     }
 
-    private ApiKey newKey(String name, Set<Role> roles, String secret) {
+    private ApiKey newKey(String name, Set<Role> roles, String secret, Instant expiresAt) {
         return new ApiKey(UUID.randomUUID(), name, ApiKeySecret.hash(secret), ApiKeySecret.prefix(secret), roles,
-                clock.instant(), null, null);
+                clock.instant(), null, expiresAt, null);
     }
 }

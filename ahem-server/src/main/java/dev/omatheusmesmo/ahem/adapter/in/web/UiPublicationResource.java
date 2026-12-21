@@ -20,7 +20,9 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.DetailPage;
@@ -38,6 +40,8 @@ public class UiPublicationResource {
     private final Template actionConfirm;
     private final PublicationUiService views;
     private final PublicationService publications;
+    private final AuditService audit;
+    private final AuditActorResolver actorResolver;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
@@ -48,12 +52,16 @@ public class UiPublicationResource {
             @Location("ui/action-confirm.html") Template actionConfirm,
             PublicationUiService views,
             PublicationService publications,
+            AuditService audit,
+            AuditActorResolver actorResolver,
             UiCsrf csrf,
             RoutingContext routingContext) {
         this.publication = publication;
         this.publicationEdit = publicationEdit;
         this.views = views;
         this.publications = publications;
+        this.audit = audit;
+        this.actorResolver = actorResolver;
         this.actionConfirm = actionConfirm;
         this.csrf = csrf;
         this.routingContext = routingContext;
@@ -140,12 +148,26 @@ public class UiPublicationResource {
         }
         boolean forced = force != null && force.equals("true");
         try {
+            AuditActorResolver.ActorInfo actor = actorResolver.current();
+            String target = id == null ? null : id.toString();
             switch (action) {
-                case "approve" -> publications.approve(id, forced);
+                case "approve" -> {
+                    publications.approve(id, forced);
+                    audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
+                            actor.clientAddress());
+                }
                 case "unapprove" -> publications.unapprove(id);
                 case "cancel" -> publications.cancel(id);
-                case "retry" -> publications.retry(id);
-                case "publish_now" -> publications.publishNow(id);
+                case "retry" -> {
+                    publications.retry(id);
+                    audit.record(actor.actor(), actor.actorType(), "PUBLICATION_RETRIED", target, "SUCCESS",
+                            actor.clientAddress());
+                }
+                case "publish_now" -> {
+                    publications.publishNow(id);
+                    audit.record(actor.actor(), actor.actorType(), "PUBLICATION_PUBLISH_NOW", target, "SUCCESS",
+                            actor.clientAddress());
+                }
                 default -> {
                     return UiWebFlash.redirect("/ui/publication?id=" + id, "Unknown action.");
                 }

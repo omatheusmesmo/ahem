@@ -233,7 +233,7 @@ class OAuthServerFlowTest {
         String clientId = registerClient("oauth-scope-test-" + UUID.randomUUID(),
                 "http://127.0.0.1:8765/callback");
 
-        given().cookie(SESSION_COOKIE, login(ADMIN_USERNAME, ADMIN_PASSWORD).cookie(SESSION_COOKIE))
+        given().cookie(SESSION_COOKIE, adminSession())
                 .queryParam("response_type", "code")
                 .queryParam("client_id", clientId)
                 .queryParam("redirect_uri", "http://127.0.0.1:8765/callback")
@@ -253,7 +253,7 @@ class OAuthServerFlowTest {
                 "http://127.0.0.1:8765/callback");
         String externalClient = registerClient("oauth-external-test-" + UUID.randomUUID(),
                 "https://client.example.com/callback");
-        String session = login(ADMIN_USERNAME, ADMIN_PASSWORD).cookie(SESSION_COOKIE);
+        String session = adminSession();
 
         given().cookie(SESSION_COOKIE, session)
                 .queryParam("response_type", "code")
@@ -281,7 +281,7 @@ class OAuthServerFlowTest {
 
     @Test
     void stepUpReturnTargetRejectsAbsoluteUrlsAndProtocolRelativePaths() {
-        String session = login(ADMIN_USERNAME, ADMIN_PASSWORD).cookie(SESSION_COOKIE);
+        String session = adminSession();
 
         for (String candidate : new String[] {
                 "https://evil.example/oauth/authorize?client_id=x",
@@ -300,6 +300,15 @@ class OAuthServerFlowTest {
                     .extract().asString();
             assertTrue(html.contains("value=\"/ui/dashboard\""));
         }
+    }
+
+    private static String cachedAdminSession;
+
+    private static String adminSession() {
+        if (cachedAdminSession == null) {
+            cachedAdminSession = login(ADMIN_USERNAME, ADMIN_PASSWORD).cookie(SESSION_COOKIE);
+        }
+        return cachedAdminSession;
     }
 
     private static String registerClient(String name, String redirectUri) {

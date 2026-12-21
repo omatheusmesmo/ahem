@@ -9,6 +9,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.publishing.RetryAfterParser;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
 import io.hyperfoil.tools.jjq.value.JqValue;
@@ -49,6 +50,31 @@ class XApiResponseHandler {
             return new StepResult.NeedsAttention("X access token is not valid; reconnect the account");
         }
         return new StepResult.Fatal(detail != null ? detail : "X API rejected the request with HTTP " + status);
+    }
+
+    CollectResult toCollectResult(WebApplicationException failure) {
+        Response response = failure.getResponse();
+        int status = response.getStatus();
+        String body = readBody(response);
+        JqValue root = parseBody(body);
+        String type = textAt(root, "type");
+        String detail = firstErrorDetail(root, body);
+
+        if (status == 402 || type != null && type.contains("credits-depleted")) {
+            return new CollectResult.Unavailable(detail != null ? detail : "X API credits depleted");
+        }
+        if (status == 429 && type != null && type.contains("usage-capped")) {
+            return new CollectResult.Unavailable(detail != null ? detail : "X monthly usage cap reached");
+        }
+        if (status == 429 || status >= 500) {
+            Duration retryAfter = retryAfter(response, status);
+            String reason = detail != null ? detail : "X API returned HTTP " + status;
+            return new CollectResult.Retryable(reason, retryAfter);
+        }
+        if (status == 401) {
+            return new CollectResult.Unavailable("X access token is not valid; reconnect the account");
+        }
+        return new CollectResult.Unavailable(detail != null ? detail : "X API rejected the request with HTTP " + status);
     }
 
     private static boolean isDuplicate(String detail, String body) {

@@ -110,7 +110,12 @@ public interface YouTubeApiClient {
     record VideoItem(
             String id,
             VideoItemStatus status,
-            ProcessingDetails processingDetails) {
+            ProcessingDetails processingDetails,
+            VideoStatistics statistics) {
+    }
+
+    @JqMapped
+    record VideoStatistics(String viewCount, String likeCount, String commentCount) {
     }
 
     @JqMapped

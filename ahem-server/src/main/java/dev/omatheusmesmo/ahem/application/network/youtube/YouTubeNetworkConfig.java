@@ -23,6 +23,9 @@ public interface YouTubeNetworkConfig {
     @WithDefault("https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly")
     String scopes();
 
+    @WithDefault("false")
+    boolean analyticsEnabled();
+
     @WithDefault("8388608")
     long chunkSizeBytes();
 

@@ -42,6 +42,16 @@ public interface XPublishingApiClient {
             @QueryParam("max_results") int maxResults,
             @QueryParam("tweet.fields") String tweetFields);
 
+    @GET
+    @Path("/tweets")
+    @Produces(MediaType.APPLICATION_JSON)
+    TweetsLookupResponse lookupTweets(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("ids") String ids,
+            @QueryParam("tweet.fields") String tweetFields,
+            @QueryParam("expansions") String expansions,
+            @QueryParam("media.fields") String mediaFields);
+
     @JqMapped
     record CreateTweetRequest(
             String text,
@@ -72,5 +82,65 @@ public interface XPublishingApiClient {
     }
 
     record UserTweetsResponse(List<TweetData> data) {
+    }
+
+    @JqMapped
+    record TweetsLookupResponse(
+            List<TweetMetricsData> data,
+            TweetIncludes includes,
+            List<TweetLookupError> errors) {
+    }
+
+    @JqMapped
+    record TweetMetricsData(
+            String id,
+            @JqName("public_metrics") TweetPublicMetrics publicMetrics,
+            @JqName("non_public_metrics") TweetPrivateMetrics nonPublicMetrics,
+            @JqName("organic_metrics") TweetPrivateMetrics organicMetrics,
+            TweetAttachments attachments) {
+    }
+
+    @JqMapped
+    record TweetPublicMetrics(
+            @JqName("impression_count") Long impressionCount,
+            @JqName("like_count") Long likeCount,
+            @JqName("reply_count") Long replyCount,
+            @JqName("retweet_count") Long retweetCount,
+            @JqName("quote_count") Long quoteCount,
+            @JqName("bookmark_count") Long bookmarkCount) {
+    }
+
+    @JqMapped
+    record TweetPrivateMetrics(
+            @JqName("impression_count") Long impressionCount,
+            @JqName("like_count") Long likeCount,
+            @JqName("reply_count") Long replyCount,
+            @JqName("retweet_count") Long retweetCount,
+            @JqName("url_link_clicks") Long urlLinkClicks,
+            @JqName("user_profile_clicks") Long userProfileClicks) {
+    }
+
+    @JqMapped
+    record TweetAttachments(@JqName("media_keys") List<String> mediaKeys) {
+    }
+
+    @JqMapped
+    record TweetIncludes(List<MediaMetricsData> media) {
+    }
+
+    @JqMapped
+    record MediaMetricsData(
+            @JqName("media_key") String mediaKey,
+            String type,
+            @JqName("public_metrics") MediaViewMetrics publicMetrics,
+            @JqName("organic_metrics") MediaViewMetrics organicMetrics) {
+    }
+
+    @JqMapped
+    record MediaViewMetrics(@JqName("view_count") Long viewCount) {
+    }
+
+    @JqMapped
+    record TweetLookupError(String title, String detail, String type) {
     }
 }

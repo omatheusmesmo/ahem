@@ -27,6 +27,9 @@ public class MetricSnapshotEntity extends PanacheEntityBase {
     @Column(name = "captured_at", nullable = false)
     public Instant capturedAt;
 
+    @Column(name = "reconfirmed_at")
+    public Instant reconfirmedAt;
+
     @Column(name = "hours_after_publish")
     public Integer hoursAfterPublish;
 

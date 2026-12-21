@@ -27,4 +27,7 @@ public interface MetricsConfig {
 
     @WithDefault("50")
     int batchSize();
+
+    @WithDefault("24h")
+    Duration reconfirmationInterval();
 }

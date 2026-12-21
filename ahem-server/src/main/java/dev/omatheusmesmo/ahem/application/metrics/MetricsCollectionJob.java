@@ -166,7 +166,7 @@ public class MetricsCollectionJob {
             CollectResult result = port.collect(publication);
             return switch (result) {
                 case CollectResult.Collected collected -> new CollectOutcome.Saved(
-                        collected.values(), MetricSource.API, null);
+                        collected.values(), MetricSource.API, collected.note());
                 case CollectResult.Unavailable unavailable -> new CollectOutcome.Saved(
                         MetricValues.empty(), MetricSource.UNAVAILABLE, unavailable.reason());
                 case CollectResult.Retryable retryable -> new CollectOutcome.Retry(

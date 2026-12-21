@@ -69,9 +69,11 @@ public class AccountService {
     public SocialAccount upsertConnectedAccount(Network network, OAuthIdentity identity, OAuthTokens tokens) {
         Instant now = clock.instant();
         SocialAccount saved = accounts.findByNetworkAndExternalId(network, identity.externalId())
-                .map(existing -> existing.reconnected(identity.handle(), identity.displayName(), now))
+                .map(existing -> existing.reconnected(identity.handle(), identity.displayName(), now)
+                        .withGrantedScopes(tokens.grantedScopes(), now))
                 .orElseGet(() -> new SocialAccount(UUID.randomUUID(), network, identity.externalId(),
-                        identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now));
+                        identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now,
+                        tokens.grantedScopes()));
         saved = accounts.save(saved);
         vault.store(saved.id(), CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
@@ -85,6 +87,11 @@ public class AccountService {
         vault.store(accountId, CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(accountId, CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
+        }
+        if (tokens.grantedScopes() != null && !tokens.grantedScopes().isBlank()) {
+            Instant now = clock.instant();
+            accounts.findById(accountId).ifPresent(
+                    account -> accounts.save(account.withGrantedScopes(tokens.grantedScopes(), now)));
         }
     }
 

@@ -43,4 +43,7 @@ public class SocialAccountEntity extends PanacheEntityBase {
 
     @Column(name = "updated_at", nullable = false)
     public Instant updatedAt;
+
+    @Column(name = "granted_scopes")
+    public String grantedScopes;
 }

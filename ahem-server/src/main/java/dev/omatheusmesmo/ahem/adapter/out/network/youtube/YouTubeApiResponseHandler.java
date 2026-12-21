@@ -15,6 +15,7 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaClock;
+import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
@@ -91,6 +92,72 @@ class YouTubeApiResponseHandler {
         return new StepResult.Fatal(message != null && !message.isBlank()
                 ? message
                 : "YouTube API rejected the request with HTTP " + status);
+    }
+
+    CollectResult toCollectResult(WebApplicationException failure) {
+        Response response = failure.getResponse();
+        return toCollectResult(response.getStatus(), readBody(response), response.getHeaderString("Retry-After"));
+    }
+
+    CollectResult toCollectResult(int status, String body, String retryAfterHeader) {
+        JqValue root = parseBody(body);
+        String reason = firstErrorReason(root);
+        String normalizedReason = reason == null ? "" : reason.toLowerCase(Locale.ROOT);
+        String message = firstErrorMessage(root, body);
+
+        if (QUOTA_REASONS.contains(normalizedReason)) {
+            Duration wait = YouTubeQuotaClock.untilNextPacificMidnight(clock.instant());
+            String detail = message != null ? message : "YouTube API quota exceeded";
+            return new CollectResult.Retryable(detail + " (retrying after next Pacific midnight)", wait);
+        }
+        if (status == 401 || "autherror".equals(normalizedReason)) {
+            return new CollectResult.Unavailable(
+                    "YouTube access token is invalid or revoked; reconnect the account");
+        }
+        if (status == 403 && NON_RETRYABLE_REASONS.contains(normalizedReason)) {
+            return new CollectResult.Unavailable(
+                    message != null ? message : "YouTube rejected the request: " + reason);
+        }
+        if (status == 429 || RATE_LIMIT_REASONS.contains(normalizedReason)) {
+            Duration retryAfter = parseRetryAfter(retryAfterHeader).orElse(Duration.ofMinutes(1));
+            return new CollectResult.Retryable(
+                    message != null ? message : "YouTube rate limit exceeded", retryAfter);
+        }
+        if (status >= 500) {
+            Duration retryAfter = parseRetryAfter(retryAfterHeader).orElse(null);
+            return new CollectResult.Retryable(
+                    message != null ? message : "YouTube API returned HTTP " + status, retryAfter);
+        }
+        if (status == 404 || status == 410) {
+            return new CollectResult.Unavailable(
+                    message != null && !message.isBlank() ? message : "YouTube video was deleted or is unavailable");
+        }
+        return new CollectResult.Unavailable(message != null && !message.isBlank()
+                ? message
+                : "YouTube API rejected the request with HTTP " + status);
+    }
+
+    boolean isQuotaOrRateLimitOrServerError(WebApplicationException failure) {
+        Response response = failure.getResponse();
+        int status = response.getStatus();
+        if (status == 429 || status >= 500) {
+            return true;
+        }
+        JqValue root = parseBody(readBody(response));
+        String reason = firstErrorReason(root);
+        String normalizedReason = reason == null ? "" : reason.toLowerCase(Locale.ROOT);
+        return QUOTA_REASONS.contains(normalizedReason) || RATE_LIMIT_REASONS.contains(normalizedReason);
+    }
+
+    boolean isAuthError(WebApplicationException failure) {
+        Response response = failure.getResponse();
+        if (response.getStatus() == 401) {
+            return true;
+        }
+        String body = readBody(response);
+        JqValue root = parseBody(body);
+        String reason = firstErrorReason(root);
+        return "autherror".equalsIgnoreCase(reason) || isInvalidGrant(body);
     }
 
     String extractVideoId(String json) {

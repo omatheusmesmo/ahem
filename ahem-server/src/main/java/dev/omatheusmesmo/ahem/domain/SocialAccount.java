@@ -12,7 +12,8 @@ public record SocialAccount(
         String displayName,
         AccountStatus status,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String grantedScopes) {
 
     public SocialAccount {
         Objects.requireNonNull(id, "id");
@@ -24,12 +25,42 @@ public record SocialAccount(
         Objects.requireNonNull(updatedAt, "updatedAt");
     }
 
+    public SocialAccount(
+            UUID id,
+            Network network,
+            String externalId,
+            String handle,
+            String displayName,
+            AccountStatus status,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, network, externalId, handle, displayName, status, createdAt, updatedAt, null);
+    }
+
     public SocialAccount reconnected(String newHandle, String newDisplayName, Instant now) {
         return new SocialAccount(id, network, externalId, newHandle, newDisplayName, AccountStatus.ACTIVE, createdAt,
-                now);
+                now, grantedScopes);
     }
 
     public SocialAccount withStatus(AccountStatus newStatus, Instant now) {
-        return new SocialAccount(id, network, externalId, handle, displayName, newStatus, createdAt, now);
+        return new SocialAccount(id, network, externalId, handle, displayName, newStatus, createdAt, now,
+                grantedScopes);
+    }
+
+    public SocialAccount withGrantedScopes(String newScopes, Instant now) {
+        return new SocialAccount(id, network, externalId, handle, displayName, status, createdAt, now, newScopes);
+    }
+
+    public boolean hasScope(String scope) {
+        if (grantedScopes == null || grantedScopes.isBlank() || scope == null || scope.isBlank()) {
+            return false;
+        }
+        String[] tokens = grantedScopes.trim().split("[\\s,]+");
+        for (String token : tokens) {
+            if (scope.equals(token)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

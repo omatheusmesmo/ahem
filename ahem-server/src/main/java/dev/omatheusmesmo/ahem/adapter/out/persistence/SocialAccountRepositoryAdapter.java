@@ -39,6 +39,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
         entity.displayName = account.displayName();
         entity.status = account.status();
         entity.updatedAt = account.updatedAt();
+        entity.grantedScopes = account.grantedScopes();
         accounts.persist(entity);
         return toDomain(entity);
     }
@@ -92,6 +93,6 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
 
     private static SocialAccount toDomain(SocialAccountEntity entity) {
         return new SocialAccount(entity.id, entity.network, entity.externalId, entity.handle, entity.displayName,
-                entity.status, entity.createdAt, entity.updatedAt);
+                entity.status, entity.createdAt, entity.updatedAt, entity.grantedScopes);
     }
 }

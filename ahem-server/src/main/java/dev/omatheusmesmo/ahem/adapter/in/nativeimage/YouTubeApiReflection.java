@@ -10,6 +10,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.Proce
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoItem;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoItemStatus;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoSnippet;
+import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoStatistics;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoStatus;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideosListResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeUploadSession;
@@ -28,6 +29,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         VideoItem.class,
         VideoItemStatus.class,
         ProcessingDetails.class,
+        VideoStatistics.class,
         YouTubeUploadSession.class
 })
 final class YouTubeApiReflection {

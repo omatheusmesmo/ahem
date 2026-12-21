@@ -123,7 +123,7 @@ Every dependency choice must work in a native executable.
 
 ## Persistence rules
 
-- Flyway owns the schema. A schema change is a new `V<n>__<name>.sql` in `ahem-server/src/main/resources/db/migration`; a migration that was merged is never edited. Hibernate only validates (`quarkus.hibernate-orm.schema-management.strategy=validate`).
+- Flyway owns the schema. A schema change is a new `V<n>__<name>.sql` in `ahem-server/src/main/resources/db/migration`; a migration that was merged is never edited. `V1__initial_schema.sql` is the squashed baseline of everything before `v1.0.0`; databases created by the earlier `V1` to `V20` chain must be recreated, because Flyway rejects their history. Hibernate only validates (`quarkus.hibernate-orm.schema-management.strategy=validate`).
 - The domain model is plain records in `domain`. JPA entities (`*Entity`) live in `adapter.out.persistence`, are mapped to and from the domain by hand in the repository adapters, and never leave that package.
 - Repository ports are interfaces in `application.port`. Each is implemented by a `*RepositoryAdapter` that delegates to a package-private Panache repository.
 - Entities reference each other by id (`UUID` columns), not by association, except for an aggregate and its own children (a publication and its items).

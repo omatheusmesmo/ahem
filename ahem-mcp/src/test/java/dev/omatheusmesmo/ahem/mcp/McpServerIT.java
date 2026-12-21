@@ -31,6 +31,14 @@ class McpServerIT {
         assertEquals(200, readyResponse.statusCode());
         assertTrue(readyResponse.body().contains("\"UP\""));
 
+        HttpRequest metadata = HttpRequest.newBuilder()
+                .uri(baseUri.resolve("/.well-known/oauth-protected-resource"))
+                .GET()
+                .build();
+        HttpResponse<String> metadataResponse = http.send(metadata, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, metadataResponse.statusCode());
+        assertTrue(metadataResponse.body().contains("authorization_servers"));
+
         HttpRequest mcp = HttpRequest.newBuilder()
                 .uri(baseUri.resolve("/mcp"))
                 .header("Content-Type", "application/json")
@@ -38,5 +46,6 @@ class McpServerIT {
                 .build();
         HttpResponse<String> mcpResponse = http.send(mcp, HttpResponse.BodyHandlers.ofString());
         assertEquals(401, mcpResponse.statusCode());
+        assertTrue(mcpResponse.headers().firstValue("WWW-Authenticate").orElse("").contains("resource_metadata="));
     }
 }

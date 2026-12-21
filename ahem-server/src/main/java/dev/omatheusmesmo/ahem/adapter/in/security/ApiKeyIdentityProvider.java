@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.security;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
+import dev.omatheusmesmo.ahem.application.security.oauth.OAuthTokenSecret;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
 import dev.omatheusmesmo.ahem.domain.Role;
 import io.quarkus.security.AuthenticationFailedException;
@@ -39,7 +40,11 @@ public class ApiKeyIdentityProvider implements IdentityProvider<TokenAuthenticat
         if (!ApiKeyAuthenticationMechanism.CREDENTIAL_TYPE.equals(request.getToken().getType())) {
             return Uni.createFrom().nullItem();
         }
-        return context.runBlocking(() -> apiKeys.authenticate(request.getToken().getToken())
+        String token = request.getToken().getToken();
+        if (token != null && token.startsWith(OAuthTokenSecret.ACCESS_MARKER)) {
+            return Uni.createFrom().nullItem();
+        }
+        return context.runBlocking(() -> apiKeys.authenticate(token)
                 .map(ApiKeyIdentityProvider::identityOf)
                 .orElseThrow(() -> new AuthenticationFailedException("Unknown or revoked API key")));
     }

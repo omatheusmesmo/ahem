@@ -1,7 +1,12 @@
 package dev.omatheusmesmo.ahem.cli;
 
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+
 import jakarta.enterprise.context.ApplicationScoped;
 
+import dev.omatheusmesmo.ahem.cli.Settings.AuthMode;
+import dev.omatheusmesmo.ahem.cli.Settings.OAuthSession;
 import io.quarkus.arc.Unremovable;
 
 @ApplicationScoped
@@ -18,9 +23,28 @@ public class SettingsResolver {
 
     public Settings resolve(String serverFlag, String apiKeyFlag) {
         StoredSettings stored = store.read().orElse(StoredSettings.empty());
-        String server = firstPresent(serverFlag, System.getenv("AHEM_SERVER"), stored.server(), config.server());
-        String apiKey = firstPresent(apiKeyFlag, System.getenv("AHEM_API_KEY"), stored.apiKey(), null);
-        return new Settings(stripTrailingSlash(server), apiKey);
+        String server = stripTrailingSlash(
+                firstPresent(serverFlag, System.getenv("AHEM_SERVER"), stored.server(), config.server()));
+        String explicitApiKey = firstPresent(apiKeyFlag, System.getenv("AHEM_API_KEY"));
+        if (explicitApiKey != null) {
+            return new Settings(server, explicitApiKey, AuthMode.API_KEY, null);
+        }
+        String storedAccessToken = firstPresent(stored.accessToken());
+        String storedRefreshToken = firstPresent(stored.refreshToken());
+        if (storedAccessToken != null || storedRefreshToken != null) {
+            OAuthSession oauth = new OAuthSession(
+                    storedAccessToken,
+                    storedRefreshToken,
+                    parseInstant(stored.expiresAt()),
+                    firstPresent(stored.clientId()),
+                    firstPresent(stored.role()));
+            return new Settings(server, storedAccessToken, AuthMode.OAUTH, oauth);
+        }
+        String storedApiKey = firstPresent(stored.apiKey());
+        if (storedApiKey != null) {
+            return new Settings(server, storedApiKey, AuthMode.API_KEY, null);
+        }
+        return new Settings(server, null, AuthMode.NONE, null);
     }
 
     public String resolveOutput(String outputFlag) {
@@ -51,6 +75,17 @@ public class SettingsResolver {
     public String resolveDefaultSeries(String seriesFlag) {
         StoredSettings stored = store.read().orElse(StoredSettings.empty());
         return firstPresent(seriesFlag, System.getenv("AHEM_SERIES"), stored.defaultSeries(), null);
+    }
+
+    private static Instant parseInstant(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Instant.parse(raw.strip());
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     private static String firstPresent(String... values) {

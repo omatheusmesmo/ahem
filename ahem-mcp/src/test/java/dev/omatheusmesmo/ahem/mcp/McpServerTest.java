@@ -57,8 +57,19 @@ class McpServerTest {
     }
 
     @Test
-    void rejectsMissingOrInvalidBearerTokenWith401() throws Exception {
+    void exposesProtectedResourceMetadataAndRejectsMissingOrInvalidBearerTokenWith401() throws Exception {
         HttpClient http = HttpClient.newHttpClient();
+        HttpRequest metadataRequest = HttpRequest.newBuilder()
+                .uri(baseUri.resolve("/.well-known/oauth-protected-resource"))
+                .GET()
+                .build();
+        HttpResponse<String> metadataResponse = http.send(metadataRequest, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, metadataResponse.statusCode());
+        JsonObject metadata = new JsonObject(metadataResponse.body());
+        assertTrue(metadata.getString("resource").endsWith("/mcp"));
+        assertFalse(metadata.getJsonArray("authorization_servers").isEmpty());
+        assertEquals("header", metadata.getJsonArray("bearer_methods_supported").getString(0));
+
         HttpRequest anonymous = HttpRequest.newBuilder()
                 .uri(baseUri.resolve("/mcp"))
                 .header("Content-Type", "application/json")
@@ -67,6 +78,9 @@ class McpServerTest {
         HttpResponse<String> response = http.send(anonymous, HttpResponse.BodyHandlers.ofString());
         assertEquals(401, response.statusCode());
         assertTrue(response.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
+        String challenge = response.headers().firstValue("WWW-Authenticate").orElse("");
+        assertTrue(challenge.contains("resource_metadata="), challenge);
+        assertTrue(challenge.contains("/.well-known/oauth-protected-resource"), challenge);
 
         HttpRequest wrongPrefix = HttpRequest.newBuilder()
                 .uri(baseUri.resolve("/mcp"))
@@ -75,6 +89,31 @@ class McpServerTest {
                 .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}"))
                 .build();
         assertEquals(401, http.send(wrongPrefix, HttpResponse.BodyHandlers.ofString()).statusCode());
+    }
+
+    @Test
+    void forwardsOAuthAccessTokenVerbatimToServer() {
+        String oauthToken = "aht_oauth_access_token_01234567890123456789";
+        wiremock.register(get(urlPathEqualTo("/api/v1/accounts/health"))
+                .withHeader("Authorization", equalTo("Bearer " + oauthToken))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                [{"accountId":"%s","network":"X","handle":"@oauth","status":"ACTIVE","healthStatus":"HEALTHY"}]
+                                """.formatted(ACCOUNT_ID))));
+
+        try (McpStreamableTestClient client = clientWithKey(oauthToken)) {
+            client.when()
+                    .toolsCall("list_accounts", Map.of(), response -> {
+                        assertFalse(response.isError());
+                        JsonArray accounts = new JsonArray(firstText(response));
+                        assertEquals("@oauth", accounts.getJsonObject(0).getString("handle"));
+                    })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/accounts/health"))
+                .withHeader("Authorization", equalTo("Bearer " + oauthToken)));
     }
 
     @Test

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Authorize client · \\ahem</title>
+  <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/fraunces/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/atkinson-hyperlegible-next/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/jetbrains-mono/wght.css">
+  <link rel="stylesheet" href="/ui/assets/ahem.css">
+</head>
+<body class="ui-auth">
+  <main class="auth-card">
+    <h1 class="brand"><img src="/ui/assets/ahem-mark.svg" alt=""><span><span class="bell">\\a</span>hem</span></h1>
+    <p class="tagline"><strong>{clientName}</strong> requests access to your Ahem server.</p>
+    <dl class="ui-panel">
+      <dt class="status-label">Redirect URI</dt>
+      <dd><code>{redirectUri}</code></dd>
+      {#if resource}
+      <dt class="status-label">Resource</dt>
+      <dd><code>{resource}</code></dd>
+      {/if}
+    </dl>
+    <form method="post" action="/oauth/authorize">
+      <input type="hidden" name="csrf-token" value="{csrfToken}">
+      <input type="hidden" name="client_id" value="{clientId}">
+      <input type="hidden" name="redirect_uri" value="{redirectUri}">
+      <input type="hidden" name="state" value="{state}">
+      <input type="hidden" name="code_challenge" value="{codeChallenge}">
+      <input type="hidden" name="code_challenge_method" value="{codeChallengeMethod}">
+      <input type="hidden" name="resource" value="{resource}">
+      <fieldset class="ui-panel">
+        <legend>Granted role</legend>
+        {#for option in roles}
+        <label>
+          <input type="radio" name="role" value="{option.value}" {#if option.selected}checked{/if}>
+          <span>{option.label}</span>
+        </label>
+        {/for}
+      </fieldset>
+      <p>Outward publishing still requires explicit human approval. Approver grants only enable approval endpoints where configured.</p>
+      <button type="submit" name="decision" value="approve">Authorize</button>
+      <button type="submit" name="decision" value="deny" class="ui-button-secondary">Deny</button>
+    </form>
+  </main>
+</body>
+</html>

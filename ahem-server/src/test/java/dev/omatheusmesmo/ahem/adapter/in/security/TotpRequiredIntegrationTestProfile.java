@@ -19,6 +19,7 @@ public class TotpRequiredIntegrationTestProfile implements QuarkusTestProfile {
                 "ahem.security.lockout.duration", "PT5M",
                 "ahem.security.lockout.base-delay", "PT0S",
                 "ahem.security.step-up.max-age", "PT1S",
-                "ahem.security.step-up.bulk-approve-threshold", "1");
+                "ahem.security.step-up.bulk-approve-threshold", "1",
+                "ahem.security.rate-limit.totp-confirm-per-minute", "5");
     }
 }

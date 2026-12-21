@@ -7,8 +7,11 @@ import java.util.Optional;
 import java.util.concurrent.Semaphore;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 
+import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
 import dev.omatheusmesmo.ahem.application.port.PasswordHasher;
+import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.password.Argon2idPhc;
 
 /**
@@ -18,10 +21,25 @@ import dev.omatheusmesmo.ahem.password.Argon2idPhc;
 @ApplicationScoped
 public class Argon2idPasswordHasher implements PasswordHasher {
 
+    public static final int DEFAULT_ANONYMOUS_HASH_WAITERS = 4;
     private static final int MAX_CONCURRENT_HASHES = 2;
 
     private final Argon2idPhc phc = new Argon2idPhc(new SecureRandom());
     private final Semaphore permits = new Semaphore(MAX_CONCURRENT_HASHES);
+    private final Semaphore admitted;
+
+    public Argon2idPasswordHasher() {
+        this(DEFAULT_ANONYMOUS_HASH_WAITERS);
+    }
+
+    @Inject
+    public Argon2idPasswordHasher(WebSecurityConfig config) {
+        this(config.rateLimit().anonymousHashWaiters());
+    }
+
+    Argon2idPasswordHasher(int maxAdmitted) {
+        this.admitted = new Semaphore(Math.max(1, maxAdmitted));
+    }
 
     public String hash(char[] password) {
         return phc.hash(password);
@@ -44,6 +62,11 @@ public class Argon2idPasswordHasher implements PasswordHasher {
             return false;
         }
         Argon2idPhc.Parsed parsed = parsedOptional.get();
+        if (!admitted.tryAcquire()) {
+            Arrays.fill(parsed.salt(), (byte) 0);
+            Arrays.fill(parsed.hash(), (byte) 0);
+            throw new PasswordHashBusyException();
+        }
         boolean acquired = false;
         byte[] actual = null;
         try {
@@ -62,6 +85,7 @@ public class Argon2idPasswordHasher implements PasswordHasher {
             if (acquired) {
                 permits.release();
             }
+            admitted.release();
         }
     }
 }

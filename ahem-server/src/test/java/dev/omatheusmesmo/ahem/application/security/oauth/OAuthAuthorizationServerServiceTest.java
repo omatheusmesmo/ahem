@@ -200,11 +200,6 @@ class OAuthAuthorizationServerServiceTest {
             }
 
             @Override
-            public int registrationRateLimitPerMinute() {
-                return 30;
-            }
-
-            @Override
             public boolean registrationEnabled() {
                 return true;
             }

@@ -12,18 +12,18 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
-import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressPrefixResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.IssuedTokens;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.ServerMetadata;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthProtocolException;
-import dev.omatheusmesmo.ahem.application.security.oauth.RegistrationRateLimiter;
 import dev.omatheusmesmo.ahem.domain.OAuthClient;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.hyperfoil.tools.jjq.mapper.JqName;
+import io.quarkiverse.bucket4j.runtime.RateLimited;
 import io.quarkus.runtime.annotations.RegisterForReflection;
-import io.vertx.ext.web.RoutingContext;
 
 @Path("/")
 public class OAuthServerResource {
@@ -32,24 +32,17 @@ public class OAuthServerResource {
     private static final String GRANT_REFRESH_TOKEN = "refresh_token";
 
     private final OAuthAuthorizationServerService service;
-    private final RegistrationRateLimiter rateLimiter;
     private final JqMapper json;
-    private final RoutingContext routingContext;
 
-    public OAuthServerResource(
-            OAuthAuthorizationServerService service,
-            RegistrationRateLimiter rateLimiter,
-            JqMapper json,
-            RoutingContext routingContext) {
+    public OAuthServerResource(OAuthAuthorizationServerService service, JqMapper json) {
         this.service = service;
-        this.rateLimiter = rateLimiter;
         this.json = json;
-        this.routingContext = routingContext;
     }
 
     @GET
     @Path(".well-known/oauth-authorization-server")
     @Produces(MediaType.APPLICATION_JSON)
+    @RateLimited(bucket = RateLimitBuckets.OAUTH_METADATA, identityResolver = ClientAddressPrefixResolver.class)
     public RestResponse<String> metadata() {
         ServerMetadata meta = service.metadata();
         String body;
@@ -85,11 +78,6 @@ public class OAuthServerResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public RestResponse<ClientRegistrationResponse> register(ClientRegistrationRequest request) {
-        String caller = ClientAddressResolver.resolve(routingContext.request());
-        if (!rateLimiter.tryAcquire(caller)) {
-            throw new OAuthProtocolException(429, "temporarily_unavailable",
-                    "Too many client registrations; try again later");
-        }
         if (request == null) {
             throw new OAuthProtocolException(400, "invalid_client_metadata", "Registration body is required");
         }

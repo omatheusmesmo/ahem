@@ -22,6 +22,9 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
+import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter;
+import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitService;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingEnrolment;
@@ -30,7 +33,6 @@ import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolment;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolmentConfirmation;
-import dev.omatheusmesmo.ahem.application.security.ClientRateLimiter;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
@@ -44,7 +46,6 @@ public class UiSecurityResource {
 
     private static final Duration ENROLMENT_TTL = Duration.ofMinutes(10);
     private static final String TOTP_PAGE = "/ui/security/totp";
-    private static final String TOTP_CONFIRM_BUCKET = "totp-confirm";
     private static final String STEP_UP_PATH = "/ui/security/step-up";
 
     private final Template securityTemplate;
@@ -56,7 +57,8 @@ public class UiSecurityResource {
     private final WebSecurityConfig config;
     private final StepUpGuard stepUp;
     private final UiCsrf csrf;
-    private final ClientRateLimiter rateLimiter;
+    private final RateLimitService limits;
+    private final RateLimitResponseWriter writer;
     private final AuditService audit;
     private final Clock clock;
     private final RoutingContext routingContext;
@@ -72,7 +74,8 @@ public class UiSecurityResource {
             WebSecurityConfig config,
             StepUpGuard stepUp,
             UiCsrf csrf,
-            ClientRateLimiter rateLimiter,
+            RateLimitService limits,
+            RateLimitResponseWriter writer,
             AuditService audit,
             Clock clock,
             RoutingContext routingContext) {
@@ -85,7 +88,8 @@ public class UiSecurityResource {
         this.config = config;
         this.stepUp = stepUp;
         this.csrf = csrf;
-        this.rateLimiter = rateLimiter;
+        this.limits = limits;
+        this.writer = writer;
         this.audit = audit;
         this.clock = clock;
         this.routingContext = routingContext;
@@ -160,13 +164,14 @@ public class UiSecurityResource {
             return Response.seeOther(URI.create(TOTP_PAGE)).build();
         }
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
-        if (!rateLimiter.tryAcquire(TOTP_CONFIRM_BUCKET, session.userId().toString(),
-                config.rateLimit().totpConfirmPerMinute())) {
-            audit.record(session.username(), "web", "RATE_LIMITED", TOTP_PAGE + "/confirm", "DENIED", clientAddress);
+        long retryAfterSeconds = limits.consume(RateLimitBuckets.TOTP_CONFIRM, session.userId().toString());
+        if (retryAfterSeconds > 0) {
+            limits.auditRefusal(RateLimitBuckets.TOTP_CONFIRM, session.username(), "web", clientAddress);
             return Response.status(429)
-                    .header("Retry-After", "60")
-                    .type(MediaType.TEXT_PLAIN)
-                    .entity("Too many confirmation attempts. Try again later.")
+                    .header("Retry-After", retryAfterSeconds)
+                    .type(MediaType.TEXT_HTML)
+                    .entity(writer.uiMessagePage("Too many confirmation attempts. Wait before trying again.",
+                            retryAfterSeconds))
                     .build();
         }
         if (!stepUp.isWebStepUpFresh()) {

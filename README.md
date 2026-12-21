@@ -163,6 +163,7 @@ The documentation is a [Roq](https://iamroq.dev/) static site in [`docs/`](docs/
 
 - [Getting started](docs/content/docs/getting-started/index.md)
 - [Self-hosting](docs/content/docs/self-hosting/index.md)
+  - [Hardened deployment](docs/content/docs/self-hosting/hardened-deployment.md): Cloudflare Tunnel and Access, with no host port
 - [Networks](docs/content/docs/networks/index.md)
 - [Kit format](docs/content/docs/kit-format/index.md)
 - [CLI](docs/content/docs/cli/index.md)

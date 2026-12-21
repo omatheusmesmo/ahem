@@ -44,18 +44,19 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
         } catch (IOException failure) {
             throw new UncheckedIOException("Failed to create test media directory", failure);
         }
-        return Map.of(
-                "ahem.bootstrap.api-key", ADMIN_KEY,
-                "ahem.admin.password-hash", new Argon2idPasswordHasher().hash(ADMIN_PASSWORD.toCharArray(),
-                        TEST_ARGON2_MEMORY_KB, TEST_ARGON2_ITERATIONS, TEST_ARGON2_PARALLELISM),
-                "quarkus.http.auth.session.encryption-key", "test-only-session-encryption-key",
-                "ahem.vault.keys.1", VAULT_KEY_1,
-                "ahem.vault.keys.2", VAULT_KEY_2,
-                "ahem.vault.active-key-version", String.valueOf(ACTIVE_VAULT_KEY_VERSION),
-                "ahem.media.root", mediaRoot.toString(),
-                "ahem.media.uploads-dir", mediaRoot.resolve(".uploads").toString(),
-                "ahem.kits.root", kitsRoot.toString(),
-                "ahem.public-media.signing-key", PUBLIC_MEDIA_SIGNING_KEY);
+        return Map.ofEntries(
+                Map.entry("ahem.bootstrap.api-key", ADMIN_KEY),
+                Map.entry("ahem.admin.password-hash", new Argon2idPasswordHasher().hash(ADMIN_PASSWORD.toCharArray(),
+                        TEST_ARGON2_MEMORY_KB, TEST_ARGON2_ITERATIONS, TEST_ARGON2_PARALLELISM)),
+                Map.entry("ahem.security.totp.required", "false"),
+                Map.entry("quarkus.http.auth.session.encryption-key", "test-only-session-encryption-key"),
+                Map.entry("ahem.vault.keys.1", VAULT_KEY_1),
+                Map.entry("ahem.vault.keys.2", VAULT_KEY_2),
+                Map.entry("ahem.vault.active-key-version", String.valueOf(ACTIVE_VAULT_KEY_VERSION)),
+                Map.entry("ahem.media.root", mediaRoot.toString()),
+                Map.entry("ahem.media.uploads-dir", mediaRoot.resolve(".uploads").toString()),
+                Map.entry("ahem.kits.root", kitsRoot.toString()),
+                Map.entry("ahem.public-media.signing-key", PUBLIC_MEDIA_SIGNING_KEY));
     }
 
     @Override

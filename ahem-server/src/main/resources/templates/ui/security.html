@@ -1,0 +1,23 @@
+{#include ui/layout title='Security' active=active flash=flash}
+<h1 class="ui-title">Security</h1>
+<section class="ui-panel">
+  <h2>Two-factor authentication (TOTP)</h2>
+  <p>Signed in as <code>{username}</code>.</p>
+  {#if totpEnabled}
+  <p>Two-factor authentication is <strong>enabled</strong>.</p>
+  <p class="ui-muted">Last TOTP verification: {lastTotpVerifiedAt ?: 'none'} ({#if stepUpFresh}fresh{#else}step-up required for sensitive actions{/if}).</p>
+  <p><a class="ui-button-secondary" href="/ui/security/step-up?returnTo=/ui/security">Verify TOTP now</a></p>
+  {#else}
+  <p>Two-factor authentication is <strong>not enrolled</strong> yet.</p>
+  <p><a class="ui-button" href="/ui/security/totp">Enrol authenticator app</a></p>
+  {/if}
+</section>
+<section class="ui-panel">
+  <h2>Sessions</h2>
+  <p class="ui-muted">Sign out all active web sessions immediately. You will need to sign in again.</p>
+  <form method="post" action="/ui/security/sign-out-everywhere">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <button type="submit" class="ui-button-secondary">Sign out everywhere</button>
+  </form>
+</section>
+{/include}

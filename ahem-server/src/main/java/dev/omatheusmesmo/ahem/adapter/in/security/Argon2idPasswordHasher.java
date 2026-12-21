@@ -19,6 +19,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
 import org.bouncycastle.crypto.params.Argon2Parameters;
 
+import dev.omatheusmesmo.ahem.application.port.PasswordHasher;
+
 /**
  * Hashes and verifies passwords using RFC 9106 Argon2id v1.3 via BouncyCastle's low-level
  * generator API (no JCA provider registration, pure Java, native-image friendly). Defaults produce
@@ -26,7 +28,7 @@ import org.bouncycastle.crypto.params.Argon2Parameters;
  * Grover's algorithm while fitting inside the 256 MB native heap budget.
  */
 @ApplicationScoped
-public class Argon2idPasswordHasher {
+public class Argon2idPasswordHasher implements PasswordHasher {
 
     public static final int DEFAULT_MEMORY_KB = 19_456;
     public static final int DEFAULT_ITERATIONS = 2;

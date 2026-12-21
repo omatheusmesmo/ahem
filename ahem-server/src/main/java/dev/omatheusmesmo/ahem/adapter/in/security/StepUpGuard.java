@@ -1,0 +1,90 @@
+package dev.omatheusmesmo.ahem.adapter.in.security;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+
+import jakarta.enterprise.context.RequestScoped;
+
+import dev.omatheusmesmo.ahem.application.security.AppUserService;
+import dev.omatheusmesmo.ahem.application.security.StepUpRequiredException;
+import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
+import dev.omatheusmesmo.ahem.domain.AppUser;
+import io.quarkus.security.identity.SecurityIdentity;
+
+/**
+ * Enforces fresh TOTP verification for sensitive operations on both the Web UI and REST API.
+ */
+@RequestScoped
+public class StepUpGuard {
+
+    public static final String TOTP_HEADER = "X-Ahem-Totp";
+
+    private final SecurityIdentity identity;
+    private final AppUserService users;
+    private final WebSecurityConfig config;
+    private final AuditActorResolver actorResolver;
+    private final Clock clock;
+
+    public StepUpGuard(
+            SecurityIdentity identity,
+            AppUserService users,
+            WebSecurityConfig config,
+            AuditActorResolver actorResolver,
+            Clock clock) {
+        this.identity = identity;
+        this.users = users;
+        this.config = config;
+        this.actorResolver = actorResolver;
+        this.clock = clock;
+    }
+
+    public int bulkApproveThreshold() {
+        return config.stepUp().bulkApproveThreshold();
+    }
+
+    /**
+     * Checks whether the current web session has a fresh TOTP verification. Returns true if TOTP is
+     * not enrolled for the user or if {@code lastTotpVerifiedAt} is within {@code step-up.max-age}.
+     */
+    public boolean isWebStepUpFresh() {
+        WebSessionInfo session = currentSession();
+        if (session == null || !session.totpEnrolled()) {
+            return true;
+        }
+        Instant verifiedAt = session.lastTotpVerifiedAt();
+        if (verifiedAt == null) {
+            return false;
+        }
+        return !verifiedAt.plus(config.stepUp().maxAge()).isBefore(clock.instant());
+    }
+
+    public WebSessionInfo currentSession() {
+        if (identity == null || identity.isAnonymous()) {
+            return null;
+        }
+        return identity.getAttribute(WebSessionIdentityProvider.SESSION_INFO_ATTRIBUTE);
+    }
+
+    /**
+     * Enforces step-up on REST endpoints when TOTP is enrolled on the server. Callers must provide a
+     * valid 6-digit TOTP code in the {@code X-Ahem-Totp} header.
+     */
+    public void requireRestStepUp(String totpHeader) {
+        Optional<AppUser> primary = users.findPrimaryUser();
+        if (primary.isEmpty() || !primary.get().totpEnabled()) {
+            return;
+        }
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        if (totpHeader == null || totpHeader.isBlank()) {
+            throw new StepUpRequiredException(
+                    "Step-up authentication required: provide a valid TOTP code in the " + TOTP_HEADER + " header.");
+        }
+        boolean verified = users.verifyStepUpCode(primary.get().id(), totpHeader, actor.actor(), actor.actorType(),
+                actor.clientAddress());
+        if (!verified) {
+            throw new StepUpRequiredException(
+                    "Step-up authentication failed: the TOTP code in " + TOTP_HEADER + " was not accepted.");
+        }
+    }
+}

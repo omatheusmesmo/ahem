@@ -1,0 +1,12 @@
+{#include ui/layout title='Recovery codes' active=active flash=flash}
+<h1 class="ui-title">Save your recovery codes</h1>
+<section class="ui-panel">
+  <p class="ui-alert" role="alert">Store these 10 single-use recovery codes in a safe place now. They are shown only once.</p>
+  <ul class="recovery-grid">
+    {#for code in recoveryCodes}
+    <li><code>{code}</code></li>
+    {/for}
+  </ul>
+  <p><a class="ui-button" href="/ui/dashboard">Continue to dashboard</a></p>
+</section>
+{/include}

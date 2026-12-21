@@ -1,0 +1,70 @@
+package dev.omatheusmesmo.ahem.application.audit;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
+
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
+import dev.omatheusmesmo.ahem.domain.AuditEvent;
+
+/**
+ * Append-only security audit log service. Uses {@code REQUIRES_NEW} so rejected attempts are
+ * recorded even when an outer transaction rolls back.
+ */
+@ApplicationScoped
+public class AuditService {
+
+    private static final int MAX_ACTOR = 128;
+    private static final int MAX_ACTOR_TYPE = 32;
+    private static final int MAX_ACTION = 64;
+    private static final int MAX_TARGET = 256;
+    private static final int MAX_OUTCOME = 32;
+    private static final int MAX_CLIENT_ADDRESS = 128;
+
+    private final AuditEventRepository repository;
+    private final Clock clock;
+
+    public AuditService(AuditEventRepository repository, Clock clock) {
+        this.repository = repository;
+        this.clock = clock;
+    }
+
+    @Transactional(TxType.REQUIRES_NEW)
+    public AuditEvent record(
+            String actor,
+            String actorType,
+            String action,
+            String target,
+            String outcome,
+            String clientAddress) {
+        AuditEvent event = new AuditEvent(
+                UUID.randomUUID(),
+                clock.instant(),
+                truncate(defaultIfBlank(actor, "anonymous"), MAX_ACTOR),
+                truncate(defaultIfBlank(actorType, "anonymous"), MAX_ACTOR_TYPE),
+                truncate(defaultIfBlank(action, "UNKNOWN"), MAX_ACTION),
+                target == null || target.isBlank() ? null : truncate(target.strip(), MAX_TARGET),
+                truncate(defaultIfBlank(outcome, "UNKNOWN"), MAX_OUTCOME),
+                clientAddress == null || clientAddress.isBlank() ? null
+                        : truncate(clientAddress.strip(), MAX_CLIENT_ADDRESS));
+        return repository.save(event);
+    }
+
+    @Transactional
+    public List<AuditEvent> list(PageRequest page) {
+        return repository.findAll(page);
+    }
+
+    private static String defaultIfBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value.strip();
+    }
+
+    private static String truncate(String value, int maxLength) {
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
+    }
+}

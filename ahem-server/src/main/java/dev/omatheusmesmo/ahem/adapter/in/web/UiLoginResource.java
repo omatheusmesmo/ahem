@@ -1,31 +1,226 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
+import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingChallenge;
+import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.security.AppUserService;
+import dev.omatheusmesmo.ahem.application.security.AppUserService.PasswordResult;
+import dev.omatheusmesmo.ahem.application.security.ClientRateLimiter;
+import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
+import dev.omatheusmesmo.ahem.domain.AppUser;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
+import io.vertx.core.http.Cookie;
+import io.vertx.ext.web.RoutingContext;
 
-@Path("/ui/login")
+@RequestScoped
+@Path("/ui")
 public class UiLoginResource {
 
+    private static final Duration CHALLENGE_TTL = Duration.ofMinutes(5);
+
     private final Template login;
+    private final Template loginTotp;
+    private final AppUserService users;
+    private final WebSessionCodec codec;
+    private final ClientRateLimiter rateLimiter;
+    private final WebSecurityConfig config;
+    private final AuditService audit;
+    private final Clock clock;
+    private final RoutingContext routingContext;
 
     @Inject
-    UiLoginResource(@Location("ui/login.html") Template login) {
+    UiLoginResource(
+            @Location("ui/login.html") Template login,
+            @Location("ui/login-totp.html") Template loginTotp,
+            AppUserService users,
+            WebSessionCodec codec,
+            ClientRateLimiter rateLimiter,
+            WebSecurityConfig config,
+            AuditService audit,
+            Clock clock,
+            RoutingContext routingContext) {
         this.login = login;
+        this.loginTotp = loginTotp;
+        this.users = users;
+        this.codec = codec;
+        this.rateLimiter = rateLimiter;
+        this.config = config;
+        this.audit = audit;
+        this.clock = clock;
+        this.routingContext = routingContext;
     }
 
     @GET
+    @Path("/login")
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance loginPage(@QueryParam("error") String error, @QueryParam("expired") String expired) {
-        boolean showError = error != null;
-        boolean showExpired = expired != null;
-        return login.data("showError", showError, "showExpired", showExpired);
+    public TemplateInstance loginPage(
+            @QueryParam("error") String error,
+            @QueryParam("expired") String expired,
+            @QueryParam("rateLimited") String rateLimited) {
+        return login.data(
+                "showError", error != null,
+                "showExpired", expired != null,
+                "showRateLimited", rateLimited != null);
+    }
+
+    @POST
+    @Path("/j_security_check")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response passwordLogin(
+            @FormParam("j_username") String username,
+            @FormParam("j_password") String password) {
+        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        boolean secure = WebSessionCodec.isSecureRequest(routingContext);
+        if (!rateLimiter.tryAcquire("login", clientAddress, config.rateLimit().loginPerMinute())) {
+            audit.record("anonymous", "web", "RATE_LIMITED", "/ui/j_security_check", "DENIED", clientAddress);
+            return Response.status(429)
+                    .header("Retry-After", "60")
+                    .type(MediaType.TEXT_PLAIN)
+                    .entity("Too many login attempts. Try again later.")
+                    .build();
+        }
+        char[] passwordChars = password == null ? new char[0] : password.toCharArray();
+        PasswordResult result;
+        try {
+            result = users.verifyPassword(username, passwordChars, clientAddress);
+        } finally {
+            Arrays.fill(passwordChars, '\0');
+        }
+        return switch (result.outcome()) {
+            case FAILED -> Response.status(Response.Status.FOUND)
+                    .location(URI.create("/ui/login?error=1"))
+                    .cookie(codec.clearChallengeCookie(secure))
+                    .build();
+            case TOTP_REQUIRED -> {
+                Instant now = clock.instant();
+                String redirectTo = savedRedirect();
+                PendingChallenge challenge = new PendingChallenge(
+                        UUID.randomUUID(), result.user().id(), now.plus(CHALLENGE_TTL), redirectTo);
+                String encoded = codec.encodeChallenge(challenge);
+                yield Response.status(Response.Status.FOUND)
+                        .location(URI.create("/ui/login/totp"))
+                        .cookie(codec.challengeCookie(encoded, secure, (int) CHALLENGE_TTL.toSeconds()))
+                        .build();
+            }
+            case ENROLMENT_REQUIRED -> issueSession(result.user(), null, false, "/ui/security/totp", secure);
+            case AUTHENTICATED -> issueSession(result.user(), null, false, safeRedirect(savedRedirect()), secure);
+        };
+    }
+
+    @GET
+    @Path("/login/totp")
+    @Produces(MediaType.TEXT_HTML)
+    public Response totpPage(@QueryParam("error") String error) {
+        if (validChallenge().isEmpty()) {
+            return Response.status(Response.Status.FOUND).location(URI.create("/ui/login")).build();
+        }
+        return Response.ok(loginTotp.data("showError", error != null)).build();
+    }
+
+    @POST
+    @Path("/login/totp")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response verifyTotp(@FormParam("code") String code) {
+        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        boolean secure = WebSessionCodec.isSecureRequest(routingContext);
+        if (!rateLimiter.tryAcquire("login", clientAddress, config.rateLimit().loginPerMinute())) {
+            audit.record("anonymous", "web", "RATE_LIMITED", "/ui/login/totp", "DENIED", clientAddress);
+            return Response.status(429)
+                    .header("Retry-After", "60")
+                    .type(MediaType.TEXT_PLAIN)
+                    .entity("Too many login attempts. Try again later.")
+                    .build();
+        }
+        Optional<PendingChallenge> challengeOpt = validChallenge();
+        if (challengeOpt.isEmpty()) {
+            return Response.status(Response.Status.FOUND)
+                    .location(URI.create("/ui/login"))
+                    .cookie(codec.clearChallengeCookie(secure))
+                    .build();
+        }
+        PendingChallenge challenge = challengeOpt.get();
+        Optional<AppUser> verified = users.verifySecondFactor(challenge.userId(), code, clientAddress);
+        if (verified.isEmpty()) {
+            return Response.status(Response.Status.FOUND)
+                    .location(URI.create("/ui/login/totp?error=1"))
+                    .build();
+        }
+        return issueSession(verified.get(), clock.instant(), true, safeRedirect(challenge.redirectTo()), secure);
+    }
+
+    private Response issueSession(
+            AppUser user,
+            Instant lastTotpVerifiedAt,
+            boolean totpEnrolled,
+            String destination,
+            boolean secure) {
+        Instant now = clock.instant();
+        WebSessionInfo info = new WebSessionInfo(
+                UUID.randomUUID(),
+                user.id(),
+                user.username(),
+                user.sessionVersion(),
+                now,
+                now,
+                lastTotpVerifiedAt,
+                totpEnrolled);
+        String encoded = codec.encodeSession(info);
+        int maxAge = (int) Math.max(60L, config.session().absoluteTimeout().toSeconds());
+        return Response.status(Response.Status.FOUND)
+                .location(URI.create(destination))
+                .cookie(
+                        codec.sessionCookie(encoded, secure, maxAge),
+                        codec.clearChallengeCookie(secure),
+                        codec.clearRedirectCookie(secure))
+                .build();
+    }
+
+    private Optional<PendingChallenge> validChallenge() {
+        Cookie cookie = routingContext.request().getCookie(WebSessionCodec.CHALLENGE_COOKIE);
+        if (cookie == null || cookie.getValue() == null || cookie.getValue().isBlank()) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant();
+        return codec.decodeChallenge(cookie.getValue())
+                .filter(challenge -> challenge.expiresAt().isAfter(now));
+    }
+
+    private String savedRedirect() {
+        Cookie cookie = routingContext.request().getCookie(WebSessionCodec.REDIRECT_COOKIE);
+        return cookie == null ? null : cookie.getValue();
+    }
+
+    private static String safeRedirect(String candidate) {
+        if (candidate == null || candidate.isBlank() || !candidate.startsWith("/") || candidate.startsWith("//")) {
+            return "/ui/dashboard";
+        }
+        if (candidate.startsWith("/ui/login") || candidate.startsWith("/ui/j_security_check")) {
+            return "/ui/dashboard";
+        }
+        return candidate;
     }
 }

@@ -18,7 +18,10 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.BulkRow;
@@ -37,6 +40,9 @@ public class UiPublicationsResource {
     private final Template bulkConfirm;
     private final PublicationUiService views;
     private final PublicationService publicationsService;
+    private final StepUpGuard stepUp;
+    private final AuditService audit;
+    private final AuditActorResolver actorResolver;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
@@ -46,12 +52,18 @@ public class UiPublicationsResource {
             @Location("ui/bulk-confirm.html") Template bulkConfirm,
             PublicationUiService views,
             PublicationService publicationsService,
+            StepUpGuard stepUp,
+            AuditService audit,
+            AuditActorResolver actorResolver,
             UiCsrf csrf,
             RoutingContext routingContext) {
         this.publications = publications;
         this.bulkConfirm = bulkConfirm;
         this.views = views;
         this.publicationsService = publicationsService;
+        this.stepUp = stepUp;
+        this.audit = audit;
+        this.actorResolver = actorResolver;
         this.csrf = csrf;
         this.routingContext = routingContext;
     }
@@ -113,9 +125,15 @@ public class UiPublicationsResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         List<UUID> publicationIds = PublicationUiService.parseIds(ids.toArray(String[]::new));
+        if (publicationIds.size() > stepUp.bulkApproveThreshold() && !stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/publications");
+        }
         boolean forced = force != null && force.equals("true");
         try {
             publicationsService.bulkApprove(publicationIds, null, null, null, forced);
+            AuditActorResolver.ActorInfo actor = actorResolver.current();
+            audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
+                    "count=" + publicationIds.size(), "SUCCESS", actor.clientAddress());
             return UiWebFlash.redirect("/ui/publications", "Approved " + publicationIds.size() + " publication(s).");
         } catch (CalendarViolationException violation) {
             String query = publicationIds.stream()

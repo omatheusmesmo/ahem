@@ -15,6 +15,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
+import dev.omatheusmesmo.ahem.api.AuditEventResponse;
 import dev.omatheusmesmo.ahem.api.CalendarDayResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
@@ -223,6 +224,18 @@ public class McpReadTools {
             String slug = support.requireNonBlank(series, "series");
             String auth = support.authorizationHeader();
             return support.ok(serverClient.agenda(auth, slug, support.blankToNull(lang)));
+        });
+    }
+
+    @Tool(name = "list_audit_events", description = "List recent security audit events (admin role required). Returns timestamps, actors, actions, targets, outcomes and client addresses; never includes secrets or post text.", annotations = @Tool.Annotations(readOnlyHint = true))
+    public ToolResponse listAuditEvents(
+            @ToolArg(description = "Zero-based page index (default 0).", required = false, defaultValue = "0") int page,
+            @ToolArg(description = "Page size between 1 and 100 (default 20).", required = false, defaultValue = "20") int size) {
+        return support.execute(() -> {
+            support.requireValidPage(page, size);
+            String auth = support.authorizationHeader();
+            List<AuditEventResponse> events = serverClient.listAuditEvents(auth, page, size);
+            return support.ok(events);
         });
     }
 

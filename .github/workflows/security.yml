@@ -98,14 +98,48 @@ jobs:
       contents: read
       packages: read
     steps:
-      - name: Scan the latest published image for fixable critical and high vulnerabilities
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify the cosign signature of the published image before scanning it
+        id: verify
         env:
-          IMAGE: ghcr.io/${{ github.repository }}:latest
+          REPOSITORY: ghcr.io/${{ github.repository }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repository="${REPOSITORY,,}"
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
+          digest=""
+          for tag in latest dev; do
+            if digest=$(docker buildx imagetools inspect "${repository}:${tag}" --format '{{.Manifest.Digest}}' 2> inspect.err); then
+              break
+            fi
+            echo "::notice::${repository}:${tag} could not be resolved: $(tr '\n' ' ' < inspect.err)"
+            digest=""
+          done
+          if [ -z "$digest" ]; then
+            echo "::error::Neither ${repository}:latest (pushed by a release) nor ${repository}:dev (pushed from main) could be resolved, so no published image was scanned. See the notices above for the registry answers."
+            exit 1
+          fi
+          ref="${repository}@${digest}"
+          identity="^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/publish-images\.yml@refs/(heads/main|tags/v.+)$"
+          if ! cosign verify \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity-regexp "$identity" \
+            "$ref" > /dev/null; then
+            echo "::error::Signature verification failed for ${ref} (tag ${tag}): it was not signed by the publish workflow of this repository on main or on a release tag. The image was not scanned."
+            exit 1
+          fi
+          echo "Verified the signature of ${ref} (tag ${tag})" >> "$GITHUB_STEP_SUMMARY"
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+      - name: Scan the verified image for fixable critical and high vulnerabilities
+        env:
+          IMAGE: ${{ steps.verify.outputs.ref }}
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD "$TRIVY_IMAGE" \
-            image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "${IMAGE,,}"
+            image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$IMAGE"
 
   dependency-graph:
     name: Submit the resolved Maven dependencies

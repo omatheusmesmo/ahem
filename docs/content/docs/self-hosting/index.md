@@ -329,27 +329,87 @@ Never reuse a vault key version number, and never remove an old key before rotat
 
 ## Verify the image before you run it
 
-Every image that the publish workflow pushes to `ghcr.io/omatheusmesmo/ahem` carries a GitHub build provenance attestation. It records that the image was built by this repository's workflow from a given commit. Check it with the [GitHub CLI](https://cli.github.com/) before you run the image:
+Every image that the publish workflow pushes to `ghcr.io/omatheusmesmo/ahem` is signed and carries attestations that you can check before you run it:
 
-```shell
-gh attestation verify oci://ghcr.io/omatheusmesmo/ahem:<tag> --repo omatheusmesmo/ahem
-```
+- a keyless [cosign](https://docs.sigstore.dev/cosign/installation/) signature made by the publish workflow of this repository. Sigstore also records it in its public transparency log;
+- a GitHub build provenance attestation, which records the repository, the commit and the workflow run that built the image;
+- a CycloneDX SBOM attestation for each platform image (`linux/amd64` and `linux/arm64`);
+- a CycloneDX SBOM attestation of the Maven dependencies of the build, made from the same commit and attached to the index digest.
 
-The command fails when the attestation is missing or does not match the repository. Ahem does not publish cosign signatures or an image SBOM attestation.
+The digest that matters is the **index digest** (also called the manifest digest). It identifies the multi-platform image, and `docker pull` resolves it to the image for your platform. Pin the index digest in `deploy/.env`. The platform digests are only needed to read the SBOM of one platform.
 
-After the check, pin the image by digest so that a later push to the same tag cannot change what runs on your host:
+Commands below work for the `dev` tag (built from `main`) and for a release tag such as `1.0.0`. Replace `<tag>` with the tag you check.
+
+### Step 1: find the index digest
 
 ```shell
 docker buildx imagetools inspect ghcr.io/omatheusmesmo/ahem:<tag> --format '{{.Manifest.Digest}}'
 ```
 
-Then set the digest form in `deploy/.env` and start the stack again:
+The result starts with `sha256:`. Use it as `<digest>` in the following steps, so that each check covers exactly the image you will run and not whatever the tag points to later.
+
+### Step 2: verify the cosign signature
+
+The identity is the workflow run that built the image. It is `refs/heads/main` for `dev`, and `refs/tags/v<version>` for a release, for example `refs/tags/v1.0.0`. The issuer is the GitHub Actions OIDC issuer for every image.
+
+```shell
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/omatheusmesmo/ahem/.github/workflows/publish-images.yml@refs/heads/main \
+  ghcr.io/omatheusmesmo/ahem@<digest>
+```
+
+A failed check means that no signature matches the identity and the digest, so do not run the image. A passing check prints the signed claims as JSON.
+
+### Step 3: verify the build provenance
+
+```shell
+gh attestation verify oci://ghcr.io/omatheusmesmo/ahem@<digest> --repo omatheusmesmo/ahem
+```
+
+The command fails when the attestation is missing or does not match the repository.
+
+### Step 4: read the SBOM of the Maven dependencies
+
+The Maven SBOM lists the Java libraries the server was built with. It is attached to the index digest:
+
+```shell
+gh attestation verify oci://ghcr.io/omatheusmesmo/ahem@<digest> --repo omatheusmesmo/ahem \
+  --predicate-type https://cyclonedx.org/bom --format json \
+  | jq '.[0].verificationResult.statement.predicate' > ahem-maven.cdx.json
+```
+
+List the components with `jq -r '.components[] | "\(.name) \(.version)"' ahem-maven.cdx.json`. Check that list against new advisories with any scanner that reads CycloneDX JSON, for example `trivy sbom ahem-maven.cdx.json`.
+
+### Step 5: read the SBOM of one platform image
+
+Find the digest of your platform (`linux/arm64` on the Orange Pi 5, `linux/amd64` on an x86 host):
+
+```shell
+docker buildx imagetools inspect ghcr.io/omatheusmesmo/ahem@<digest> \
+  --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{.Digest}}{{"\n"}}{{end}}'
+```
+
+Then verify the signature and the SBOM of that platform digest with the commands of steps 2 and 4, using `<platform-digest>` in place of `<digest>` and `--predicate-type https://cyclonedx.org/bom`, and save the result as `ahem-image.cdx.json`.
+
+The image SBOM describes what is in the container: the base image packages and the native executable. Ahem's Java libraries are compiled into the native executable, so the image SBOM lists little of them. Use the Maven SBOM from step 4 for the Java dependencies, and the image SBOM for the base image and the executable.
+
+### Step 6: pin the index digest and start the stack
+
+After the checks pass, set the digest form in `deploy/.env`:
 
 ```dotenv
 AHEM_IMAGE=ghcr.io/omatheusmesmo/ahem@sha256:<digest>
 ```
 
-Run `docker compose -f deploy/compose.yaml pull ahem` before `docker compose -f deploy/compose.yaml up -d ahem`. Repeat the check and the digest lookup each time you upgrade.
+Then pull and start the server again:
+
+```shell
+docker compose -f deploy/compose.yaml pull ahem
+docker compose -f deploy/compose.yaml up -d ahem
+```
+
+This repository's Renovate configuration does not update `deploy/.env`, so move the digest yourself after you check each new release. Repeat steps 1 to 6 each time you upgrade.
 
 ## Upgrades
 

@@ -4,6 +4,6 @@ import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.TestProfile;
 
 @QuarkusIntegrationTest
-@TestProfile(TotpRequiredTestProfile.class)
+@TestProfile(TotpRequiredIntegrationTestProfile.class)
 class TotpSecurityIT extends TotpSecurityTest {
 }

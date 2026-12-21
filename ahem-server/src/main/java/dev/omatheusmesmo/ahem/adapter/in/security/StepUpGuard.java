@@ -52,7 +52,28 @@ public class StepUpGuard {
         if (session == null || !session.totpEnrolled()) {
             return true;
         }
-        Instant verifiedAt = session.lastTotpVerifiedAt();
+        return isVerifiedWithinWindow(session.lastTotpVerifiedAt());
+    }
+
+    /**
+     * Decides whether the current web session may grant the {@code approver} role through OAuth consent. Fails
+     * closed without a web session. The TOTP state comes from the database, not from the session snapshot: an
+     * account with TOTP enrolled needs a verification within {@code step-up.max-age}. An account without TOTP
+     * needs no second factor, as with the other step-up checks.
+     */
+    public boolean isApproverGrantAllowed() {
+        WebSessionInfo session = currentSession();
+        if (session == null) {
+            return false;
+        }
+        boolean totpEnrolled = users.findById(session.userId()).map(AppUser::totpEnabled).orElse(true);
+        if (!totpEnrolled) {
+            return true;
+        }
+        return isVerifiedWithinWindow(session.lastTotpVerifiedAt());
+    }
+
+    private boolean isVerifiedWithinWindow(Instant verifiedAt) {
         if (verifiedAt == null) {
             return false;
         }

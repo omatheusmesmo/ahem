@@ -206,6 +206,15 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_HTTP_BIND` | `127.0.0.1` | Host interface binding in Compose. |
 | `AHEM_HTTP_PORT` | `8080` | Host port mapping in Compose. |
 | `AHEM_MAX_HEAP` | `256m` | Native heap limit passed as `-Xmx${AHEM_MAX_HEAP}`. |
+| `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED` | `true` | Allows public `POST /oauth/register`. When `false` the endpoint returns an OAuth error and the metadata document omits `registration_endpoint`. |
+
+### OAuth authorization server
+
+The built-in OAuth 2.1 authorization server at `/oauth/authorize` issues tokens for the CLI and other clients you register at `/oauth/register`. Its consent page never preselects `approver`: the default is the lowest requested role, capped at `editor`. When TOTP is enrolled, selecting `approver` requires a fresh web step-up at `/ui/security/step-up`, and the step-up link returns to the same authorization request. The step-up window is 15 minutes (`ahem.security.step-up.max-age`, default `PT15M`). The check reads TOTP enrolment from the database, so a stale or missing web session never grants `approver`. An account without TOTP enrolled needs no second factor for an `approver` grant, so keep `AHEM_SECURITY_TOTP_REQUIRED=true` (the default) unless you accept that. The page also names the host that will receive the authorization code when the redirect URI is not a loopback address, so an unexpected client host is visible before you approve. Set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false` on an instance that only uses API keys.
+
+#### Upgrade note: approver grants issued before this change
+
+Approver grants issued before this change stay valid until their refresh tokens expire (30 days by default). Nothing revokes them automatically. To revoke them, sign in to the web UI, open `/ui/access` and click revoke on each OAuth grant whose role is `approver`. Grants with the `reader` or `editor` role are not affected.
 
 ### Login lockout
 

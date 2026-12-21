@@ -1,9 +1,12 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
+import static dev.omatheusmesmo.ahem.support.SecurityTestResource.ADMIN_PASSWORD;
+import static dev.omatheusmesmo.ahem.support.SecurityTestResource.ADMIN_USERNAME;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -14,6 +17,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -222,6 +226,100 @@ class OAuthServerFlowTest {
                 .when().post("/oauth/revoke")
                 .then()
                 .statusCode(200);
+    }
+
+    @Test
+    void approverScopeIsNeverPreselectedOnTheConsentPage() {
+        String clientId = registerClient("oauth-scope-test-" + UUID.randomUUID(),
+                "http://127.0.0.1:8765/callback");
+
+        given().cookie(SESSION_COOKIE, adminSession())
+                .queryParam("response_type", "code")
+                .queryParam("client_id", clientId)
+                .queryParam("redirect_uri", "http://127.0.0.1:8765/callback")
+                .queryParam("code_challenge", CHALLENGE)
+                .queryParam("code_challenge_method", "S256")
+                .queryParam("scope", "approver")
+                .when().get("/oauth/authorize")
+                .then()
+                .statusCode(200)
+                .body(containsString("value=\"editor\" checked"))
+                .body(not(containsString("value=\"approver\" checked")));
+    }
+
+    @Test
+    void consentPageNamesNonLoopbackRedirectHostAndStaysQuietForLoopback() {
+        String loopbackClient = registerClient("oauth-loopback-test-" + UUID.randomUUID(),
+                "http://127.0.0.1:8765/callback");
+        String externalClient = registerClient("oauth-external-test-" + UUID.randomUUID(),
+                "https://client.example.com/callback");
+        String session = adminSession();
+
+        given().cookie(SESSION_COOKIE, session)
+                .queryParam("response_type", "code")
+                .queryParam("client_id", loopbackClient)
+                .queryParam("redirect_uri", "http://127.0.0.1:8765/callback")
+                .queryParam("code_challenge", CHALLENGE)
+                .queryParam("code_challenge_method", "S256")
+                .when().get("/oauth/authorize")
+                .then()
+                .statusCode(200)
+                .body(not(containsString("will receive the authorization code")));
+
+        given().cookie(SESSION_COOKIE, session)
+                .queryParam("response_type", "code")
+                .queryParam("client_id", externalClient)
+                .queryParam("redirect_uri", "https://client.example.com/callback")
+                .queryParam("code_challenge", CHALLENGE)
+                .queryParam("code_challenge_method", "S256")
+                .when().get("/oauth/authorize")
+                .then()
+                .statusCode(200)
+                .body(containsString("will receive the authorization code"))
+                .body(containsString("<strong>client.example.com</strong>"));
+    }
+
+    @Test
+    void stepUpReturnTargetRejectsAbsoluteUrlsAndProtocolRelativePaths() {
+        String session = adminSession();
+
+        for (String candidate : new String[] {
+                "https://evil.example/oauth/authorize?client_id=x",
+                "//evil.example/oauth/authorize?client_id=x",
+                "/\\evil.example/oauth/authorize?client_id=x",
+                "/ui/accounts\tx",
+                "/ui/accounts\u007Fx",
+                "/oauth/authorize?client_id=x\u0007" }) {
+            String html = given().cookie(SESSION_COOKIE, session)
+                    .queryParam("returnTo", candidate)
+                    .when().get("/ui/security/step-up")
+                    .then()
+                    .statusCode(200)
+                    .body(not(containsString("evil.example")))
+                    .body(containsString("value=\"/ui/dashboard\""))
+                    .extract().asString();
+            assertTrue(html.contains("value=\"/ui/dashboard\""));
+        }
+    }
+
+    private static String cachedAdminSession;
+
+    private static String adminSession() {
+        if (cachedAdminSession == null) {
+            cachedAdminSession = login(ADMIN_USERNAME, ADMIN_PASSWORD).cookie(SESSION_COOKIE);
+        }
+        return cachedAdminSession;
+    }
+
+    private static String registerClient(String name, String redirectUri) {
+        return given()
+                .contentType(ContentType.JSON)
+                .body("{\"client_name\":\"" + name + "\",\"redirect_uris\":[\"" + redirectUri
+                        + "\"],\"token_endpoint_auth_method\":\"none\"}")
+                .when().post("/oauth/register")
+                .then()
+                .statusCode(201)
+                .extract().path("client_id");
     }
 
     private static ExtractableResponse<Response> login(String username, String password) {

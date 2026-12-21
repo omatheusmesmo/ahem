@@ -45,6 +45,10 @@ public class UiSecurityResource {
     private static final Duration ENROLMENT_TTL = Duration.ofMinutes(10);
     private static final String TOTP_PAGE = "/ui/security/totp";
     private static final String TOTP_CONFIRM_BUCKET = "totp-confirm";
+    private static final String STEP_UP_PATH = "/ui/security/step-up";
+    private static final String DASHBOARD_PATH = "/ui/dashboard";
+    private static final String CONSENT_PATH = "/oauth/authorize";
+    private static final String OAUTH_SEGMENT = "oauth";
 
     private final Template securityTemplate;
     private final Template totpEnrollTemplate;
@@ -206,7 +210,7 @@ public class UiSecurityResource {
                 .data("active", "security")
                 .data("flash", null)
                 .data("showError", error != null)
-                .data("returnTo", safeReturnTo(returnTo));
+                .data("returnTo", safeLocalPath(returnTo));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -221,7 +225,7 @@ public class UiSecurityResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         WebSessionInfo session = stepUp.currentSession();
-        String safeTarget = safeReturnTo(returnTo);
+        String safeTarget = safeLocalPath(returnTo);
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean verified = users.verifyWebStepUpCode(session.userId(), code, session.username(), clientAddress);
         if (!verified) {
@@ -291,14 +295,48 @@ public class UiSecurityResource {
     }
 
     static Response redirectToStepUp(String returnTo) {
-        return Response.seeOther(URI.create("/ui/security/step-up?returnTo="
-                + URLEncoder.encode(safeReturnTo(returnTo), StandardCharsets.UTF_8))).build();
+        return Response.seeOther(URI.create(stepUpUrl(returnTo))).build();
     }
 
-    private static String safeReturnTo(String candidate) {
-        if (candidate == null || candidate.isBlank() || !candidate.startsWith("/") || candidate.startsWith("//")) {
-            return "/ui/dashboard";
+    static String stepUpUrl(String returnTo) {
+        return STEP_UP_PATH + "?returnTo=" + URLEncoder.encode(safeLocalPath(returnTo), StandardCharsets.UTF_8);
+    }
+
+    static String oauthStepUpUrl(String returnTo) {
+        return stepUpUrl(returnTo);
+    }
+
+    private static String safeLocalPath(String candidate) {
+        if (isLocalPath(candidate) && isWellFormed(candidate)) {
+            return candidate;
         }
-        return candidate;
+        return DASHBOARD_PATH;
+    }
+
+    private static boolean isLocalPath(String candidate) {
+        return candidate != null && candidate.startsWith("/") && !candidate.startsWith("//")
+                && !candidate.contains("\\") && !hasControlCharacter(candidate)
+                && (!isProtocolPath(candidate) || isConsentPath(candidate));
+    }
+
+    private static boolean isProtocolPath(String candidate) {
+        return OAUTH_SEGMENT.equals(candidate.substring(1).split("[/?#]", 2)[0]);
+    }
+
+    private static boolean isConsentPath(String candidate) {
+        return candidate.startsWith(CONSENT_PATH + "?");
+    }
+
+    private static boolean isWellFormed(String candidate) {
+        try {
+            URI.create(candidate);
+            return true;
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
+    }
+
+    private static boolean hasControlCharacter(String candidate) {
+        return candidate.chars().anyMatch(character -> character < 0x20 || character == 0x7F);
     }
 }

@@ -192,6 +192,11 @@ class OAuthAuthorizationServerServiceTest {
             public int registrationRateLimitPerMinute() {
                 return 30;
             }
+
+            @Override
+            public boolean registrationEnabled() {
+                return true;
+            }
         };
         service = new OAuthAuthorizationServerService(clients, codes, grants, tokens,
                 new OAuthGrantRevoker(grants, tokens), oauthConfig, serverConfig, clock);

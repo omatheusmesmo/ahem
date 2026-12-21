@@ -19,4 +19,7 @@ public interface OAuthServerConfig {
 
     @WithDefault("30")
     int registrationRateLimitPerMinute();
+
+    @WithDefault("true")
+    boolean registrationEnabled();
 }

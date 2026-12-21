@@ -67,6 +67,11 @@ public final class RedirectUriValidator {
         return LOOPBACK_IPV4.equals(normalizedHost) || LOOPBACK_IPV6_BRACKETED.equals(normalizedHost);
     }
 
+    public static String hostOf(String raw) {
+        URI uri = parseSafe(raw);
+        return uri == null ? null : normalizeHost(uri.getHost());
+    }
+
     private static boolean matchesLoopbackIgnoringPort(URI registered, URI requested) {
         String regScheme = lower(registered.getScheme());
         String reqScheme = lower(requested.getScheme());

@@ -35,7 +35,20 @@ public final class OAuthScopeRole {
         for (String token : scope.trim().split("\\s+")) {
             parseRoleToken(token).ifPresent(requested::add);
         }
-        return requested.stream().min(Comparator.naturalOrder()).orElse(Role.READER);
+        Role lowest = requested.stream().min(Comparator.naturalOrder()).orElse(Role.READER);
+        return lowest == Role.APPROVER ? Role.EDITOR : lowest;
+    }
+
+    public static boolean requests(String scope, Role role) {
+        if (scope == null || scope.isBlank()) {
+            return false;
+        }
+        for (String token : scope.trim().split("\\s+")) {
+            if (parseRoleToken(token).filter(role::equals).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Optional<Role> parseChosenRole(String raw) {

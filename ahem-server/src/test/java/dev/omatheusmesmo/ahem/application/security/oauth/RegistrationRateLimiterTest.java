@@ -36,6 +36,11 @@ class RegistrationRateLimiterTest {
             public int registrationRateLimitPerMinute() {
                 return 2;
             }
+
+            @Override
+            public boolean registrationEnabled() {
+                return true;
+            }
         };
         RegistrationRateLimiter limiter = new RegistrationRateLimiter(clock, config);
 

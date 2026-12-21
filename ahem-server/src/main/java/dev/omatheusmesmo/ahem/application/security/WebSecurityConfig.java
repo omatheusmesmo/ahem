@@ -29,6 +29,11 @@ public interface WebSecurityConfig {
         String issuer();
     }
 
+    /**
+     * Failed sign-ins. Passwords of a user with TOTP are throttled per username and client address, so one address
+     * cannot lock the account. Second-factor failures and password failures of a user without TOTP lock the account.
+     * A lock or a throttle lasts {@link #duration()}, and an expired one starts a new window.
+     */
     interface Lockout {
 
         @WithDefault("5")

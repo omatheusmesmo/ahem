@@ -251,6 +251,15 @@ class TotpSecurityTest {
         String lockedChallenge = lockedAttempt.cookie(CHALLENGE_COOKIE);
         assertTrue(lockedChallenge == null || lockedChallenge.isEmpty());
 
+        ExtractableResponse<Response> fromOtherAddress = given().redirects().follow(false)
+                .header("X-Forwarded-For", "203.0.113.77")
+                .formParam("j_username", SecurityTestResource.ADMIN_USERNAME)
+                .formParam("j_password", SecurityTestResource.ADMIN_PASSWORD)
+                .when().post("/ui/j_security_check")
+                .then()
+                .extract();
+        assertTrue(fromOtherAddress.header("Location").endsWith("/ui/login/totp"));
+
         String auditJson = ApiKeys.asAdmin()
                 .when().get("/api/v1/admin/audit?size=100")
                 .then()

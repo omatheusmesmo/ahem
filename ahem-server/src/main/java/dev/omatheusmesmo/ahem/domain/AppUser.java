@@ -64,6 +64,11 @@ public record AppUser(
                 totpEnabled, acceptedStep, sessionVersion, 0, null, createdAt, now);
     }
 
+    public AppUser withTotpStepUsed(long acceptedStep, Instant now) {
+        return new AppUser(id, username, passwordHash, totpProvider, totpSecretEnc, totpSecretNonce, totpKeyVersion,
+                totpEnabled, acceptedStep, sessionVersion, failedAttempts, lockedUntil, createdAt, now);
+    }
+
     public AppUser withIncrementedSessionVersion(Instant now) {
         return new AppUser(id, username, passwordHash, totpProvider, totpSecretEnc, totpSecretNonce, totpKeyVersion,
                 totpEnabled, totpLastStep, sessionVersion + 1, failedAttempts, lockedUntil, createdAt, now);

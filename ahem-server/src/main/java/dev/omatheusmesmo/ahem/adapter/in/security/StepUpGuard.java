@@ -66,6 +66,20 @@ public class StepUpGuard {
         return identity.getAttribute(WebSessionIdentityProvider.SESSION_INFO_ATTRIBUTE);
     }
 
+    private String credentialOf(AuditActorResolver.ActorInfo actor) {
+        if (identity != null && !identity.isAnonymous()) {
+            Object apiKeyId = identity.getAttribute(ApiKeyIdentityProvider.API_KEY_ID);
+            if (apiKeyId != null) {
+                return "api-key:" + apiKeyId;
+            }
+            Object grantId = identity.getAttribute(OAuthTokenIdentityProvider.OAUTH_GRANT_ID);
+            if (grantId != null) {
+                return "oauth-grant:" + grantId;
+            }
+        }
+        return actor.actorType() + ":" + actor.actor();
+    }
+
     /**
      * Enforces step-up on REST endpoints when TOTP is enrolled on the server. Callers must provide a
      * valid 6-digit TOTP code in the {@code X-Ahem-Totp} header.
@@ -80,8 +94,8 @@ public class StepUpGuard {
             throw new StepUpRequiredException(
                     "Step-up authentication required: provide a valid TOTP code in the " + TOTP_HEADER + " header.");
         }
-        boolean verified = users.verifyStepUpCode(primary.get().id(), totpHeader, actor.actor(), actor.actorType(),
-                actor.clientAddress());
+        boolean verified = users.verifyRestStepUpCode(primary.get().id(), totpHeader, credentialOf(actor),
+                actor.actor(), actor.actorType(), actor.clientAddress());
         if (!verified) {
             throw new StepUpRequiredException(
                     "Step-up authentication failed: the TOTP code in " + TOTP_HEADER + " was not accepted.");

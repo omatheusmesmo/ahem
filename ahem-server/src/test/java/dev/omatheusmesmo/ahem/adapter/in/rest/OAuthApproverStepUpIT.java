@@ -4,6 +4,6 @@ import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.TestProfile;
 
 @QuarkusIntegrationTest
-@TestProfile(OAuthApproverStepUpTestProfile.class)
+@TestProfile(OAuthApproverStepUpIntegrationTestProfile.class)
 class OAuthApproverStepUpIT extends OAuthApproverStepUpTest {
 }

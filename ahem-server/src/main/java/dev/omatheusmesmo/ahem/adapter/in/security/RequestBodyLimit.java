@@ -1,16 +1,19 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * Decides, from the headers alone, whether a request body may be read. A chunked body has no declared length, and
- * it is refused on every capped route because its size cannot be checked before it is buffered.
+ * Decides, from the headers alone, whether a request body may be read. A body without a declared length (chunked,
+ * or HTTP/2 without Content-Length on a method that carries a body) is refused on every capped route, because its size
+ * cannot be checked before it is buffered. Transfer-Encoding overrides Content-Length, as RFC 9112 requires.
  */
 final class RequestBodyLimit {
 
     static final String MEDIA_UPLOAD_PATH = "/api/v1/media";
 
     private static final String POST = "POST";
+    private static final Set<String> BODY_METHODS = Set.of("POST", "PUT", "PATCH");
 
     private RequestBodyLimit() {
     }
@@ -18,12 +21,16 @@ final class RequestBodyLimit {
     record Refusal(int status, String title, String detail) {
     }
 
-    static Optional<Refusal> check(String method, String path, String contentLength, boolean chunked, long limit) {
+    static Optional<Refusal> check(String method, String path, String contentLength, boolean transferEncoding,
+            boolean http2, long limit) {
         if (POST.equals(method) && MEDIA_UPLOAD_PATH.equals(path)) {
             return Optional.empty();
         }
+        if (transferEncoding) {
+            return Optional.of(chunkedRefusal(limit));
+        }
         if (contentLength == null) {
-            return chunked ? Optional.of(chunkedRefusal(limit)) : Optional.empty();
+            return http2 && BODY_METHODS.contains(method) ? Optional.of(chunkedRefusal(limit)) : Optional.empty();
         }
         long length;
         try {
@@ -45,8 +52,8 @@ final class RequestBodyLimit {
     }
 
     private static Refusal chunkedRefusal(long limit) {
-        return new Refusal(413, "Payload Too Large", "This route does not accept a chunked request body, because its"
-                + " size cannot be checked before it is read. Send a Content-Length header with at most " + limit
-                + " bytes, or upload media with POST /api/v1/media.");
+        return new Refusal(413, "Payload Too Large", "This route does not accept a chunked request body, or a body"
+                + " without a Content-Length header, because its size cannot be checked before it is read. Send a"
+                + " Content-Length of at most " + limit + " bytes, or upload media with POST /api/v1/media.");
     }
 }

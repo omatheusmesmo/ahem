@@ -9,6 +9,7 @@ import dev.omatheusmesmo.ahem.application.security.RequestLimitsConfig;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.http.HttpHeaders;
 import io.vertx.core.http.HttpServerRequest;
+import io.vertx.core.http.HttpVersion;
 import io.vertx.ext.web.RoutingContext;
 
 /**
@@ -47,6 +48,7 @@ public class RequestGuardFilter {
                 request.path(),
                 request.getHeader(HttpHeaders.CONTENT_LENGTH),
                 request.getHeader(HttpHeaders.TRANSFER_ENCODING) != null,
+                request.version() == HttpVersion.HTTP_2,
                 limits.maxBodySize().asLongValue());
         if (refusal.isPresent()) {
             refuse(context, refusal.get());

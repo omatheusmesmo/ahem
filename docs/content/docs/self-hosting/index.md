@@ -185,6 +185,11 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_HTTP_BIND` | `127.0.0.1` | Host interface binding in Compose. |
 | `AHEM_HTTP_PORT` | `8080` | Host port mapping in Compose. |
 | `AHEM_MAX_HEAP` | `256m` | Native heap limit passed as `-Xmx${AHEM_MAX_HEAP}`. |
+| `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED` | `true` | Allows public `POST /oauth/register`. When `false` the endpoint returns an OAuth error and the metadata document omits `registration_endpoint`. |
+
+### OAuth authorization server
+
+The built-in OAuth 2.1 authorization server at `/oauth/authorize` issues tokens for the CLI and other clients you register at `/oauth/register`. Its consent page never preselects `approver`: the default is the lowest requested role, capped at `editor`. When TOTP is enrolled, selecting `approver` requires a fresh web step-up at `/ui/security/step-up`, and the step-up link returns to the same authorization request. The page also names the host that will receive the authorization code when the redirect URI is not a loopback address, so an unexpected client host is visible before you approve. Set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false` on an instance that only uses API keys.
 
 ### Media and kits
 

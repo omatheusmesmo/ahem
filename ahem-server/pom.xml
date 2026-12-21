@@ -30,6 +30,10 @@
         </dependency>
         <dependency>
             <groupId>dev.omatheusmesmo</groupId>
+            <artifactId>ahem-password</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>dev.omatheusmesmo</groupId>
             <artifactId>ahem-vault-spi</artifactId>
         </dependency>
         <dependency>
@@ -82,10 +86,6 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-security</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.bouncycastle</groupId>
-            <artifactId>bcprov-jdk18on</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>

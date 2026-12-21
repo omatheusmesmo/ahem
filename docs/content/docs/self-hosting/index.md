@@ -323,3 +323,5 @@ Never reuse a vault key version number, and never remove an old key before rotat
    ```
 
 Flyway applies new database migrations automatically on startup, and Hibernate validates the schema before serving requests. Keep `AHEM_VAULT_KEYS_*` and `AHEM_PUBLIC_MEDIA_SIGNING_KEY` unchanged across normal upgrades.
+
+The migrations of the pre-release builds were squashed into a single `V1__initial_schema.sql` for `v1.0.0`. A database created by a pre-release build cannot be upgraded in place: start `v1.0.0` on a fresh database. From `v1.0.0` on, every schema change is a new migration.

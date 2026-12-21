@@ -38,7 +38,8 @@ class OAuthTokenSecretAndRoleTest {
         assertEquals(Role.READER, OAuthScopeRole.defaultRequestedRole(""));
         assertEquals(Role.READER, OAuthScopeRole.defaultRequestedRole("approver reader editor"));
         assertEquals(Role.EDITOR, OAuthScopeRole.defaultRequestedRole("approver editor"));
-        assertEquals(Role.APPROVER, OAuthScopeRole.defaultRequestedRole("ahem:approver"));
+        assertEquals(Role.EDITOR, OAuthScopeRole.defaultRequestedRole("ahem:approver"));
+        assertEquals(Role.EDITOR, OAuthScopeRole.defaultRequestedRole("approver"));
         assertEquals(Role.READER, OAuthScopeRole.defaultRequestedRole("admin"));
         assertEquals(Optional.empty(), OAuthScopeRole.parseChosenRole("admin"));
         assertEquals(Optional.of(Role.EDITOR), OAuthScopeRole.parseChosenRole("editor"));

@@ -48,6 +48,9 @@ public interface WebSecurityConfig {
 
         @WithDefault("30")
         int oauthCallbackPerMinute();
+
+        @WithDefault("5")
+        int totpConfirmPerMinute();
     }
 
     interface Session {

@@ -4,8 +4,9 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
+import java.util.Arrays;
 import java.util.Optional;
 
 import jakarta.enterprise.context.RequestScoped;
@@ -23,18 +24,27 @@ import jakarta.ws.rs.core.Response;
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
+import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingEnrolment;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolment;
+import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolmentConfirmation;
+import dev.omatheusmesmo.ahem.application.security.ClientRateLimiter;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
+import io.vertx.core.http.Cookie;
 import io.vertx.ext.web.RoutingContext;
 
 @RequestScoped
 @Path("/ui/security")
 public class UiSecurityResource {
+
+    private static final Duration ENROLMENT_TTL = Duration.ofMinutes(10);
+    private static final String TOTP_PAGE = "/ui/security/totp";
+    private static final String TOTP_CONFIRM_BUCKET = "totp-confirm";
 
     private final Template securityTemplate;
     private final Template totpEnrollTemplate;
@@ -45,6 +55,8 @@ public class UiSecurityResource {
     private final WebSecurityConfig config;
     private final StepUpGuard stepUp;
     private final UiCsrf csrf;
+    private final ClientRateLimiter rateLimiter;
+    private final AuditService audit;
     private final Clock clock;
     private final RoutingContext routingContext;
 
@@ -59,6 +71,8 @@ public class UiSecurityResource {
             WebSecurityConfig config,
             StepUpGuard stepUp,
             UiCsrf csrf,
+            ClientRateLimiter rateLimiter,
+            AuditService audit,
             Clock clock,
             RoutingContext routingContext) {
         this.securityTemplate = securityTemplate;
@@ -70,6 +84,8 @@ public class UiSecurityResource {
         this.config = config;
         this.stepUp = stepUp;
         this.csrf = csrf;
+        this.rateLimiter = rateLimiter;
+        this.audit = audit;
         this.clock = clock;
         this.routingContext = routingContext;
     }
@@ -91,17 +107,39 @@ public class UiSecurityResource {
     @GET
     @Path("/totp")
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance enrollPage(@QueryParam("error") String error) {
+    public Response enrollPage(@QueryParam("error") String error) {
         WebSessionInfo session = stepUp.currentSession();
-        TotpEnrolment enrolment = users.beginTotpEnrolment(session.userId());
-        TemplateInstance rendered = totpEnrollTemplate
-                .data("active", "security")
-                .data("flash", null)
-                .data("showError", error != null)
-                .data("base32Secret", enrolment.base32Secret())
-                .data("qrSvg", enrolment.qrSvg())
-                .data("required", config.totp().required());
-        return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+        Optional<PendingEnrolment> pending = currentPending(session);
+        boolean secure = WebSessionCodec.isSecureRequest(routingContext);
+        if (pending.isEmpty() && !session.totpEnrolled()) {
+            PendingEnrolment created = newPending(session);
+            return Response.ok(enrolmentPage(session, created, error))
+                    .cookie(codec.pendingEnrolmentCookie(codec.encodePendingEnrolment(created), secure,
+                            maxAgeSeconds()))
+                    .build();
+        }
+        return Response.ok(enrolmentPage(session, pending.orElse(null), error)).build();
+    }
+
+    @POST
+    @Path("/totp/replace")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response startReplacement(@FormParam("csrf-token") String csrfToken) {
+        if (!csrf.valid(routingContext, csrfToken)) {
+            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        WebSessionInfo session = stepUp.currentSession();
+        if (!stepUp.isWebStepUpFresh()) {
+            return redirectToStepUp(TOTP_PAGE);
+        }
+        PendingEnrolment pending = newPending(session);
+        if (session.totpEnrolled()) {
+            users.recordTotpReplacementStarted(session.userId(), ClientAddressResolver.resolve(routingContext.request()));
+        }
+        return Response.seeOther(URI.create(TOTP_PAGE))
+                .cookie(codec.pendingEnrolmentCookie(codec.encodePendingEnrolment(pending),
+                        WebSessionCodec.isSecureRequest(routingContext), maxAgeSeconds()))
+                .build();
     }
 
     @POST
@@ -115,21 +153,46 @@ public class UiSecurityResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         WebSessionInfo session = stepUp.currentSession();
+        boolean secure = WebSessionCodec.isSecureRequest(routingContext);
+        Optional<PendingEnrolment> pending = currentPending(session);
+        if (pending.isEmpty()) {
+            return Response.seeOther(URI.create(TOTP_PAGE)).build();
+        }
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
-        Optional<List<String>> recoveryCodes = users.confirmTotpEnrolment(session.userId(), code, clientAddress);
-        if (recoveryCodes.isEmpty()) {
-            return Response.seeOther(URI.create("/ui/security/totp?error=1")).build();
+        if (!rateLimiter.tryAcquire(TOTP_CONFIRM_BUCKET, session.userId().toString(),
+                config.rateLimit().totpConfirmPerMinute())) {
+            audit.record(session.username(), "web", "RATE_LIMITED", TOTP_PAGE + "/confirm", "DENIED", clientAddress);
+            return Response.status(429)
+                    .header("Retry-After", "60")
+                    .type(MediaType.TEXT_PLAIN)
+                    .entity("Too many confirmation attempts. Try again later.")
+                    .build();
+        }
+        if (!stepUp.isWebStepUpFresh()) {
+            return redirectToStepUp(TOTP_PAGE);
+        }
+        byte[] secret = pending.get().secret();
+        Optional<TotpEnrolmentConfirmation> confirmed;
+        try {
+            confirmed = users.confirmTotpEnrolment(session.userId(), secret, code, clientAddress);
+        } finally {
+            Arrays.fill(secret, (byte) 0);
+        }
+        if (confirmed.isEmpty()) {
+            return Response.seeOther(URI.create(TOTP_PAGE + "?error=1")).build();
         }
         Instant now = clock.instant();
-        String refreshed = codec.encodeSession(session.withTotpVerified(now, true));
-        boolean secure = WebSessionCodec.isSecureRequest(routingContext);
+        String refreshed = codec.encodeSession(session.withTotpReplaced(confirmed.get().sessionVersion(), now));
         int maxAge = (int) Math.max(60L, config.session().absoluteTimeout().toSeconds());
+        String flash = session.totpEnrolled()
+                ? "Authenticator replaced. Other sessions were signed out."
+                : "Two-factor authentication is now enabled.";
         TemplateInstance rendered = totpRecoveryTemplate
                 .data("active", "security")
-                .data("flash", "Two-factor authentication is now enabled.")
-                .data("recoveryCodes", recoveryCodes.get());
+                .data("flash", flash)
+                .data("recoveryCodes", confirmed.get().recoveryCodes());
         return Response.ok(UiTemplateSupport.withCsrf(rendered, routingContext, csrf))
-                .cookie(codec.sessionCookie(refreshed, secure, maxAge))
+                .cookie(codec.sessionCookie(refreshed, secure, maxAge), codec.clearPendingEnrolmentCookie(secure))
                 .build();
     }
 
@@ -160,7 +223,7 @@ public class UiSecurityResource {
         WebSessionInfo session = stepUp.currentSession();
         String safeTarget = safeReturnTo(returnTo);
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
-        boolean verified = users.verifyStepUpCode(session.userId(), code, session.username(), "web", clientAddress);
+        boolean verified = users.verifyWebStepUpCode(session.userId(), code, session.username(), clientAddress);
         if (!verified) {
             return Response.seeOther(URI.create("/ui/security/step-up?error=1&returnTo="
                     + URLEncoder.encode(safeTarget, StandardCharsets.UTF_8))).build();
@@ -188,6 +251,43 @@ public class UiSecurityResource {
         return Response.seeOther(URI.create("/ui/login"))
                 .cookie(codec.clearSessionCookie(secure), codec.clearChallengeCookie(secure))
                 .build();
+    }
+
+    private TemplateInstance enrolmentPage(WebSessionInfo session, PendingEnrolment pending, String error) {
+        TotpEnrolment enrolment = pending == null ? null
+                : users.describeTotpEnrolment(session.username(), pending.secret());
+        TemplateInstance rendered = totpEnrollTemplate
+                .data("active", "security")
+                .data("flash", null)
+                .data("showError", error != null)
+                .data("enrolled", session.totpEnrolled())
+                .data("pending", pending != null)
+                .data("base32Secret", enrolment == null ? "" : enrolment.base32Secret())
+                .data("qrSvg", enrolment == null ? "" : enrolment.qrSvg())
+                .data("required", config.totp().required());
+        return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    private PendingEnrolment newPending(WebSessionInfo session) {
+        byte[] secret = users.newTotpSecret();
+        return new PendingEnrolment(session.userId(), clock.instant().plus(ENROLMENT_TTL), secret,
+                session.sessionVersion());
+    }
+
+    private Optional<PendingEnrolment> currentPending(WebSessionInfo session) {
+        Cookie cookie = routingContext.request().getCookie(WebSessionCodec.PENDING_ENROLMENT_COOKIE);
+        if (cookie == null || cookie.getValue() == null || cookie.getValue().isBlank()) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant();
+        return codec.decodePendingEnrolment(cookie.getValue())
+                .filter(pending -> pending.userId().equals(session.userId()))
+                .filter(pending -> pending.sessionVersion() == session.sessionVersion())
+                .filter(pending -> pending.expiresAt().isAfter(now));
+    }
+
+    private int maxAgeSeconds() {
+        return (int) ENROLMENT_TTL.toSeconds();
     }
 
     static Response redirectToStepUp(String returnTo) {

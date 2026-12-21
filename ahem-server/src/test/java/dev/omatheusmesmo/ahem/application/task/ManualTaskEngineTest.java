@@ -1,0 +1,198 @@
+package dev.omatheusmesmo.ahem.application.task;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.publishing.PublicationDispatcher;
+import dev.omatheusmesmo.ahem.application.publishing.StepResult;
+import dev.omatheusmesmo.ahem.domain.AccountStatus;
+import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.ManualTask;
+import dev.omatheusmesmo.ahem.domain.ManualTaskStatus;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Publication;
+import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.FakePublisher;
+import dev.omatheusmesmo.ahem.support.MutableClock;
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
+
+@QuarkusTest
+@TestProfile(ManualTaskEngineTest.TaskEngineProfile.class)
+class ManualTaskEngineTest {
+
+    private static final Instant T0 = Instant.parse("2026-12-17T10:00:00Z");
+
+    @Inject
+    PublicationDispatcher dispatcher;
+
+    @Inject
+    PublicationService publicationService;
+
+    @Inject
+    PublicationRepository publications;
+
+    @Inject
+    SocialAccountRepository accounts;
+
+    @Inject
+    ManualTasks manualTasks;
+
+    @Inject
+    FakePublisher fakePublisher;
+
+    @Inject
+    MutableClock clock;
+
+    @Inject
+    EntityManager entityManager;
+
+    private UUID accountId;
+
+    @BeforeEach
+    void setUp() {
+        fakePublisher.reset();
+        clock.fix(T0);
+        accountId = UUID.randomUUID();
+        accounts.save(new SocialAccount(accountId, Network.X, "ext-" + accountId, "@task-" + accountId,
+                "Task Test Account", AccountStatus.ACTIVE, T0, T0));
+    }
+
+    @AfterEach
+    void tearDown() {
+        clock.reset();
+        fakePublisher.reset();
+        if (accountId != null) {
+            QuarkusTransaction.requiringNew().run(() -> {
+                entityManager.createNativeQuery("delete from publication where account_id = :accountId")
+                        .setParameter("accountId", accountId).executeUpdate();
+                entityManager.createNativeQuery("delete from social_account where id = :accountId")
+                        .setParameter("accountId", accountId).executeUpdate();
+            });
+        }
+    }
+
+    @Test
+    void openingSameTaskKindTwiceCreatesOneRow() {
+        UUID pubId = insertApproved(T0);
+
+        ManualTask first = manualTasks.open(pubId, "INSTAGRAM_AI_LABEL", "Turn on AI label",
+                "Open the post and enable the AI label.", "https://instagram.test/p/1");
+        ManualTask second = manualTasks.open(pubId, "INSTAGRAM_AI_LABEL", "Different title",
+                "Different instructions", "https://instagram.test/p/2");
+
+        assertEquals(first.id(), second.id());
+        assertEquals("Turn on AI label", second.title());
+        assertEquals(1L, countTasks(pubId));
+    }
+
+    @Test
+    void needsAttentionOpensTaskWithReasonAndSuccessfulRetryClosesIt() {
+        UUID pubId = insertApproved(T0);
+        String reason = "Insufficient credits on account";
+        fakePublisher.scriptFor(pubId).failStepOnce(0, new StepResult.NeedsAttention(reason));
+
+        assertEquals(1, dispatcher.dispatchDue());
+
+        Publication attention = publications.findById(pubId).orElseThrow();
+        assertEquals(PublicationStatus.NEEDS_ATTENTION, attention.status());
+
+        List<ManualTask> openTasks = manualTasks.findOpenByPublicationIds(List.of(pubId));
+        assertEquals(1, openTasks.size());
+        ManualTask task = openTasks.getFirst();
+        assertEquals(ManualTasks.NEEDS_ATTENTION_KIND, task.kind());
+        assertEquals(ManualTaskStatus.OPEN, task.status());
+        assertEquals(reason, task.instructions());
+
+        clock.fix(T0.plusSeconds(60));
+        publicationService.retry(pubId);
+        assertEquals(PublicationStatus.APPROVED, publications.findById(pubId).orElseThrow().status());
+
+        assertEquals(1, dispatcher.dispatchDue());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+
+        assertTrue(manualTasks.findOpenByPublicationIds(List.of(pubId)).isEmpty());
+        ManualTask closed = manualTasks.list(ManualTaskStatus.DONE, null, PageRequest.first(100)).stream()
+                .filter(t -> t.id().equals(task.id()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(ManualTaskStatus.DONE, closed.status());
+        assertNotNull(closed.completedAt());
+    }
+
+    @Test
+    void completeAndDismissEnforceTerminalStatesIdempotently() {
+        UUID pubId = insertApproved(T0);
+        ManualTask first = manualTasks.open(pubId, "KIND_A", "Task A", "Do A", null);
+        ManualTask second = manualTasks.open(pubId, "KIND_B", "Task B", "Do B", null);
+
+        ManualTask completed = manualTasks.complete(first.id());
+        assertEquals(ManualTaskStatus.DONE, completed.status());
+        assertNotNull(completed.completedAt());
+        assertEquals(ManualTaskStatus.DONE, manualTasks.complete(first.id()).status());
+        assertThrows(DomainException.class, () -> manualTasks.dismiss(first.id()));
+
+        ManualTask dismissed = manualTasks.dismiss(second.id());
+        assertEquals(ManualTaskStatus.DISMISSED, dismissed.status());
+        assertNotNull(dismissed.completedAt());
+        assertEquals(ManualTaskStatus.DISMISSED, manualTasks.dismiss(second.id()).status());
+        assertThrows(DomainException.class, () -> manualTasks.complete(second.id()));
+    }
+
+    private UUID insertApproved(Instant scheduledAt) {
+        UUID pubId = UUID.randomUUID();
+        Publication pub = Publication.draft(pubId, null, accountId, PublicationFormat.X_THREAD, false,
+                List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Body")), T0)
+                .scheduledFor(scheduledAt, T0)
+                .transitionTo(PublicationStatus.SCHEDULED, T0)
+                .transitionTo(PublicationStatus.APPROVED, T0);
+        publications.save(pub);
+        return pubId;
+    }
+
+    private long countTasks(UUID pubId) {
+        return ((Number) entityManager.createNativeQuery(
+                "select count(*) from manual_task where publication_id = :pubId")
+                .setParameter("pubId", pubId)
+                .getSingleResult()).longValue();
+    }
+
+    public static final class TaskEngineProfile implements QuarkusTestProfile {
+
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            return Map.of(
+                    "ahem.scheduler.max-attempts", "3",
+                    "ahem.scheduler.max-waits", "2",
+                    "ahem.scheduler.base-backoff", "PT10S",
+                    "ahem.scheduler.max-backoff", "PT60S",
+                    "ahem.scheduler.max-lateness", "PT2H",
+                    "ahem.scheduler.lease-duration", "PT2M",
+                    "ahem.resilience.circuit-breaker-request-volume-threshold", "20",
+                    "ahem.publishing.network-daily-caps.x", "10");
+        }
+    }
+}

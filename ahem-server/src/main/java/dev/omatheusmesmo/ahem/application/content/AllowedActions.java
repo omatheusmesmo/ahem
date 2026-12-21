@@ -57,12 +57,12 @@ public final class AllowedActions {
                     actions.add("cancel");
                 }
             }
-            case FAILED -> {
+            case FAILED, NEEDS_ATTENTION -> {
                 if (isApprover) {
                     actions.add("retry");
                 }
             }
-            case PUBLISHING, PUBLISHED, NEEDS_ATTENTION, CANCELLED -> {
+            case PUBLISHING, PUBLISHED, CANCELLED -> {
             }
         }
         return List.copyOf(actions);

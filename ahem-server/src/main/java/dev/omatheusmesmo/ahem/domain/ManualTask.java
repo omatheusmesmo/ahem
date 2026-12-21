@@ -28,4 +28,28 @@ public record ManualTask(
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(createdAt, "createdAt");
     }
+
+    public ManualTask complete(Instant now) {
+        Objects.requireNonNull(now, "now");
+        if (status == ManualTaskStatus.DONE) {
+            return this;
+        }
+        if (status == ManualTaskStatus.DISMISSED) {
+            throw new DomainException("Manual task " + id + " is already dismissed");
+        }
+        return new ManualTask(id, publicationId, kind, title, instructions, link, ManualTaskStatus.DONE, createdAt,
+                now);
+    }
+
+    public ManualTask dismiss(Instant now) {
+        Objects.requireNonNull(now, "now");
+        if (status == ManualTaskStatus.DISMISSED) {
+            return this;
+        }
+        if (status == ManualTaskStatus.DONE) {
+            throw new DomainException("Manual task " + id + " is already done");
+        }
+        return new ManualTask(id, publicationId, kind, title, instructions, link, ManualTaskStatus.DISMISSED,
+                createdAt, now);
+    }
 }

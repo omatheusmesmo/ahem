@@ -96,6 +96,8 @@ class McpServerTest {
                                 "list_publications",
                                 "get_publication",
                                 "get_metrics",
+                                "list_manual_tasks",
+                                "get_agenda",
                                 "scan_kit",
                                 "import_kit",
                                 "create_publication",
@@ -144,6 +146,25 @@ class McpServerTest {
                         .withBody("""
                                 [{"publicationId":"%s","hoursAfterPublish":48,"impressions":1000,"saves":20,"source":"API"}]
                                 """.formatted(PUB_ID))));
+
+        wiremock.register(get(urlPathEqualTo("/api/v1/tasks"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .withQueryParam("status", equalTo("OPEN"))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                [{"publicationId":"%s","kind":"NEEDS_ATTENTION","title":"Needs attention","status":"OPEN"}]
+                                """.formatted(PUB_ID))));
+
+        wiremock.register(get(urlPathEqualTo("/api/v1/series/demo-series/agenda"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .withQueryParam("lang", equalTo("pt"))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(
+                                """
+                                        {"seriesSlug":"demo-series","seriesTitle":"Demo","timezone":"America/Sao_Paulo","language":"pt","days":[]}
+                                        """)));
 
         wiremock.register(post(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/cancel"))
                 .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
@@ -197,6 +218,18 @@ class McpServerTest {
                     .toolsCall("get_metrics", Map.of(), response -> {
                         assertTrue(response.isError());
                         assertTrue(firstText(response).contains("exactly one"));
+                    })
+                    .toolsCall("list_manual_tasks", Map.of("status", "OPEN"), response -> {
+                        assertFalse(response.isError());
+                        JsonArray tasks = new JsonArray(firstText(response));
+                        assertEquals(1, tasks.size());
+                        assertEquals("NEEDS_ATTENTION", tasks.getJsonObject(0).getString("kind"));
+                    })
+                    .toolsCall("get_agenda", Map.of("series", "demo-series", "lang", "pt"), response -> {
+                        assertFalse(response.isError());
+                        JsonObject agenda = new JsonObject(firstText(response));
+                        assertEquals("demo-series", agenda.getString("seriesSlug"));
+                        assertEquals("pt", agenda.getString("language"));
                     })
                     .thenAssertResults();
         }

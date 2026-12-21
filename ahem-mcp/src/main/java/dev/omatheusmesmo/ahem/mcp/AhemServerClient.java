@@ -18,12 +18,14 @@ import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
+import dev.omatheusmesmo.ahem.api.AgendaResponse;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsRequest;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
@@ -157,4 +159,20 @@ public interface AhemServerClient {
     List<MetricSnapshotResponse> publicationMetrics(
             @HeaderParam("Authorization") String authorization,
             @PathParam("id") UUID id);
+
+    @GET
+    @Path("/tasks")
+    List<ManualTaskResponse> listTasks(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("status") String status,
+            @QueryParam("series") String series,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @GET
+    @Path("/series/{slug}/agenda")
+    AgendaResponse agenda(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            @QueryParam("lang") String lang);
 }

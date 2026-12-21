@@ -224,7 +224,8 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
 
         assertEquals(PublicationStatus.NEEDS_ATTENTION, publications.findById(publicationId).orElseThrow().status());
         assertEquals(1, reelCreateRequests().size());
-        assertEquals(0L, manualTaskCount(publicationId));
+        assertEquals(0L, manualTaskCountByKind(publicationId, "INSTAGRAM_AI_LABEL"));
+        assertEquals(1L, manualTaskCountByKind(publicationId, "NEEDS_ATTENTION"));
     }
 
     @Test
@@ -373,6 +374,14 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
     private List<LoggedRequest> reelCreateRequests() {
         return wiremock.findAll(postRequestedFor(urlPathEqualTo(MEDIA_PATH))
                 .withRequestBody(containing("media_type=REELS")));
+    }
+
+    private long manualTaskCountByKind(UUID publicationId, String kind) {
+        return ((Number) entityManager.createNativeQuery(
+                "select count(*) from manual_task where publication_id = :publicationId and kind = :kind")
+                .setParameter("publicationId", publicationId)
+                .setParameter("kind", kind)
+                .getSingleResult()).longValue();
     }
 
     private static ResponseDefinitionBuilder json(String body) {

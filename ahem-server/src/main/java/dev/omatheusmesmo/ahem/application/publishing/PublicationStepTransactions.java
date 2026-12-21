@@ -19,6 +19,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
+import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
@@ -42,10 +43,12 @@ class PublicationStepTransactions {
     private final PublishingCapsConfig capsConfig;
     private final Clock clock;
     private final XBudgetGuard xBudgetGuard;
+    private final ManualTasks manualTasks;
 
     PublicationStepTransactions(PublicationRepository publications, PublicationStepRepository steps,
             PublicationClaimRepository claims, PublisherRegistry publishers, SchedulerConfig schedulerConfig,
-            ApprovalConfig approvalConfig, PublishingCapsConfig capsConfig, XBudgetGuard xBudgetGuard, Clock clock) {
+            ApprovalConfig approvalConfig, PublishingCapsConfig capsConfig, XBudgetGuard xBudgetGuard,
+            ManualTasks manualTasks, Clock clock) {
         this.publications = publications;
         this.steps = steps;
         this.claims = claims;
@@ -54,6 +57,7 @@ class PublicationStepTransactions {
         this.approvalConfig = approvalConfig;
         this.capsConfig = capsConfig;
         this.xBudgetGuard = xBudgetGuard;
+        this.manualTasks = manualTasks;
         this.clock = clock;
     }
 
@@ -86,63 +90,51 @@ class PublicationStepTransactions {
 
             if (publication.scheduledAt() != null
                     && publication.scheduledAt().plus(schedulerConfig.maxLateness()).isBefore(now)) {
-                publication = publications.save(publication.needsAttention(
-                        "Scheduled slot missed maximum lateness (" + schedulerConfig.maxLateness() + ")", now));
-                claims.releaseLease(publicationId);
-                transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.PUBLISHING,
-                        PublicationStatus.NEEDS_ATTENTION, now));
-                return new PreparedRun(null, List.of(), List.copyOf(transitions));
+                return prepareNeedsAttention(publication,
+                        "Scheduled slot missed maximum lateness (" + schedulerConfig.maxLateness() + ")",
+                        now, transitions);
             }
 
             int cap = capsConfig.capFor(publication.network());
             long publishedLast24h = claims.countPublishedSince(publication.accountId(), now.minus(Duration.ofHours(24)));
             if (publishedLast24h >= cap) {
-                publication = publications.save(publication.needsAttention(
-                        "Daily publishing cap (" + cap + ") reached for account", now));
-                claims.releaseLease(publicationId);
-                transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.PUBLISHING,
-                        PublicationStatus.NEEDS_ATTENTION, now));
-                return new PreparedRun(null, List.of(), List.copyOf(transitions));
+                return prepareNeedsAttention(publication,
+                        "Daily publishing cap (" + cap + ") reached for account", now, transitions);
             }
 
             if (publication.network() == Network.X) {
                 Optional<String> budgetExceeded = xBudgetGuard.budgetExceededReason(publication);
                 if (budgetExceeded.isPresent()) {
-                    publication = publications.save(publication.needsAttention(budgetExceeded.get(), now));
-                    claims.releaseLease(publicationId);
-                    transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.PUBLISHING,
-                            PublicationStatus.NEEDS_ATTENTION, now));
-                    return new PreparedRun(null, List.of(), List.copyOf(transitions));
+                    return prepareNeedsAttention(publication, budgetExceeded.get(), now, transitions);
                 }
             }
 
-            Optional<PublisherPort> publisher = publishers.find(publication.network(), publication.format());
-            if (publisher.isEmpty()) {
-                publication = publications.save(
-                        publication.needsAttention("No publisher configured for " + publication.format(), now));
-                claims.releaseLease(publicationId);
-                transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.PUBLISHING,
-                        PublicationStatus.NEEDS_ATTENTION, now));
-                return new PreparedRun(null, List.of(), List.copyOf(transitions));
-            }
+            List<PublicationStep> existing = steps.findByPublication(publicationId);
+            if (existing.isEmpty()) {
+                Optional<PublisherPort> publisher = publishers.find(publication.network(), publication.format());
+                if (publisher.isEmpty()) {
+                    return prepareNeedsAttention(publication,
+                            "No publisher configured for " + publication.format(), now, transitions);
+                }
 
-            List<String> plannedActions = publisher.get().plan(publication);
-            if (plannedActions.isEmpty()) {
-                publication = publications.save(publication.needsAttention("Publisher produced an empty step plan", now));
-                claims.releaseLease(publicationId);
-                transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.PUBLISHING,
-                        PublicationStatus.NEEDS_ATTENTION, now));
-                return new PreparedRun(null, List.of(), List.copyOf(transitions));
-            }
+                List<String> plannedActions = publisher.get().plan(publication);
+                if (plannedActions.isEmpty()) {
+                    return prepareNeedsAttention(publication, "Publisher produced an empty step plan", now, transitions);
+                }
 
-            publication = publications.save(publication);
-            List<PublicationStep> newSteps = new ArrayList<>(plannedActions.size());
-            for (int i = 0; i < plannedActions.size(); i++) {
-                newSteps.add(PublicationStep.pending(UUID.randomUUID(), publication.id(), i, plannedActions.get(i), now));
+                publication = publications.save(publication);
+                List<PublicationStep> newSteps = new ArrayList<>(plannedActions.size());
+                for (int i = 0; i < plannedActions.size(); i++) {
+                    newSteps.add(PublicationStep.pending(UUID.randomUUID(), publication.id(), i, plannedActions.get(i),
+                            now));
+                }
+                steps.saveAll(newSteps);
+                existing = List.copyOf(newSteps);
+            } else {
+                publication = publications.save(publication);
             }
-            steps.saveAll(newSteps);
             claims.renewLease(publicationId, workerId, now.plus(schedulerConfig.leaseDuration()));
-            return new PreparedRun(publication, List.copyOf(newSteps), List.copyOf(transitions));
+            return new PreparedRun(publication, existing, List.copyOf(transitions));
         }
 
         if (publication.status() == PublicationStatus.PUBLISHING) {
@@ -150,12 +142,8 @@ class PublicationStepTransactions {
             if (existing.isEmpty()) {
                 Optional<PublisherPort> publisher = publishers.find(publication.network(), publication.format());
                 if (publisher.isEmpty()) {
-                    publication = publications.save(
-                            publication.needsAttention("No publisher configured for " + publication.format(), now));
-                    claims.releaseLease(publicationId);
-                    transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.PUBLISHING,
-                            PublicationStatus.NEEDS_ATTENTION, now));
-                    return new PreparedRun(null, List.of(), List.copyOf(transitions));
+                    return prepareNeedsAttention(publication,
+                            "No publisher configured for " + publication.format(), now, transitions);
                 }
                 List<String> plannedActions = publisher.get().plan(publication);
                 List<PublicationStep> newSteps = new ArrayList<>(plannedActions.size());
@@ -234,6 +222,7 @@ class PublicationStepTransactions {
         String finalExternalId = publication.externalId() != null ? publication.externalId() : savedStep.externalRef();
         String finalPermalink = publication.permalink();
         publication = publications.save(publication.published(finalExternalId, finalPermalink, now));
+        manualTasks.closeOpenNeedsAttention(publication.id());
         claims.releaseLease(publication.id());
         PublicationStatusChanged event = new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
                 PublicationStatus.PUBLISHED, now);
@@ -291,10 +280,21 @@ class PublicationStepTransactions {
             StepResult.NeedsAttention needs, Instant now) {
         steps.save(step.withError(needs.reason(), now));
         publication = publications.save(publication.needsAttention(needs.reason(), now));
+        manualTasks.openNeedsAttention(publication.id(), needs.reason());
         claims.releaseLease(publication.id());
         return new StepCommitOutcome(false, publication, List.of(),
                 new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
                         PublicationStatus.NEEDS_ATTENTION, now));
+    }
+
+    private PreparedRun prepareNeedsAttention(Publication publication, String reason, Instant now,
+            List<PublicationStatusChanged> transitions) {
+        publication = publications.save(publication.needsAttention(reason, now));
+        manualTasks.openNeedsAttention(publication.id(), reason);
+        claims.releaseLease(publication.id());
+        transitions.add(new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
+                PublicationStatus.NEEDS_ATTENTION, now));
+        return new PreparedRun(null, List.of(), List.copyOf(transitions));
     }
 
     private Duration computeBackoff(int attemptNumber, Duration retryAfter) {

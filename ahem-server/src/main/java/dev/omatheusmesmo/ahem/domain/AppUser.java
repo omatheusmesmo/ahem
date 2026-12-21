@@ -48,10 +48,10 @@ public record AppUser(
                 createdAt, now);
     }
 
-    public AppUser withPendingTotpSecret(String provider, byte[] ciphertext, byte[] nonce, int keyVersion,
-            Instant now) {
-        return new AppUser(id, username, passwordHash, provider, ciphertext, nonce, keyVersion, false, null,
-                sessionVersion, failedAttempts, lockedUntil, createdAt, now);
+    public AppUser withConfirmedTotpSecret(String provider, byte[] ciphertext, byte[] nonce, int keyVersion,
+            long acceptedStep, Instant now) {
+        return new AppUser(id, username, passwordHash, provider, ciphertext, nonce, keyVersion, true, acceptedStep,
+                sessionVersion + 1, 0, null, createdAt, now);
     }
 
     public AppUser withTotpEnabled(long acceptedStep, Instant now) {

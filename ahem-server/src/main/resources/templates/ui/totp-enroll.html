@@ -1,12 +1,23 @@
 {#include ui/layout title='Enrol TOTP' active=active flash=flash}
-<h1 class="ui-title">Enrol authenticator app</h1>
+<h1 class="ui-title">{#if enrolled}Replace authenticator app{#else}Enrol authenticator app{/if}</h1>
 <section class="ui-panel">
   {#if required}
   <p>Two-factor authentication is required on this server before accessing other pages.</p>
   {/if}
+  {#if enrolled && !pending}
+  <p>Two-factor authentication is enabled. Your current authenticator keeps working until you confirm a code from a new one.</p>
+  <p class="ui-muted">Starting a replacement needs a fresh verification. Confirming it signs out your other sessions and issues new recovery codes.</p>
+  <form method="post" action="/ui/security/totp/replace">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <button type="submit" class="ui-button-secondary">Start replacement</button>
+  </form>
+  {#else}
   <p>Scan this QR code with your authenticator app, or enter the Base32 secret manually:</p>
   <div class="qr-box">{qrSvg.raw}</div>
   <p>Manual key: <code class="totp-secret">{base32Secret}</code></p>
+  {#if enrolled}
+  <p class="ui-muted">Confirming this code replaces your current authenticator and recovery codes, and signs out your other sessions.</p>
+  {/if}
   {#if showError}
   <p class="ui-alert" role="alert">That code did not match. Check your device clock and try again.</p>
   {/if}
@@ -16,7 +27,8 @@
       <span>6-digit verification code</span>
       <input name="code" autocomplete="one-time-code" inputmode="numeric" required>
     </label>
-    <button type="submit">Enable two-factor authentication</button>
+    <button type="submit">{#if enrolled}Replace authenticator{#else}Enable two-factor authentication{/if}</button>
   </form>
+  {/if}
 </section>
 {/include}

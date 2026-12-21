@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -128,6 +129,14 @@ final class WebStepUpSupport {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while waiting for the step-up window", interrupted);
         }
+    }
+
+    /**
+     * The server sends redirects as absolute URLs, so a test compares the path and the raw query only.
+     */
+    static String pathAndQuery(String location) {
+        URI uri = URI.create(location);
+        return uri.getRawQuery() == null ? uri.getRawPath() : uri.getRawPath() + "?" + uri.getRawQuery();
     }
 
     static String encode(String value) {

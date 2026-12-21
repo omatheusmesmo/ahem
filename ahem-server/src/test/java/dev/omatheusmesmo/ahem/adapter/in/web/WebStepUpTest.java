@@ -153,7 +153,7 @@ class WebStepUpTest {
 
         ExtractableResponse<Response> imported = runImport(session, freshKit);
         assertEquals(303, imported.statusCode());
-        assertTrue(imported.header("Location").startsWith("/ui/import"));
+        assertTrue(WebStepUpSupport.pathAndQuery(imported.header("Location")).startsWith("/ui/import"));
         assertTrue(imported.header("Location").contains("Import"));
 
         waitPastStepUpWindow();
@@ -173,7 +173,7 @@ class WebStepUpTest {
 
         ExtractableResponse<Response> approved = bulkApprove(session, fresh);
         assertEquals(303, approved.statusCode());
-        assertTrue(approved.header("Location").startsWith("/ui/publications"));
+        assertTrue(WebStepUpSupport.pathAndQuery(approved.header("Location")).startsWith("/ui/publications"));
         assertEquals(PublicationStatus.APPROVED, status(fresh));
 
         waitPastStepUpWindow();
@@ -224,7 +224,7 @@ class WebStepUpTest {
 
         ExtractableResponse<Response> verified = WebStepUpSupport.verifyStepUp(session, enrolment, confirmPath);
         assertEquals(303, verified.statusCode());
-        assertEquals(confirmPath, verified.header("Location"));
+        assertEquals(confirmPath, WebStepUpSupport.pathAndQuery(verified.header("Location")));
         String refreshed = verified.cookie(SESSION_COOKIE);
 
         ExtractableResponse<Response> approved = postAction(refreshed, publication, "approve");
@@ -235,7 +235,7 @@ class WebStepUpTest {
 
     private static void assertStepUpRedirect(ExtractableResponse<Response> response, String returnTo) {
         assertEquals(303, response.statusCode());
-        assertEquals(STEP_UP_PREFIX + encode(returnTo), response.header("Location"));
+        assertEquals(STEP_UP_PREFIX + encode(returnTo), WebStepUpSupport.pathAndQuery(response.header("Location")));
     }
 
     private static ExtractableResponse<Response> postAction(String session, UUID id, String action) {

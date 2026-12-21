@@ -67,7 +67,8 @@ class WebStepUpIT {
 
     private static void assertStepUpRedirect(ExtractableResponse<Response> response, String returnTo) {
         assertEquals(303, response.statusCode());
-        assertEquals("/ui/security/step-up?returnTo=" + encode(returnTo), response.header("Location"));
+        assertEquals("/ui/security/step-up?returnTo=" + encode(returnTo),
+                WebStepUpSupport.pathAndQuery(response.header("Location")));
     }
 
     private static ExtractableResponse<Response> postPublicationAction(String session, UUID id, String action) {

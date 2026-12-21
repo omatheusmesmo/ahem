@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -51,7 +52,7 @@ class ClientSuppliedAddressLockoutTest {
         ExtractableResponse<Response> correctFromNewValue = postPassword("203.0.113.250", PASSWORD);
         assertEquals(302, correctFromNewValue.statusCode());
         assertTrue(correctFromNewValue.header("Location").endsWith(PASSWORD_REFUSED));
-        assertNull(correctFromNewValue.cookie(CHALLENGE_COOKIE));
+        assertChallengeCleared(correctFromNewValue);
         assertNull(correctFromNewValue.cookie(SESSION_COOKIE));
     }
 
@@ -85,6 +86,16 @@ class ClientSuppliedAddressLockoutTest {
                 .formParam("j_password", password)
                 .when().post("/ui/j_security_check")
                 .then().extract();
+    }
+
+    private static void assertChallengeCleared(ExtractableResponse<Response> response) {
+        String challenge = response.cookie(CHALLENGE_COOKIE);
+        assertTrue(challenge == null || challenge.isEmpty(), "A refused sign-in must not issue a challenge: " + challenge);
+        String clearing = response.headers().getValues("Set-Cookie").stream()
+                .filter(value -> value.startsWith(CHALLENGE_COOKIE + "="))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected the challenge cookie to be cleared"));
+        assertTrue(clearing.toLowerCase(Locale.ROOT).contains("max-age=0"), "Expected Max-Age=0 in " + clearing);
     }
 
     private static String extractSingle(Pattern pattern, String html) {

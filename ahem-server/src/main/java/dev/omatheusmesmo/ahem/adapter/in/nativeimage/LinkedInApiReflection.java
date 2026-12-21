@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.nativeimage;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInAnalyticsApiClient.AnalyticsElement;
+import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInAnalyticsApiClient.AnalyticsResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInDocumentsApiClient.InitializeUploadInner;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInDocumentsApiClient.InitializeUploadRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInDocumentsApiClient.InitializeUploadResponse;
@@ -42,7 +44,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         CreatePostRequest.class,
         Distribution.class,
         Content.class,
-        MediaContent.class
+        MediaContent.class,
+        AnalyticsResponse.class,
+        AnalyticsElement.class
 })
 final class LinkedInApiReflection {
 

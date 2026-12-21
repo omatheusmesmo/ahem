@@ -30,6 +30,7 @@ import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
 import dev.omatheusmesmo.ahem.domain.MetricSource;
@@ -53,6 +54,7 @@ public class MetricsService {
     private final PostRepository posts;
     private final MetricSnapshotRepository snapshots;
     private final MetricsCollectionJob collectionJob;
+    private final ManualTasks manualTasks;
     private final Clock clock;
 
     public MetricsService(
@@ -61,12 +63,14 @@ public class MetricsService {
             PostRepository posts,
             MetricSnapshotRepository snapshots,
             MetricsCollectionJob collectionJob,
+            ManualTasks manualTasks,
             Clock clock) {
         this.publications = publications;
         this.seriesRepository = seriesRepository;
         this.posts = posts;
         this.snapshots = snapshots;
         this.collectionJob = collectionJob;
+        this.manualTasks = manualTasks;
         this.clock = clock;
     }
 
@@ -86,7 +90,7 @@ public class MetricsService {
 
     @Transactional
     public MetricSnapshot saveManual(UUID publicationId, Integer hoursAfterPublish, MetricValues values, String note) {
-        requirePublication(publicationId);
+        Publication publication = requirePublication(publicationId);
         Instant now = clock.instant();
         MetricSnapshot snapshot = new MetricSnapshot(
                 UUID.randomUUID(),
@@ -96,7 +100,11 @@ public class MetricsService {
                 values,
                 MetricSource.MANUAL,
                 normalizeNote(note));
-        return snapshots.save(snapshot);
+        MetricSnapshot saved = snapshots.save(snapshot);
+        if (publication.network() == Network.LINKEDIN) {
+            manualTasks.closeOpenLinkedInMetrics(publicationId);
+        }
+        return saved;
     }
 
     public SeriesMetricsResponse seriesMetrics(String seriesSlug) {

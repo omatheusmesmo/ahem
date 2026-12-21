@@ -1,6 +1,10 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.UUID;
 
 import jakarta.inject.Inject;
@@ -26,6 +30,8 @@ import io.vertx.ext.web.RoutingContext;
 
 @Path("/ui/calendar")
 public class UiCalendarResource {
+
+    private static final String INVALID_MONTH_MESSAGE = "Month must be a year and month, for example 2027-07.";
 
     private final Template calendar;
     private final CalendarUiService views;
@@ -78,12 +84,32 @@ public class UiCalendarResource {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
+        String slug = series == null ? "" : series;
+        YearMonth yearMonth;
+        try {
+            yearMonth = parseMonth(month);
+        } catch (DateTimeParseException invalid) {
+            return UiWebFlash.redirect(calendarUrl(slug, null), INVALID_MONTH_MESSAGE);
+        }
         LocalDateTime slot = LocalDateTime.parse(localDateTime);
         publications.schedule(id, null, slot, null);
-        String slug = series == null ? "" : series;
         calendarService.validate(slug, null, null);
-        String monthParam = month == null ? "" : "&month=" + month;
-        return UiWebFlash.redirect("/ui/calendar?series=" + slug + monthParam, "Publication rescheduled.");
+        return UiWebFlash.redirect(calendarUrl(slug, yearMonth), "Publication rescheduled.");
+    }
+
+    private static YearMonth parseMonth(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return YearMonth.parse(raw);
+    }
+
+    private static String calendarUrl(String slug, YearMonth month) {
+        String url = "/ui/calendar?series=" + URLEncoder.encode(slug, StandardCharsets.UTF_8);
+        if (month == null) {
+            return url;
+        }
+        return url + "&month=" + URLEncoder.encode(month.toString(), StandardCharsets.UTF_8);
     }
 
     private static Network parseNetwork(String raw) {

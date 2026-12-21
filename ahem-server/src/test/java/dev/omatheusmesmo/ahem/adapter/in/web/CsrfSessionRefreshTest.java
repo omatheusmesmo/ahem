@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -20,6 +21,8 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
+import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -40,6 +43,9 @@ class CsrfSessionRefreshTest {
 
     @Inject
     UiCsrf csrf;
+
+    @Inject
+    WebSessionCodec codec;
 
     @AfterEach
     void resetClock() {
@@ -80,6 +86,21 @@ class CsrfSessionRefreshTest {
     }
 
     @Test
+    void formRenderedBeforeAStepUpIsAcceptedAfterTheCookieIsReissued() {
+        Instant now = Instant.now();
+        WebSessionInfo session = sessionAt(now);
+        String beforeStepUp = codec.encodeSession(session);
+        String afterStepUp = codec.encodeSession(session.withTotpVerified(now.plusSeconds(60), true));
+        String otherSession = codec.encodeSession(sessionAt(now));
+
+        String token = csrf.token(contextWithSessionCookie(beforeStepUp));
+
+        assertFalse(token.isEmpty());
+        assertTrue(csrf.valid(contextWithSessionCookie(afterStepUp), token));
+        assertFalse(csrf.valid(contextWithSessionCookie(otherSession), token));
+    }
+
+    @Test
     void requestWithoutAValidSessionCookieGetsAnEmptyTokenAndFailsValidation() {
         RoutingContext context = mock(RoutingContext.class);
         HttpServerRequest request = mock(HttpServerRequest.class);
@@ -92,6 +113,19 @@ class CsrfSessionRefreshTest {
         when(request.getCookie(SESSION_COOKIE)).thenReturn(Cookie.cookie(SESSION_COOKIE, "not-a-session"));
         assertEquals("", csrf.token(context));
         assertFalse(csrf.valid(context, "forged-token"));
+    }
+
+    private static WebSessionInfo sessionAt(Instant now) {
+        return new WebSessionInfo(UUID.randomUUID(), UUID.randomUUID(), SecurityTestResource.ADMIN_USERNAME, 1, now,
+                now, null, true);
+    }
+
+    private static RoutingContext contextWithSessionCookie(String value) {
+        RoutingContext context = mock(RoutingContext.class);
+        HttpServerRequest request = mock(HttpServerRequest.class);
+        when(context.request()).thenReturn(request);
+        when(request.getCookie(SESSION_COOKIE)).thenReturn(Cookie.cookie(SESSION_COOKIE, value));
+        return context;
     }
 
     private static String login() {

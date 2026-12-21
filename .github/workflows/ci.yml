@@ -105,7 +105,8 @@ jobs:
           java-version: '25'
           cache: maven
       - name: Build the native executables and run the integration tests against them
-        run: ./mvnw -B verify -Dnative -Dquarkus.native.enable-reports=true
+        # The verify job already runs the JVM unit tests, so this job skips them (Surefire only, Failsafe still runs).
+        run: ./mvnw -B verify -Dnative -Dquarkus.native.enable-reports=true -Dahem.skipUnitTests=true
       - name: Test image transcoding in the native container
         run: ./mvnw -B -pl ahem-server -am verify -Dnative -Dquarkus.native.reuse-existing=true -Dquarkus.container-image.build=true -Dit.test=InstagramImageTranscodingIT
       - name: Measure the footprint and enforce budgets

@@ -1,0 +1,15 @@
+title = "Ahem"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The constructor assignment of the LinkedIn configuration bean matches the LinkedIn client id rule"
+targetRules = ["linkedin-client-id"]
+regexTarget = "line"
+regexes = ['''this\.linkedInConfig = linkedInConfig;''']
+
+[[allowlists]]
+description = "The empty placeholder of the example environment file and the made-up key of the vault configuration test"
+targetRules = ["generic-api-key"]
+paths = ['''^deploy/\.env\.example$''', '''^ahem-server/src/test/java/dev/omatheusmesmo/ahem/application/vault/VaultConfigTest\.java$''']

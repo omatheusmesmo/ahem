@@ -65,6 +65,7 @@ permissions: {}
 
 env:
   VERSIONS_PLUGIN: org.codehaus.mojo:versions-maven-plugin:2.26.0
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 
 jobs:
   prepare:
@@ -88,6 +89,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
       - id: resolve
         name: Resolve tags and flags
         env:
@@ -170,6 +172,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.prepare.outputs.checkout_ref }}
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
@@ -232,11 +235,12 @@ jobs:
           port="18080"
           export AHEM_IMAGE="$IMAGE"
           export AHEM_HTTP_PORT="$port"
-          export POSTGRES_PASSWORD="smoke-$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
-          export AHEM_SESSION_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)"
-          export AHEM_VAULT_KEYS_1="$(head -c 32 /dev/urandom | base64)"
-          export AHEM_PUBLIC_MEDIA_SIGNING_KEY="$(head -c 32 /dev/urandom | base64)"
-          export AHEM_BOOTSTRAP_API_KEY="ahm_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
+          POSTGRES_PASSWORD="smoke-$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
+          AHEM_SESSION_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)"
+          AHEM_VAULT_KEYS_1="$(head -c 32 /dev/urandom | base64)"
+          AHEM_PUBLIC_MEDIA_SIGNING_KEY="$(head -c 32 /dev/urandom | base64)"
+          AHEM_BOOTSTRAP_API_KEY="ahm_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
+          export POSTGRES_PASSWORD AHEM_SESSION_ENCRYPTION_KEY AHEM_VAULT_KEYS_1 AHEM_PUBLIC_MEDIA_SIGNING_KEY AHEM_BOOTSTRAP_API_KEY
           compose=(docker compose -p "$project" -f deploy/compose.yaml)
 
           cleanup() {
@@ -268,6 +272,12 @@ jobs:
           assert data.get("commit") == os.environ["EXPECTED_COMMIT"], data
           assert data.get("sourceUrl") == os.environ["EXPECTED_SOURCE"], data
           '
+      - name: Scan the image for fixable critical and high vulnerabilities (${{ matrix.arch }})
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image_name }}:build-${{ needs.prepare.outputs.version }}-${{ matrix.arch }}
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$IMAGE"
       - name: Log in to GHCR
         if: needs.prepare.outputs.push == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

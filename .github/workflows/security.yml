@@ -1,0 +1,125 @@
+name: Security
+
+# Deterministic checks that need no build: secrets in the history, workflow and Dockerfile lint,
+# container and compose misconfiguration, and the published image. CodeQL runs through the
+# repository's default setup, not from this file.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+  ZIZMOR_IMAGE: ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+  HADOLINT_IMAGE: hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  secrets:
+    name: Secrets in the history
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan every commit with gitleaks
+        run: |
+          log="$RUNNER_TEMP/gitleaks.log"
+          status=0
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            "$GITLEAKS_IMAGE" git /repo --config /repo/.gitleaks.toml --no-banner --no-color --redact \
+            > "$log" 2>&1 || status=$?
+          cat "$log"
+          if ! grep -Eq '[1-9][0-9]* commits scanned' "$log"; then
+            echo "::error::gitleaks scanned no commits, so a clean result proves nothing"
+            exit 1
+          fi
+          exit "$status"
+
+  workflows:
+    name: Workflow lint and audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Lint workflows with actionlint
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color
+      - name: Audit workflows with zizmor
+        run: docker run --rm -v "$PWD:/repo:ro" "$ZIZMOR_IMAGE" --offline --min-severity medium /repo/.github/workflows
+
+  containers:
+    name: Dockerfile and deployment configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Lint Dockerfiles with hadolint
+        run: |
+          for file in Dockerfile ahem-server/src/main/docker/Dockerfile.*; do
+            echo "::group::${file}"
+            docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" "$HADOLINT_IMAGE" < "$file"
+            echo "::endgroup::"
+          done
+      - name: Check Dockerfiles and compose files for misconfiguration with Trivy
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" "$TRIVY_IMAGE" \
+            config --severity CRITICAL,HIGH --exit-code 1 --skip-dirs docs /repo
+
+  published-image:
+    name: Latest published image
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Scan the latest published image for fixable critical and high vulnerabilities
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:latest
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD "$TRIVY_IMAGE" \
+            image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "${IMAGE,,}"
+
+  dependency-graph:
+    name: Submit the resolved Maven dependencies
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1

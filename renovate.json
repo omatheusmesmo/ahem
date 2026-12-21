@@ -1,0 +1,96 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits"
+  ],
+  "semanticCommitType": "chore",
+  "branchPrefix": "chore/renovate-",
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "timezone": "America/Sao_Paulo",
+  "schedule": ["before 7am on monday"],
+  "prConcurrentLimit": 5,
+  "minimumReleaseAge": "7 days",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["security"],
+    "schedule": ["at any time"],
+    "minimumReleaseAge": null
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Scanner images pinned by tag and digest in the workflow env blocks",
+      "managerFilePatterns": ["/^\\.github\\/workflows\\/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "[A-Z_]+_IMAGE: (?<depName>[a-z0-9][a-z0-9./-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Quarkus native builder image named in application.properties, updated together with the Dockerfiles",
+      "managerFilePatterns": ["/^ahem-(server|cli|mcp)\\/src\\/main\\/resources\\/application\\.properties$/"],
+      "matchStrings": [
+        "quarkus\\.native\\.builder-image=(?<depName>quay\\.io/quarkus/ubi10-quarkus-mandrel-builder-image):(?<currentValue>[A-Za-z0-9._-]+)"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Quarkus platform BOM and Quarkus artifacts of the application, one PR",
+      "matchManagers": ["maven"],
+      "matchFileNames": ["pom.xml"],
+      "matchPackageNames": ["io.quarkus.platform:*", "io.quarkus:*"],
+      "groupName": "Quarkus platform"
+    },
+    {
+      "description": "The docs site follows the Quarkus version that Roq supports, so its Quarkus platform versions are never bumped by Renovate",
+      "matchManagers": ["maven"],
+      "matchFileNames": ["docs/**"],
+      "matchPackageNames": ["io.quarkus.platform:*", "io.quarkus:*"],
+      "enabled": false
+    },
+    {
+      "description": "Roq and the other docs site dependencies, one PR",
+      "matchManagers": ["maven"],
+      "matchFileNames": ["docs/**"],
+      "groupName": "Documentation site dependencies"
+    },
+    {
+      "description": "javaparser-core is a plugin dependency kept equal to the Quarkus BOM version by hand",
+      "matchPackageNames": ["com.github.javaparser:javaparser-core"],
+      "enabled": false
+    },
+    {
+      "description": "Mandrel builder and micro runtime images change together in the Dockerfiles and application.properties",
+      "matchPackageNames": [
+        "quay.io/quarkus/ubi10-quarkus-mandrel-builder-image",
+        "quay.io/quarkus/ubi10-quarkus-micro-image"
+      ],
+      "groupName": "Quarkus native images"
+    },
+    {
+      "description": "GitHub Actions in one PR",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Scanner images pinned in the security workflow, one PR",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "ghcr.io/gitleaks/gitleaks",
+        "rhysd/actionlint",
+        "ghcr.io/zizmorcore/zizmor",
+        "hadolint/hadolint",
+        "aquasec/trivy"
+      ],
+      "groupName": "security scanners"
+    }
+  ]
+}

@@ -32,6 +32,8 @@ import dev.omatheusmesmo.ahem.domain.RecoveryCode;
 public class AppUserService {
 
     public static final int RECOVERY_CODE_COUNT = 10;
+    static final String PASSWORD_SCOPE = "password";
+    static final String STEP_UP_SCOPE = "rest-step-up";
     private static final char[] RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
     private static final Duration MAX_LOCKOUT_DELAY = Duration.ofSeconds(5);
 
@@ -42,6 +44,7 @@ public class AppUserService {
     private final KeyProviderLookup keyProviderLookup;
     private final WebSecurityConfig config;
     private final AuditService audit;
+    private final FailureWindowLimiter throttle;
     private final Clock clock;
     private final SecureRandom random;
     private volatile String dummyPasswordHash;
@@ -54,6 +57,7 @@ public class AppUserService {
             KeyProviderLookup keyProviderLookup,
             WebSecurityConfig config,
             AuditService audit,
+            FailureWindowLimiter throttle,
             Clock clock) {
         this.users = users;
         this.recoveryCodes = recoveryCodes;
@@ -62,6 +66,7 @@ public class AppUserService {
         this.keyProviderLookup = keyProviderLookup;
         this.config = config;
         this.audit = audit;
+        this.throttle = throttle;
         this.clock = clock;
         this.random = new SecureRandom();
     }
@@ -110,26 +115,28 @@ public class AppUserService {
     public PasswordResult verifyPassword(String username, char[] password, String clientAddress) {
         Instant now = clock.instant();
         String safeUser = username == null ? "" : username.strip();
+        char[] attempt = password == null ? new char[0] : password;
         Optional<AppUser> found = safeUser.isEmpty() ? Optional.empty() : users.findByUsername(safeUser);
         if (found.isEmpty()) {
-            hasher.verify(password == null ? new char[0] : password, dummyHash());
+            hasher.verify(attempt, dummyHash());
             audit.record(safeUser.isEmpty() ? "unknown" : safeUser, "web", "LOGIN_FAILED", "password", "FAILURE",
                     clientAddress);
+            pauseAfterFailure();
             return PasswordResult.failed();
         }
         AppUser user = found.get();
+        boolean matched = hasher.verify(attempt, user.passwordHash());
         if (user.isLocked(now)) {
-            hasher.verify(password == null ? new char[0] : password, user.passwordHash());
             audit.record(user.username(), "web", "LOGIN_LOCKED", "password", "DENIED", clientAddress);
-            return PasswordResult.failed();
-        }
-        boolean matched = hasher.verify(password == null ? new char[0] : password, user.passwordHash());
-        if (!matched) {
-            recordFailure(user, now, "LOGIN_FAILED", "password", clientAddress);
+            pauseAfterFailure();
             return PasswordResult.failed();
         }
         if (user.totpEnabled()) {
-            return PasswordResult.totpRequired(user);
+            return verifyPasswordOfTotpUser(user, matched, clientAddress);
+        }
+        if (!matched) {
+            recordFailure(user, now, "LOGIN_FAILED", "password", clientAddress);
+            return PasswordResult.failed();
         }
         AppUser updated = users.save(user.withLoginSucceeded(null, now));
         if (config.totp().required()) {
@@ -139,6 +146,29 @@ public class AppUserService {
         }
         audit.record(updated.username(), "web", "LOGIN_SUCCESS", "password", "SUCCESS", clientAddress);
         return PasswordResult.authenticated(updated);
+    }
+
+    private PasswordResult verifyPasswordOfTotpUser(AppUser user, boolean matched, String clientAddress) {
+        FailureWindowLimiter.Limit limit = lockoutLimit();
+        FailureWindowLimiter.Key key = new FailureWindowLimiter.Key(PASSWORD_SCOPE, user.username(), clientAddress);
+        if (throttle.isBlocked(key, limit)) {
+            audit.record(user.username(), "web", "LOGIN_LOCKED", "password", "DENIED", clientAddress);
+            pauseAfterFailure();
+            return PasswordResult.failed();
+        }
+        if (!matched) {
+            int failures = throttle.recordFailure(key, limit);
+            String action = failures >= limit.maxFailures() ? "LOGIN_LOCKED" : "LOGIN_FAILED";
+            audit.record(user.username(), "web", action, "password", "FAILURE", clientAddress);
+            pauseAfterFailure();
+            return PasswordResult.failed();
+        }
+        throttle.reset(key);
+        return PasswordResult.totpRequired(user);
+    }
+
+    private FailureWindowLimiter.Limit lockoutLimit() {
+        return new FailureWindowLimiter.Limit(config.lockout().maxAttempts(), config.lockout().duration());
     }
 
     public byte[] newTotpSecret() {
@@ -292,6 +322,48 @@ public class AppUserService {
     }
 
     @Transactional
+    public boolean verifyRestStepUpCode(UUID userId, String code, String credential, String actor, String actorType,
+            String clientAddress) {
+        Optional<AppUser> found = users.findById(userId);
+        if (found.isEmpty()) {
+            return false;
+        }
+        AppUser user = found.get();
+        Instant now = clock.instant();
+        if (!user.totpEnabled() || user.totpSecretEnc() == null) {
+            audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "DENIED", clientAddress);
+            return false;
+        }
+        FailureWindowLimiter.Limit limit = lockoutLimit();
+        FailureWindowLimiter.Key key = new FailureWindowLimiter.Key(STEP_UP_SCOPE, credential, null);
+        OptionalLong matchedStep = matchTotp(user, code, now);
+        if (throttle.isBlocked(key, limit)) {
+            audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "DENIED", clientAddress);
+            pauseAfterFailure();
+            return false;
+        }
+        if (matchedStep.isPresent()) {
+            users.save(user.withTotpStepUsed(matchedStep.getAsLong(), now));
+            throttle.reset(key);
+            audit.record(actor, actorType, "STEP_UP_VERIFIED", "totp", "SUCCESS", clientAddress);
+            return true;
+        }
+        throttle.recordFailure(key, limit);
+        audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "FAILURE", clientAddress);
+        pauseAfterFailure();
+        return false;
+    }
+
+    private OptionalLong matchTotp(AppUser user, String code, Instant now) {
+        byte[] secret = decryptTotpSecret(user);
+        try {
+            return TotpCodec.verify(secret, code, now, user.totpLastStep());
+        } finally {
+            Arrays.fill(secret, (byte) 0);
+        }
+    }
+
+    @Transactional
     public void signOutEverywhere(UUID userId, String actor, String clientAddress) {
         users.findById(userId).ifPresent(user -> {
             users.save(user.withIncrementedSessionVersion(clock.instant()));
@@ -371,21 +443,25 @@ public class AppUserService {
     }
 
     private void recordFailure(AppUser user, Instant now, String action, String target, String clientAddress) {
-        int nextAttempts = user.failedAttempts() + 1;
+        boolean lockExpired = user.lockedUntil() != null && !user.isLocked(now);
+        int nextAttempts = (lockExpired ? 0 : user.failedAttempts()) + 1;
         int maxAttempts = Math.max(1, config.lockout().maxAttempts());
         Instant lockedUntil = nextAttempts >= maxAttempts ? now.plus(config.lockout().duration()) : null;
         users.save(user.withFailedAttempt(nextAttempts, lockedUntil, now));
         audit.record(user.username(), "web", lockedUntil != null ? "LOGIN_LOCKED" : action, target, "FAILURE",
                 clientAddress);
-        applyBoundedDelay(nextAttempts);
+        pauseAfterFailure();
     }
 
-    private void applyBoundedDelay(int attempts) {
-        Duration base = config.lockout().baseDelay();
+    static Duration failureDelay(Duration base) {
         if (base == null || base.isZero() || base.isNegative()) {
-            return;
+            return Duration.ZERO;
         }
-        long millis = Math.min(base.toMillis() * Math.max(1, attempts), MAX_LOCKOUT_DELAY.toMillis());
+        return base.compareTo(MAX_LOCKOUT_DELAY) > 0 ? MAX_LOCKOUT_DELAY : base;
+    }
+
+    private void pauseAfterFailure() {
+        long millis = failureDelay(config.lockout().baseDelay()).toMillis();
         if (millis <= 0) {
             return;
         }

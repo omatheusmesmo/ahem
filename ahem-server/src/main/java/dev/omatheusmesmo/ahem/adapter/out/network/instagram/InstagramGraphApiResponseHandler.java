@@ -2,12 +2,16 @@ package dev.omatheusmesmo.ahem.adapter.out.network.instagram;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.publishing.RetryAfterParser;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
 import io.hyperfoil.tools.jjq.value.JqValue;
@@ -61,20 +65,103 @@ class InstagramGraphApiResponseHandler {
                 failure.rawBody());
     }
 
+    CollectResult toCollectResult(Failure failure) {
+        if (failure.status() == 0) {
+            return new CollectResult.Unavailable("Instagram Graph API call failed");
+        }
+        String detail = detail(failure.code(), failure.subcode(), failure.message(), failure.rawBody(), failure.status());
+        if (failure.isTokenError()) {
+            return new CollectResult.Retryable(detail + " Reconnect the account.", failure.retryAfter());
+        }
+        Integer code = failure.code();
+        if (code != null && (code == 1 || code == 4 || code == 17 || code == 32 || code == 613)) {
+            return new CollectResult.Retryable(detail, failure.retryAfter());
+        }
+        if (failure.status() == 429 || (failure.status() >= 500 && failure.status() < 600)) {
+            return new CollectResult.Retryable(detail, failure.retryAfter());
+        }
+        return new CollectResult.Unavailable(detail);
+    }
+
     record Failure(int status, Integer code, Integer subcode, String message, String userMessage, String userTitle,
             Duration retryAfter, String rawBody) {
+
+        boolean isTokenError() {
+            return status == 401 || (code != null && code == 190);
+        }
 
         boolean rejectedParameter(String parameter) {
             if (code == null || code != 100 || status < 400 || status >= 500) {
                 return false;
             }
-            String lower = ((message == null ? "" : message) + " " + (userMessage == null ? "" : userMessage)
-                    + " " + (userTitle == null ? "" : userTitle)).toLowerCase(Locale.ROOT);
+            String lower = combinedErrorText();
             if (!lower.contains(parameter.toLowerCase(Locale.ROOT))) {
                 return false;
             }
             return lower.contains("unsupported") || lower.contains("not supported") || lower.contains("invalid")
                     || lower.contains("unknown parameter") || lower.contains("unrecognized");
+        }
+
+        Optional<String> rejectedMetric(List<String> requestedMetrics) {
+            if (requestedMetrics == null || requestedMetrics.isEmpty() || code == null || code != 100
+                    || status < 400 || status >= 500) {
+                return Optional.empty();
+            }
+            String lower = combinedErrorText();
+            if (!isUnsupportedOrInvalidMetricIndicator(lower)) {
+                return Optional.empty();
+            }
+            List<String> ordered = requestedMetrics.stream()
+                    .filter(metric -> metric != null && !metric.isBlank())
+                    .sorted(Comparator.comparingInt(String::length).reversed())
+                    .toList();
+            for (String metric : ordered) {
+                if (mentionsToken(lower, metric.toLowerCase(Locale.ROOT))) {
+                    return Optional.of(metric);
+                }
+            }
+            return Optional.empty();
+        }
+
+        private String combinedErrorText() {
+            return ((message == null ? "" : message) + " " + (userMessage == null ? "" : userMessage)
+                    + " " + (userTitle == null ? "" : userTitle)).toLowerCase(Locale.ROOT);
+        }
+
+        private static boolean isUnsupportedOrInvalidMetricIndicator(String lower) {
+            return lower.contains("unsupported")
+                    || lower.contains("not supported")
+                    || lower.contains("invalid")
+                    || lower.contains("unknown")
+                    || lower.contains("unrecognized")
+                    || lower.contains("deprecated")
+                    || lower.contains("must be one of")
+                    || lower.contains("cannot be requested")
+                    || lower.contains("not available");
+        }
+
+        private static boolean mentionsToken(String text, String token) {
+            int from = 0;
+            while (from <= text.length() - token.length()) {
+                int index = text.indexOf(token, from);
+                if (index < 0) {
+                    return false;
+                }
+                boolean boundaryBefore = index == 0 || !isMetricChar(text.charAt(index - 1));
+                int end = index + token.length();
+                boolean boundaryAfter = end == text.length() || !isMetricChar(text.charAt(end));
+                if (boundaryBefore && boundaryAfter) {
+                    return true;
+                }
+                from = index + 1;
+            }
+            return false;
+        }
+
+        private static boolean isMetricChar(char character) {
+            return (character >= 'a' && character <= 'z')
+                    || (character >= '0' && character <= '9')
+                    || character == '_';
         }
     }
 

@@ -1,6 +1,9 @@
 package dev.omatheusmesmo.ahem.adapter.in.nativeimage;
 
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
+import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.InsightEntry;
+import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.InsightValue;
+import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.InsightsResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaDetailsResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.PublishingLimitConfig;
@@ -26,7 +29,10 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         ContainerStatusResponse.class,
         RecentMediaResponse.class,
         RecentMedia.class,
-        MediaDetailsResponse.class
+        MediaDetailsResponse.class,
+        InsightsResponse.class,
+        InsightEntry.class,
+        InsightValue.class
 })
 final class InstagramApiReflection {
 

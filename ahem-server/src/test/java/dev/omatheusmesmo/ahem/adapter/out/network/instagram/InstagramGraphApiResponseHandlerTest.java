@@ -12,12 +12,15 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Optional;
 
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
 
 class InstagramGraphApiResponseHandlerTest {
@@ -137,6 +140,40 @@ class InstagramGraphApiResponseHandlerTest {
                 handler.toStepResult(new WebApplicationException(leakedValues)));
         assertFalse(fatal.reason().contains("signed-token"));
         assertFalse(fatal.reason().contains("secret-token"));
+    }
+
+    @Test
+    void identifiesRejectedInsightMetricAndMapsMetricsCollectErrors() {
+        List<String> requested = List.of("views", "reach", "likes", "profile_visits", "follows");
+        Response rejected = Response.status(400)
+                .entity("{\"error\":{\"code\":100,\"message\":\"(#100) The following metrics are not supported: profile_visits\"}}")
+                .build();
+        InstagramGraphApiResponseHandler.Failure rejectedFailure = handler.inspect(new WebApplicationException(rejected));
+        assertEquals(Optional.of("profile_visits"), rejectedFailure.rejectedMetric(requested));
+
+        Response unrelatedWord = Response.status(400)
+                .entity("{\"error\":{\"code\":100,\"message\":\"Invalid preview parameter\"}}")
+                .build();
+        InstagramGraphApiResponseHandler.Failure unrelatedFailure = handler
+                .inspect(new WebApplicationException(unrelatedWord));
+        assertTrue(unrelatedFailure.rejectedMetric(List.of("views")).isEmpty());
+
+        InstagramGraphApiResponseHandler.Failure tokenFailure = handler
+                .inspect(graphError(400, 190, 463, "Error validating access token", null));
+        assertTrue(tokenFailure.isTokenError());
+        CollectResult.Retryable tokenRetry = assertInstanceOf(CollectResult.Retryable.class,
+                handler.toCollectResult(tokenFailure));
+        assertTrue(tokenRetry.reason().contains("Reconnect the account"));
+
+        InstagramGraphApiResponseHandler.Failure rateLimited = handler
+                .inspect(graphError(400, 4, null, "Application request limit reached", "12"));
+        CollectResult.Retryable rateRetry = assertInstanceOf(CollectResult.Retryable.class,
+                handler.toCollectResult(rateLimited));
+        assertEquals(Duration.ofSeconds(12), rateRetry.retryAfter());
+
+        InstagramGraphApiResponseHandler.Failure permissionDenied = handler
+                .inspect(graphError(403, 10, null, "Permission denied", null));
+        assertInstanceOf(CollectResult.Unavailable.class, handler.toCollectResult(permissionDenied));
     }
 
     private static WebApplicationException graphError(int status, int code, Integer subcode, String message,

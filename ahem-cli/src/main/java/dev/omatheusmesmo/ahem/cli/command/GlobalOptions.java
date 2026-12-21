@@ -12,7 +12,7 @@ public class GlobalOptions {
     @Option(name = "api-key", description = "API key sent as a bearer token (env AHEM_API_KEY)")
     String apiKey;
 
-    @Option(name = "output", description = "Output format: json or table", defaultValue = "json")
+    @Option(name = "output", description = "Output format: json or table (env AHEM_OUTPUT)")
     String output;
 
     @Option(name = "pretty", hasValue = false, description = "Indent the JSON output")
@@ -20,6 +20,8 @@ public class GlobalOptions {
 
     @Option(name = "no-color", hasValue = false, description = "Never emit ANSI escape codes")
     boolean noColor;
+
+    private Boolean resolvedTable;
 
     String server() {
         return server;
@@ -29,15 +31,31 @@ public class GlobalOptions {
         return apiKey;
     }
 
+    String rawOutput() {
+        return output;
+    }
+
     boolean pretty() {
         return pretty;
     }
 
+    boolean noColor() {
+        return noColor;
+    }
+
+    void setResolvedTable(boolean value) {
+        this.resolvedTable = value;
+    }
+
     boolean table() throws CliException {
-        if ("table".equals(output)) {
+        return resolvedTable != null ? resolvedTable : table(output);
+    }
+
+    boolean table(String resolvedOutput) throws CliException {
+        if ("table".equals(resolvedOutput)) {
             return true;
         }
-        if (output == null || "json".equals(output)) {
+        if (resolvedOutput == null || "json".equals(resolvedOutput)) {
             return false;
         }
         throw CliException.usage("--output must be json or table");

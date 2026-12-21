@@ -64,6 +64,19 @@ class AhemCliTest {
     record Cleared(boolean cleared) {
     }
 
+    record ConfigPath(String file, boolean exists) {
+    }
+
+    record ConfigEntry(String key, Object value) {
+    }
+
+    record ConfigShown(String file, String server, String output, Boolean pretty, Boolean noColor,
+            String defaultSeries, boolean apiKeySet) {
+    }
+
+    record ConfigUnset(String unset, String file) {
+    }
+
     private static <T> T read(String text, Class<T> type) {
         return MAPPER.fromJson(text, type);
     }
@@ -256,5 +269,101 @@ class AhemCliTest {
         assertEquals("ahem", read(result.getOutput(), Version.class).name());
         wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/info"))
                 .withHeader("Authorization", equalTo("Bearer ahm_override")));
+    }
+
+    @Test
+    void configSetServerPersistsBaseUrlWithoutApiKeyAndFlagOverridesIt(QuarkusMainLauncher launcher)
+            throws IOException {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/info")).withHeader("Authorization", equalTo("Bearer ahm_key"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(INFO_BODY)));
+
+        LaunchResult set = launcher.launch("config", "set", "server", server + "/");
+        assertEquals(0, set.exitCode(), set::getErrorOutput);
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(CONFIG)));
+        assertEquals(server, read(set.getOutput(), ConfigEntry.class).value());
+
+        LaunchResult info = launcher.launch("info", "--api-key", "ahm_key");
+        assertEquals(0, info.exitCode(), info::getErrorOutput);
+        assertEquals("ahem", read(info.getOutput(), ServerInfo.class).name());
+
+        LaunchResult overridden = launcher.launch("info", "--server", "http://127.0.0.1:1", "--api-key", "ahm_key");
+        assertEquals(4, overridden.exitCode());
+    }
+
+    @Test
+    void configSetOutputAndPrettyApplyByDefaultAndFlagOverridesOutput(QuarkusMainLauncher launcher) {
+        LaunchResult setOutput = launcher.launch("config", "set", "output", "table");
+        assertEquals(0, setOutput.exitCode(), setOutput::getErrorOutput);
+
+        LaunchResult tableByDefault = launcher.launch("version");
+        assertEquals(0, tableByDefault.exitCode(), tableByDefault::getErrorOutput);
+        assertTrue(tableByDefault.getOutput().startsWith("name"), tableByDefault::getOutput);
+
+        LaunchResult jsonOverride = launcher.launch("version", "--output", "json");
+        assertEquals(0, jsonOverride.exitCode(), jsonOverride::getErrorOutput);
+        assertEquals("ahem-cli", read(jsonOverride.getOutput(), Version.class).name());
+
+        assertEquals(0, launcher.launch("config", "set", "output", "json").exitCode());
+        assertEquals(0, launcher.launch("config", "set", "pretty", "true").exitCode());
+
+        LaunchResult prettyByDefault = launcher.launch("version");
+        assertEquals(0, prettyByDefault.exitCode(), prettyByDefault::getErrorOutput);
+        assertTrue(prettyByDefault.getOutput().contains("\n  "), prettyByDefault::getOutput);
+    }
+
+    @Test
+    void configShowHidesRawApiKeyAndAuthSetPreservesGlobalSettings(QuarkusMainLauncher launcher) {
+        assertEquals(0, launcher.launch("config", "set", "output", "json").exitCode());
+        assertEquals(0, launcher.launch("config", "set", "pretty", "true").exitCode());
+        assertEquals(0, launcher.launch("config", "set", "default-series", "my-series").exitCode());
+
+        LaunchResult authSet = launcher.launch("auth", "set", "--server", server, "ahm_super_secret");
+        assertEquals(0, authSet.exitCode(), authSet::getErrorOutput);
+
+        LaunchResult shown = launcher.launch("config", "show");
+        assertEquals(0, shown.exitCode(), shown::getErrorOutput);
+        assertFalse(shown.getOutput().contains("ahm_super_secret"), shown::getOutput);
+
+        ConfigShown json = read(shown.getOutput(), ConfigShown.class);
+        assertEquals(server, json.server());
+        assertEquals("json", json.output());
+        assertEquals(Boolean.TRUE, json.pretty());
+        assertEquals("my-series", json.defaultSeries());
+        assertTrue(json.apiKeySet());
+    }
+
+    @Test
+    void configPathGetAndUnsetManageSettings(QuarkusMainLauncher launcher) {
+        LaunchResult absent = launcher.launch("config", "path");
+        assertEquals(0, absent.exitCode(), absent::getErrorOutput);
+        assertFalse(read(absent.getOutput(), ConfigPath.class).exists());
+
+        assertEquals(0, launcher.launch("config", "set", "server", server).exitCode());
+
+        LaunchResult present = launcher.launch("config", "path");
+        assertTrue(read(present.getOutput(), ConfigPath.class).exists());
+
+        LaunchResult got = launcher.launch("config", "get", "server");
+        assertEquals(0, got.exitCode(), got::getErrorOutput);
+        assertEquals(server, read(got.getOutput(), ConfigEntry.class).value());
+
+        LaunchResult unset = launcher.launch("config", "unset", "server");
+        assertEquals(0, unset.exitCode(), unset::getErrorOutput);
+        assertEquals("server", read(unset.getOutput(), ConfigUnset.class).unset());
+
+        LaunchResult afterUnset = launcher.launch("config", "get", "server");
+        assertEquals(0, afterUnset.exitCode(), afterUnset::getErrorOutput);
+        assertEquals(null, read(afterUnset.getOutput(), ConfigEntry.class).value());
+    }
+
+    @Test
+    void configRejectsSecretsUnknownKeysAndInvalidValues(QuarkusMainLauncher launcher) {
+        assertEquals(2, launcher.launch("config", "set", "api-key", "ahm_secret").exitCode());
+        assertEquals(2, launcher.launch("config", "get", "api-key").exitCode());
+        assertEquals(2, launcher.launch("config", "unset", "api-key").exitCode());
+        assertEquals(2, launcher.launch("config", "set", "unknown", "x").exitCode());
+        assertEquals(2, launcher.launch("config", "set", "output", "xml").exitCode());
+        assertEquals(2, launcher.launch("config", "set", "pretty", "maybe").exitCode());
+        assertEquals(2, launcher.launch("config", "set", "server", "ftp://example.com").exitCode());
     }
 }

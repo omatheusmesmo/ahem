@@ -286,7 +286,10 @@ class OAuthServerFlowTest {
         for (String candidate : new String[] {
                 "https://evil.example/oauth/authorize?client_id=x",
                 "//evil.example/oauth/authorize?client_id=x",
-                "/\\evil.example/oauth/authorize?client_id=x" }) {
+                "/\\evil.example/oauth/authorize?client_id=x",
+                "/ui/accounts\tx",
+                "/ui/accounts\u007Fx",
+                "/oauth/authorize?client_id=x\u0007" }) {
             String html = given().cookie(SESSION_COOKIE, session)
                     .queryParam("returnTo", candidate)
                     .when().get("/ui/security/step-up")

@@ -28,6 +28,8 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 @Priority(0)
 public class LinkedInOAuthProvider implements OAuthProviderPort {
 
+    public static final String ANALYTICS_SCOPE = "r_member_postAnalytics";
+
     private static final String AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
 
     private final LinkedInOAuthApiClient tokenApi;
@@ -56,8 +58,7 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
 
     @Override
     public URI authorizationUri(String state, String pkceChallenge, URI redirectUri) {
-        NetworkClientSettings.ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config,
-                network());
+        NetworkClientSettings.ResolvedClientCredentials credentials = resolveCredentials();
         return URI.create(AUTHORIZE_URL
                 + "?response_type=code"
                 + "&client_id=" + encode(credentials.clientId())
@@ -68,8 +69,7 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
 
     @Override
     public OAuthTokens exchangeCode(String code, String pkceVerifier, URI redirectUri) {
-        NetworkClientSettings.ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config,
-                network());
+        NetworkClientSettings.ResolvedClientCredentials credentials = resolveCredentials();
         TokenResponse response = tokenApi.accessToken(
                 "authorization_code",
                 code,
@@ -82,8 +82,7 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
 
     @Override
     public OAuthTokens refresh(Secret refreshToken) {
-        NetworkClientSettings.ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config,
-                network());
+        NetworkClientSettings.ResolvedClientCredentials credentials = resolveCredentials();
         TokenResponse response = tokenApi.accessToken(
                 "refresh_token",
                 null,
@@ -110,13 +109,36 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
         return RefreshPolicy.reauthOnly(Duration.ofDays(7));
     }
 
+    private NetworkClientSettings.ResolvedClientCredentials resolveCredentials() {
+        if (requestsAnalyticsScope() && linkedInConfig.hasAnalyticsCredentials()) {
+            return new NetworkClientSettings.ResolvedClientCredentials(
+                    linkedInConfig.analytics().clientId().orElseThrow().strip(),
+                    linkedInConfig.analytics().clientSecret().orElseThrow().strip());
+        }
+        return NetworkClientSettings.requireConfigured(config, network());
+    }
+
+    private boolean requestsAnalyticsScope() {
+        String scopes = linkedInConfig.scopes();
+        if (scopes == null || scopes.isBlank()) {
+            return false;
+        }
+        for (String token : scopes.trim().split("[\\s,]+")) {
+            if (ANALYTICS_SCOPE.equals(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private OAuthTokens toTokens(TokenResponse response) {
         Instant now = clock.instant();
         Instant accessExpiry = response.expiresIn() == null ? null : now.plusSeconds(response.expiresIn());
         Secret refreshSecret = response.refreshToken() == null ? null : Secret.of(response.refreshToken());
         Instant refreshExpiry = response.refreshTokenExpiresIn() == null ? null
                 : now.plusSeconds(response.refreshTokenExpiresIn());
-        return new OAuthTokens(Secret.of(response.accessToken()), accessExpiry, refreshSecret, refreshExpiry);
+        return new OAuthTokens(Secret.of(response.accessToken()), accessExpiry, refreshSecret, refreshExpiry,
+                response.scope());
     }
 
     private static String encode(String value) {

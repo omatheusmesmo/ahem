@@ -19,6 +19,11 @@ public class ManualTasks {
 
     public static final String NEEDS_ATTENTION_KIND = "NEEDS_ATTENTION";
     public static final String NEEDS_ATTENTION_TITLE = "Publication needs attention";
+    public static final String LINKEDIN_METRICS_KIND = "LINKEDIN_METRICS";
+    public static final String LINKEDIN_METRICS_TITLE = "Enter LinkedIn numbers";
+    public static final String LINKEDIN_METRICS_INSTRUCTIONS = "Open LinkedIn post analytics and enter: "
+            + "impressions, likes (reactions), comments, reposts, saves, profileVisits (profile viewers), "
+            + "follows (followers gained), linkClicks, and for videos also videoViews and avgWatchSeconds.";
 
     private final ManualTaskRepository tasks;
     private final Clock clock;
@@ -41,6 +46,12 @@ public class ManualTasks {
     }
 
     @Transactional
+    public ManualTask openLinkedInMetrics(UUID publicationId, String permalink) {
+        return open(publicationId, LINKEDIN_METRICS_KIND, LINKEDIN_METRICS_TITLE, LINKEDIN_METRICS_INSTRUCTIONS,
+                permalink);
+    }
+
+    @Transactional
     public ManualTask complete(UUID id) {
         ManualTask task = requireTask(id);
         ManualTask completed = task.complete(clock.instant());
@@ -57,6 +68,13 @@ public class ManualTasks {
     @Transactional
     public void closeOpenNeedsAttention(UUID publicationId) {
         tasks.findByPublicationAndKind(publicationId, NEEDS_ATTENTION_KIND)
+                .filter(task -> task.status() == ManualTaskStatus.OPEN)
+                .ifPresent(task -> tasks.save(task.complete(clock.instant())));
+    }
+
+    @Transactional
+    public void closeOpenLinkedInMetrics(UUID publicationId) {
+        tasks.findByPublicationAndKind(publicationId, LINKEDIN_METRICS_KIND)
                 .filter(task -> task.status() == ManualTaskStatus.OPEN)
                 .ifPresent(task -> tasks.save(task.complete(clock.instant())));
     }

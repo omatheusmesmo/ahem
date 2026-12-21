@@ -20,10 +20,12 @@ import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
 import dev.omatheusmesmo.ahem.domain.MetricSource;
 import dev.omatheusmesmo.ahem.domain.MetricValues;
+import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import io.quarkus.arc.All;
 import io.quarkus.scheduler.Scheduled;
@@ -44,6 +46,7 @@ public class MetricsCollectionJob {
     private final PublicationRepository publications;
     private final MetricSnapshotRepository snapshots;
     private final List<MetricsPort> ports;
+    private final ManualTasks manualTasks;
     private final MetricsConfig config;
     private final Clock clock;
     private final Map<RetryKey, RetryState> retryStates = Collections.synchronizedMap(
@@ -58,11 +61,13 @@ public class MetricsCollectionJob {
             PublicationRepository publications,
             MetricSnapshotRepository snapshots,
             @All List<MetricsPort> ports,
+            ManualTasks manualTasks,
             MetricsConfig config,
             Clock clock) {
         this.publications = publications;
         this.snapshots = snapshots;
         this.ports = List.copyOf(ports);
+        this.manualTasks = manualTasks;
         this.config = config;
         this.clock = clock;
     }
@@ -101,14 +106,18 @@ public class MetricsCollectionJob {
                 : (int) Math.max(0L, Duration.between(publication.publishedAt(), now).toHours());
         CollectOutcome outcome = invokePort(publication);
         return switch (outcome) {
-            case CollectOutcome.Saved saved -> snapshots.save(new MetricSnapshot(
-                    UUID.randomUUID(),
-                    publication.id(),
-                    now,
-                    hoursAfterPublish,
-                    saved.values(),
-                    saved.source(),
-                    saved.note()));
+            case CollectOutcome.Saved saved -> {
+                MetricSnapshot stored = snapshots.save(new MetricSnapshot(
+                        UUID.randomUUID(),
+                        publication.id(),
+                        now,
+                        hoursAfterPublish,
+                        saved.values(),
+                        saved.source(),
+                        saved.note()));
+                syncLinkedInManualTask(publication, saved.source(), true);
+                yield stored;
+            }
             case CollectOutcome.Retry retry -> throw new MetricsRetryableException(retry.reason(), retry.retryAfter());
         };
     }
@@ -144,6 +153,7 @@ public class MetricsCollectionJob {
                         saved.values(),
                         saved.source(),
                         saved.note()));
+                syncLinkedInManualTask(publication, saved.source(), checkpointHours == mainCheckpointHours());
                 retryStates.remove(key);
                 yield true;
             }
@@ -206,6 +216,24 @@ public class MetricsCollectionJob {
             return max;
         }
         return scaled.compareTo(max) > 0 ? max : scaled;
+    }
+
+    private void syncLinkedInManualTask(Publication publication, MetricSource source, boolean openOnUnavailable) {
+        if (publication.network() != Network.LINKEDIN) {
+            return;
+        }
+        if (source == MetricSource.API) {
+            manualTasks.closeOpenLinkedInMetrics(publication.id());
+            return;
+        }
+        if (source == MetricSource.UNAVAILABLE && openOnUnavailable && !hasManualSnapshot(publication.id())) {
+            manualTasks.openLinkedInMetrics(publication.id(), publication.permalink());
+        }
+    }
+
+    private boolean hasManualSnapshot(UUID publicationId) {
+        return snapshots.findByPublication(publicationId).stream()
+                .anyMatch(snapshot -> snapshot.source() == MetricSource.MANUAL);
     }
 
     private MetricsPort findPort(Publication publication) {

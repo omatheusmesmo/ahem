@@ -68,6 +68,8 @@ Default scopes requested by Ahem (`AHEM_NETWORKS_LINKEDIN_SCOPES`):
 - `profile`
 - `w_member_social`
 
+When your organization has been approved for the separate Community Management API app (App B), add `r_member_postAnalytics` to `AHEM_NETWORKS_LINKEDIN_SCOPES` and set `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_ID` and `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_SECRET`. Granted scopes are stored on the account at connect time.
+
 Changing `AHEM_NETWORKS_LINKEDIN_SCOPES` invalidates previously issued tokens and forces you to reconnect.
 
 ## Environment variables
@@ -83,10 +85,26 @@ Optional overrides (add them to `deploy/compose.yaml` if overriding defaults):
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | `Linkedin-Version` header sent on versioned `/rest/*` calls. Version `202601` sunsets on 2027-01-15. |
-| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | Space-separated OAuth scopes requested during connect. |
+| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | Space-separated OAuth scopes requested during connect. Add `r_member_postAnalytics` only with an approved Community Management app. |
+| `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_ID` | *(empty)* | Client ID of the separate Community Management API app (App B) for post analytics. |
+| `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_SECRET` | *(empty)* | Client secret of the separate Community Management API app (App B) for post analytics. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative per-account daily post cap enforced locally by Ahem. |
 
 Every versioned call also sends `X-Restli-Protocol-Version: 2.0.0`.
+
+## Post analytics and manual metrics
+
+For most solo maintainers, **manual entry is the primary path for LinkedIn metrics**:
+
+- Without `r_member_postAnalytics` granted on the connected account and the separate App B credentials (`AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_ID` and `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_SECRET`) configured, Ahem returns `Unavailable("LinkedIn analytics permission not granted")` with zero API calls.
+- At the 48-hour checkpoint (`AHEM_METRICS_COLLECT_AFTER`), when LinkedIn analytics are unavailable or return HTTP 403 (permission revoked), Ahem automatically opens a manual task titled **Enter LinkedIn numbers** in your agenda and task list (`GET /api/v1/tasks`), linked to the post permalink and listing the exact fields to copy from LinkedIn's post analytics screen (`impressions`, `likes`, `comments`, `reposts`, `saves`, `profileVisits`, `follows`, `linkClicks`, plus `videoViews` and `avgWatchSeconds` for videos).
+- Saving manual numbers (`PUT /api/v1/publications/{id}/metrics/manual` or `ahem metrics set`) or collecting API values automatically closes that manual task.
+
+When App B is approved and `r_member_postAnalytics` is granted:
+
+- Ahem queries `GET /rest/memberCreatorPostAnalytics?q=entity&entity=(share:urn%3Ali%3Ashare%3A{id})&queryType={METRIC}&aggregation=TOTAL` (or `entity=(ugc:urn%3Ali%3AugcPost%3A{id})` for `ugcPost` URNs), one request per metric type (`IMPRESSION`, `MEMBERS_REACHED`, `REACTION`, `COMMENT`, `RESHARE`, `POST_SAVE`, `POST_SEND`, `LINK_CLICKS`, `FOLLOWER_GAINED_FROM_CONTENT`, `PROFILE_VIEW_FROM_CONTENT`).
+- Reaction, comment, and reshare counts come from near-real-time derived processing and can lag or differ from the LinkedIn UI. Daily impressions are not supported for posts. Member video views and watch time remain empty until confirmed.
+- On account disconnect (`DELETE /api/v1/accounts/{id}`), Ahem immediately purges all API-fetched LinkedIn snapshots (ADR 0002, LinkedIn API Terms Sec 4.4-4.5) while keeping `MANUAL` snapshots.
 
 ## Document and video publishing
 
@@ -120,7 +138,7 @@ Suggested use-case description (from ADR 0002):
 - **Mandatory human approval**: LinkedIn API Terms Sec 1.4 allows self-serve publishing tools while Sec 3.1.26 and User Agreement Sec 8.2 forbid unattended automated posting bots. To satisfy both, **setting `AHEM_APPROVAL_REQUIRED=false` never bypasses approval for LinkedIn**. Both `PublicationDispatcher` and `PublicationStepTransactions` enforce `APPROVED` status unconditionally for LinkedIn.
 - **No engagement automation**: no automated likes, comments, reshares, invites, or engagement pods.
 - **Profile data refresh**: LinkedIn API Terms Sec 4.3 restricts refreshing `userinfo` to active user sessions, not unattended background cron jobs.
-- **Disconnect purge**: `DELETE /api/v1/accounts/{id}` immediately deletes stored LinkedIn tokens and profile data.
+- **Disconnect purge**: `DELETE /api/v1/accounts/{id}` immediately deletes stored LinkedIn tokens, profile data, and API-fetched metrics snapshots (while keeping `MANUAL` snapshots).
 - **AI and sponsorship disclosure**: LinkedIn's Posts API has no confirmed AI-disclosure boolean field. If a post depicts synthetic/manipulated media or is sponsored, include a clear disclosure in the post text.
 - **Security incidents**: LinkedIn API Terms Sec 7.1.d requires reporting any security incident affecting LinkedIn data within **24 hours** to `security@linkedin.com`.
 - **Branding**: do not include "LinkedIn" or "Microsoft" in your app name or external branding without prior written approval.

@@ -7,6 +7,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.publishing.RetryAfterParser;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
 import io.hyperfoil.tools.jjq.value.JqValue;
@@ -51,6 +52,31 @@ class LinkedInApiResponseHandler {
         return new StepResult.Fatal(message != null ? message
                 : "LinkedIn API rejected the request with HTTP "
                         + status);
+    }
+
+    CollectResult toCollectResult(WebApplicationException failure) {
+        Response response = failure.getResponse();
+        int status = response.getStatus();
+        String body = readBody(response);
+        JqValue root = parseBody(body);
+        String message = firstMessage(root, body);
+
+        if (status == 403) {
+            String suffix = message != null && !message.isBlank() ? ": " + message : "";
+            return new CollectResult.Unavailable(
+                    "LinkedIn analytics permission revoked or denied (HTTP 403)" + suffix);
+        }
+        if (status == 401) {
+            return new CollectResult.Unavailable(
+                    message != null ? message : "LinkedIn access token is not valid; reconnect the account");
+        }
+        if (status == 429 || status >= 500) {
+            Duration retryAfter = retryAfter(response, status);
+            String reason = message != null ? message : "LinkedIn API returned HTTP " + status;
+            return new CollectResult.Retryable(reason, retryAfter);
+        }
+        return new CollectResult.Unavailable(
+                message != null ? message : "LinkedIn API rejected the analytics request with HTTP " + status);
     }
 
     private Duration retryAfter(Response response, int status) {

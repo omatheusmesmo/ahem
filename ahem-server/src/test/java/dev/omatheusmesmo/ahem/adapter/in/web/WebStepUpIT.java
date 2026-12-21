@@ -27,7 +27,7 @@ import io.restassured.response.Response;
  */
 @QuarkusIntegrationTest
 @QuarkusTestResource(OAuthTestResource.class)
-@TestProfile(WebStepUpTestProfile.class)
+@TestProfile(WebStepUpIntegrationTestProfile.class)
 class WebStepUpIT {
 
     private static WebStepUpSupport.Enrolment enrolment;

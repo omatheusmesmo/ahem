@@ -20,7 +20,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingChallenge;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
@@ -93,7 +93,7 @@ public class UiLoginResource {
     public Response passwordLogin(
             @FormParam("j_username") String username,
             @FormParam("j_password") String password) {
-        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         if (!rateLimiter.tryAcquire("login", clientAddress, config.rateLimit().loginPerMinute())) {
             audit.record("anonymous", "web", "RATE_LIMITED", "/ui/j_security_check", "DENIED", clientAddress);
@@ -145,7 +145,7 @@ public class UiLoginResource {
     @Path("/login/totp")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response verifyTotp(@FormParam("code") String code) {
-        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         if (!rateLimiter.tryAcquire("login", clientAddress, config.rateLimit().loginPerMinute())) {
             audit.record("anonymous", "web", "RATE_LIMITED", "/ui/login/totp", "DENIED", clientAddress);

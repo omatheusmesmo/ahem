@@ -20,7 +20,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
@@ -115,7 +115,7 @@ public class UiSecurityResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         WebSessionInfo session = stepUp.currentSession();
-        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         Optional<List<String>> recoveryCodes = users.confirmTotpEnrolment(session.userId(), code, clientAddress);
         if (recoveryCodes.isEmpty()) {
             return Response.seeOther(URI.create("/ui/security/totp?error=1")).build();
@@ -159,7 +159,7 @@ public class UiSecurityResource {
         }
         WebSessionInfo session = stepUp.currentSession();
         String safeTarget = safeReturnTo(returnTo);
-        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean verified = users.verifyStepUpCode(session.userId(), code, session.username(), "web", clientAddress);
         if (!verified) {
             return Response.seeOther(URI.create("/ui/security/step-up?error=1&returnTo="
@@ -182,7 +182,7 @@ public class UiSecurityResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         WebSessionInfo session = stepUp.currentSession();
-        String clientAddress = AuditActorResolver.clientAddress(routingContext);
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         users.signOutEverywhere(session.userId(), session.username(), clientAddress);
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         return Response.seeOther(URI.create("/ui/login"))

@@ -28,6 +28,9 @@
 {/if}
 
 {#if dryRun}
+{#if !stepUpFresh}
+<p class="ui-muted">This action needs your second factor: you will be asked for a fresh code before it runs.</p>
+{/if}
 <form method="post" action="/ui/import/run">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <input type="hidden" name="path" value="{path}">

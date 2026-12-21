@@ -83,7 +83,8 @@ public class UiAccountsResource {
     public TemplateInstance disconnectConfirmPage(@QueryParam("id") UUID id) {
         TemplateInstance rendered = disconnectConfirm
                 .data("active", "accounts")
-                .data("id", id);
+                .data("id", id)
+                .data("stepUpFresh", stepUp.isWebStepUpFresh());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -91,6 +92,9 @@ public class UiAccountsResource {
     @Path("connect/{network}")
     public Response connect(@PathParam("network") String rawNetwork) {
         Network network = parseNetwork(rawNetwork);
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/accounts/connect/" + network.name());
+        }
         OAuthAuthorization authorization = oauth.startConnect(network);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED", rawNetwork, "SUCCESS",

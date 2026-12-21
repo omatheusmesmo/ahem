@@ -5,6 +5,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -125,8 +126,8 @@ public class UiPublicationsResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         List<UUID> publicationIds = PublicationUiService.parseIds(ids.toArray(String[]::new));
-        if (publicationIds.size() > stepUp.bulkApproveThreshold() && !stepUp.isWebStepUpFresh()) {
-            return UiSecurityResource.redirectToStepUp("/ui/publications");
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/publications/bulk-confirm?" + idQuery(publicationIds));
         }
         boolean forced = force != null && force.equals("true");
         try {
@@ -136,13 +137,9 @@ public class UiPublicationsResource {
                     "count=" + publicationIds.size(), "SUCCESS", actor.clientAddress());
             return UiWebFlash.redirect("/ui/publications", "Approved " + publicationIds.size() + " publication(s).");
         } catch (CalendarViolationException violation) {
-            String query = publicationIds.stream()
-                    .map(id -> "id=" + id)
-                    .reduce((a, b) -> a + "&" + b)
-                    .orElse("");
             String flash = URLEncoder.encode(violation.getMessage(), StandardCharsets.UTF_8);
             return Response.seeOther(URI.create("/ui/publications/bulk-confirm?"
-                    + query
+                    + idQuery(publicationIds)
                     + "&calendarBlocked=true&flash="
                     + flash)).build();
         }
@@ -157,8 +154,15 @@ public class UiPublicationsResource {
                 .data("calendarBlocked", calendarBlocked)
                 .data("calendarMessage", blankToNull(flash))
                 .data("rows", rows)
-                .data("ids", publicationIds);
+                .data("ids", publicationIds)
+                .data("stepUpFresh", stepUp.isWebStepUpFresh());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    private static String idQuery(List<UUID> publicationIds) {
+        return publicationIds.stream()
+                .map(id -> "id=" + id)
+                .collect(Collectors.joining("&"));
     }
 
     private static PublicationStatus parseStatus(String raw) {

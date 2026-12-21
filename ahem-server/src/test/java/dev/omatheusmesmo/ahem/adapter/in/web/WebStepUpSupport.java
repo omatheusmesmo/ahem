@@ -29,6 +29,7 @@ final class WebStepUpSupport {
 
     static final String SESSION_COOKIE = "ahem-session";
     static final String CHALLENGE_COOKIE = "ahem-totp-challenge";
+    static final String PENDING_ENROLMENT_COOKIE = "ahem-totp-enrolment";
     static final long STEP_UP_WINDOW_MILLIS = 6_000L;
 
     private static final Pattern CSRF_PATTERN = Pattern.compile("name=\"csrf-token\" value=\"([^\"]+)\"");
@@ -52,16 +53,20 @@ final class WebStepUpSupport {
         assertTrue(initial.header("Location").endsWith("/ui/security/totp"));
         String enrolmentSession = initial.cookie(SESSION_COOKIE);
 
-        String enrollHtml = given().cookie(SESSION_COOKIE, enrolmentSession)
+        ExtractableResponse<Response> enrollPage = given().cookie(SESSION_COOKIE, enrolmentSession)
                 .when().get("/ui/security/totp")
                 .then().statusCode(200)
-                .extract().asString();
+                .extract();
+        String enrollHtml = enrollPage.asString();
+        String pendingEnrolment = Objects.requireNonNull(enrollPage.cookie(PENDING_ENROLMENT_COOKIE),
+                "the enrolment page issues the pending secret cookie");
         byte[] secret = TotpCodec.decodeBase32(extractSingle(SECRET_PATTERN, enrollHtml));
         String csrf = extractSingle(CSRF_PATTERN, enrollHtml);
 
         long step = TotpCodec.timeStep(Instant.now());
         String confirmed = given().redirects().follow(false)
                 .cookie(SESSION_COOKIE, enrolmentSession)
+                .cookie(PENDING_ENROLMENT_COOKIE, pendingEnrolment)
                 .formParam("csrf-token", csrf)
                 .formParam("code", TotpCodec.generateCodeForStep(secret, step, TotpCodec.DIGITS))
                 .when().post("/ui/security/totp/confirm")

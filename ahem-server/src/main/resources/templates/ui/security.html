@@ -6,7 +6,8 @@
   {#if totpEnabled}
   <p>Two-factor authentication is <strong>enabled</strong>.</p>
   <p class="ui-muted">Last TOTP verification: {lastTotpVerifiedAt ?: 'none'} ({#if stepUpFresh}fresh{#else}step-up required for sensitive actions{/if}).</p>
-  <p><a class="ui-button-secondary" href="/ui/security/step-up?returnTo=/ui/security">Verify TOTP now</a></p>
+  <p><a class="ui-button-secondary" href="/ui/security/step-up?returnTo=/ui/security">Verify TOTP now</a>
+  <a class="ui-button-secondary" href="/ui/security/totp">Replace authenticator app</a></p>
   {#else}
   <p>Two-factor authentication is <strong>not enrolled</strong> yet.</p>
   <p><a class="ui-button" href="/ui/security/totp">Enrol authenticator app</a></p>

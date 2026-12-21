@@ -1,7 +1,7 @@
 {#include ui/layout title='Step-up verification' active=active flash=flash}
 <h1 class="ui-title">Confirm your identity</h1>
 <section class="ui-panel">
-  <p>This action requires a fresh 6-digit code from your authenticator app.</p>
+  <p>This action requires a fresh 6-digit code from your authenticator app, or one of your recovery codes.</p>
   {#if showError}
   <p class="ui-alert" role="alert">The verification code was not accepted.</p>
   {/if}
@@ -9,8 +9,8 @@
     <input type="hidden" name="csrf-token" value="{csrfToken}">
     <input type="hidden" name="returnTo" value="{returnTo}">
     <label>
-      <span>6-digit verification code</span>
-      <input name="code" autocomplete="one-time-code" inputmode="numeric" required autofocus>
+      <span>Verification code or recovery code</span>
+      <input name="code" autocomplete="one-time-code" required autofocus>
     </label>
     <button type="submit">Confirm</button>
   </form>

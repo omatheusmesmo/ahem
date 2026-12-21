@@ -6,11 +6,12 @@ import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
 
 public record KitPublicationRequest(
-        @NotBlank String kitFolder,
-        @NotBlank String format,
+        @NotBlank @Size(max = 255) String kitFolder,
+        @NotBlank @Size(max = 32) String format,
         LocalTime scheduledTime,
         Boolean aiGenerated,
-        @NotEmpty List<@Valid KitItemRequest> items) {
+        @NotEmpty @Size(max = 50) List<@Valid KitItemRequest> items) {
 }

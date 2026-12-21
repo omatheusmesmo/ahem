@@ -23,6 +23,7 @@ import dev.omatheusmesmo.ahem.domain.Role;
 public class ApiKeyService {
 
     static final String BOOTSTRAP_KEY_NAME = "bootstrap";
+    private static final int BOOTSTRAP_SCAN_PAGE_SIZE = 100;
     private static final Duration USE_RESOLUTION = Duration.ofMinutes(1);
 
     private final ApiKeyRepository apiKeys;
@@ -80,6 +81,21 @@ public class ApiKeyService {
         Optional<ApiKey> found = apiKeys.findById(id);
         found.filter(key -> !key.isRevoked()).ifPresent(key -> apiKeys.save(key.revoked(clock.instant())));
         return found.isPresent();
+    }
+
+    /**
+     * Reports whether the bootstrap key is still active while other keys exist. Keys are read a page at a time.
+     */
+    @Transactional
+    public boolean bootstrapKeyLingers() {
+        BootstrapKeyPolicy policy = new BootstrapKeyPolicy(clock.instant());
+        for (int page = 0;; page++) {
+            List<ApiKey> batch = apiKeys.findAll(new PageRequest(page, BOOTSTRAP_SCAN_PAGE_SIZE));
+            batch.forEach(policy::observe);
+            if (batch.size() < BOOTSTRAP_SCAN_PAGE_SIZE) {
+                return policy.lingers();
+            }
+        }
     }
 
     /**

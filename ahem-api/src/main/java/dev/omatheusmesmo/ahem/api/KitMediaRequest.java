@@ -1,11 +1,12 @@
 package dev.omatheusmesmo.ahem.api;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public record KitMediaRequest(
-        @NotBlank String sha256,
-        String relativePath,
-        String fileName) {
+        @NotBlank @Size(max = 64) String sha256,
+        @Size(max = 1024) String relativePath,
+        @Size(max = 255) String fileName) {
 
     public KitMediaRequest {
         if (sha256 != null) {

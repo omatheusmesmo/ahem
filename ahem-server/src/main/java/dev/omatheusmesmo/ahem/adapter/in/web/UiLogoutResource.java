@@ -11,8 +11,11 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
+import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import io.vertx.ext.web.RoutingContext;
 
 @RequestScoped
@@ -24,18 +27,24 @@ public class UiLogoutResource {
     private final WebSessionCodec codec;
     private final AuditService audit;
     private final AuditActorResolver actorResolver;
+    private final StepUpGuard stepUp;
+    private final AppUserService users;
 
     UiLogoutResource(
             RoutingContext routingContext,
             UiCsrf csrf,
             WebSessionCodec codec,
             AuditService audit,
-            AuditActorResolver actorResolver) {
+            AuditActorResolver actorResolver,
+            StepUpGuard stepUp,
+            AppUserService users) {
         this.routingContext = routingContext;
         this.csrf = csrf;
         this.codec = codec;
         this.audit = audit;
         this.actorResolver = actorResolver;
+        this.stepUp = stepUp;
+        this.users = users;
     }
 
     @POST
@@ -46,6 +55,10 @@ public class UiLogoutResource {
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "LOGOUT", actor.actor(), "SUCCESS", actor.clientAddress());
+        WebSessionInfo session = stepUp.currentSession();
+        if (session != null) {
+            users.revokeWebSessions(session.userId());
+        }
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         return Response.seeOther(URI.create("/ui/login"))
                 .cookie(codec.clearSessionCookie(secure), codec.clearChallengeCookie(secure))

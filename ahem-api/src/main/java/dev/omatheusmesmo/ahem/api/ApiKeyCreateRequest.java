@@ -18,7 +18,7 @@ import jakarta.validation.constraints.Size;
  */
 public record ApiKeyCreateRequest(
         @NotBlank @Size(max = 128) String name,
-        @NotEmpty Set<@NotNull @Pattern(regexp = "reader|editor|approver|admin", message = "must be one of reader, editor, approver, admin") String> roles,
+        @NotEmpty @Size(max = 4) Set<@NotNull @Pattern(regexp = "reader|editor|approver|admin", message = "must be one of reader, editor, approver, admin") String> roles,
         Instant expiresAt) {
 
     public ApiKeyCreateRequest(String name, Set<String> roles) {

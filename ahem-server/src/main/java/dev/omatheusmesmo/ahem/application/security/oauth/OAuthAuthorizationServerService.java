@@ -39,6 +39,7 @@ public class OAuthAuthorizationServerService {
     private static final Duration USE_RESOLUTION = Duration.ofMinutes(1);
     private static final int MAX_CLIENT_NAME_LENGTH = 256;
     private static final int MAX_URI_LENGTH = 2048;
+    private static final int MAX_REDIRECT_URIS = 10;
 
     private final OAuthClientRepository clients;
     private final OAuthAuthorizationCodeRepository codes;
@@ -107,6 +108,10 @@ public class OAuthAuthorizationServerService {
         if (redirectUris == null || redirectUris.isEmpty()) {
             throw new OAuthProtocolException(400, "invalid_redirect_uri",
                     "At least one redirect_uri is required");
+        }
+        if (redirectUris.size() > MAX_REDIRECT_URIS) {
+            throw new OAuthProtocolException(400, "invalid_redirect_uri",
+                    "A client may register at most " + MAX_REDIRECT_URIS + " redirect_uris");
         }
         for (String uri : redirectUris) {
             if (uri == null || uri.length() > MAX_URI_LENGTH || !RedirectUriValidator.isAllowedForRegistration(uri)) {

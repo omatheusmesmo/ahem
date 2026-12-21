@@ -148,7 +148,7 @@ curl -H "Authorization: Bearer $NEW_ADMIN_KEY" http://127.0.0.1:8080/api/v1/api-
 curl -X DELETE -H "Authorization: Bearer $NEW_ADMIN_KEY" http://127.0.0.1:8080/api/v1/api-keys/<bootstrap-key-id>
 ```
 
-Finally, clear `AHEM_BOOTSTRAP_API_KEY=` in `deploy/.env`.
+Finally, clear `AHEM_BOOTSTRAP_API_KEY=` in `deploy/.env`. Until you do, the server logs a warning at startup and the readiness check reports it, because the key is still active next to the other keys.
 
 ## Access model
 
@@ -193,7 +193,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_BOOTSTRAP_API_KEY` | empty | Registered as `admin` only when no API key exists yet. Must start with `ahm_`. |
 | `AHEM_ADMIN_USERNAME` | `admin` | Web UI username. |
 | `AHEM_ADMIN_PASSWORD_HASH` | empty | Argon2id PHC hash (`$argon2id$v=19$...`, 16-byte+ salt, 32-byte+ output), wrapped in single quotes in `.env`. |
-| `AHEM_SESSION_ENCRYPTION_KEY` | required | Passed to `QUARKUS_HTTP_AUTH_SESSION_ENCRYPTION_KEY` by Compose. Rotating it signs everyone out. |
+| `AHEM_SESSION_ENCRYPTION_KEY` | required | Passed to `QUARKUS_HTTP_AUTH_SESSION_ENCRYPTION_KEY` by Compose. Must be at least 32 characters, or the server refuses to start. Rotating it signs everyone out. |
 | `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` | `5` | Failures that trigger a lock or a throttle (see [Login lockout](#login-lockout)). |
 | `AHEM_SECURITY_LOCKOUT_DURATION` | `PT15M` | ISO-8601 length of a lock or a throttle. An expired one starts a new window. |
 | `AHEM_SECURITY_LOCKOUT_BASE_DELAY` | `PT0S` | Pause after every failed sign-in or step-up, the same for every kind of failure, capped at 5 seconds. |
@@ -201,6 +201,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_VAULT_ACTIVE_KEY_VERSION` | `1` | Vault key version used for new writes. |
 | `AHEM_PUBLIC_BASE_URL` | `http://localhost:8080` | Public origin for `{AHEM_PUBLIC_BASE_URL}/oauth/callback/{network}` and `/public/media/...`. Must be `https` for Instagram. |
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY` | required | HMAC-SHA256 key signing temporary public media URLs. |
+| `AHEM_REQUEST_MAX_BODY_SIZE` | `1M` | Largest request body on every route except `POST /api/v1/media`. Larger bodies, and chunked bodies without a `Content-Length`, get `413 Payload Too Large`. |
 | `AHEM_PUBLIC_MEDIA_TTL` | `PT15M` | ISO-8601 lifetime for signed public media URLs. Reel video and cover links use 25 hours while publishing. |
 | `AHEM_IMAGE` | `ahem:dev` | Container image tag in Compose. |
 | `AHEM_HTTP_BIND` | `127.0.0.1` | Host interface binding in Compose. |

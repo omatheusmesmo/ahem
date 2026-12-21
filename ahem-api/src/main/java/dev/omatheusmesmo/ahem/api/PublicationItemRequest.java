@@ -13,8 +13,8 @@ import jakarta.validation.constraints.Size;
 public record PublicationItemRequest(
         @Min(0) int position,
         @Size(max = 255) String title,
-        @NotNull String text,
-        List<@Valid PublicationMediaRequest> media) {
+        @NotNull @Size(max = 50000) String text,
+        @Size(max = 20) List<@Valid PublicationMediaRequest> media) {
 
     public PublicationItemRequest {
         media = media == null ? List.of() : List.copyOf(media);

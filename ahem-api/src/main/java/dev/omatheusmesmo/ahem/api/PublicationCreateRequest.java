@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 /**
  * Body of {@code POST /api/v1/publications}.
@@ -15,11 +16,11 @@ import jakarta.validation.constraints.NotNull;
 public record PublicationCreateRequest(
         UUID postId,
         @NotNull UUID accountId,
-        @NotBlank String format,
+        @NotBlank @Size(max = 32) String format,
         OffsetDateTime scheduledAt,
         Boolean aiGenerated,
         Boolean madeForKids,
-        @NotEmpty List<@Valid PublicationItemRequest> items) {
+        @NotEmpty @Size(max = 50) List<@Valid PublicationItemRequest> items) {
 
     public PublicationCreateRequest {
         items = items == null ? List.of() : List.copyOf(items);

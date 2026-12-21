@@ -30,5 +30,8 @@ public class ApiKeyBootstrap {
                 LOG.info("Registered the bootstrap API key with the admin role");
             }
         });
+        if (apiKeys.bootstrapKeyLingers()) {
+            LOG.warn(BootstrapKeyPolicy.WARNING);
+        }
     }
 }

@@ -1,0 +1,51 @@
+name: Native E2E
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Build native server (with test clock control), CLI, and MCP
+        run: ./mvnw -B package -Dnative -DskipTests -Dahem.test.clock-control.enabled=true
+      - name: Build native E2E container image
+        run: docker build -f ahem-server/src/main/docker/Dockerfile.native-micro -t ahem:e2e-native ahem-server
+      - name: Run native end-to-end scenario
+        env:
+          AHEM_E2E_IMAGE: ahem:e2e-native
+        run: scripts/e2e-native.sh
+      - name: Measure footprint with 300 MiB streaming upload test
+        env:
+          AHEM_FOOTPRINT_REPORT: target/e2e-footprint-report.md
+          AHEM_FOOTPRINT_UPLOAD_TEST: 'true'
+          AHEM_BUDGET_IMAGE_MIB: '320'
+          AHEM_BUDGET_STARTUP_MS: '10000'
+          AHEM_BUDGET_RSS_MIB: '256'
+          AHEM_BUDGET_STACK_RSS_MIB: '1024'
+        run: scripts/footprint.sh ahem:e2e-native
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-footprint-report
+          path: target/e2e-footprint-report.md
+          if-no-files-found: warn
+          retention-days: 14

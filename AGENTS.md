@@ -17,7 +17,8 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 - Run the server in dev mode: `./mvnw quarkus:dev -pl ahem-server -am` (`-am` is required: `ahem-api` is resolved from the reactor, not from a local repository).
 - Build the native executables and run the integration tests against them: `./mvnw -B verify -Dnative`. The build runs in the Mandrel builder image (`quarkus.native.container-build=true`), so it needs Docker or Podman and no local GraalVM. On a machine with little free memory add `-Dquarkus.native.native-image-xmx=6g`.
 - Build the server image from source: `docker build -t ahem:dev .`. Run the stack: `docker compose -f deploy/compose.yaml up -d` with `deploy/.env` copied from `deploy/.env.example`.
-- Measure the native footprint after a native build: `.github/scripts/footprint.sh`.
+- Measure the native footprint (locally after a native build, in CI with budget thresholds, or standalone on an Orange Pi 5 against a published image): `scripts/footprint.sh` (`.github/scripts/footprint.sh` delegates to it).
+- Run the native end-to-end suite against a native server container built with `-Dahem.test.clock-control.enabled=true`, native CLI/MCP binaries, PostgreSQL 18, and WireMock: `scripts/e2e-native.sh`. The build-time property `ahem.test.clock-control.enabled` defaults to `false` so `/api/v1/test/clock/*` is compiled out of production builds.
 - Formatting: `formatter-maven-plugin` and `impsort-maven-plugin` run on `process-sources`. Locally they rewrite sources. When the `CI` environment variable is set they only validate and fail the build on unformatted sources. Run `./mvnw process-sources` before committing; never edit formatting by hand to satisfy the check.
 
 ## Tooling

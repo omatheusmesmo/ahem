@@ -1,0 +1,1 @@
+Day 1 thread tweet 1: shipping native Java 25 on ARM64 with a 512 MB container budget.

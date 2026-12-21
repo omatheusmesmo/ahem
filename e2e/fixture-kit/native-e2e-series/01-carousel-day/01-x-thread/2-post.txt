@@ -1,0 +1,1 @@
+Day 1 thread tweet 2: every network adapter is stubbed with WireMock in the native E2E suite.

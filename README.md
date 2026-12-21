@@ -76,6 +76,27 @@ For an arm64 host such as the Orange Pi 5, build the image on a larger machine, 
 docker buildx build --platform linux/arm64 -t ahem:dev-arm64 --load .
 ```
 
+## Footprint
+
+Ahem is sized for an Orange Pi 5 (`linux/arm64`, 8 GB RAM) running alongside other services, with a 512 MiB container limit for `ahem-server` and 512 MiB for PostgreSQL 18 (1 GiB total stack budget).
+
+CI enforces these budgets on `ubuntu-24.04-arm` (`aarch64`) on every code change using [`scripts/footprint.sh`](scripts/footprint.sh) and uploads the measured `footprint-report` artifact:
+
+| Measure | CI Budget (`ubuntu-24.04-arm`, `aarch64`) | Target hardware note |
+| --- | --- | --- |
+| Native container image (`ahem-server`) | <= 320 MiB | UBI 10 micro + native executable + AWT/FreeType libs |
+| Startup time to `/q/health/ready` | <= 10 s | Includes Flyway migrations and bootstrap |
+| Idle resident memory (`ahem-server`, VmRSS) | <= 256 MiB | Container cap: 512 MiB (`-Xmx256m`) |
+| Stack resident memory (`ahem-server` + PostgreSQL 18, including 300 MiB upload) | <= 1024 MiB | Upload temp files cleaned automatically |
+
+To measure the published `linux/arm64` image directly on an Orange Pi 5 (requires only `docker`, `curl`, and POSIX `sh`):
+
+```shell
+scripts/footprint.sh ghcr.io/omatheusmesmo/ahem:1.0.0
+```
+
+Set `AHEM_FOOTPRINT_UPLOAD_TEST=true` to include the 300 MiB streaming upload peak RSS and temporary file cleanup check, or set `AHEM_JVM_IMAGE=<image>` to add a side-by-side JVM comparison table.
+
 ## Run with Docker Compose
 
 `deploy/compose.yaml` runs the native image and PostgreSQL 18, each limited to 512 MB.

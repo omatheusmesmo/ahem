@@ -113,7 +113,7 @@ class OAuthApproverStepUpTest {
         String stepUpUrl = extract(STEP_UP_LINK_PATTERN, stepUpRequiredHtml);
         String returnTo = URLDecoder.decode(
                 URI.create(stepUpUrl).getRawQuery().substring("returnTo=".length()), StandardCharsets.UTF_8);
-        assertLocalAuthorizeTarget(returnTo);
+        assertLocalConsentPath(returnTo);
 
         ExtractableResponse<Response> rejectedTarget = given().redirects().follow(false)
                 .cookie(SESSION_COOKIE, staleSession)
@@ -140,7 +140,7 @@ class OAuthApproverStepUpTest {
                 .extract();
         String freshSession = verified.cookie(SESSION_COOKIE);
         assertNotNull(freshSession);
-        assertLocalAuthorizeTarget(pathAndQuery(verified.header("Location")));
+        assertLocalConsentPath(pathAndQuery(verified.header("Location")));
 
         String freshConsent = authorizeGet(clientId, freshSession);
         ExtractableResponse<Response> approved = submitDecision(clientId, freshSession,
@@ -234,7 +234,7 @@ class OAuthApproverStepUpTest {
                 .statusCode(200);
     }
 
-    private static void assertLocalAuthorizeTarget(String target) {
+    private static void assertLocalConsentPath(String target) {
         assertTrue(target.startsWith("/oauth/authorize?"), "the step-up target must be a local authorization path");
         assertFalse(target.startsWith("//"));
         assertFalse(target.contains("://"));

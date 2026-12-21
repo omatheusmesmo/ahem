@@ -45,6 +45,10 @@ public class UiSecurityResource {
     private static final Duration ENROLMENT_TTL = Duration.ofMinutes(10);
     private static final String TOTP_PAGE = "/ui/security/totp";
     private static final String TOTP_CONFIRM_BUCKET = "totp-confirm";
+    private static final String STEP_UP_PATH = "/ui/security/step-up";
+    private static final String DASHBOARD_PATH = "/ui/dashboard";
+    private static final String CONSENT_PATH = "/oauth/authorize";
+    private static final String OAUTH_SEGMENT = "oauth";
 
     private final Template securityTemplate;
     private final Template totpEnrollTemplate;
@@ -206,7 +210,7 @@ public class UiSecurityResource {
                 .data("active", "security")
                 .data("flash", null)
                 .data("showError", error != null)
-                .data("returnTo", safeStepUpTarget(returnTo));
+                .data("returnTo", safeLocalPath(returnTo));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -221,7 +225,7 @@ public class UiSecurityResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         WebSessionInfo session = stepUp.currentSession();
-        String safeTarget = safeStepUpTarget(returnTo);
+        String safeTarget = safeLocalPath(returnTo);
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean verified = users.verifyWebStepUpCode(session.userId(), code, session.username(), clientAddress);
         if (!verified) {
@@ -295,45 +299,41 @@ public class UiSecurityResource {
     }
 
     static String stepUpUrl(String returnTo) {
-        return "/ui/security/step-up?returnTo="
-                + URLEncoder.encode(safeReturnTo(returnTo), StandardCharsets.UTF_8);
+        return STEP_UP_PATH + "?returnTo=" + URLEncoder.encode(safeLocalPath(returnTo), StandardCharsets.UTF_8);
     }
 
     static String oauthStepUpUrl(String returnTo) {
-        String safe = safeOAuthAuthorizeReturnTo(returnTo);
-        if (safe == null) {
-            return stepUpUrl("/ui/dashboard");
-        }
-        return "/ui/security/step-up?returnTo="
-                + URLEncoder.encode(safe, StandardCharsets.UTF_8);
+        return stepUpUrl(returnTo);
     }
 
-    static String safeOAuthAuthorizeReturnTo(String candidate) {
-        if (candidate == null || !candidate.startsWith("/oauth/authorize?")) {
-            return null;
+    private static String safeLocalPath(String candidate) {
+        if (isLocalPath(candidate) && isWellFormed(candidate)) {
+            return candidate;
         }
-        if (candidate.startsWith("//") || candidate.contains("\\") || hasControlCharacter(candidate)) {
-            return null;
-        }
-        return candidate;
+        return DASHBOARD_PATH;
     }
 
-    private static String safeStepUpTarget(String candidate) {
-        if (candidate != null && candidate.startsWith("/oauth/authorize")) {
-            String safe = safeOAuthAuthorizeReturnTo(candidate);
-            return safe == null ? "/ui/dashboard" : safe;
-        }
-        return safeReturnTo(candidate);
+    private static boolean isLocalPath(String candidate) {
+        return candidate != null && candidate.startsWith("/") && !candidate.startsWith("//")
+                && !candidate.contains("\\") && !hasControlCharacter(candidate)
+                && (!isOAuthPath(candidate) || isConsentPath(candidate));
     }
 
-    private static String safeReturnTo(String candidate) {
-        if (candidate == null || candidate.isBlank() || !candidate.startsWith("/") || candidate.startsWith("//")) {
-            return "/ui/dashboard";
+    private static boolean isOAuthPath(String candidate) {
+        return OAUTH_SEGMENT.equals(candidate.substring(1).split("[/?#]", 2)[0]);
+    }
+
+    private static boolean isConsentPath(String candidate) {
+        return candidate.startsWith(CONSENT_PATH + "?");
+    }
+
+    private static boolean isWellFormed(String candidate) {
+        try {
+            URI.create(candidate);
+            return true;
+        } catch (IllegalArgumentException malformed) {
+            return false;
         }
-        if (candidate.contains("\\") || hasControlCharacter(candidate)) {
-            return "/ui/dashboard";
-        }
-        return candidate;
     }
 
     private static boolean hasControlCharacter(String candidate) {

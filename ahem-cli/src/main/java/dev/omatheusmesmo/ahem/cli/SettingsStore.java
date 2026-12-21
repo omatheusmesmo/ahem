@@ -1,10 +1,15 @@
 package dev.omatheusmesmo.ahem.cli;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Optional;
+import java.util.Set;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -15,8 +20,10 @@ import io.quarkus.arc.Unremovable;
 @Unremovable
 public class SettingsStore {
 
+    private static final String AHEM_CONFIG = "AHEM_CONFIG";
     private static final String XDG_CONFIG_HOME = "XDG_CONFIG_HOME";
     private static final String XDG_STATE_HOME = "XDG_STATE_HOME";
+    private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
 
     private final CliConfig config;
     private final JqMapper mapper;
@@ -40,15 +47,26 @@ public class SettingsStore {
 
     public void write(StoredSettings settings) throws CliException {
         Path file = configFile();
+        Path temp = null;
         try {
-            Files.createDirectories(file.getParent());
-            if (!Files.exists(file)) {
-                Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-            } else {
-                Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+            Path parent = file.toAbsolutePath().getParent();
+            Files.createDirectories(parent);
+            FileAttribute<Set<PosixFilePermission>> attrs = PosixFilePermissions.asFileAttribute(OWNER_ONLY);
+            temp = Files.createTempFile(parent, ".ahem-config-", ".tmp", attrs);
+            Files.write(temp, mapper.toJsonBytes(settings));
+            try {
+                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException fallback) {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
             }
-            Files.write(file, mapper.toJsonBytes(settings));
+            Files.setPosixFilePermissions(file, OWNER_ONLY);
         } catch (IOException e) {
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                }
+            }
             throw new CliException(CliException.FAILURE, 0, "Cannot write the configuration file", file.toString());
         }
     }
@@ -63,7 +81,15 @@ public class SettingsStore {
     }
 
     public Path configFile() {
-        return config.configFile().orElseGet(() -> base(XDG_CONFIG_HOME, ".config").resolve("ahem").resolve("config.json"));
+        Optional<Path> configured = config.configFile();
+        if (configured.isPresent()) {
+            return configured.get();
+        }
+        String envPath = System.getenv(AHEM_CONFIG);
+        if (envPath != null && !envPath.isBlank()) {
+            return Path.of(envPath.strip());
+        }
+        return base(XDG_CONFIG_HOME, ".config").resolve("ahem").resolve("config.json");
     }
 
     public Path historyFile() {

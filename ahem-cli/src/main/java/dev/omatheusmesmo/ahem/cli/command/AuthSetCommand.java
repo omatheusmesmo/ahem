@@ -32,7 +32,8 @@ public class AuthSetCommand extends AhemCommand {
     @Override
     protected void run(Session session) throws CliException {
         String apiKey = key != null ? key : readKeyFromStandardInput();
-        session.store().write(new StoredSettings(session.settings().server(), apiKey));
+        StoredSettings existing = session.store().read().orElse(StoredSettings.empty());
+        session.store().write(existing.withServer(session.settings().server()).withApiKey(apiKey));
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("stored", true);
         fields.put("server", session.settings().server());

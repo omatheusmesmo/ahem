@@ -23,15 +23,19 @@ abstract class AhemCommand implements Command<CommandInvocation> {
     public CommandResult execute(CommandInvocation invocation) {
         GlobalOptions options = options();
         JqMapper mapper = bean(JqMapper.class);
+        SettingsResolver resolver = bean(SettingsResolver.class);
         CliOutput output;
         try {
-            output = new CliOutput(mapper, options.table(), options.pretty());
+            boolean table = options.table(resolver.resolveOutput(options.rawOutput()));
+            options.setResolvedTable(table);
+            boolean pretty = resolver.resolvePretty(options.pretty());
+            output = new CliOutput(mapper, table, pretty);
         } catch (CliException e) {
             new CliOutput(mapper, false, false).error(e);
             return CommandResult.valueOf(e.exitCode());
         }
         try {
-            run(new Session(bean(SettingsResolver.class).resolve(options.server(), options.apiKey()),
+            run(new Session(resolver.resolve(options.server(), options.apiKey()),
                     bean(ApiGateway.class), output, bean(SettingsStore.class)));
             return CommandResult.SUCCESS;
         } catch (CliException e) {

@@ -14,6 +14,13 @@
   <main class="auth-card">
     <h1 class="brand"><img src="/ui/assets/ahem-mark.svg" alt=""><span><span class="bell">\\a</span>hem</span></h1>
     <p class="tagline"><strong>{clientName}</strong> requests access to your Ahem server.</p>
+    {#if stepUpMessage}
+    <p class="ui-alert" role="alert">{stepUpMessage}</p>
+    <p><a href="{stepUpUrl}">Verify with your authenticator and continue</a></p>
+    {/if}
+    {#if nonLoopback}
+    <p class="ui-alert" role="alert">This client will receive the authorization code at <strong>{redirectHost}</strong>. Only continue if you trust this host.</p>
+    {/if}
     <dl class="ui-panel">
       <dt class="status-label">Redirect URI</dt>
       <dd><code>{redirectUri}</code></dd>

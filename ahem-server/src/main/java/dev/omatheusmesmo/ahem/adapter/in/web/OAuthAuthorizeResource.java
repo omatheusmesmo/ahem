@@ -17,10 +17,12 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.AuthorizationContext;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthProtocolException;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthScopeRole;
+import dev.omatheusmesmo.ahem.application.security.oauth.RedirectUriValidator;
 import dev.omatheusmesmo.ahem.domain.Role;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
@@ -33,10 +35,12 @@ public class OAuthAuthorizeResource {
 
     private static final String DECISION_APPROVE = "approve";
     private static final String RESPONSE_TYPE_CODE = "code";
+    private static final String STEP_UP_MESSAGE = "Granting approver access requires a fresh step-up verification.";
 
     private final Template authorizeTemplate;
     private final Template errorTemplate;
     private final OAuthAuthorizationServerService oauthServer;
+    private final StepUpGuard stepUp;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
@@ -45,11 +49,13 @@ public class OAuthAuthorizeResource {
             @Location("ui/oauth-authorize.html") Template authorizeTemplate,
             @Location("ui/oauth-error.html") Template errorTemplate,
             OAuthAuthorizationServerService oauthServer,
+            StepUpGuard stepUp,
             UiCsrf csrf,
             RoutingContext routingContext) {
         this.authorizeTemplate = authorizeTemplate;
         this.errorTemplate = errorTemplate;
         this.oauthServer = oauthServer;
+        this.stepUp = stepUp;
         this.csrf = csrf;
         this.routingContext = routingContext;
     }
@@ -68,20 +74,7 @@ public class OAuthAuthorizeResource {
         try {
             AuthorizationContext context = oauthServer.validateAuthorizationRequest(
                     clientId, redirectUri, responseType, codeChallenge, codeChallengeMethod, scope, resource);
-            List<RoleOption> roles = OAuthScopeRole.allowedRoles().stream()
-                    .map(role -> new RoleOption(role.roleName(), roleLabel(role), role == context.defaultRole()))
-                    .toList();
-            TemplateInstance page = authorizeTemplate
-                    .data("clientName", context.client().clientName())
-                    .data("clientId", context.client().id())
-                    .data("redirectUri", context.redirectUri())
-                    .data("state", state == null ? "" : state)
-                    .data("codeChallenge", context.codeChallenge())
-                    .data("codeChallengeMethod", context.codeChallengeMethod())
-                    .data("resource", context.resource() == null ? "" : context.resource())
-                    .data("roles", roles)
-                    .data("csrfToken", csrf.token(routingContext));
-            return Response.ok(page.render()).type(MediaType.TEXT_HTML).build();
+            return renderConsent(context, state, null, null);
         } catch (OAuthProtocolException invalid) {
             return renderError(invalid.description());
         }
@@ -118,6 +111,13 @@ public class OAuthAuthorizeResource {
         if (chosen.isEmpty()) {
             return renderError("Select a valid role: reader, editor or approver.");
         }
+        if (chosen.get() == Role.APPROVER && !stepUp.isWebStepUpFresh()) {
+            String returnTo = authorizationReturnTo(validated, state, chosen.get());
+            if (UiSecurityResource.safeOAuthAuthorizeReturnTo(returnTo) == null) {
+                return renderError("Invalid authorization request. Restart the sign-in flow from your client.");
+            }
+            return renderConsent(validated, state, STEP_UP_MESSAGE, UiSecurityResource.oauthStepUpUrl(returnTo));
+        }
         try {
             String code = oauthServer.issueAuthorizationCode(
                     validated.client().id(),
@@ -132,6 +132,52 @@ public class OAuthAuthorizeResource {
         } catch (OAuthProtocolException invalid) {
             return renderError(invalid.description());
         }
+    }
+
+    private Response renderConsent(AuthorizationContext context, String state, String message, String stepUpUrl) {
+        List<RoleOption> roles = OAuthScopeRole.allowedRoles().stream()
+                .map(role -> new RoleOption(role.roleName(), roleLabel(role), role == context.defaultRole()))
+                .toList();
+        String redirectHost = RedirectUriValidator.hostOf(context.redirectUri());
+        boolean nonLoopback = redirectHost != null && !RedirectUriValidator.isLoopbackHost(redirectHost);
+        TemplateInstance page = authorizeTemplate
+                .data("clientName", context.client().clientName())
+                .data("clientId", context.client().id())
+                .data("redirectUri", context.redirectUri())
+                .data("redirectHost", redirectHost == null ? "" : redirectHost)
+                .data("nonLoopback", nonLoopback)
+                .data("state", state == null ? "" : state)
+                .data("codeChallenge", context.codeChallenge())
+                .data("codeChallengeMethod", context.codeChallengeMethod())
+                .data("resource", context.resource() == null ? "" : context.resource())
+                .data("roles", roles)
+                .data("stepUpMessage", message)
+                .data("stepUpUrl", stepUpUrl)
+                .data("csrfToken", csrf.token(routingContext));
+        return Response.ok(page.render()).type(MediaType.TEXT_HTML).build();
+    }
+
+    private static String authorizationReturnTo(AuthorizationContext context, String state, Role role) {
+        StringBuilder target = new StringBuilder("/oauth/authorize?response_type=code");
+        appendParam(target, "client_id", context.client().id());
+        appendParam(target, "redirect_uri", context.redirectUri());
+        if (state != null && !state.isBlank()) {
+            appendParam(target, "state", state);
+        }
+        appendParam(target, "code_challenge", context.codeChallenge());
+        appendParam(target, "code_challenge_method", context.codeChallengeMethod());
+        if (context.resource() != null && !context.resource().isBlank()) {
+            appendParam(target, "resource", context.resource());
+        }
+        appendParam(target, "scope", role.roleName());
+        return target.toString();
+    }
+
+    private static void appendParam(StringBuilder target, String key, String value) {
+        if (target.charAt(target.length() - 1) != '?') {
+            target.append('&');
+        }
+        target.append(encode(key)).append('=').append(encode(value));
     }
 
     private Response renderError(String message) {

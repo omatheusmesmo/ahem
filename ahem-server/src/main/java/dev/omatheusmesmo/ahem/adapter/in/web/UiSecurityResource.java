@@ -143,7 +143,7 @@ public class UiSecurityResource {
                 .data("active", "security")
                 .data("flash", null)
                 .data("showError", error != null)
-                .data("returnTo", safeReturnTo(returnTo));
+                .data("returnTo", safeStepUpTarget(returnTo));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -158,7 +158,7 @@ public class UiSecurityResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         WebSessionInfo session = stepUp.currentSession();
-        String safeTarget = safeReturnTo(returnTo);
+        String safeTarget = safeStepUpTarget(returnTo);
         String clientAddress = AuditActorResolver.clientAddress(routingContext);
         boolean verified = users.verifyStepUpCode(session.userId(), code, session.username(), "web", clientAddress);
         if (!verified) {
@@ -191,12 +191,47 @@ public class UiSecurityResource {
     }
 
     static Response redirectToStepUp(String returnTo) {
-        return Response.seeOther(URI.create("/ui/security/step-up?returnTo="
-                + URLEncoder.encode(safeReturnTo(returnTo), StandardCharsets.UTF_8))).build();
+        return Response.seeOther(URI.create(stepUpUrl(returnTo))).build();
+    }
+
+    static String stepUpUrl(String returnTo) {
+        return "/ui/security/step-up?returnTo="
+                + URLEncoder.encode(safeReturnTo(returnTo), StandardCharsets.UTF_8);
+    }
+
+    static String oauthStepUpUrl(String returnTo) {
+        String safe = safeOAuthAuthorizeReturnTo(returnTo);
+        if (safe == null) {
+            return stepUpUrl("/ui/dashboard");
+        }
+        return "/ui/security/step-up?returnTo="
+                + URLEncoder.encode(safe, StandardCharsets.UTF_8);
+    }
+
+    static String safeOAuthAuthorizeReturnTo(String candidate) {
+        if (candidate == null || !candidate.startsWith("/oauth/authorize?")) {
+            return null;
+        }
+        if (candidate.startsWith("//") || candidate.contains("\\")
+                || candidate.indexOf('\r') >= 0 || candidate.indexOf('\n') >= 0) {
+            return null;
+        }
+        return candidate;
+    }
+
+    private static String safeStepUpTarget(String candidate) {
+        if (candidate != null && candidate.startsWith("/oauth/authorize")) {
+            String safe = safeOAuthAuthorizeReturnTo(candidate);
+            return safe == null ? "/ui/dashboard" : safe;
+        }
+        return safeReturnTo(candidate);
     }
 
     private static String safeReturnTo(String candidate) {
         if (candidate == null || candidate.isBlank() || !candidate.startsWith("/") || candidate.startsWith("//")) {
+            return "/ui/dashboard";
+        }
+        if (candidate.contains("\\") || candidate.indexOf('\r') >= 0 || candidate.indexOf('\n') >= 0) {
             return "/ui/dashboard";
         }
         return candidate;

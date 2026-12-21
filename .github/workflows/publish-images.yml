@@ -4,7 +4,9 @@ run-name: Publish images ${{ github.event_name == 'push' && 'dev' || inputs.vers
 
 # Builds native ahem-server container images for linux/amd64 (ubuntu-latest) and
 # linux/arm64 (ubuntu-24.04-arm), runs the Compose smoke test on both architectures,
-# and pushes a multi-arch manifest to GHCR.
+# and pushes a multi-arch manifest to GHCR. When it pushes, it also signs the manifest and
+# platform digests with cosign (keyless, GitHub OIDC) and attaches SBOM attestations to them.
+# Dry runs and pull requests push nothing, so the signing and attestation steps are skipped.
 #
 # Runs on every push to main (publishing ghcr.io/<owner>/ahem:dev without tagging latest;
 # back-to-back pushes cancel superseded runs), is called by release-perform.yml for releases,
@@ -278,6 +280,38 @@ jobs:
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
             image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$IMAGE"
+      - name: Generate the Maven dependency SBOM from the same commit (amd64, published builds only)
+        if: matrix.arch == 'amd64' && needs.prepare.outputs.push == 'true'
+        env:
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+        run: |
+          set -euo pipefail
+          ./mvnw -B package -DskipTests -Psbom "-Dahem.build.commit=${COMMIT}"
+          mkdir -p maven-sbom
+          cp target/bom.json maven-sbom/ahem-maven.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.arch == 'amd64' && needs.prepare.outputs.push == 'true'
+        with:
+          name: maven-sbom-${{ github.run_id }}
+          path: maven-sbom/ahem-maven.cdx.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Generate the CycloneDX SBOM of the server image (${{ matrix.arch }})
+        if: needs.prepare.outputs.push == 'true'
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ needs.prepare.outputs.image_name }}:build-${{ needs.prepare.outputs.version }}-${{ matrix.arch }}
+          format: cyclonedx-json
+          output-file: image-sbom-${{ matrix.arch }}.cdx.json
+          upload-artifact: 'false'
+          upload-release-assets: 'false'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: needs.prepare.outputs.push == 'true'
+        with:
+          name: image-sbom-${{ matrix.arch }}-${{ github.run_id }}
+          path: image-sbom-${{ matrix.arch }}.cdx.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Log in to GHCR
         if: needs.prepare.outputs.push == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -331,6 +365,18 @@ jobs:
         with:
           name: image-digest-arm64-${{ github.run_id }}
           path: digests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-sbom-amd64-${{ github.run_id }}
+          path: sbom/image/amd64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-sbom-arm64-${{ github.run_id }}
+          path: sbom/image/arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: maven-sbom-${{ github.run_id }}
+          path: sbom/maven
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -362,8 +408,49 @@ jobs:
           echo "$inspect_out" | grep -q 'linux/arm64'
 
           manifest_digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "${IMAGE_NAME}:${VERSION}" | tr -d '"')
-          echo "manifest_digest=${manifest_digest}" >> "$GITHUB_OUTPUT"
+          {
+            echo "manifest_digest=${manifest_digest}"
+            echo "amd64_digest=${amd64_digest##*@}"
+            echo "arm64_digest=${arm64_digest##*@}"
+          } >> "$GITHUB_OUTPUT"
           echo "Published multi-arch manifest ${IMAGE_NAME}:${VERSION} (${manifest_digest})" >> "$GITHUB_STEP_SUMMARY"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the manifest and platform digests with cosign (keyless)
+        env:
+          IMAGE_NAME: ${{ needs.prepare.outputs.image_name }}
+          MANIFEST_DIGEST: ${{ steps.push.outputs.manifest_digest }}
+          AMD64_DIGEST: ${{ steps.push.outputs.amd64_digest }}
+          ARM64_DIGEST: ${{ steps.push.outputs.arm64_digest }}
+        run: |
+          set -euo pipefail
+          for digest in "$MANIFEST_DIGEST" "$AMD64_DIGEST" "$ARM64_DIGEST"; do
+            cosign sign --yes "${IMAGE_NAME}@${digest}"
+            echo "Signed ${IMAGE_NAME}@${digest}" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Attest the Maven dependency SBOM to the manifest digest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.prepare.outputs.image_name }}
+          subject-digest: ${{ steps.push.outputs.manifest_digest }}
+          sbom-path: sbom/maven/ahem-maven.cdx.json
+          push-to-registry: true
+          create-storage-record: 'false'
+      - name: Attest the image SBOM to the amd64 platform digest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.prepare.outputs.image_name }}
+          subject-digest: ${{ steps.push.outputs.amd64_digest }}
+          sbom-path: sbom/image/amd64/image-sbom-amd64.cdx.json
+          push-to-registry: true
+          create-storage-record: 'false'
+      - name: Attest the image SBOM to the arm64 platform digest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.prepare.outputs.image_name }}
+          subject-digest: ${{ steps.push.outputs.arm64_digest }}
+          sbom-path: sbom/image/arm64/image-sbom-arm64.cdx.json
+          push-to-registry: true
+          create-storage-record: 'false'
       - name: Attest image build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

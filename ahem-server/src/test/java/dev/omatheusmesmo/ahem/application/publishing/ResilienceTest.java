@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URL;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -45,6 +46,7 @@ import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.FakePublisher.RecordedCall;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
@@ -55,6 +57,12 @@ import io.smallrye.faulttolerance.api.CircuitBreakerState;
 class ResilienceTest {
 
     private static final Instant T0 = Instant.parse("2026-12-20T12:00:00Z");
+
+    @TestHTTPResource(value = "/health/group/networks", management = true)
+    URL networksGroup;
+
+    @TestHTTPResource(value = "/health/ready", management = true)
+    URL readiness;
 
     @Inject
     PublicationDispatcher dispatcher;
@@ -141,7 +149,7 @@ class ResilienceTest {
             assertEquals(CircuitBreakerState.OPEN, resilience.circuitState(Network.X));
 
             given()
-                    .when().get("/q/health/group/networks")
+                    .when().get(networksGroup)
                     .then()
                     .statusCode(503)
                     .body("status", equalTo("DOWN"))
@@ -149,7 +157,7 @@ class ResilienceTest {
                     .body("checks.find { it.name == 'Network circuit breakers' }.data.x", equalTo("OPEN"));
 
             given()
-                    .when().get("/q/health/ready")
+                    .when().get(readiness)
                     .then()
                     .statusCode(200)
                     .body("status", equalTo("UP"));

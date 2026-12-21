@@ -44,9 +44,10 @@ class GracefulShutdownIT {
         Instant now = Instant.now().minusSeconds(5);
 
         int firstPort = freePort();
-        Process firstProcess = startServerProcess(firstPort, jdbcUrl, dbUser, dbPass);
+        int firstManagementPort = freePort();
+        Process firstProcess = startServerProcess(firstPort, firstManagementPort, jdbcUrl, dbUser, dbPass);
         try {
-            waitForReadiness(firstProcess, firstPort);
+            waitForReadiness(firstProcess, firstManagementPort);
 
             try (Connection db = database()) {
                 insertInProgressPublicationWithExpiredLease(db, accountId, pubId, now);
@@ -56,9 +57,10 @@ class GracefulShutdownIT {
             assertTrue(firstProcess.waitFor(15, TimeUnit.SECONDS), "First server process did not exit on SIGTERM");
 
             int secondPort = freePort();
-            Process restarted = startServerProcess(secondPort, jdbcUrl, dbUser, dbPass);
+            int secondManagementPort = freePort();
+            Process restarted = startServerProcess(secondPort, secondManagementPort, jdbcUrl, dbUser, dbPass);
             try {
-                waitForReadiness(restarted, secondPort);
+                waitForReadiness(restarted, secondManagementPort);
                 String status = waitForStatus(pubId, "PUBLISHED", Duration.ofSeconds(15));
                 assertEquals("PUBLISHED", status);
             } finally {
@@ -81,7 +83,8 @@ class GracefulShutdownIT {
         }
     }
 
-    private Process startServerProcess(int port, String jdbcUrl, String dbUser, String dbPass) throws Exception {
+    private Process startServerProcess(int port, int managementPort, String jdbcUrl, String dbUser, String dbPass)
+            throws Exception {
         Path mediaDir = Files.createTempDirectory("ahem-shutdown-it-media");
         Path kitsDir = Files.createTempDirectory("ahem-shutdown-it-kits");
         String nativePath = System.getProperty("native.image.path");
@@ -96,6 +99,7 @@ class GracefulShutdownIT {
         ProcessBuilder builder = new ProcessBuilder(command);
         Map<String, String> env = builder.environment();
         env.put("QUARKUS_HTTP_PORT", String.valueOf(port));
+        env.put("QUARKUS_MANAGEMENT_PORT", String.valueOf(managementPort));
         env.put("QUARKUS_DATASOURCE_JDBC_URL", jdbcUrl);
         env.put("QUARKUS_DATASOURCE_USERNAME", dbUser);
         env.put("QUARKUS_DATASOURCE_PASSWORD", dbPass);
@@ -115,9 +119,9 @@ class GracefulShutdownIT {
         return builder.start();
     }
 
-    private static void waitForReadiness(Process process, int port) throws Exception {
+    private static void waitForReadiness(Process process, int managementPort) throws Exception {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(25));
-        URI readyUri = URI.create("http://127.0.0.1:" + port + "/q/health/ready");
+        URI readyUri = URI.create("http://127.0.0.1:" + managementPort + "/q/health/ready");
         while (Instant.now().isBefore(deadline)) {
             if (!process.isAlive()) {
                 throw new IllegalStateException("Spawned server exited early with code " + process.exitValue());
@@ -136,7 +140,7 @@ class GracefulShutdownIT {
             }
             Thread.sleep(200);
         }
-        throw new IllegalStateException("Spawned server did not become ready on port " + port);
+        throw new IllegalStateException("Spawned server did not become ready on management port " + managementPort);
     }
 
     private String waitForStatus(UUID pubId, String expected, Duration timeout) throws Exception {

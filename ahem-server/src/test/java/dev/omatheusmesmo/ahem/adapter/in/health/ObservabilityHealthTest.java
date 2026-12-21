@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 
+import java.net.URL;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -18,10 +19,23 @@ import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
 class ObservabilityHealthTest {
+
+    @TestHTTPResource(value = "/health/ready", management = true)
+    URL readiness;
+
+    @TestHTTPResource(value = "/health/live", management = true)
+    URL liveness;
+
+    @TestHTTPResource(value = "/health/group/accounts", management = true)
+    URL accountsGroup;
+
+    @TestHTTPResource(value = "/health/group/networks", management = true)
+    URL networksGroup;
 
     @Inject
     SocialAccountRepository accounts;
@@ -32,7 +46,7 @@ class ObservabilityHealthTest {
     @Test
     void readinessIncludesMediaRootAndVaultKey() {
         given()
-                .when().get("/q/health/ready")
+                .when().get(readiness)
                 .then()
                 .statusCode(200)
                 .body("status", equalTo("UP"))
@@ -44,7 +58,7 @@ class ObservabilityHealthTest {
     @Test
     void livenessIncludesDispatcherHeartbeat() {
         given()
-                .when().get("/q/health/live")
+                .when().get(liveness)
                 .then()
                 .statusCode(200)
                 .body("status", equalTo("UP"))
@@ -60,7 +74,7 @@ class ObservabilityHealthTest {
                 AccountStatus.NEEDS_REAUTH, now, now));
         try {
             given()
-                    .when().get("/q/health/group/accounts")
+                    .when().get(accountsGroup)
                     .then()
                     .statusCode(200)
                     .body("status", equalTo("UP"))
@@ -68,7 +82,7 @@ class ObservabilityHealthTest {
                     .body("checks.find { it.name == 'Connected accounts' }.data.accounts", containsString(handle));
 
             given()
-                    .when().get("/q/health/ready")
+                    .when().get(readiness)
                     .then()
                     .statusCode(200)
                     .body("status", equalTo("UP"));
@@ -83,7 +97,7 @@ class ObservabilityHealthTest {
     @Test
     void networksHealthGroupListsAllNetworks() {
         given()
-                .when().get("/q/health/group/networks")
+                .when().get(networksGroup)
                 .then()
                 .statusCode(200)
                 .body("status", equalTo("UP"))

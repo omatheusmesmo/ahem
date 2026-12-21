@@ -3,10 +3,12 @@ package dev.omatheusmesmo.ahem.adapter.out.network.x;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 
+import java.net.URL;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
@@ -15,9 +17,12 @@ import io.quarkus.test.junit.TestProfile;
 @TestProfile(XPublisherIT.PackagedProfile.class)
 class XPublisherIT {
 
+    @TestHTTPResource(value = "/health/ready", management = true)
+    URL readiness;
+
     @Test
     void packagedApplicationIsReadyWithXPublisherWiring() {
-        given().when().get("/q/health/ready").then().statusCode(200).body("status", equalTo("UP"));
+        given().when().get(readiness).then().statusCode(200).body("status", equalTo("UP"));
     }
 
     public static final class PackagedProfile implements QuarkusTestProfile {

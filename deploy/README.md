@@ -29,7 +29,7 @@ docker compose -f deploy/compose.yaml up -d
 Verify readiness and version metadata:
 
 ```shell
-curl http://127.0.0.1:8080/q/health/ready
+docker compose -f deploy/compose.yaml exec ahem /work/healthcheck.sh && echo ready
 curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://127.0.0.1:8080/api/v1/info
 ```
 

@@ -5,11 +5,16 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
 
 @QuarkusTest
 class SecurityHeadersTest {
@@ -80,11 +85,16 @@ class SecurityHeadersTest {
     }
 
     @Test
-    void healthEndpointCarriesDefaultsAndNoHstsOverPlainHttp() {
-        given()
-                .when().get("/q/health/live")
-                .then().statusCode(200)
-                .header("X-Content-Type-Options", equalTo("nosniff"))
-                .header("Strict-Transport-Security", nullValue());
+    void deniedHealthPathCarriesTheSameHeadersAsAnyUnknownPath() {
+        Response health = given().redirects().follow(false).when().get("/q/health/live");
+        Response unknown = given().redirects().follow(false).when().get("/anything-else");
+        assertEquals(401, health.statusCode());
+        assertEquals(unknown.statusCode(), health.statusCode());
+        for (String header : List.of("X-Content-Type-Options", "Referrer-Policy", "Cross-Origin-Resource-Policy",
+                "Cache-Control", "Strict-Transport-Security")) {
+            assertEquals(unknown.header(header), health.header(header), header);
+        }
+        assertEquals("nosniff", health.header("X-Content-Type-Options"));
+        assertNull(health.header("Strict-Transport-Security"));
     }
 }

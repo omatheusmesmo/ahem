@@ -6,13 +6,22 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 
+import java.net.URL;
+
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
 class InfoResourceTest {
+
+    @TestHTTPResource(value = "/health/live", management = true)
+    URL liveness;
+
+    @TestHTTPResource(value = "/health/ready", management = true)
+    URL readiness;
 
     @Test
     void infoReturnsNameVersionAndBuildTimeAsJson() {
@@ -31,7 +40,7 @@ class InfoResourceTest {
     @Test
     void healthEndpointReportsUp() {
         given()
-                .when().get("/q/health/live")
+                .when().get(liveness)
                 .then()
                 .statusCode(200)
                 .body("status", equalTo("UP"));
@@ -40,7 +49,7 @@ class InfoResourceTest {
     @Test
     void readinessEndpointReportsUp() {
         given()
-                .when().get("/q/health/ready")
+                .when().get(readiness)
                 .then()
                 .statusCode(200)
                 .body("status", equalTo("UP"));

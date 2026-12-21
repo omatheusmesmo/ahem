@@ -26,9 +26,9 @@ class AnonymousResponseTest {
     }
 
     @Test
-    void anonymousHealthResponseCarriesNoVersionOrFrameworkName() {
+    void anonymousMetadataResponseCarriesNoVersionOrFrameworkName() {
         given()
-                .when().get("/q/health/live")
+                .when().get("/.well-known/oauth-authorization-server")
                 .then().statusCode(200)
                 .header("Server", nullValue())
                 .body(not(containsString("version")))

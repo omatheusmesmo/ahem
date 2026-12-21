@@ -83,7 +83,7 @@ Set `AHEM_VAULT_PROVIDER=vault-transit` and configure either AppRole (recommende
 
 If Vault or OpenBao is unreachable, sealed, or rejects authentication:
 
-- Readiness (`/q/health/ready`) reports `Vault key` as `DOWN` with a clear reason.
+- Readiness (`/q/health/ready` on the management interface) reports `Vault key` as `DOWN` with a clear reason.
 - Outbound publishing steps treat the outage as `Retryable` without tripping the social network circuit breakers.
 - Ahem never falls back to storing unencrypted tokens.
 
@@ -93,7 +93,7 @@ Each encrypted row records the provider that sealed it (`credential.provider` an
 
 1. Build and deploy Ahem with `-Pvault-transit`.
 2. Set `AHEM_VAULT_PROVIDER=vault-transit` and the `AHEM_VAULT_TRANSIT_*` variables, while keeping your existing `AHEM_VAULT_KEYS_*` variables configured so Ahem can still decrypt existing `config` rows.
-3. Restart Ahem and verify `/q/health/ready` is `UP`.
+3. Restart Ahem and verify readiness passes: `docker compose -f deploy/compose.yaml exec ahem /work/healthcheck.sh && echo ready`.
 4. Call the admin migration endpoint (include `X-Ahem-Totp` when TOTP is enrolled):
 
 ```shell

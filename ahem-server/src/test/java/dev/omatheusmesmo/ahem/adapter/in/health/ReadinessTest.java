@@ -3,10 +3,12 @@ package dev.omatheusmesmo.ahem.adapter.in.health;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 
+import java.net.URL;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
@@ -15,10 +17,13 @@ import io.quarkus.test.junit.TestProfile;
 @TestProfile(ReadinessTest.NoGatewayNetworkProfile.class)
 class ReadinessTest {
 
+    @TestHTTPResource(value = "/health/ready", management = true)
+    URL readiness;
+
     @Test
     void databaseIsReportedUpAfterTheMigrationsRan() {
         given()
-                .when().get("/q/health/ready")
+                .when().get(readiness)
                 .then()
                 .statusCode(200)
                 .body("checks.find { it.name == 'Database connections health check' }.status", equalTo("UP"));
@@ -27,7 +32,7 @@ class ReadinessTest {
     @Test
     void wallClockSlotIsConvertedWithTheTimeZoneRulesOfTheExecutable() {
         given()
-                .when().get("/q/health/ready")
+                .when().get(readiness)
                 .then()
                 .statusCode(200)
                 .body("checks.find { it.name == 'Time zone data' }.status", equalTo("UP"))
@@ -38,7 +43,7 @@ class ReadinessTest {
     @Test
     void publicMediaGatewayIsReadyWhenNoNetworkNeedsIt() {
         given()
-                .when().get("/q/health/ready")
+                .when().get(readiness)
                 .then()
                 .statusCode(200)
                 .body("checks.find { it.name == 'Public media gateway' }.status", equalTo("UP"))

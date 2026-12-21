@@ -1,8 +1,10 @@
 #!/bin/sh
 # Measures the footprint of Ahem: native executable sizes, container image size,
-# startup time to first /q/health/ready, resident memory after startup (and
-# optionally after E2E and during a 300 MB streaming upload), optional JVM image
-# comparison, and CLI binary size + `ahem version` execution time.
+# startup time to first /q/health/ready on the management interface (read from
+# inside the container, which is never published), resident memory after startup
+# (and optionally after E2E and during a 300 MB streaming upload), optional JVM
+# image comparison (its image needs bash), and CLI binary size + `ahem version`
+# execution time.
 #
 # Requirements: docker, curl, and POSIX sh. Runs both in CI after
 # `./mvnw -B verify -Dnative` and unchanged on an Orange Pi 5 (linux/arm64)
@@ -203,12 +205,25 @@ random_token() {
   head -c "$bytes" /dev/urandom | base64 | tr -d '\n'
 }
 
+# The management interface listens on loopback inside the container and is never published, so the
+# server is read from inside it. The probe needs bash in the image (bash's /dev/tcp, no curl).
+management_get() {
+  docker exec "$1" bash -c '
+    exec 3<>"/dev/tcp/127.0.0.1/${QUARKUS_MANAGEMENT_PORT:-9000}" || exit 1
+    printf "GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n" "$1" >&3
+    read -r _ status _ <&3
+    [ "$status" = "200" ] || exit 1
+    while IFS= read -r line <&3 && [ -n "${line%?}" ]; do :; done
+    IFS= read -r -d "" body <&3; printf "%s\n" "$body"
+  ' management-get "$2"
+}
+
 wait_ready_ms() {
-  url="$1"
+  cid="$1"
   start_ms="$2"
   i=0
   while [ "$i" -lt 240 ]; do
-    if curl -fsS "$url" >/dev/null 2>&1; then
+    if management_get "$cid" /q/health/ready >/dev/null 2>&1; then
       end_ms=$(now_ms)
       echo "$((end_ms - start_ms))"
       return 0
@@ -337,7 +352,7 @@ else
     "$image")
 fi
 
-ready_ms=$(wait_ready_ms "http://127.0.0.1:${port}/q/health/ready" "$t_start") || {
+ready_ms=$(wait_ready_ms "$ahem_cid" "$t_start") || {
   echo "ahem-server did not become ready" >&2
   docker logs --tail 80 "$ahem_cid" >&2
   exit 1
@@ -348,7 +363,7 @@ info_tmp=$(mktemp)
 info_secs=$(curl -fsS -o "$info_tmp" -w '%{time_total}' -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" "http://127.0.0.1:$port/api/v1/info")
 info=$(cat "$info_tmp")
 info_latency=$(seconds_to_duration "$info_secs")
-ready=$(curl -fsS "http://127.0.0.1:$port/q/health/ready" | tr -d '\n')
+ready=$(management_get "$ahem_cid" /q/health/ready | tr -d '\n')
 
 sleep 2
 startup_raw=$(docker logs "$ahem_cid" 2>&1 | sed -n 's/.*started in \([0-9.]*s\).*/\1/p' | head -1)
@@ -462,7 +477,7 @@ if [ -n "${AHEM_JVM_IMAGE:-}" ]; then
     -e AHEM_PUBLIC_BASE_URL="http://127.0.0.1:${jvm_port}" \
     -e "AHEM_PUBLIC_MEDIA_SIGNING_KEY=$AHEM_PUBLIC_MEDIA_SIGNING_KEY" \
     "$jvm_image")
-  jvm_ready_ms=$(wait_ready_ms "http://127.0.0.1:${jvm_port}/q/health/ready" "$t_jvm_start")
+  jvm_ready_ms=$(wait_ready_ms "$jvm_cid" "$t_jvm_start")
   jvm_info_secs=$(curl -fsS -o /dev/null -w '%{time_total}' -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" "http://127.0.0.1:$jvm_port/api/v1/info")
   sleep 2
   jvm_rss_bytes=$(container_rss_bytes "$jvm_cid")
@@ -563,7 +578,7 @@ report=$(cat <<TABLE
 | --- | --- |
 | Native executable | ${server_bin_fmt} |
 | Container image | ${image_fmt} |
-| Startup time to \`/q/health/ready\` | ${ready_fmt} |
+| Startup time to management \`/q/health/ready\` | ${ready_fmt} |
 | Startup time (Quarkus log, Flyway migrations and bootstrap included) | ${startup_fmt} |
 | First \`GET /api/v1/info\` latency | ${info_latency} |
 | Resident memory after startup (server) | ${rss_fmt} (${rss_pct} of ${server_budget_mib} MiB budget) |
@@ -606,7 +621,7 @@ ${jvm_section}
 
 \`GET /api/v1/info\` answered: \`$info\`
 
-\`GET /q/health/ready\` answered: \`$ready\`
+Management \`GET /q/health/ready\` answered: \`$ready\`
 TABLE
 )
 

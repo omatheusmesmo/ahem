@@ -23,7 +23,7 @@ The setup is the Compose overlay `deploy/compose.cloudflared.yaml`. The project 
 | `/ui/*`, `/_static/*`, `/oauth/authorize` | Yes, after Access | Cloudflare Access with an allow list, then Ahem's own sign-in | The owner web UI and the consent page. |
 | `/api/*`, `/q/openapi`, `/oauth/register`, `/oauth/token`, `/oauth/revoke`, `/.well-known/oauth-authorization-server` | No, unless you opt in | See "Command line and MCP clients" | Friends do not need them. The Ahem CLI cannot send Access headers yet. |
 | `/mcp/*` | No | Not routed | The MCP server is a separate process (`ahem-mcp`) that is not part of this stack. |
-| `/q/health/*` | Never | Not routed | Health checks run inside the container. Issue #124 moves health to the management interface. |
+| `/q/health/*` | Never | Not routed | Health is served by the management interface, which listens on loopback inside the container. The application port answers this path like any unknown one. |
 | Anything else | No | Answered with 404 by the connector | Only the rules in the connector configuration reach Ahem. |
 
 ## Step 1: Cloudflare account and domain

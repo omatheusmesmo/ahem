@@ -4,10 +4,12 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 
+import java.net.URL;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
@@ -16,10 +18,13 @@ import io.quarkus.test.junit.TestProfile;
 @TestProfile(PublicMediaGatewayHealthCheckTest.HttpBaseUrlProfile.class)
 class PublicMediaGatewayHealthCheckTest {
 
+    @TestHTTPResource(value = "/health/ready", management = true)
+    URL readiness;
+
     @Test
     void readinessWarnsWhenAGatewayNetworkIsEnabledWithoutHttps() {
         given()
-                .when().get("/q/health/ready")
+                .when().get(readiness)
                 .then()
                 .statusCode(200)
                 .body("checks.find { it.name == 'Public media gateway' }.status", equalTo("UP"))

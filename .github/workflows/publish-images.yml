@@ -254,7 +254,9 @@ jobs:
             exit 1
           fi
 
-          ready=$(curl -fsS "http://127.0.0.1:${port}/q/health/ready")
+          # The single quotes are deliberate: the variables expand inside the container, not on the runner.
+          # shellcheck disable=SC2016
+          ready=$("${compose[@]}" exec -T ahem bash -c 'exec 3<>"/dev/tcp/127.0.0.1/${QUARKUS_MANAGEMENT_PORT:-9000}" || exit 1; printf "GET /q/health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3; read -r _ status _ <&3; [ "$status" = "200" ] || exit 1; while IFS= read -r line <&3 && [ -n "${line%?}" ]; do :; done; IFS= read -r -d "" body <&3; printf "%s\n" "$body"')
           echo "Readiness: ${ready}"
           printf '%s' "$ready" | python3 -c '
           import json, sys

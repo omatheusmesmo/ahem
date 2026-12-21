@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.mcp;
 
+import java.util.Optional;
+
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
 
@@ -7,6 +9,8 @@ import io.smallrye.config.WithDefault;
 public interface McpConfig {
 
     String serverUrl();
+
+    Optional<String> publicBaseUrl();
 
     @WithDefault("false")
     boolean allowApproval();

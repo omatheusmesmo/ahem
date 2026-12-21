@@ -5,7 +5,7 @@ description: Let invited people reach your Ahem through a Cloudflare Tunnel and 
 
 This page sets up Ahem on a machine at home so that you can reach it from anywhere, and a few people you invite can reach the owner web UI. Nothing listens on a public port of your network. An outbound connector from `cloudflared` keeps a tunnel open to Cloudflare, and Cloudflare sends only the paths listed below to Ahem.
 
-The setup is the Compose overlay `deploy/compose.cloudflared.yaml`. It is not tested end to end by the project yet. The continuous integration job checks only the Compose layout (see the last section).
+The setup is the Compose overlay `deploy/compose.cloudflared.yaml`. The project tests the network layout in continuous integration: Ahem publishes no host port, and an Ahem container started through the overlay answers only on the private network. The tunnel, Access and the edge rules are not tested by the project yet. The last section lists exactly what is checked.
 
 ## What changes
 
@@ -136,9 +136,20 @@ Two Cloudflare features are not used here:
 
 ## What the project checks, and what it does not
 
-- The continuous integration job renders the Compose files without starting anything. It checks that `ahem` and `cloudflared` publish no host port, that PostgreSQL stays off the edge network, that the connector can be the only proxy Ahem trusts, and that the connector image is pinned by digest.
-- The check does not start the tunnel, does not reach the hostname, and does not test Access or the edge rules.
-- The connector's memory limit (128 MB) is a starting value. It has not been measured on the Orange Pi 5.
+Two checks run on every pull request.
+
+- **Static check** (the `containers` job). It renders the Compose files without starting anything. It checks that `ahem` and `cloudflared` publish no host port, that PostgreSQL stays off the edge network, that the connector is the only proxy Ahem trusts, and that the connector image is pinned by digest.
+- **Runtime check** (the `overlay-isolation` job). It starts PostgreSQL and Ahem through the overlay, with the connector left out because it has no credentials in CI. It checks these things, in order:
+  1. Ahem reports healthy through the health check that its image defines. This also shows that the forwarded-header settings of the overlay pass the startup check, which refuses to start when no trusted proxy is set.
+  2. A small container on the private network gets an HTTP answer from Ahem.
+  3. Docker lists no port binding for `ahem` or `postgres`.
+  4. The CI runner cannot connect to port 8080 or 5432 on `127.0.0.1` or on its own non-loopback address. The connection must be refused, not time out.
+
+  The image is the `dev` image that `main` publishes, pinned by digest in the workflow, not the release tag in `deploy/.env.example`. The check is about network layout and proxy settings, not about the code of a given release.
+
+The runtime check does not start the tunnel, does not reach the hostname, does not test Access or the edge rules, and does not run the connector. It proves only that the host has no published port. A Linux host can still reach a container's address on its Docker network. That is not a published port, and the check does not claim otherwise.
+
+The connector's memory limit (128 MB) is a starting value. It has not been measured on the Orange Pi 5.
 
 ## References
 

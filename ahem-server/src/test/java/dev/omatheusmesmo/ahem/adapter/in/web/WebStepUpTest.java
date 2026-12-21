@@ -233,6 +233,12 @@ class WebStepUpTest {
         assertEquals(PublicationStatus.APPROVED, status(publication));
     }
 
+    @Test
+    void stepUpPageOnlyCarriesReturnTargetsThatAreLocalToTheUi() {
+        String session = WebStepUpSupport.loginWithRecoveryCode(enrolment);
+        WebStepUpSupport.assertStepUpPageCarriesOnlyLocalTargets(session);
+    }
+
     private static void assertStepUpRedirect(ExtractableResponse<Response> response, String returnTo) {
         assertEquals(303, response.statusCode());
         assertEquals(STEP_UP_PREFIX + encode(returnTo), WebStepUpSupport.pathAndQuery(response.header("Location")));

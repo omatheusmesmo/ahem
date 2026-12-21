@@ -46,9 +46,6 @@ public class UiSecurityResource {
     private static final String TOTP_PAGE = "/ui/security/totp";
     private static final String TOTP_CONFIRM_BUCKET = "totp-confirm";
     private static final String STEP_UP_PATH = "/ui/security/step-up";
-    private static final String DASHBOARD_PATH = "/ui/dashboard";
-    private static final String CONSENT_PATH = "/oauth/authorize";
-    private static final String OAUTH_SEGMENT = "oauth";
 
     private final Template securityTemplate;
     private final Template totpEnrollTemplate;
@@ -307,36 +304,6 @@ public class UiSecurityResource {
     }
 
     private static String safeLocalPath(String candidate) {
-        if (isLocalPath(candidate) && isWellFormed(candidate)) {
-            return candidate;
-        }
-        return DASHBOARD_PATH;
-    }
-
-    private static boolean isLocalPath(String candidate) {
-        return candidate != null && candidate.startsWith("/") && !candidate.startsWith("//")
-                && !candidate.contains("\\") && !hasControlCharacter(candidate)
-                && (!isProtocolPath(candidate) || isConsentPath(candidate));
-    }
-
-    private static boolean isProtocolPath(String candidate) {
-        return OAUTH_SEGMENT.equals(candidate.substring(1).split("[/?#]", 2)[0]);
-    }
-
-    private static boolean isConsentPath(String candidate) {
-        return candidate.startsWith(CONSENT_PATH + "?");
-    }
-
-    private static boolean isWellFormed(String candidate) {
-        try {
-            URI.create(candidate);
-            return true;
-        } catch (IllegalArgumentException malformed) {
-            return false;
-        }
-    }
-
-    private static boolean hasControlCharacter(String candidate) {
-        return candidate.chars().anyMatch(character -> character < 0x20 || character == 0x7F);
+        return UiRedirectTargets.localTarget(candidate);
     }
 }

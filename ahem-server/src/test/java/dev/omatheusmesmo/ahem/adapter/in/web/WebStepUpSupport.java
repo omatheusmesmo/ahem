@@ -20,6 +20,7 @@ import dev.omatheusmesmo.ahem.application.security.TotpCodec;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 
 /**
  * Enrols the admin through the web UI and logs in with recovery codes, the same way the TOTP tests do.
@@ -33,6 +34,7 @@ final class WebStepUpSupport {
     static final long STEP_UP_WINDOW_MILLIS = 6_000L;
 
     private static final Pattern CSRF_PATTERN = Pattern.compile("name=\"csrf-token\" value=\"([^\"]+)\"");
+    private static final Pattern RETURN_TO_PATTERN = Pattern.compile("name=\"returnTo\" value=\"([^\"]*)\"");
     private static final Pattern SECRET_PATTERN = Pattern.compile("class=\"totp-secret\">([A-Z2-7]+)<");
     private static final Pattern RECOVERY_PATTERN = Pattern
             .compile("<li><code>([A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4})</code></li>");
@@ -125,6 +127,37 @@ final class WebStepUpSupport {
                 .when().post("/ui/security/step-up")
                 .then()
                 .extract();
+    }
+
+    /**
+     * Returns the target that the step-up page would send the browser to after a successful code. The page
+     * renders the value that the server kept from {@code returnTo}, so no TOTP step is spent on this check.
+     */
+    static String renderedReturnTo(String session, String returnTo) {
+        RequestSpecification request = given().cookie(SESSION_COOKIE, session);
+        if (returnTo != null) {
+            request = request.queryParam("returnTo", returnTo);
+        }
+        String html = request.when().get("/ui/security/step-up")
+                .then().statusCode(200)
+                .extract().asString();
+        return extractSingle(RETURN_TO_PATTERN, html).replace("&amp;", "&");
+    }
+
+    static void assertStepUpPageCarriesOnlyLocalTargets(String session) {
+        String dashboard = "/ui/dashboard";
+        assertEquals(dashboard, renderedReturnTo(session, "/\\example.com"));
+        assertEquals(dashboard, renderedReturnTo(session, "//example.com"));
+        assertEquals(dashboard, renderedReturnTo(session, "https://example.com"));
+        assertEquals(dashboard, renderedReturnTo(session, "/ui/../api"));
+        assertEquals(dashboard, renderedReturnTo(session, "/ui/accounts\r\nSet-Cookie: injected=1"));
+        assertEquals(dashboard, renderedReturnTo(session, "/ui/%2e%2e/api"));
+        assertEquals(dashboard, renderedReturnTo(session, "/ui/a%5cb"));
+        assertEquals(dashboard, renderedReturnTo(session, ""));
+        assertEquals(dashboard, renderedReturnTo(session, null));
+        assertEquals("/ui/accounts", renderedReturnTo(session, "/ui/accounts"));
+        assertEquals("/ui/calendar?series=weekly-blog&month=2027-07#day-1",
+                renderedReturnTo(session, "/ui/calendar?series=weekly-blog&month=2027-07#day-1"));
     }
 
     static void waitPastStepUpWindow() {

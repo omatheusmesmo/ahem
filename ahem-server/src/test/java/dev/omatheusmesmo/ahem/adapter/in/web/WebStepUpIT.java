@@ -65,6 +65,11 @@ class WebStepUpIT {
         assertTrue(started.header("Location").contains("authorize"));
     }
 
+    @Test
+    void stepUpPageOnlyCarriesReturnTargetsThatAreLocalToTheUi() {
+        WebStepUpSupport.assertStepUpPageCarriesOnlyLocalTargets(WebStepUpSupport.loginWithRecoveryCode(enrolment));
+    }
+
     private static void assertStepUpRedirect(ExtractableResponse<Response> response, String returnTo) {
         assertEquals(303, response.statusCode());
         assertEquals("/ui/security/step-up?returnTo=" + encode(returnTo),

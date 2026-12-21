@@ -17,6 +17,6 @@ final class UiWebFlash {
             target = path + (path.contains("?") ? "&" : "?") + "flash="
                     + URLEncoder.encode(flash, StandardCharsets.UTF_8);
         }
-        return Response.seeOther(URI.create(target)).build();
+        return Response.seeOther(URI.create(UiRedirectTargets.localTarget(target))).build();
     }
 }

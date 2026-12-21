@@ -9,6 +9,8 @@ items:
     children:
       - title: Public access
         url: /docs/self-hosting/public-access/
+      - title: Vault Transit
+        url: /docs/self-hosting/vault-transit/
   - title: Networks
     url: /docs/networks/
     children:

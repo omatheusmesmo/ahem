@@ -29,6 +29,10 @@
             <artifactId>ahem-kit</artifactId>
         </dependency>
         <dependency>
+            <groupId>dev.omatheusmesmo</groupId>
+            <artifactId>ahem-vault-spi</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-rest</artifactId>
         </dependency>
@@ -243,6 +247,35 @@
                 <quarkus.package.jar.enabled>false</quarkus.package.jar.enabled>
                 <quarkus.native.enabled>true</quarkus.native.enabled>
             </properties>
+        </profile>
+        <profile>
+            <id>vault-transit</id>
+            <dependencies>
+                <dependency>
+                    <groupId>dev.omatheusmesmo</groupId>
+                    <artifactId>ahem-vault-transit</artifactId>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <systemPropertyVariables>
+                                <ahem.vault.transit.enabled>true</ahem.vault.transit.enabled>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <systemPropertyVariables>
+                                <ahem.vault.transit.enabled>true</ahem.vault.transit.enabled>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 </project>

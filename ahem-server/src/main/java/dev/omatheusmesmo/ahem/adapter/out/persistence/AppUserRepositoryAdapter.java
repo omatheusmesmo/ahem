@@ -31,6 +31,7 @@ class AppUserRepositoryAdapter implements AppUserRepository {
         }
         entity.username = user.username();
         entity.passwordHash = user.passwordHash();
+        entity.totpProvider = user.totpProvider();
         entity.totpSecretEnc = user.totpSecretEnc();
         entity.totpSecretNonce = user.totpSecretNonce();
         entity.totpKeyVersion = user.totpKeyVersion();
@@ -75,6 +76,7 @@ class AppUserRepositoryAdapter implements AppUserRepository {
                 entity.id,
                 entity.username,
                 entity.passwordHash,
+                entity.totpProvider,
                 entity.totpSecretEnc,
                 entity.totpSecretNonce,
                 entity.totpKeyVersion,

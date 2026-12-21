@@ -33,6 +33,7 @@ class CredentialRepositoryAdapter implements CredentialRepository {
             entity.kind = credential.kind();
             entity.createdAt = credential.createdAt();
         }
+        entity.provider = credential.provider();
         entity.ciphertext = credential.ciphertext();
         entity.nonce = credential.nonce();
         entity.keyVersion = credential.keyVersion();
@@ -61,8 +62,44 @@ class CredentialRepositoryAdapter implements CredentialRepository {
                 .stream().map(CredentialRepositoryAdapter::toStored).toList();
     }
 
+    @Override
+    @Transactional
+    public List<EncryptedCredential> findNotEncryptedWith(String provider, int keyVersion, int limit) {
+        return credentials.find("provider <> ?1 or keyVersion <> ?2", Sort.ascending("id"), provider, keyVersion)
+                .page(Page.ofSize(limit))
+                .stream().map(CredentialRepositoryAdapter::toStored).toList();
+    }
+
+    @Override
+    @Transactional
+    public List<EncryptedCredential> findByProvider(String provider, Integer excludeKeyVersion, int limit) {
+        if (excludeKeyVersion == null) {
+            return credentials.find("provider = ?1", Sort.ascending("id"), provider)
+                    .page(Page.ofSize(limit))
+                    .stream().map(CredentialRepositoryAdapter::toStored).toList();
+        }
+        return credentials.find("provider = ?1 and keyVersion <> ?2", Sort.ascending("id"), provider, excludeKeyVersion)
+                .page(Page.ofSize(limit))
+                .stream().map(CredentialRepositoryAdapter::toStored).toList();
+    }
+
+    @Override
+    @Transactional
+    public long countNotEncryptedWith(String provider, int keyVersion) {
+        return credentials.count("provider <> ?1 or keyVersion <> ?2", provider, keyVersion);
+    }
+
+    @Override
+    @Transactional
+    public long countByProvider(String provider, Integer excludeKeyVersion) {
+        if (excludeKeyVersion == null) {
+            return credentials.count("provider = ?1", provider);
+        }
+        return credentials.count("provider = ?1 and keyVersion <> ?2", provider, excludeKeyVersion);
+    }
+
     private static EncryptedCredential toStored(CredentialEntity entity) {
-        return new EncryptedCredential(entity.id, entity.accountId, entity.kind, entity.ciphertext, entity.nonce,
-                entity.keyVersion, entity.expiresAt, entity.createdAt, entity.updatedAt);
+        return new EncryptedCredential(entity.id, entity.accountId, entity.kind, entity.provider, entity.ciphertext,
+                entity.nonce, entity.keyVersion, entity.expiresAt, entity.createdAt, entity.updatedAt);
     }
 }

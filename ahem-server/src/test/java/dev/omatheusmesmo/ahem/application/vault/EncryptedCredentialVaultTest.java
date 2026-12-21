@@ -220,7 +220,8 @@ class EncryptedCredentialVaultTest {
     }
 
     private EncryptedCredentialVault vaultWith(Map<String, String> keys, int activeVersion) {
-        return new EncryptedCredentialVault(rows, new VaultKeys(keys, activeVersion), Clock.fixed(NOW, ZoneOffset.UTC));
+        return new EncryptedCredentialVault(rows, new ConfigKeyProvider(new VaultKeys(keys, activeVersion)),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static EncryptedCredential copyOf(EncryptedCredential stored, UUID accountId, CredentialKind kind,

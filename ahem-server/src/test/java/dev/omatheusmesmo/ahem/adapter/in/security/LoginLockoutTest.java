@@ -93,15 +93,19 @@ class LoginLockoutTest {
     @Test
     @Order(2)
     void totpEnrolmentCompletesForTheAdminUser() {
-        String enrolPage = given().cookie(SESSION_COOKIE, enrolmentSession)
+        ExtractableResponse<Response> enrolment = given().cookie(SESSION_COOKIE, enrolmentSession)
                 .when().get("/ui/security/totp")
                 .then().statusCode(200)
-                .extract().asString();
+                .extract();
+        String enrolPage = enrolment.asString();
         secret = TotpCodec.decodeBase32(extractSingle(SECRET_PATTERN, enrolPage));
         String csrf = extractSingle(CSRF_PATTERN, enrolPage);
+        String pendingEnrolment = enrolment.cookie(WebSessionCodec.PENDING_ENROLMENT_COOKIE);
+        assertNotNull(pendingEnrolment);
 
         ExtractableResponse<Response> confirmed = given().redirects().follow(false)
                 .cookie(SESSION_COOKIE, enrolmentSession)
+                .cookie(WebSessionCodec.PENDING_ENROLMENT_COOKIE, pendingEnrolment)
                 .formParam("csrf-token", csrf)
                 .formParam("code", TotpCodec.generateCodeForStep(secret, TotpCodec.timeStep(Instant.now()) - 1, 6))
                 .when().post("/ui/security/totp/confirm")

@@ -66,13 +66,17 @@ class ClientSuppliedAddressLockoutTest {
         String enrolmentSession = login.cookie(SESSION_COOKIE);
         assertNotNull(enrolmentSession);
 
-        String enrolPage = given().cookie(SESSION_COOKIE, enrolmentSession)
+        ExtractableResponse<Response> enrolment = given().cookie(SESSION_COOKIE, enrolmentSession)
                 .when().get("/ui/security/totp")
                 .then().statusCode(200)
-                .extract().asString();
+                .extract();
+        String enrolPage = enrolment.asString();
         byte[] secret = TotpCodec.decodeBase32(extractSingle(SECRET_PATTERN, enrolPage));
+        String pendingEnrolment = enrolment.cookie(WebSessionCodec.PENDING_ENROLMENT_COOKIE);
+        assertNotNull(pendingEnrolment);
         given().redirects().follow(false)
                 .cookie(SESSION_COOKIE, enrolmentSession)
+                .cookie(WebSessionCodec.PENDING_ENROLMENT_COOKIE, pendingEnrolment)
                 .formParam("csrf-token", extractSingle(CSRF_PATTERN, enrolPage))
                 .formParam("code", TotpCodec.generateCodeForStep(secret, TotpCodec.timeStep(Instant.now()) - 1, 6))
                 .when().post("/ui/security/totp/confirm")

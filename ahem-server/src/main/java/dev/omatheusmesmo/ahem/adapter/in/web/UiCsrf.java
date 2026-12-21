@@ -5,6 +5,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.UUID;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -13,6 +14,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import org.eclipse.microprofile.config.ConfigProvider;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import io.vertx.core.http.Cookie;
 import io.vertx.ext.web.RoutingContext;
 
@@ -24,11 +26,14 @@ public class UiCsrf {
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final String KEY_PROPERTY = "quarkus.http.auth.session.encryption-key";
     private static final String DOMAIN_PREFIX = "ahem-ui-csrf:";
+    private static final String KEY_LABEL = "ahem-ui-csrf-hmac-key-v1";
 
+    private final WebSessionCodec codec;
     private final byte[] signingKey;
 
-    public UiCsrf() {
-        this.signingKey = resolveKey();
+    public UiCsrf(WebSessionCodec codec) {
+        this.codec = codec;
+        this.signingKey = deriveSigningKey();
     }
 
     public String token(RoutingContext context) {
@@ -39,8 +44,9 @@ public class UiCsrf {
         if (cookie == null || cookie.getValue() == null || cookie.getValue().isBlank()) {
             return "";
         }
-        return Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(hmacSha256(DOMAIN_PREFIX + cookie.getValue()));
+        return codec.decodeSession(cookie.getValue())
+                .map(session -> tokenFor(session.sessionId()))
+                .orElse("");
     }
 
     public boolean valid(RoutingContext context, String submitted) {
@@ -56,17 +62,26 @@ public class UiCsrf {
                 submitted.getBytes(StandardCharsets.UTF_8));
     }
 
-    private byte[] hmacSha256(String value) {
+    private String tokenFor(UUID sessionId) {
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(hmacSha256(signingKey, DOMAIN_PREFIX + sessionId));
+    }
+
+    private static byte[] hmacSha256(byte[] key, String value) {
         try {
             Mac mac = Mac.getInstance(HMAC_ALGORITHM);
-            mac.init(new SecretKeySpec(signingKey, HMAC_ALGORITHM));
+            mac.init(new SecretKeySpec(key, HMAC_ALGORITHM));
             return mac.doFinal(value.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException failure) {
             throw new IllegalStateException("Failed to compute CSRF token", failure);
         }
     }
 
-    private static byte[] resolveKey() {
+    private static byte[] deriveSigningKey() {
+        return hmacSha256(resolveKeyMaterial(), KEY_LABEL);
+    }
+
+    private static byte[] resolveKeyMaterial() {
         return ConfigProvider.getConfig()
                 .getOptionalValue(KEY_PROPERTY, String.class)
                 .map(String::strip)

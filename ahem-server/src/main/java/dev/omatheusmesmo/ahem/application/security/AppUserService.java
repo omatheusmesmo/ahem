@@ -141,61 +141,59 @@ public class AppUserService {
         return PasswordResult.authenticated(updated);
     }
 
-    @Transactional
-    public TotpEnrolment beginTotpEnrolment(UUID userId) {
-        AppUser user = users.findById(userId)
-                .orElseThrow(() -> new IllegalStateException("Unknown user: " + userId));
-        byte[] secret = TotpCodec.generateSecret(random);
-        try {
-            KeyProvider.Sealed sealed = keyProvider.encrypt(secret, aad(user.id()));
-            users.save(user.withPendingTotpSecret(keyProvider.providerId(), sealed.ciphertext(), sealed.nonce(),
-                    sealed.keyVersion(), clock.instant()));
-            String base32 = TotpCodec.encodeBase32(secret);
-            String uri = TotpCodec.otpauthUri(config.totp().issuer(), user.username(), base32);
-            String svg = QrSvgGenerator.toSvg(uri);
-            return new TotpEnrolment(base32, uri, svg);
-        } catch (KeyProviderCryptoException failure) {
-            throw new IllegalStateException("Failed to encrypt TOTP secret", failure);
-        } finally {
-            Arrays.fill(secret, (byte) 0);
-        }
+    public byte[] newTotpSecret() {
+        return TotpCodec.generateSecret(random);
+    }
+
+    public TotpEnrolment describeTotpEnrolment(String username, byte[] secret) {
+        String base32 = TotpCodec.encodeBase32(secret);
+        String uri = TotpCodec.otpauthUri(config.totp().issuer(), username, base32);
+        return new TotpEnrolment(base32, uri, QrSvgGenerator.toSvg(uri));
     }
 
     @Transactional
-    public Optional<List<String>> confirmTotpEnrolment(UUID userId, String code, String clientAddress) {
+    public void recordTotpReplacementStarted(UUID userId, String clientAddress) {
+        users.findById(userId).ifPresent(user -> audit.record(user.username(), "web", "TOTP_ENROLMENT_STARTED",
+                "totp-replacement", "SUCCESS", clientAddress));
+    }
+
+    @Transactional
+    public Optional<TotpEnrolmentConfirmation> confirmTotpEnrolment(UUID userId, byte[] pendingSecret, String code,
+            String clientAddress) {
         AppUser user = users.findById(userId)
                 .orElseThrow(() -> new IllegalStateException("Unknown user: " + userId));
-        if (user.totpSecretEnc() == null || user.totpSecretNonce() == null || user.totpKeyVersion() == null) {
+        Instant now = clock.instant();
+        OptionalLong matchedStep = TotpCodec.verify(pendingSecret, code, now, null);
+        if (matchedStep.isEmpty()) {
+            audit.record(user.username(), "web", "TOTP_ENROLMENT_FAILED", "totp", "FAILURE", clientAddress);
             return Optional.empty();
         }
-        Instant now = clock.instant();
-        byte[] secret = decryptTotpSecret(user);
+        boolean replacing = user.totpEnabled();
+        KeyProvider.Sealed sealed;
         try {
-            OptionalLong matchedStep = TotpCodec.verify(secret, code, now, null);
-            if (matchedStep.isEmpty()) {
-                audit.record(user.username(), "web", "TOTP_ENROLMENT_FAILED", "totp", "FAILURE", clientAddress);
-                return Optional.empty();
-            }
-            users.save(user.withTotpEnabled(matchedStep.getAsLong(), now));
-            recoveryCodes.deleteByUserId(user.id());
-            List<String> plaintextCodes = new ArrayList<>(RECOVERY_CODE_COUNT);
-            for (int i = 0; i < RECOVERY_CODE_COUNT; i++) {
-                String plain = generateRecoveryCode();
-                plaintextCodes.add(plain);
-                String normalized = normalizeRecoveryCode(plain);
-                char[] chars = normalized.toCharArray();
-                try {
-                    String hashed = hasher.hash(chars);
-                    recoveryCodes.save(new RecoveryCode(UUID.randomUUID(), user.id(), hashed, null, now));
-                } finally {
-                    Arrays.fill(chars, '\0');
-                }
-            }
-            audit.record(user.username(), "web", "TOTP_ENROLLED", "totp", "SUCCESS", clientAddress);
-            return Optional.of(List.copyOf(plaintextCodes));
-        } finally {
-            Arrays.fill(secret, (byte) 0);
+            sealed = keyProvider.encrypt(pendingSecret, aad(user.id()));
+        } catch (KeyProviderCryptoException failure) {
+            throw new IllegalStateException("Failed to encrypt TOTP secret", failure);
         }
+        AppUser updated = users.save(user.withConfirmedTotpSecret(keyProvider.providerId(), sealed.ciphertext(),
+                sealed.nonce(), sealed.keyVersion(), matchedStep.getAsLong(), now));
+        recoveryCodes.deleteByUserId(user.id());
+        List<String> plaintextCodes = new ArrayList<>(RECOVERY_CODE_COUNT);
+        for (int i = 0; i < RECOVERY_CODE_COUNT; i++) {
+            String plain = generateRecoveryCode();
+            plaintextCodes.add(plain);
+            String normalized = normalizeRecoveryCode(plain);
+            char[] chars = normalized.toCharArray();
+            try {
+                String hashed = hasher.hash(chars);
+                recoveryCodes.save(new RecoveryCode(UUID.randomUUID(), user.id(), hashed, null, now));
+            } finally {
+                Arrays.fill(chars, '\0');
+            }
+        }
+        audit.record(updated.username(), "web", replacing ? "TOTP_REPLACED" : "TOTP_ENROLLED", "totp", "SUCCESS",
+                clientAddress);
+        return Optional.of(new TotpEnrolmentConfirmation(List.copyOf(plaintextCodes), updated.sessionVersion()));
     }
 
     @Transactional
@@ -223,22 +221,10 @@ public class AppUserService {
             Arrays.fill(secret, (byte) 0);
         }
 
-        if (submittedCode != null && !submittedCode.isBlank()) {
-            String normalized = normalizeRecoveryCode(submittedCode);
-            char[] candidate = normalized.toCharArray();
-            try {
-                for (RecoveryCode rc : recoveryCodes.findUnusedByUserId(user.id())) {
-                    if (hasher.verify(candidate, rc.codeHash())) {
-                        recoveryCodes.save(rc.markUsed(now));
-                        AppUser updated = users.save(user.withLoginSucceeded(null, now));
-                        audit.record(updated.username(), "web", "LOGIN_SUCCESS", "recovery-code", "SUCCESS",
-                                clientAddress);
-                        return Optional.of(updated);
-                    }
-                }
-            } finally {
-                Arrays.fill(candidate, '\0');
-            }
+        if (consumeRecoveryCode(user, submittedCode, now)) {
+            AppUser updated = users.save(user.withLoginSucceeded(null, now));
+            audit.record(updated.username(), "web", "LOGIN_SUCCESS", "recovery-code", "SUCCESS", clientAddress);
+            return Optional.of(updated);
         }
 
         recordFailure(user, now, "LOGIN_TOTP_FAILED", "totp", clientAddress);
@@ -247,6 +233,16 @@ public class AppUserService {
 
     @Transactional
     public boolean verifyStepUpCode(UUID userId, String code, String actor, String actorType, String clientAddress) {
+        return verifyStepUp(userId, code, actor, actorType, clientAddress, false);
+    }
+
+    @Transactional
+    public boolean verifyWebStepUpCode(UUID userId, String code, String actor, String clientAddress) {
+        return verifyStepUp(userId, code, actor, "web", clientAddress, true);
+    }
+
+    private boolean verifyStepUp(UUID userId, String code, String actor, String actorType, String clientAddress,
+            boolean allowRecoveryCode) {
         Optional<AppUser> found = users.findById(userId);
         if (found.isEmpty()) {
             return false;
@@ -268,8 +264,31 @@ public class AppUserService {
         } finally {
             Arrays.fill(secret, (byte) 0);
         }
+        if (allowRecoveryCode && consumeRecoveryCode(user, code, now)) {
+            users.save(user.withLoginSucceeded(null, now));
+            audit.record(actor, actorType, "STEP_UP_VERIFIED", "recovery-code", "SUCCESS", clientAddress);
+            return true;
+        }
         recordFailure(user, now, "STEP_UP_FAILED", "totp", clientAddress);
         return false;
+    }
+
+    private boolean consumeRecoveryCode(AppUser user, String submitted, Instant now) {
+        if (submitted == null || submitted.isBlank()) {
+            return false;
+        }
+        char[] candidate = normalizeRecoveryCode(submitted).toCharArray();
+        try {
+            for (RecoveryCode rc : recoveryCodes.findUnusedByUserId(user.id())) {
+                if (hasher.verify(candidate, rc.codeHash())) {
+                    recoveryCodes.save(rc.markUsed(now));
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            Arrays.fill(candidate, '\0');
+        }
     }
 
     @Transactional
@@ -456,5 +475,8 @@ public class AppUserService {
     }
 
     public record TotpEnrolment(String base32Secret, String otpauthUri, String qrSvg) {
+    }
+
+    public record TotpEnrolmentConfirmation(List<String> recoveryCodes, int sessionVersion) {
     }
 }

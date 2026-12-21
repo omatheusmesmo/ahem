@@ -1,0 +1,46 @@
+# Publishes Ahem through a Cloudflare Tunnel instead of a host port.
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.cloudflared.yaml up -d
+#
+# Needs deploy/cloudflared/config.yml and the tunnel credentials file next to it. Neither is committed.
+# The owner's setup steps are in docs/content/docs/self-hosting/hardened-deployment.md.
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: ${AHEM_EDGE_SUBNET:-172.30.250.0/29}
+
+services:
+  ahem:
+    ports: !reset []
+    networks:
+      - default
+      - edge
+    environment:
+      QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
+      QUARKUS_HTTP_PROXY_ALLOW_X_FORWARDED: "true"
+      QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: ${AHEM_CLOUDFLARED_IP:-172.30.250.2}
+      QUARKUS_HTTP_PROXY_X_FORWARDED_FOR_INDEX: "1"
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_DISABLE_PATH_NORMALIZATION: "false"
+    volumes:
+      - ./cloudflared:/home/nonroot/.cloudflared:ro
+    networks:
+      edge:
+        ipv4_address: ${AHEM_CLOUDFLARED_IP:-172.30.250.2}
+    depends_on:
+      - ahem
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m

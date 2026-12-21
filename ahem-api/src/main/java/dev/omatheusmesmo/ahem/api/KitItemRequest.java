@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 public record KitItemRequest(
         int position,
         @Size(max = 255) String title,
-        @NotNull @Size(max = 20000) String text,
+        @NotNull @Size(max = 50000) String text,
         @Size(max = 20) List<@Valid KitMediaRequest> media) {
 
     public KitItemRequest {

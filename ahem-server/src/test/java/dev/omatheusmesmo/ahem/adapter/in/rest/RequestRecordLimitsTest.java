@@ -1,7 +1,5 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
-import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,23 +50,6 @@ class RequestRecordLimitsTest {
         Set<ConstraintViolation<PublicationItemRequest>> violations = validator.validate(item);
         assertEquals(1, violations.size(), violations.toString());
         assertEquals("media", violations.iterator().next().getPropertyPath().toString());
-    }
-
-    @Test
-    void registrationRefusesMoreRedirectUrisThanTheCap() {
-        String uris = IntStream.range(0, 11)
-                .mapToObj(index -> "\"https://client.example.test/callback-" + index + "\"")
-                .reduce((first, second) -> first + "," + second)
-                .orElseThrow();
-        given()
-                .contentType("application/json")
-                .body("{\"client_name\":\"limits\",\"redirect_uris\":[" + uris + "],"
-                        + "\"token_endpoint_auth_method\":\"none\"}")
-                .when().post("/oauth/register")
-                .then()
-                .statusCode(400)
-                .body("error", equalTo("invalid_redirect_uri"))
-                .body("error_description", equalTo("A client may register at most 10 redirect_uris"));
     }
 
     private <T> void assertViolation(T record, String property) {

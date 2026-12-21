@@ -349,6 +349,7 @@ class TotpSecurityTest {
         replacementSourceSession = stepUpWithRecoveryCode(sessionAfterTotp, recoveryCodes.get(5));
         confirmedPending = beginReplacement(replacementSourceSession);
         replacementBase32 = pendingSecret(replacementSourceSession, confirmedPending);
+        assertNotEquals(base32Secret, replacementBase32, "A replacement uses a new secret");
         replacementSecret = TotpCodec.decodeBase32(replacementBase32);
 
         ExtractableResponse<Response> sessionAsPending = confirmReplacement(

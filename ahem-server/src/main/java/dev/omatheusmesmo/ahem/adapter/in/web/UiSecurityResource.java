@@ -312,8 +312,7 @@ public class UiSecurityResource {
         if (candidate == null || !candidate.startsWith("/oauth/authorize?")) {
             return null;
         }
-        if (candidate.startsWith("//") || candidate.contains("\\")
-                || candidate.indexOf('\r') >= 0 || candidate.indexOf('\n') >= 0) {
+        if (candidate.startsWith("//") || candidate.contains("\\") || hasControlCharacter(candidate)) {
             return null;
         }
         return candidate;
@@ -331,9 +330,13 @@ public class UiSecurityResource {
         if (candidate == null || candidate.isBlank() || !candidate.startsWith("/") || candidate.startsWith("//")) {
             return "/ui/dashboard";
         }
-        if (candidate.contains("\\") || candidate.indexOf('\r') >= 0 || candidate.indexOf('\n') >= 0) {
+        if (candidate.contains("\\") || hasControlCharacter(candidate)) {
             return "/ui/dashboard";
         }
         return candidate;
+    }
+
+    private static boolean hasControlCharacter(String candidate) {
+        return candidate.chars().anyMatch(character -> character < 0x20 || character == 0x7F);
     }
 }

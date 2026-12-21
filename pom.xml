@@ -54,7 +54,8 @@
         <ahem.source.url>https://github.com/omatheusmesmo/ahem</ahem.source.url>
 
         <skipITs>false</skipITs>
-        <ahem.skipUnitTests>false</ahem.skipUnitTests>
+        <skipTests>false</skipTests>
+        <ahem.skipUnitTests>${skipTests}</ahem.skipUnitTests>
     </properties>
 
     <dependencyManagement>

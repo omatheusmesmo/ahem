@@ -88,7 +88,9 @@ public class OAuthAuthorizationServerService {
     @Transactional
     public OAuthClient registerClient(String clientName, List<String> redirectUris, String tokenEndpointAuthMethod) {
         if (!serverConfig.registrationEnabled()) {
-            throw new OAuthProtocolException(403, "access_denied", "Dynamic client registration is disabled");
+            throw new OAuthProtocolException(403, "access_denied",
+                    "Dynamic client registration is disabled on this instance. Set ahem.oauth-server.registration-enabled"
+                            + " (AHEM_OAUTH_SERVER_REGISTRATION_ENABLED) to true to allow clients to register.");
         }
         String method = tokenEndpointAuthMethod == null || tokenEndpointAuthMethod.isBlank()
                 ? AUTH_METHOD_NONE

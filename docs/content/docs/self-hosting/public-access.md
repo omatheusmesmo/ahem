@@ -41,6 +41,17 @@ ingress:
 
 Then set `AHEM_PUBLIC_BASE_URL=https://ahem.example.com`.
 
+Cloudflare appends the visitor address to `X-Forwarded-For`, after any value the visitor supplied, and tells the origin the scheme with `X-Forwarded-Proto`. Ahem ignores both headers unless proxy forwarding is enabled. To use the appended address for rate limits, audit rows and the public media access log, and to have cookies carry the `Secure` flag, set in `deploy/.env`:
+
+```dotenv
+QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING=true
+QUARKUS_HTTP_PROXY_ALLOW_X_FORWARDED=true
+QUARKUS_HTTP_PROXY_TRUSTED_PROXIES=<bridge gateway address>
+QUARKUS_HTTP_PROXY_X_FORWARDED_FOR_INDEX=1
+```
+
+`QUARKUS_HTTP_PROXY_X_FORWARDED_FOR_INDEX=1` selects the rightmost value, the one Cloudflare appended, and ignores a client-supplied leftmost value. See "Which address to trust" for the gateway address. Reading Cloudflare's `CF-Connecting-IP` through an `io.quarkus.vertx.http.XForwardedForSelector` bean is an alternative, but that selector is not wired to configuration yet; it is a follow-up.
+
 ## Reverse proxy
 
 The same two prefixes, and nothing else, if a proxy on the host terminates TLS:
@@ -48,11 +59,27 @@ The same two prefixes, and nothing else, if a proxy on the host terminates TLS:
 ```nginx
 location /public/media/ {
     proxy_pass http://127.0.0.1:8080;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
 }
 location /oauth/callback/ {
     proxy_pass http://127.0.0.1:8080;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
 }
 location / {
     return 404;
 }
 ```
+
+`$proxy_add_x_forwarded_for` appends the real client address after any value the client supplied. With the four `QUARKUS_HTTP_PROXY_*` settings from the Cloudflare section and `QUARKUS_HTTP_PROXY_X_FORWARDED_FOR_INDEX=1`, Ahem uses the appended address and ignores the client-supplied one. Leaving forwarding off is the safe default and makes Ahem use the connection peer for every client.
+
+## Which address to trust
+
+Quarkus honours forwarded headers only from a peer listed in `QUARKUS_HTTP_PROXY_TRUSTED_PROXIES`. A proxy on the host reaches the container through the Docker bridge gateway, typically an address such as `172.18.0.1`, not `127.0.0.1`. Find it with:
+
+```shell
+docker network inspect ahem_default -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}'
+```
+
+Set `QUARKUS_HTTP_PROXY_TRUSTED_PROXIES` to that address and trust only the proxy. A client that can reach the port directly could otherwise choose its own address and defeat the rate limits and the audit log. Keep `AHEM_HTTP_BIND=127.0.0.1` so nothing else connects to Ahem.

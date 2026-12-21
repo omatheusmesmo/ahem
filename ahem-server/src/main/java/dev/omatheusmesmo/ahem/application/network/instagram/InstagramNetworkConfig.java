@@ -22,4 +22,15 @@ public interface InstagramNetworkConfig {
 
     @WithDefault("1m")
     Duration reelPollInterval();
+
+    InsightsConfig insights();
+
+    interface InsightsConfig {
+
+        @WithDefault("views,reach,likes,comments,shares,saved,total_interactions,profile_visits,follows")
+        String carouselMetrics();
+
+        @WithDefault("views,reach,likes,comments,shares,saved,total_interactions,ig_reels_avg_watch_time")
+        String reelMetrics();
+    }
 }

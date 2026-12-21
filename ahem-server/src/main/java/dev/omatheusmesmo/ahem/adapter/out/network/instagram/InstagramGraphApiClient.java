@@ -18,6 +18,7 @@ import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 import dev.omatheusmesmo.ahem.adapter.out.network.OutboundRequestLoggingFilter;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqName;
+import io.hyperfoil.tools.jjq.value.JqValue;
 
 /**
  * Versioned Instagram Graph calls shared with publishing (#24, #25) and insights (#30).
@@ -175,6 +176,15 @@ public interface InstagramGraphApiClient {
             @QueryParam("fields") String fields,
             @QueryParam("access_token") String accessToken);
 
+    @GET
+    @Path("/{version}/{mediaId}/insights")
+    @Produces(MediaType.APPLICATION_JSON)
+    InsightsResponse insights(
+            @PathParam("version") String version,
+            @PathParam("mediaId") String mediaId,
+            @QueryParam("metric") String metric,
+            @QueryParam("access_token") String accessToken);
+
     @JqMapped
     record PublishingLimitResponse(List<PublishingLimitEntry> data) {
     }
@@ -209,5 +219,34 @@ public interface InstagramGraphApiClient {
 
     @JqMapped
     record MediaDetailsResponse(String id, String permalink) {
+    }
+
+    @JqMapped
+    record InsightsResponse(List<InsightEntry> data) {
+    }
+
+    @JqMapped
+    record InsightEntry(
+            String name,
+            List<InsightValue> values,
+            @JqName("total_value") InsightValue totalValue) {
+
+        public JqValue resolvedValue() {
+            if (totalValue != null && totalValue.value() != null && !totalValue.value().isNull()) {
+                return totalValue.value();
+            }
+            if (values != null) {
+                for (InsightValue entry : values) {
+                    if (entry != null && entry.value() != null && !entry.value().isNull()) {
+                        return entry.value();
+                    }
+                }
+            }
+            return null;
+        }
+    }
+
+    @JqMapped
+    record InsightValue(JqValue value) {
     }
 }

@@ -37,7 +37,7 @@ class CsrfSessionBindingTest {
                 .formParam(UiCsrf.FORM_FIELD, firstToken)
                 .when().post("/ui/logout")
                 .then()
-                .statusCode(302)
+                .statusCode(303)
                 .header("Location", endsWith("/ui/error?message=Invalid%20request"));
     }
 

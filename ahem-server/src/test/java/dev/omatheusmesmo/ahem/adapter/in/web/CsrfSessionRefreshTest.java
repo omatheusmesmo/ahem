@@ -81,7 +81,7 @@ class CsrfSessionRefreshTest {
                 .formParam(UiCsrf.FORM_FIELD, renderedToken)
                 .when().post("/ui/logout")
                 .then()
-                .statusCode(302)
+                .statusCode(303)
                 .header("Location", endsWith("/ui/login"));
     }
 

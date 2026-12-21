@@ -178,7 +178,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_SESSION_ENCRYPTION_KEY` | required | Passed to `QUARKUS_HTTP_AUTH_SESSION_ENCRYPTION_KEY` by Compose. Rotating it signs everyone out. |
 | `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` | `5` | Failures that trigger a lock or a throttle (see [Login lockout](#login-lockout)). |
 | `AHEM_SECURITY_LOCKOUT_DURATION` | `PT15M` | ISO-8601 length of a lock or a throttle. An expired one starts a new window. |
-| `AHEM_SECURITY_LOCKOUT_BASE_DELAY` | `PT0S` | Delay added per failed sign-in, capped at 5 seconds. |
+| `AHEM_SECURITY_LOCKOUT_BASE_DELAY` | `PT0S` | Pause after every failed sign-in or step-up, the same for every kind of failure, capped at 5 seconds. |
 | `AHEM_VAULT_KEYS_1`, `_2`, `_3` | empty | 32-byte base64 AES-256-GCM keys by version. Never reuse a version number. |
 | `AHEM_VAULT_ACTIVE_KEY_VERSION` | `1` | Vault key version used for new writes. |
 | `AHEM_PUBLIC_BASE_URL` | `http://localhost:8080` | Public origin for `{AHEM_PUBLIC_BASE_URL}/oauth/callback/{network}` and `/public/media/...`. Must be `https` for Instagram. |
@@ -191,9 +191,13 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 
 ### Login lockout
 
-Password failures of a user with TOTP throttle that username for the client address that failed, so the owner still reaches the second factor from another address. Second-factor failures (the login code and web step-up) and password failures of a user without TOTP lock the account for `AHEM_SECURITY_LOCKOUT_DURATION`. REST step-up failures (`X-Ahem-Totp`) are counted per API key or OAuth grant and refuse only that credential, so a locked web login never blocks an API key. Responses never reveal whether a username exists or is throttled.
+Password failures of a user with TOTP are throttled per username and client address. After `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` failures from one address, that address is refused for that username for `AHEM_SECURITY_LOCKOUT_DURATION`. The correct password from another address still reaches the second factor, so an anonymous client cannot hold the owner's login closed. Second-factor failures (the login code and web step-up) and password failures of a user without TOTP lock the account for `AHEM_SECURITY_LOCKOUT_DURATION`. REST step-up failures (`X-Ahem-Totp`) are counted per API key or OAuth grant and refuse only that credential, so a locked web login never blocks an API key. Responses never reveal whether a username exists or is throttled, and every failed sign-in pauses for the same `AHEM_SECURITY_LOCKOUT_BASE_DELAY`.
 
-Ahem reads the client address from the first `X-Forwarded-For` entry when the header is present, so a reverse proxy must set that header itself. Throttle state is kept in memory and resets when the server restarts.
+The client address is the connection peer. When a trusted reverse proxy or tunnel is configured for proxy forwarding, it is the address that proxy appends to `X-Forwarded-For`, never a value the client supplied. Read [Public access](/docs/self-hosting/public-access/) before you enable forwarding. Throttle state is kept in memory, is bounded, and resets when the server restarts.
+
+**Trade-offs.** The per-address throttle does not bound guessing spread over many addresses, such as a botnet or a range of IPv6 addresses. Ahem deliberately has no per-username ceiling: an anonymous client could trip it from anywhere, and that is the lockout denial of service this section removes. The planned defences are a password policy with a 20-character minimum (issue #110) and alerts on repeated failures (issue #106). Until they land, use a long, unique password and enrol the second factor.
+
+**Accounts without TOTP.** An account that has not enrolled TOTP, or runs with `AHEM_SECURITY_TOTP_REQUIRED=false`, has only its password. Anonymous password failures can lock it again and again for `AHEM_SECURITY_LOCKOUT_DURATION`, and the owner cannot avoid that lock until the second factor is enrolled. Enrol TOTP before the server is reachable from outside your LAN.
 
 ### Media and kits
 

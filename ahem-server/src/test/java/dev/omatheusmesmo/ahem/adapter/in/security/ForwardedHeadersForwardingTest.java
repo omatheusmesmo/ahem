@@ -64,17 +64,32 @@ class ForwardedHeadersForwardingTest {
     }
 
     @Test
-    void registrationLimiterUsesTheResolvedAddress() {
+    void registrationLimiterKeysOnTheAppendedAddressNotTheClientSuppliedValue() {
         for (int attempt = 1; attempt <= 3; attempt++) {
-            String body = "{\"client_name\":\"forwarding-test-" + UUID.randomUUID()
-                    + "\",\"redirect_uris\":[\"http://127.0.0.1:9999/callback\"],"
-                    + "\"token_endpoint_auth_method\":\"none\"}";
             given()
-                    .header("X-Forwarded-For", "198.51.100." + (70 + attempt) + ", 203.0.113." + (50 + attempt))
+                    .header("X-Forwarded-For", "198.51.100." + (70 + attempt) + ", 203.0.113.61")
                     .contentType("application/json")
-                    .body(body)
+                    .body(registrationBody())
+                    .when().post("/oauth/register")
+                    .then().statusCode(attempt == 3 ? 429 : 201);
+        }
+    }
+
+    @Test
+    void registrationLimiterDoesNotThrottleDifferentAppendedAddressesTogether() {
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            given()
+                    .header("X-Forwarded-For", "198.51.100.90, 203.0.113." + (80 + attempt))
+                    .contentType("application/json")
+                    .body(registrationBody())
                     .when().post("/oauth/register")
                     .then().statusCode(201);
         }
+    }
+
+    private static String registrationBody() {
+        return "{\"client_name\":\"forwarding-test-" + UUID.randomUUID()
+                + "\",\"redirect_uris\":[\"http://127.0.0.1:9999/callback\"],"
+                + "\"token_endpoint_auth_method\":\"none\"}";
     }
 }

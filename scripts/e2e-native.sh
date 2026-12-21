@@ -27,7 +27,7 @@ media_key="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
 api_key="ahm_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
 admin_user="admin"
 admin_pass="e2e-admin-pass-12345"
-# Precomputed Argon2id PHC hash for e2e-admin-pass-12345 (overridable via AHEM_E2E_ADMIN_HASH)
+# Argon2id PHC hash of admin_pass. Empty by default, which skips the Web UI check.
 admin_hash="${AHEM_E2E_ADMIN_HASH:-}"
 
 tmp_dir=$(mktemp -d)
@@ -51,6 +51,15 @@ trap cleanup EXIT
 
 log() {
   printf '[e2e-native] %s\n' "$*"
+}
+
+report_failure() {
+  local net="$1" step="$2" status="$3" body_file="$4" detail
+  detail=$(sed -n 's/.*"detail"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$body_file" 2>/dev/null | head -1 || true)
+  if [ -z "$detail" ]; then
+    detail=$(head -c 300 "$body_file" 2>/dev/null | tr '\n' ' ' || true)
+  fi
+  printf '[e2e-native] FAILED network=%s step="%s" HTTP %s: %s\n' "$net" "$step" "$status" "$detail" >&2
 }
 
 if ! docker image inspect "$image" >/dev/null 2>&1; then
@@ -95,13 +104,14 @@ stub '{"request":{"method":"POST","urlPath":"/2/oauth2/token"},"response":{"stat
 stub '{"request":{"method":"GET","urlPath":"/2/users/me"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":{"id":"x-user-1","username":"e2e_x","name":"E2E X"}}}}'
 stub '{"request":{"method":"POST","urlPath":"/2/tweets"},"response":{"status":201,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":{"id":"1900000000000000001","text":"ok"}}}}'
 stub '{"request":{"method":"GET","urlPathPattern":"/2/tweets.*"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[{"id":"1900000000000000001","public_metrics":{"impression_count":1500,"like_count":45,"reply_count":6,"retweet_count":14,"bookmark_count":15},"non_public_metrics":{"impression_count":1500,"user_profile_clicks":18,"url_link_clicks":9}}]}}}'
+stub '{"request":{"method":"GET","urlPathPattern":"/2/users/[^/]+/tweets.*"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[]}}}'
 
 # LinkedIn OAuth + Document/Video Publishing stubs
 stub '{"request":{"method":"POST","urlPath":"/oauth/v2/accessToken"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"access_token":"li-access-token","expires_in":5184000,"scope":"openid profile w_member_social"}}}'
 stub '{"request":{"method":"GET","urlPath":"/v2/userinfo"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"sub":"li-user-1","name":"E2E LinkedIn"}}}'
 stub '{"request":{"method":"POST","urlPath":"/rest/documents"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"value":{"uploadUrl":"http://wiremock:8080/upload/linkedin-doc","document":"urn:li:document:e2e-doc-1"}}}}'
 stub '{"request":{"method":"PUT","urlPath":"/upload/linkedin-doc"},"response":{"status":201}}'
-stub '{"request":{"method":"POST","urlPath":"/rest/videos","queryParameters":{"action":{"equalTo":"initializeUpload"}}},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"value":{"video":"urn:li:video:e2e-vid-1","uploadToken":"tok-1","uploadInstructions":[{"uploadUrl":"http://wiremock:8080/upload/linkedin-video","firstByte":0,"lastByte":1048575}]}}}}'
+stub '{"request":{"method":"POST","urlPath":"/rest/videos","queryParameters":{"action":{"equalTo":"initializeUpload"}}},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"value":{"video":"urn:li:video:e2e-vid-1","uploadToken":"tok-1","uploadInstructions":[{"uploadUrl":"http://wiremock:8080/upload/linkedin-video","firstByte":0,"lastByte":701}]}}}}'
 stub '{"request":{"method":"PUT","urlPath":"/upload/linkedin-video"},"response":{"status":200,"headers":{"ETag":"\"etag-part-1\""}}}'
 stub '{"request":{"method":"POST","urlPath":"/rest/videos","queryParameters":{"action":{"equalTo":"finalizeUpload"}}},"response":{"status":200}}'
 stub '{"request":{"method":"GET","urlPathPattern":"/rest/videos/.*"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"status":"AVAILABLE"}}}'
@@ -110,13 +120,18 @@ stub '{"request":{"method":"POST","urlPath":"/rest/posts"},"response":{"status":
 # Instagram OAuth + Carousel/Reel Publishing + Insights stubs
 stub '{"request":{"method":"POST","urlPath":"/oauth/access_token"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[{"access_token":"ig-short-token","user_id":"17841400000000001"}]}}}'
 stub '{"request":{"method":"GET","urlPath":"/access_token"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"access_token":"ig-long-token","token_type":"bearer","expires_in":5184000}}}'
-stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/me"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"17841400000000001","user_id":"17841400000000001","username":"e2e_ig"}}}'
+stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/me"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"17841400000000001","user_id":"17841400000000001","username":"e2e_ig","account_type":"BUSINESS"}}}'
 stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/.*/content_publishing_limit"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[{"quota_usage":0,"config":{"quota_total":50,"quota_duration":86400}}]}}}'
+stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/[^/]+/media"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[]}}}'
 stub '{"request":{"method":"POST","urlPathPattern":"/v[0-9.]+/.*/media$"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ig-container-1"}}}'
-stub '{"request":{"method":"POST","urlPathPattern":"/v[0-9.]+/.*/media_publish"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ig-media-1"}}}'
+stub '{"scenarioName":"instagram-publish","requiredScenarioState":"Started","newScenarioState":"carousel-published","request":{"method":"POST","urlPathPattern":"/v[0-9.]+/.*/media_publish"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ig-media-1"}}}'
+stub '{"scenarioName":"instagram-publish","requiredScenarioState":"carousel-published","newScenarioState":"reel-published","request":{"method":"POST","urlPathPattern":"/v[0-9.]+/.*/media_publish"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ig-media-2"}}}'
 stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/ig-container-.*"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ig-container-1","status_code":"FINISHED"}}}'
-stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/ig-media-.*/insights"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[{"name":"views","values":[{"value":1200}]},{"name":"likes","values":[{"value":85}]},{"name":"comments","values":[{"value":12}]},{"name":"shares","values":[{"value":7}]},{"name":"saved","values":[{"value":36}]},{"name":"profile_visits","values":[{"value":24}]},{"name":"follows","values":[{"value":5}]}]}}}'
+stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/ig-media-1/insights"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[{"name":"views","values":[{"value":1200}]},{"name":"likes","values":[{"value":85}]},{"name":"comments","values":[{"value":12}]},{"name":"shares","values":[{"value":7}]},{"name":"saved","values":[{"value":36}]},{"name":"profile_visits","values":[{"value":24}]},{"name":"follows","values":[{"value":5}]}]}}}'
+stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/ig-media-2/insights"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[{"name":"views","values":[{"value":2400}]},{"name":"likes","values":[{"value":140}]},{"name":"comments","values":[{"value":19}]},{"name":"shares","values":[{"value":12}]},{"name":"saved","values":[{"value":48}]}]}}}'
 stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/ig-media-1$"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ig-media-1","permalink":"https://instagram.com/p/e2e1"}}}'
+stub '{"request":{"method":"GET","urlPathPattern":"/v[0-9.]+/ig-media-2$"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ig-media-2","permalink":"https://instagram.com/p/e2e2"}}}'
+stub '{"request":{"method":"GET","urlPath":"/refresh_access_token"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"access_token":"ig-long-token","token_type":"bearer","expires_in":5184000}}}'
 
 # YouTube / Google OAuth + Upload + Metrics stubs
 stub '{"request":{"method":"POST","urlPath":"/token"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"access_token":"yt-access-token","refresh_token":"yt-refresh-token","expires_in":3600,"scope":"https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly","token_type":"Bearer"}}}'
@@ -191,24 +206,49 @@ if [ "$ready_ok" != "1" ]; then
 fi
 
 log "Verifying test clock control endpoint is enabled in E2E build"
-curl -fsS -H "Authorization: Bearer $api_key" "$base_url/api/v1/test/clock" >/dev/null
+clock_status=$(curl -sS -o "$tmp_dir/clock.json" -w '%{http_code}' \
+  -H "Authorization: Bearer $api_key" "$base_url/api/v1/test/clock") || true
+if [ "$clock_status" != "200" ]; then
+  report_failure "server" "GET /api/v1/test/clock" "$clock_status" "$tmp_dir/clock.json"
+  echo "[e2e-native] The clock endpoint exists only in images built with -Dahem.test.clock-control.enabled=true" >&2
+  exit 1
+fi
 
-log "Connecting all four accounts via fake OAuth callbacks"
-for net in x linkedin instagram youtube; do
-  connect_json=$(curl -fsS -X POST -H "Authorization: Bearer $api_key" "$base_url/api/v1/accounts/connect/$net")
-  auth_url=$(printf '%s' "$connect_json" | sed -n 's/.*"authorizationUrl"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+connect_network() {
+  local net="$1" status auth_url state
+  local connect_file="$tmp_dir/connect-$net.json"
+  local callback_file="$tmp_dir/callback-$net.body"
+  status=$(curl -sS -o "$connect_file" -w '%{http_code}' -X POST \
+    -H "Authorization: Bearer $api_key" "$base_url/api/v1/accounts/connect/$net") || true
+  if [ "$status" != "200" ]; then
+    report_failure "$net" "start connect" "$status" "$connect_file"
+    return 1
+  fi
+  auth_url=$(sed -n 's/.*"authorizationUrl"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$connect_file")
   state=$(printf '%s' "$auth_url" | sed -n 's/.*[?&]state=\([^&"]*\).*/\1/p')
   if [ -z "$state" ]; then
-    echo "Failed to extract OAuth state for $net from: $connect_json" >&2
-    exit 1
+    report_failure "$net" "read OAuth state from authorizationUrl" "$status" "$connect_file"
+    return 1
   fi
-  cb_status=$(curl -sS -o /dev/null -w '%{http_code}' "$base_url/oauth/callback/$net?code=e2e-code-$net&state=$state")
-  if [ "$cb_status" != "303" ] && [ "$cb_status" != "200" ]; then
-    echo "OAuth callback failed for $net (HTTP $cb_status)" >&2
-    docker logs --tail 60 "$srv_cid" >&2
-    exit 1
+  status=$(curl -sS -o "$callback_file" -w '%{http_code}' \
+    "$base_url/oauth/callback/$net?code=e2e-code-$net&state=$state") || true
+  if [ "$status" != "303" ] && [ "$status" != "200" ]; then
+    report_failure "$net" "OAuth callback" "$status" "$callback_file"
+    return 1
   fi
+  log "Connected $net"
+}
+
+log "Connecting all four accounts via fake OAuth callbacks"
+connect_failures=()
+for net in x linkedin instagram youtube; do
+  connect_network "$net" || connect_failures+=("$net")
 done
+if [ "${#connect_failures[@]}" -gt 0 ]; then
+  echo "[e2e-native] OAuth connect failed for: ${connect_failures[*]}" >&2
+  docker logs --tail 100 "$srv_cid" >&2
+  exit 1
+fi
 
 export AHEM_SERVER="$base_url"
 export AHEM_API_KEY="$api_key"
@@ -223,38 +263,131 @@ log "Validating calendar via native CLI"
 log "Approving all publications in $series_slug via native CLI"
 "$cli_bin" pub approve --series "$series_slug" --yes --force > "$tmp_dir/approve.json"
 
-log "Advancing test clock by 3 days so dispatcher publishes across all 4 networks"
-curl -fsS -X POST -H "Authorization: Bearer $api_key" -H "Content-Type: application/json" \
-  -d '{"duration":"P3D"}' "$base_url/api/v1/test/clock/advance" >/dev/null
+epoch_of() {
+  date -u -d "$1" +%s
+}
 
-published_ok=0
-for _ in $(seq 1 90); do
-  pubs_json=$("$cli_bin" pub list --series "$series_slug" --output json)
-  published_count=$(printf '%s' "$pubs_json" | grep -o '"status"[[:space:]]*:[[:space:]]*"PUBLISHED"' | wc -l | tr -d ' ')
-  if [ "$published_count" -ge 6 ]; then
-    published_ok=1
-    break
+clock_now_epoch() {
+  local now_iso
+  now_iso=$(curl -fsS -H "Authorization: Bearer $api_key" "$base_url/api/v1/test/clock" \
+    | { grep -o '"now":"[^"]*"' || true; } | cut -d'"' -f4)
+  if [ -z "$now_iso" ]; then
+    echo "Could not read the test clock from $base_url/api/v1/test/clock" >&2
+    exit 1
   fi
-  sleep 1
-done
-if [ "$published_ok" != "1" ]; then
-  echo "Not all 6 publications reached PUBLISHED state" >&2
-  "$cli_bin" pub list --series "$series_slug" --output json >&2
-  docker logs --tail 100 "$srv_cid" >&2
+  epoch_of "$now_iso"
+}
+
+advance_clock_to() {
+  local target_epoch=$1 now_epoch
+  now_epoch=$(clock_now_epoch)
+  if [ "$target_epoch" -le "$now_epoch" ]; then
+    return 0
+  fi
+  curl -fsS -X POST -H "Authorization: Bearer $api_key" -H "Content-Type: application/json" \
+    -d "{\"seconds\":$((target_epoch - now_epoch))}" "$base_url/api/v1/test/clock/advance" >/dev/null
+}
+
+list_series_publications() {
+  "$cli_bin" pub list --series "$series_slug" --size 100 --output json
+}
+
+publication_rows() {
+  printf '%s' "$1" | { grep -o '"status":"[^"]*","scheduledAt":"[^"]*"' || true; } \
+    | while IFS= read -r pair; do
+        printf '%s %s\n' "$(printf '%s' "$pair" | cut -d'"' -f4)" \
+          "$(epoch_of "$(printf '%s' "$pair" | cut -d'"' -f8)")"
+      done
+}
+
+fail_publish_phase() {
+  echo "$1" >&2
+  list_series_publications >&2 || true
+  docker logs --tail 100 "$srv_cid" >&2 || true
   exit 1
+}
+
+wait_until_published_through() {
+  local through_epoch=$1 attempt pubs_json rows pending
+  for attempt in $(seq 1 300); do
+    pubs_json=$(list_series_publications)
+    rows=$(publication_rows "$pubs_json")
+    if printf '%s\n' "$rows" | awk '$1 == "NEEDS_ATTENTION" || $1 == "FAILED" { found = 1 } END { exit !found }'; then
+      fail_publish_phase "A publication needs attention while waiting for the slots up to $(date -u -d "@$through_epoch" +%FT%TZ)"
+    fi
+    pending=$(printf '%s\n' "$rows" \
+      | awk -v through="$through_epoch" '$2 <= through && $1 != "PUBLISHED" { count++ } END { print count + 0 }')
+    if [ "$pending" -eq 0 ]; then
+      return 0
+    fi
+    sleep 1
+  done
+  fail_publish_phase "Publications scheduled up to $(date -u -d "@$through_epoch" +%FT%TZ) did not reach PUBLISHED in time"
+}
+
+log "Publishing the fixture kit slot by slot on the test clock"
+pubs_json=$(list_series_publications)
+rows=$(publication_rows "$pubs_json")
+total=$(printf '%s\n' "$rows" | awk 'NF { count++ } END { print count + 0 }')
+if [ "$total" -ne 6 ]; then
+  fail_publish_phase "Expected 6 scheduled publications in $series_slug, found $total"
 fi
+slots=$(printf '%s\n' "$rows" | awk 'NF { print $2 }' | sort -n -u)
+while IFS= read -r slot_epoch; do
+  log "Moving the test clock to one minute after the slot at $(date -u -d "@$slot_epoch" +%FT%TZ)"
+  advance_clock_to "$((slot_epoch + 60))"
+  wait_until_published_through "$slot_epoch"
+done <<< "$slots"
 log "All 6 publications published across X, LinkedIn, Instagram, and YouTube"
 
 log "Advancing test clock by 49 hours for metrics collection"
 curl -fsS -X POST -H "Authorization: Bearer $api_key" -H "Content-Type: application/json" \
   -d '{"duration":"PT49H"}' "$base_url/api/v1/test/clock/advance" >/dev/null
-sleep 4
+
+wait_for_polled_metrics() {
+  local attempt polled
+  for attempt in $(seq 1 90); do
+    "$cli_bin" metrics csv "$series_slug" --out "$tmp_dir/polled-metrics.csv"
+    polled=$(awk -F, 'NR > 1 && (tolower($2) == "x" || tolower($2) == "instagram" || tolower($2) == "youtube") && $7 != "" { count++ } END { print count + 0 }' \
+      "$tmp_dir/polled-metrics.csv")
+    if [ "$polled" -ge 4 ]; then
+      return 0
+    fi
+    sleep 1
+  done
+  cat "$tmp_dir/polled-metrics.csv" >&2 || true
+  fail_publish_phase "Expected 4 X, Instagram and YouTube rows with likes in the metrics CSV after the 49 hour jump, found $polled"
+}
+wait_for_polled_metrics
+
+publication_id_for_format() {
+  printf '%s' "$1" \
+    | grep -o "\"id\":\"[^\"]*\",\"postId\":[^,]*,\"accountId\":[^,]*,\"network\":[^,]*,\"format\":\"$2\"" \
+    | sed 's/^"id":"\([^"]*\)".*/\1/' || true
+}
+
+log "Recording manual LinkedIn metrics via native CLI"
+linkedin_json=$("$cli_bin" pub list --series "$series_slug" --network LINKEDIN --output json)
+linkedin_document_id=$(publication_id_for_format "$linkedin_json" LINKEDIN_DOCUMENT)
+linkedin_video_id=$(publication_id_for_format "$linkedin_json" LINKEDIN_VIDEO)
+if [ -z "$linkedin_document_id" ] || [ -z "$linkedin_video_id" ]; then
+  echo "Could not find the LinkedIn document and video publications in $series_slug" >&2
+  exit 1
+fi
+"$cli_bin" metrics set "$linkedin_document_id" --impressions 950 --likes 64 --comments 9 --reposts 11 \
+  --saves 19 --note "e2e manual" >/dev/null
+"$cli_bin" metrics set "$linkedin_video_id" --impressions 800 --likes 52 --comments 8 --reposts 6 \
+  --saves 16 --video-views 540 --note "e2e manual" >/dev/null
 
 log "Exporting series metrics CSV via native CLI"
 "$cli_bin" metrics csv "$series_slug" --out "$tmp_dir/actual-metrics.csv"
 awk -F, 'BEGIN{OFS=","} NR==1{print; next} {$4="<TIMESTAMP>"; print}' "$tmp_dir/actual-metrics.csv" > "$tmp_dir/normalized-metrics.csv"
 if [ -f "$golden_csv" ]; then
   head -1 "$tmp_dir/normalized-metrics.csv" | diff -u <(head -1 "$golden_csv") -
+  if ! diff -u <(tail -n +2 "$golden_csv" | sort) <(tail -n +2 "$tmp_dir/normalized-metrics.csv" | sort); then
+    echo "Metrics CSV rows differ from e2e/golden-metrics.csv" >&2
+    exit 1
+  fi
   actual_rows=$(($(wc -l < "$tmp_dir/normalized-metrics.csv") - 1))
   if [ "$actual_rows" -lt 6 ]; then
     echo "Expected at least 6 rows in metrics CSV, got $actual_rows" >&2
@@ -268,12 +401,19 @@ if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
   AHEM_MCP_HTTP_PORT="$mcp_port" AHEM_MCP_SERVER_URL="$base_url" \
     "$mcp_bin" > "$tmp_dir/mcp.log" 2>&1 &
   mcp_pid=$!
+  mcp_ready=0
   for _ in $(seq 1 60); do
     if curl -fsS "http://127.0.0.1:${mcp_port}/q/health/ready" >/dev/null 2>&1; then
+      mcp_ready=1
       break
     fi
     sleep 0.5
   done
+  if [ "$mcp_ready" != "1" ]; then
+    echo "ahem-mcp did not become ready on port $mcp_port" >&2
+    cat "$tmp_dir/mcp.log" >&2
+    exit 1
+  fi
   mcp_headers="$tmp_dir/mcp-headers.txt"
   curl -fsS -D "$mcp_headers" -X POST \
     -H "Authorization: Bearer $api_key" \
@@ -289,7 +429,11 @@ if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
   curl -fsS -X POST "${mcp_call_headers[@]}" \
     -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"list_publications\",\"arguments\":{\"series\":\"$series_slug\"}}}" \
     "http://127.0.0.1:${mcp_port}/mcp" > "$tmp_dir/mcp-pubs.out"
-  grep -q "PUBLISHED" "$tmp_dir/mcp-pubs.out"
+  if ! grep -q "PUBLISHED" "$tmp_dir/mcp-pubs.out"; then
+    echo "MCP list_publications returned no PUBLISHED publication for $series_slug" >&2
+    cat "$tmp_dir/mcp-pubs.out" >&2
+    exit 1
+  fi
   kill "$mcp_pid" 2>/dev/null || true
   wait "$mcp_pid" 2>/dev/null || true
   mcp_pid=""
@@ -299,16 +443,27 @@ fi
 if [ -n "$admin_hash" ]; then
   log "Verifying Web UI login and calendar page"
   cookie_jar="$tmp_dir/cookies.txt"
-  login_status=$(curl -sS -c "$cookie_jar" -o /dev/null -w '%{http_code}' -X POST \
-    -d "username=$admin_user&password=$admin_pass" \
-    "$base_url/ui/j_security_check")
-  if [ "$login_status" != "303" ] && [ "$login_status" != "302" ] && [ "$login_status" != "200" ]; then
+  login_headers="$tmp_dir/login-headers.txt"
+  login_status=$(curl -sS -c "$cookie_jar" -D "$login_headers" -o /dev/null -w '%{http_code}' -X POST \
+    -d "j_username=$admin_user&j_password=$admin_pass" \
+    "$base_url/ui/j_security_check") || true
+  login_location=$(awk 'tolower($1)=="location:"{print $2}' "$login_headers" | tr -d '\r')
+  if [ "$login_status" != "303" ] && [ "$login_status" != "302" ]; then
     echo "Web UI login failed (HTTP $login_status)" >&2
     exit 1
   fi
+  if printf '%s' "$login_location" | grep -q '/ui/login'; then
+    echo "Web UI login was refused (redirected to $login_location)" >&2
+    exit 1
+  fi
   cal_html=$(curl -fsS -b "$cookie_jar" "$base_url/ui/calendar?series=$series_slug")
-  printf '%s' "$cal_html" | grep -q "$series_slug"
+  if ! printf '%s' "$cal_html" | grep -q "$series_slug"; then
+    echo "Web UI calendar does not show series $series_slug" >&2
+    exit 1
+  fi
   log "Web UI calendar verified"
+else
+  log "Web UI check skipped: set AHEM_E2E_ADMIN_HASH to an Argon2id hash of the E2E admin password"
 fi
 
 log "Native E2E scenario completed successfully"

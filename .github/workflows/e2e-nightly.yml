@@ -3,6 +3,16 @@ name: Native E2E
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/e2e-nightly.yml'
+      - 'scripts/e2e-native.sh'
+      - 'e2e/**'
+      - 'Dockerfile'
+      - 'ahem-server/src/main/docker/**'
+      - 'deploy/**'
+      - 'ahem-server/src/main/java/dev/omatheusmesmo/ahem/application/publishing/**'
+      - 'ahem-server/src/main/java/dev/omatheusmesmo/ahem/adapter/out/network/**'
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:

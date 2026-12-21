@@ -6,16 +6,19 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthServerMetadata;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthTokenResponse;
 import dev.omatheusmesmo.ahem.cli.Settings.AuthMode;
 import dev.omatheusmesmo.ahem.cli.Settings.OAuthSession;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.arc.Unremovable;
 import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
 
@@ -24,15 +27,18 @@ import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
 public class ApiGateway {
 
     private static final Duration REFRESH_SKEW = Duration.ofSeconds(60);
+    private static final int MAX_RAW_DETAIL = 500;
 
     private final OAuthClient oauthClient;
     private final SettingsStore store;
     private final Clock clock;
+    private final JqMapper mapper;
 
-    public ApiGateway(OAuthClient oauthClient, SettingsStore store, Clock clock) {
+    public ApiGateway(OAuthClient oauthClient, SettingsStore store, Clock clock, JqMapper mapper) {
         this.oauthClient = oauthClient;
         this.store = store;
         this.clock = clock;
+        this.mapper = mapper;
     }
 
     public <T> T call(Settings settings, BiFunction<AhemApi, String, T> request) throws CliException {
@@ -112,7 +118,7 @@ public class ApiGateway {
         return response;
     }
 
-    private static <T> T execute(AhemApi api, String server, String token, BiFunction<AhemApi, String, T> request)
+    private <T> T execute(AhemApi api, String server, String token, BiFunction<AhemApi, String, T> request)
             throws CliException {
         String authorization = token == null ? null : "Bearer " + token;
         try {
@@ -124,22 +130,52 @@ public class ApiGateway {
         }
     }
 
-    private static CliException fromResponse(WebApplicationException e) {
-        int status = e.getResponse().getStatus();
+    private CliException fromResponse(WebApplicationException e) {
+        Response response = e.getResponse();
+        int status = response.getStatus();
         int exitCode = status == 401 || status == 403 ? CliException.AUTHENTICATION : CliException.FAILURE;
-        ProblemResponse problem = readProblem(e);
+        String body = readBody(response);
+        ProblemResponse problem = parseProblem(body);
         if (problem == null) {
-            return new CliException(exitCode, status, e.getResponse().getStatusInfo().getReasonPhrase(), null);
+            String detail = body.isBlank() ? null : truncate(body.strip());
+            return new CliException(exitCode, status, response.getStatusInfo().getReasonPhrase(), detail, null);
         }
-        return new CliException(exitCode, status, problem.title(), problem.detail());
+        return new CliException(exitCode, status, problem.title(), detailOf(problem), problem.instance());
     }
 
-    private static ProblemResponse readProblem(WebApplicationException e) {
+    private static String readBody(Response response) {
         try {
-            return e.getResponse().readEntity(ProblemResponse.class);
+            String body = response.readEntity(String.class);
+            return body == null ? "" : body;
+        } catch (RuntimeException ignored) {
+            return "";
+        }
+    }
+
+    private ProblemResponse parseProblem(String body) {
+        if (body.isBlank()) {
+            return null;
+        }
+        try {
+            ProblemResponse problem = mapper.fromJson(body, ProblemResponse.class);
+            return problem == null || problem.title() == null && problem.detail() == null ? null : problem;
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    private static String detailOf(ProblemResponse problem) {
+        if (problem.violations() == null || problem.violations().isEmpty()) {
+            return problem.detail();
+        }
+        String violations = problem.violations().stream()
+                .map(violation -> violation.field() + ": " + violation.message())
+                .collect(Collectors.joining("; "));
+        return problem.detail() == null ? violations : problem.detail() + " (" + violations + ")";
+    }
+
+    private static String truncate(String text) {
+        return text.length() <= MAX_RAW_DETAIL ? text : text.substring(0, MAX_RAW_DETAIL) + "...";
     }
 
     private static void close(AhemApi api) {

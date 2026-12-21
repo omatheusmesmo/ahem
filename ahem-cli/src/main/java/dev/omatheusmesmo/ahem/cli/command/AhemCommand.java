@@ -41,7 +41,14 @@ abstract class AhemCommand implements Command<CommandInvocation> {
         } catch (CliException e) {
             output.error(e);
             return CommandResult.valueOf(e.exitCode());
+        } catch (RuntimeException e) {
+            output.error(new CliException(CliException.FAILURE, 0, "Unexpected CLI error", describe(e), null));
+            return CommandResult.valueOf(CliException.FAILURE);
         }
+    }
+
+    private static String describe(RuntimeException e) {
+        return e.getMessage() == null ? e.getClass().getName() : e.getClass().getName() + ": " + e.getMessage();
     }
 
     private static <T> T bean(Class<T> type) {

@@ -24,6 +24,8 @@ env:
   ZIZMOR_IMAGE: ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
   HADOLINT_IMAGE: hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569
   TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  AHEM_IMAGE: ghcr.io/omatheusmesmo/ahem:dev@sha256:1b29288f495b9d0a3e64a18b7e24a45e4bcc543617834e58ec7667040149949b
+  ALPINE_IMAGE: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
 
 jobs:
   secrets:
@@ -90,6 +92,19 @@ jobs:
             config --severity CRITICAL,HIGH --exit-code 1 --skip-dirs docs /repo
       - name: Check that the Cloudflare Tunnel compose overlay publishes no host port
         run: bash scripts/check-compose-overlay.sh
+
+  overlay-isolation:
+    name: Cloudflare Tunnel overlay keeps Ahem off the host
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Start Ahem and PostgreSQL through the overlay without the connector and check the host cannot reach them
+        run: bash scripts/check-edge-isolation.sh
 
   published-image:
     name: Latest published image

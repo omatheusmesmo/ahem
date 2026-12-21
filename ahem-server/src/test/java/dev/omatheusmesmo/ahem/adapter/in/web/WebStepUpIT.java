@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
@@ -32,9 +32,11 @@ class WebStepUpIT {
 
     private static WebStepUpSupport.Enrolment enrolment;
 
-    @BeforeAll
-    static void enrolAdmin() {
-        enrolment = WebStepUpSupport.enrol();
+    @BeforeEach
+    void enrolAdminOnce() {
+        if (enrolment == null) {
+            enrolment = WebStepUpSupport.enrol();
+        }
     }
 
     @Test

@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.config.ConfigProvider;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
@@ -84,9 +84,11 @@ class WebStepUpTest {
     @Inject
     PublicationRepository publications;
 
-    @BeforeAll
-    static void enrolAdmin() {
-        enrolment = WebStepUpSupport.enrol();
+    @BeforeEach
+    void enrolAdminOnce() {
+        if (enrolment == null) {
+            enrolment = WebStepUpSupport.enrol();
+        }
     }
 
     @Test

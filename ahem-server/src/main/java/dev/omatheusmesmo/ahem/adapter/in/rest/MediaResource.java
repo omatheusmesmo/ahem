@@ -163,7 +163,6 @@ public class MediaResource {
         return RestResponse.ResponseBuilder.ok(output)
                 .header(HttpHeaders.CONTENT_TYPE, content.contentType())
                 .header(HttpHeaders.CONTENT_LENGTH, size)
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .build();
     }
 

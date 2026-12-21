@@ -121,14 +121,14 @@ public class AppUserService {
             hasher.verify(attempt, dummyHash());
             audit.record(safeUser.isEmpty() ? "unknown" : safeUser, "web", "LOGIN_FAILED", "password", "FAILURE",
                     clientAddress);
-            applyBoundedDelay(1);
+            pauseAfterFailure();
             return PasswordResult.failed();
         }
         AppUser user = found.get();
         boolean matched = hasher.verify(attempt, user.passwordHash());
         if (user.isLocked(now)) {
             audit.record(user.username(), "web", "LOGIN_LOCKED", "password", "DENIED", clientAddress);
-            applyBoundedDelay(config.lockout().maxAttempts());
+            pauseAfterFailure();
             return PasswordResult.failed();
         }
         if (user.totpEnabled()) {
@@ -153,14 +153,14 @@ public class AppUserService {
         FailureWindowLimiter.Key key = new FailureWindowLimiter.Key(PASSWORD_SCOPE, user.username(), clientAddress);
         if (throttle.isBlocked(key, limit)) {
             audit.record(user.username(), "web", "LOGIN_LOCKED", "password", "DENIED", clientAddress);
-            applyBoundedDelay(limit.maxFailures());
+            pauseAfterFailure();
             return PasswordResult.failed();
         }
         if (!matched) {
             int failures = throttle.recordFailure(key, limit);
             String action = failures >= limit.maxFailures() ? "LOGIN_LOCKED" : "LOGIN_FAILED";
             audit.record(user.username(), "web", action, "password", "FAILURE", clientAddress);
-            applyBoundedDelay(failures);
+            pauseAfterFailure();
             return PasswordResult.failed();
         }
         throttle.reset(key);
@@ -320,7 +320,7 @@ public class AppUserService {
         OptionalLong matchedStep = matchTotp(user, code, now);
         if (throttle.isBlocked(key, limit)) {
             audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "DENIED", clientAddress);
-            applyBoundedDelay(limit.maxFailures());
+            pauseAfterFailure();
             return false;
         }
         if (matchedStep.isPresent()) {
@@ -329,9 +329,9 @@ public class AppUserService {
             audit.record(actor, actorType, "STEP_UP_VERIFIED", "totp", "SUCCESS", clientAddress);
             return true;
         }
-        int failures = throttle.recordFailure(key, limit);
+        throttle.recordFailure(key, limit);
         audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "FAILURE", clientAddress);
-        applyBoundedDelay(failures);
+        pauseAfterFailure();
         return false;
     }
 
@@ -431,15 +431,18 @@ public class AppUserService {
         users.save(user.withFailedAttempt(nextAttempts, lockedUntil, now));
         audit.record(user.username(), "web", lockedUntil != null ? "LOGIN_LOCKED" : action, target, "FAILURE",
                 clientAddress);
-        applyBoundedDelay(nextAttempts);
+        pauseAfterFailure();
     }
 
-    private void applyBoundedDelay(int attempts) {
-        Duration base = config.lockout().baseDelay();
+    static Duration failureDelay(Duration base) {
         if (base == null || base.isZero() || base.isNegative()) {
-            return;
+            return Duration.ZERO;
         }
-        long millis = Math.min(base.toMillis() * Math.max(1, attempts), MAX_LOCKOUT_DELAY.toMillis());
+        return base.compareTo(MAX_LOCKOUT_DELAY) > 0 ? MAX_LOCKOUT_DELAY : base;
+    }
+
+    private void pauseAfterFailure() {
+        long millis = failureDelay(config.lockout().baseDelay()).toMillis();
         if (millis <= 0) {
             return;
         }

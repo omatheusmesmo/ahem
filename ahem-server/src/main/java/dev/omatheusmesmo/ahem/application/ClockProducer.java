@@ -8,11 +8,20 @@ import jakarta.enterprise.inject.Produces;
 import jakarta.enterprise.inject.Reserve;
 import jakarta.inject.Singleton;
 
+import io.quarkus.arc.Unremovable;
+
 /**
  * The only source of the current time. A test replaces it by declaring another {@link Clock} bean.
  */
 @ApplicationScoped
+@Unremovable
 public class ClockProducer {
+
+    private final TestClockConfig testClockConfig;
+
+    public ClockProducer(TestClockConfig testClockConfig) {
+        this.testClockConfig = testClockConfig;
+    }
 
     @Produces
     @Singleton
@@ -20,5 +29,9 @@ public class ClockProducer {
     @Priority(0)
     Clock clock() {
         return Clock.systemUTC();
+    }
+
+    boolean clockControlEnabled() {
+        return testClockConfig.clockControl().enabled();
     }
 }

@@ -1,0 +1,1 @@
+Day 1 Instagram carousel: two slides from the native E2E fixture kit.

@@ -101,8 +101,22 @@ jobs:
         run: ./mvnw -B verify -Dnative -Dquarkus.native.enable-reports=true
       - name: Test image transcoding in the native container
         run: ./mvnw -B -pl ahem-server -am verify -Dnative -Dquarkus.native.reuse-existing=true -Dquarkus.container-image.build=true -Dit.test=InstagramImageTranscodingIT
-      - name: Measure the footprint
-        run: .github/scripts/footprint.sh
+      - name: Measure the footprint and enforce budgets
+        env:
+          AHEM_FOOTPRINT_REPORT: target/footprint-report.md
+          AHEM_FOOTPRINT_UPLOAD_TEST: 'true'
+          AHEM_BUDGET_IMAGE_MIB: '320'
+          AHEM_BUDGET_STARTUP_MS: '10000'
+          AHEM_BUDGET_RSS_MIB: '256'
+          AHEM_BUDGET_STACK_RSS_MIB: '1024'
+        run: scripts/footprint.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: footprint-report
+          path: target/footprint-report.md
+          if-no-files-found: warn
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -5,15 +5,16 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public record KitPostRequest(
-        @NotBlank String kitFolder,
+        @NotBlank @Size(max = 255) String kitFolder,
         int ordinal,
-        @NotBlank String slug,
-        @NotBlank String title,
+        @NotBlank @Size(max = 128) String slug,
+        @NotBlank @Size(max = 255) String title,
         LocalDate plannedDate,
         Boolean aiGenerated,
-        List<@Valid KitPublicationRequest> publications) {
+        @Size(max = 50) List<@Valid KitPublicationRequest> publications) {
 
     public KitPostRequest {
         publications = publications == null ? List.of() : List.copyOf(publications);

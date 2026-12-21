@@ -305,6 +305,30 @@ Never reuse a vault key version number, and never remove an old key before rotat
 
 5. Only after rotation succeeds and you have backed up the new key, remove `AHEM_VAULT_KEYS_1` from `deploy/.env` and restart.
 
+## Verify the image before you run it
+
+Every image that the publish workflow pushes to `ghcr.io/omatheusmesmo/ahem` carries a GitHub build provenance attestation. It records that the image was built by this repository's workflow from a given commit. Check it with the [GitHub CLI](https://cli.github.com/) before you run the image:
+
+```shell
+gh attestation verify oci://ghcr.io/omatheusmesmo/ahem:<tag> --repo omatheusmesmo/ahem
+```
+
+The command fails when the attestation is missing or does not match the repository. Ahem does not publish cosign signatures or an image SBOM attestation.
+
+After the check, pin the image by digest so that a later push to the same tag cannot change what runs on your host:
+
+```shell
+docker buildx imagetools inspect ghcr.io/omatheusmesmo/ahem:<tag> --format '{{.Manifest.Digest}}'
+```
+
+Then set the digest form in `deploy/.env` and start the stack again:
+
+```dotenv
+AHEM_IMAGE=ghcr.io/omatheusmesmo/ahem@sha256:<digest>
+```
+
+Run `docker compose -f deploy/compose.yaml pull ahem` before `docker compose -f deploy/compose.yaml up -d ahem`. Repeat the check and the digest lookup each time you upgrade.
+
 ## Upgrades
 
 1. Back up PostgreSQL and check that your vault keys are backed up off-machine.

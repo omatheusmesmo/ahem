@@ -12,6 +12,8 @@
 # The Maven repository is kept in a BuildKit cache mount between builds.
 ###
 FROM quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25 AS awt-runtime-libs
+# This stage only supplies libraries to copy. The image that ships ends with USER 1001.
+# hadolint ignore=DL3002
 USER root
 RUN microdnf install -y freetype fontconfig \
     && microdnf clean all

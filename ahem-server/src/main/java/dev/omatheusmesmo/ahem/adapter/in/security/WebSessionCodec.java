@@ -148,11 +148,7 @@ public class WebSessionCodec {
         if (context == null || context.request() == null) {
             return false;
         }
-        if (context.request().isSSL()) {
-            return true;
-        }
-        String forwardedProto = context.request().getHeader("X-Forwarded-Proto");
-        return "https".equalsIgnoreCase(forwardedProto);
+        return context.request().isSSL() || "https".equalsIgnoreCase(context.request().scheme());
     }
 
     private String seal(String plaintext, byte[] aad) {

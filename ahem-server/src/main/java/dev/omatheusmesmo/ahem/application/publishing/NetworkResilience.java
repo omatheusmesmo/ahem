@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.publishing;
 
 import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -13,6 +14,7 @@ import org.eclipse.microprofile.faulttolerance.exceptions.TimeoutException;
 import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.Network;
 import io.smallrye.faulttolerance.api.CircuitBreakerMaintenance;
 import io.smallrye.faulttolerance.api.CircuitBreakerState;
@@ -51,7 +53,7 @@ public class NetworkResilience {
                     .withCircuitBreaker()
                     .name(name)
                     .failOn(RuntimeException.class)
-                    .skipOn(ImageTranscodingUnavailableException.class)
+                    .skipOn(List.of(ImageTranscodingUnavailableException.class, KeyProviderUnavailableException.class))
                     .requestVolumeThreshold(volumeThreshold)
                     .failureRatio(failureRatio)
                     .delay(delayMillis, ChronoUnit.MILLIS)

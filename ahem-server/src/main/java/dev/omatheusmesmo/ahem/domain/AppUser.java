@@ -11,6 +11,7 @@ public record AppUser(
         UUID id,
         String username,
         String passwordHash,
+        String totpProvider,
         byte[] totpSecretEnc,
         byte[] totpSecretNonce,
         Integer totpKeyVersion,
@@ -37,37 +38,40 @@ public record AppUser(
     }
 
     public AppUser withFailedAttempt(int nextAttempts, Instant nextLockedUntil, Instant now) {
-        return new AppUser(id, username, passwordHash, totpSecretEnc, totpSecretNonce, totpKeyVersion, totpEnabled,
-                totpLastStep, sessionVersion, nextAttempts, nextLockedUntil, createdAt, now);
+        return new AppUser(id, username, passwordHash, totpProvider, totpSecretEnc, totpSecretNonce, totpKeyVersion,
+                totpEnabled, totpLastStep, sessionVersion, nextAttempts, nextLockedUntil, createdAt, now);
     }
 
     public AppUser withLoginSucceeded(Long nextTotpLastStep, Instant now) {
-        return new AppUser(id, username, passwordHash, totpSecretEnc, totpSecretNonce, totpKeyVersion, totpEnabled,
-                nextTotpLastStep != null ? nextTotpLastStep : totpLastStep, sessionVersion, 0, null, createdAt, now);
+        return new AppUser(id, username, passwordHash, totpProvider, totpSecretEnc, totpSecretNonce, totpKeyVersion,
+                totpEnabled, nextTotpLastStep != null ? nextTotpLastStep : totpLastStep, sessionVersion, 0, null,
+                createdAt, now);
     }
 
-    public AppUser withPendingTotpSecret(byte[] ciphertext, byte[] nonce, int keyVersion, Instant now) {
-        return new AppUser(id, username, passwordHash, ciphertext, nonce, keyVersion, false, null, sessionVersion,
-                failedAttempts, lockedUntil, createdAt, now);
+    public AppUser withPendingTotpSecret(String provider, byte[] ciphertext, byte[] nonce, int keyVersion,
+            Instant now) {
+        return new AppUser(id, username, passwordHash, provider, ciphertext, nonce, keyVersion, false, null,
+                sessionVersion, failedAttempts, lockedUntil, createdAt, now);
     }
 
     public AppUser withTotpEnabled(long acceptedStep, Instant now) {
-        return new AppUser(id, username, passwordHash, totpSecretEnc, totpSecretNonce, totpKeyVersion, true,
-                acceptedStep, sessionVersion, 0, null, createdAt, now);
+        return new AppUser(id, username, passwordHash, totpProvider, totpSecretEnc, totpSecretNonce, totpKeyVersion,
+                true, acceptedStep, sessionVersion, 0, null, createdAt, now);
     }
 
     public AppUser withTotpLastStep(long acceptedStep, Instant now) {
-        return new AppUser(id, username, passwordHash, totpSecretEnc, totpSecretNonce, totpKeyVersion, totpEnabled,
-                acceptedStep, sessionVersion, 0, null, createdAt, now);
+        return new AppUser(id, username, passwordHash, totpProvider, totpSecretEnc, totpSecretNonce, totpKeyVersion,
+                totpEnabled, acceptedStep, sessionVersion, 0, null, createdAt, now);
     }
 
     public AppUser withIncrementedSessionVersion(Instant now) {
-        return new AppUser(id, username, passwordHash, totpSecretEnc, totpSecretNonce, totpKeyVersion, totpEnabled,
-                totpLastStep, sessionVersion + 1, failedAttempts, lockedUntil, createdAt, now);
+        return new AppUser(id, username, passwordHash, totpProvider, totpSecretEnc, totpSecretNonce, totpKeyVersion,
+                totpEnabled, totpLastStep, sessionVersion + 1, failedAttempts, lockedUntil, createdAt, now);
     }
 
-    public AppUser withReencryptedTotpSecret(byte[] ciphertext, byte[] nonce, int keyVersion, Instant now) {
-        return new AppUser(id, username, passwordHash, ciphertext, nonce, keyVersion, totpEnabled, totpLastStep,
+    public AppUser withReencryptedTotpSecret(String provider, byte[] ciphertext, byte[] nonce, int keyVersion,
+            Instant now) {
+        return new AppUser(id, username, passwordHash, provider, ciphertext, nonce, keyVersion, totpEnabled, totpLastStep,
                 sessionVersion, failedAttempts, lockedUntil, createdAt, now);
     }
 }

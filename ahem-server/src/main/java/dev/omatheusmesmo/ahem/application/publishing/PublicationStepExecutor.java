@@ -18,6 +18,7 @@ import dev.omatheusmesmo.ahem.application.port.PublisherPort;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.PreparedRun;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.StepCommitOutcome;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
@@ -136,6 +137,10 @@ public class PublicationStepExecutor {
             return result;
         } catch (ImageTranscodingUnavailableException unavailable) {
             return new StepResult.NeedsAttention(unavailable.getMessage());
+        } catch (KeyProviderUnavailableException unavailable) {
+            LOG.warnf(unavailable, "Vault key provider unavailable during step %s for publication %s",
+                    inProgress.action(), publication.id());
+            return new StepResult.Retryable(unavailable.getMessage());
         } catch (RuntimeException failure) {
             LOG.warnf(failure, "Unexpected exception executing step %s for publication %s", inProgress.action(),
                     publication.id());

@@ -15,8 +15,9 @@ import jakarta.inject.Inject;
 import io.quarkus.runtime.StartupEvent;
 
 /**
- * The encryption keys of the vault, read from the configuration and checked once. A wrong key stops
- * the server at startup, with a message that never contains key material.
+ * The encryption keys of the {@code config} vault provider, read from the configuration and checked
+ * once. When {@code config} is the active provider, a wrong or missing active key stops the server
+ * at startup, with a message that never contains key material.
  */
 @ApplicationScoped
 public class VaultKeys {
@@ -28,25 +29,32 @@ public class VaultKeys {
 
     private final Map<Integer, SecretKey> keys;
     private final int activeVersion;
+    private final boolean requiredActive;
 
     @Inject
     public VaultKeys(VaultConfig config) {
-        this(configured(config), config.activeKeyVersion());
+        this(configured(config), config.activeKeyVersion(),
+                ConfigKeyProvider.PROVIDER_ID.equals(config.provider().strip()));
     }
 
     public VaultKeys(Map<String, String> encodedKeys, int activeVersion) {
+        this(encodedKeys, activeVersion, true);
+    }
+
+    private VaultKeys(Map<String, String> encodedKeys, int activeVersion, boolean requiredActive) {
         Map<Integer, SecretKey> parsed = new HashMap<>();
         encodedKeys.forEach((version, encoded) -> {
             if (encoded != null && !encoded.isBlank()) {
                 parsed.put(versionOf(version), keyOf(version, encoded.strip()));
             }
         });
-        if (!parsed.containsKey(activeVersion)) {
+        if (requiredActive && !parsed.containsKey(activeVersion)) {
             throw new IllegalStateException("ahem.vault.keys." + activeVersion + " is not set, and it is the active"
                     + " vault key (ahem.vault.active-key-version=" + activeVersion + ")." + HOW_TO_MAKE_ONE);
         }
         this.keys = Map.copyOf(parsed);
         this.activeVersion = activeVersion;
+        this.requiredActive = requiredActive;
     }
 
     private static Map<String, String> configured(VaultConfig config) {
@@ -56,6 +64,14 @@ public class VaultKeys {
     }
 
     void onStart(@Observes StartupEvent started) {
+    }
+
+    public boolean isConfigured() {
+        return !keys.isEmpty();
+    }
+
+    public boolean hasActiveKey() {
+        return keys.containsKey(activeVersion);
     }
 
     public int activeVersion() {
@@ -72,6 +88,10 @@ public class VaultKeys {
             throw new UnknownVaultKeyException(version);
         }
         return key;
+    }
+
+    boolean isRequiredActive() {
+        return requiredActive;
     }
 
     private static int versionOf(String version) {

@@ -1,0 +1,184 @@
+package dev.omatheusmesmo.ahem.application.vault;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
+import dev.omatheusmesmo.ahem.application.port.KeyProvider;
+import dev.omatheusmesmo.ahem.domain.CredentialKind;
+import dev.omatheusmesmo.ahem.domain.Secret;
+
+class VaultMigrationUnitTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-21T12:00:00Z");
+    private static final String KEY_1 = base64Key(1);
+
+    @Test
+    void crossProviderMigrationCanBeInterruptedAndResumedIdempotently() {
+        InMemoryCredentials rows = new InMemoryCredentials();
+        ConfigKeyProvider configProvider = new ConfigKeyProvider(new VaultKeys(Map.of("1", KEY_1), 1));
+        EncryptedCredentialVault beforeVault = new EncryptedCredentialVault(rows, configProvider,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        List<UUID> accounts = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            UUID account = UUID.randomUUID();
+            accounts.add(account);
+            beforeVault.store(account, CredentialKind.ACCESS_TOKEN, Secret.of("token-" + i), null);
+        }
+        assertTrue(rows.all().stream().allMatch(row -> "config".equals(row.provider())));
+
+        FlakyRemoteProvider remote = new FlakyRemoteProvider(2);
+        KeyProviderRegistry registry = new KeyProviderRegistry(List.of(configProvider, remote), "vault-transit");
+        EncryptedCredentialVault afterVault = new EncryptedCredentialVault(rows, registry.active(), registry,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        VaultMigrationService migrationService = new VaultMigrationService(rows, afterVault, null, registry.active());
+
+        assertThrows(KeyProviderUnavailableException.class, () -> migrationService.migrate("config"));
+
+        long migratedSoFar = rows.all().stream().filter(row -> "vault-transit".equals(row.provider())).count();
+        long remainingSoFar = rows.all().stream().filter(row -> "config".equals(row.provider())).count();
+        assertEquals(2, migratedSoFar);
+        assertEquals(3, remainingSoFar);
+
+        remote.failAfterEncrypts = Integer.MAX_VALUE;
+        VaultMigration resumed = migrationService.migrate("config");
+        assertEquals("vault-transit", resumed.targetProvider());
+        assertEquals(1, resumed.targetKeyVersion());
+        assertEquals(3, resumed.credentialsMigrated());
+        assertEquals(0, resumed.remaining());
+        assertTrue(rows.all().stream().allMatch(row -> "vault-transit".equals(row.provider())));
+
+        VaultMigration idempotent = migrationService.migrate("config");
+        assertEquals(0, idempotent.credentialsMigrated());
+        assertEquals(0, idempotent.remaining());
+
+        EncryptedCredentialVault remoteOnlyVault = new EncryptedCredentialVault(rows, remote,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        for (int i = 0; i < accounts.size(); i++) {
+            assertEquals("token-" + i,
+                    remoteOnlyVault.read(accounts.get(i), CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+        }
+    }
+
+    private static String base64Key(int seed) {
+        byte[] material = new byte[32];
+        for (int i = 0; i < material.length; i++) {
+            material[i] = (byte) (seed * 29 + i * 7);
+        }
+        return Base64.getEncoder().encodeToString(material);
+    }
+
+    private static final class FlakyRemoteProvider implements KeyProvider {
+
+        private final Map<String, Stored> store = new LinkedHashMap<>();
+        int failAfterEncrypts;
+        private int encryptCount;
+
+        FlakyRemoteProvider(int failAfterEncrypts) {
+            this.failAfterEncrypts = failAfterEncrypts;
+        }
+
+        @Override
+        public String providerId() {
+            return "vault-transit";
+        }
+
+        @Override
+        public int activeVersion() {
+            return 1;
+        }
+
+        @Override
+        public Sealed encrypt(byte[] plaintext, byte[] aad) {
+            if (encryptCount >= failAfterEncrypts) {
+                throw new KeyProviderUnavailableException("vault-transit", "Simulated mid-migration Vault outage");
+            }
+            encryptCount++;
+            String token = "vault:v1:enc-" + encryptCount;
+            store.put(token, new Stored(plaintext.clone(), aad.clone()));
+            return new Sealed(token.getBytes(StandardCharsets.UTF_8), new byte[0], 1);
+        }
+
+        @Override
+        public byte[] decrypt(int keyVersion, byte[] ciphertext, byte[] nonce, byte[] aad) {
+            String token = new String(ciphertext, StandardCharsets.UTF_8);
+            Stored entry = store.get(token);
+            if (entry == null || !java.util.Arrays.equals(entry.aad(), aad)) {
+                throw new KeyProviderCryptoException("AAD or ciphertext mismatch");
+            }
+            return entry.plaintext().clone();
+        }
+
+        @Override
+        public HealthStatus healthCheck() {
+            return HealthStatus.up("vault-transit", 1);
+        }
+
+        private record Stored(byte[] plaintext, byte[] aad) {
+        }
+    }
+
+    private static final class InMemoryCredentials implements CredentialRepository {
+
+        private final Map<UUID, EncryptedCredential> rows = new LinkedHashMap<>();
+
+        @Override
+        public void save(EncryptedCredential credential) {
+            rows.put(credential.id(), credential);
+        }
+
+        @Override
+        public Optional<EncryptedCredential> find(UUID accountId, CredentialKind kind) {
+            return rows.values().stream()
+                    .filter(row -> row.accountId().equals(accountId) && row.kind() == kind)
+                    .findFirst();
+        }
+
+        @Override
+        public void deleteByAccount(UUID accountId) {
+            rows.values().removeIf(row -> row.accountId().equals(accountId));
+        }
+
+        @Override
+        public List<EncryptedCredential> findNotEncryptedWith(int keyVersion, int limit) {
+            return rows.values().stream().filter(row -> row.keyVersion() != keyVersion).limit(limit).toList();
+        }
+
+        @Override
+        public List<EncryptedCredential> findNotEncryptedWith(String provider, int keyVersion, int limit) {
+            return rows.values().stream()
+                    .filter(row -> !provider.equals(row.provider()) || row.keyVersion() != keyVersion)
+                    .limit(limit)
+                    .toList();
+        }
+
+        @Override
+        public List<EncryptedCredential> findByProvider(String provider, Integer excludeKeyVersion, int limit) {
+            return rows.values().stream()
+                    .filter(row -> provider.equals(row.provider())
+                            && (excludeKeyVersion == null || row.keyVersion() != excludeKeyVersion))
+                    .limit(limit)
+                    .toList();
+        }
+
+        List<EncryptedCredential> all() {
+            return new ArrayList<>(rows.values());
+        }
+    }
+}

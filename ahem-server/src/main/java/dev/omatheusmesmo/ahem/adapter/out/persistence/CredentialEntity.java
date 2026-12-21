@@ -27,6 +27,9 @@ public class CredentialEntity extends PanacheEntityBase {
     @Column(nullable = false, length = 32)
     public CredentialKind kind;
 
+    @Column(nullable = false, length = 32)
+    public String provider;
+
     @Column(nullable = false)
     public byte[] ciphertext;
 

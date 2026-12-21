@@ -1,7 +1,6 @@
 package dev.omatheusmesmo.ahem.application.security;
 
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -16,13 +15,16 @@ import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
+import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.port.PasswordHasher;
 import dev.omatheusmesmo.ahem.application.port.RecoveryCodeRepository;
-import dev.omatheusmesmo.ahem.application.vault.AesGcmCipher;
-import dev.omatheusmesmo.ahem.application.vault.VaultKeys;
+import dev.omatheusmesmo.ahem.application.vault.ConfigKeyProvider;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.RecoveryCode;
 
@@ -36,7 +38,8 @@ public class AppUserService {
     private final AppUserRepository users;
     private final RecoveryCodeRepository recoveryCodes;
     private final PasswordHasher hasher;
-    private final VaultKeys vaultKeys;
+    private final KeyProvider keyProvider;
+    private final KeyProviderLookup keyProviderLookup;
     private final WebSecurityConfig config;
     private final AuditService audit;
     private final Clock clock;
@@ -47,14 +50,16 @@ public class AppUserService {
             AppUserRepository users,
             RecoveryCodeRepository recoveryCodes,
             PasswordHasher hasher,
-            VaultKeys vaultKeys,
+            KeyProvider keyProvider,
+            KeyProviderLookup keyProviderLookup,
             WebSecurityConfig config,
             AuditService audit,
             Clock clock) {
         this.users = users;
         this.recoveryCodes = recoveryCodes;
         this.hasher = hasher;
-        this.vaultKeys = vaultKeys;
+        this.keyProvider = keyProvider;
+        this.keyProviderLookup = keyProviderLookup;
         this.config = config;
         this.audit = audit;
         this.clock = clock;
@@ -80,8 +85,8 @@ public class AppUserService {
         }
         Instant now = clock.instant();
         String effectiveUser = username == null || username.isBlank() ? "admin" : username.strip();
-        users.save(new AppUser(UUID.randomUUID(), effectiveUser, trimmedHash, null, null, null, false, null, 1, 0, null,
-                now, now));
+        users.save(new AppUser(UUID.randomUUID(), effectiveUser, trimmedHash, null, null, null, null, false, null, 1,
+                0, null, now, now));
         return true;
     }
 
@@ -142,14 +147,14 @@ public class AppUserService {
                 .orElseThrow(() -> new IllegalStateException("Unknown user: " + userId));
         byte[] secret = TotpCodec.generateSecret(random);
         try {
-            AesGcmCipher.Sealed sealed = AesGcmCipher.encrypt(vaultKeys.active(), secret, aad(user.id()), random);
-            users.save(user.withPendingTotpSecret(sealed.ciphertext(), sealed.nonce(), vaultKeys.activeVersion(),
-                    clock.instant()));
+            KeyProvider.Sealed sealed = keyProvider.encrypt(secret, aad(user.id()));
+            users.save(user.withPendingTotpSecret(keyProvider.providerId(), sealed.ciphertext(), sealed.nonce(),
+                    sealed.keyVersion(), clock.instant()));
             String base32 = TotpCodec.encodeBase32(secret);
             String uri = TotpCodec.otpauthUri(config.totp().issuer(), user.username(), base32);
             String svg = QrSvgGenerator.toSvg(uri);
             return new TotpEnrolment(base32, uri, svg);
-        } catch (GeneralSecurityException failure) {
+        } catch (KeyProviderCryptoException failure) {
             throw new IllegalStateException("Failed to encrypt TOTP secret", failure);
         } finally {
             Arrays.fill(secret, (byte) 0);
@@ -277,26 +282,73 @@ public class AppUserService {
 
     @Transactional
     public int reencryptTotpSecrets() {
-        int activeVersion = vaultKeys.activeVersion();
+        String activeProvider = keyProvider.providerId();
+        int activeVersion = keyProvider.activeVersion();
         int count = 0;
         Instant now = clock.instant();
         for (AppUser user : users.findAll()) {
-            if (user.totpSecretEnc() != null && user.totpKeyVersion() != null
-                    && user.totpKeyVersion() != activeVersion) {
-                byte[] secret = decryptTotpSecret(user);
-                try {
-                    AesGcmCipher.Sealed sealed = AesGcmCipher.encrypt(vaultKeys.active(), secret, aad(user.id()),
-                            random);
-                    users.save(user.withReencryptedTotpSecret(sealed.ciphertext(), sealed.nonce(), activeVersion, now));
-                    count++;
-                } catch (GeneralSecurityException failure) {
-                    throw new IllegalStateException("Failed to re-encrypt TOTP secret for user " + user.id(), failure);
-                } finally {
-                    Arrays.fill(secret, (byte) 0);
-                }
+            if (needsMigration(user, null, activeProvider, activeVersion)) {
+                reencryptOneTotpSecret(user, now);
+                count++;
             }
         }
         return count;
+    }
+
+    public int migrateTotpSecrets(String sourceProvider) {
+        String activeProvider = keyProvider.providerId();
+        int activeVersion = keyProvider.activeVersion();
+        int count = 0;
+        for (AppUser user : users.findAll()) {
+            if (needsMigration(user, sourceProvider, activeProvider, activeVersion)) {
+                migrateOneTotpSecret(user);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public long countTotpSecretsNeedingMigration(String sourceProvider) {
+        String activeProvider = keyProvider.providerId();
+        int activeVersion = keyProvider.activeVersion();
+        return users.findAll().stream()
+                .filter(user -> needsMigration(user, sourceProvider, activeProvider, activeVersion))
+                .count();
+    }
+
+    @Transactional(TxType.REQUIRES_NEW)
+    void migrateOneTotpSecret(AppUser user) {
+        reencryptOneTotpSecret(user, clock.instant());
+    }
+
+    private void reencryptOneTotpSecret(AppUser user, Instant now) {
+        byte[] secret = decryptTotpSecret(user);
+        try {
+            KeyProvider.Sealed sealed = keyProvider.encrypt(secret, aad(user.id()));
+            users.save(user.withReencryptedTotpSecret(keyProvider.providerId(), sealed.ciphertext(), sealed.nonce(),
+                    sealed.keyVersion(), now));
+        } catch (KeyProviderCryptoException failure) {
+            throw new IllegalStateException("Failed to re-encrypt TOTP secret for user " + user.id(), failure);
+        } finally {
+            Arrays.fill(secret, (byte) 0);
+        }
+    }
+
+    private static boolean needsMigration(AppUser user, String sourceProvider, String targetProvider,
+            int targetKeyVersion) {
+        if (user.totpSecretEnc() == null || user.totpKeyVersion() == null) {
+            return false;
+        }
+        String currentProvider = user.totpProvider() == null || user.totpProvider().isBlank()
+                ? ConfigKeyProvider.PROVIDER_ID
+                : user.totpProvider();
+        if (sourceProvider != null && !sourceProvider.isBlank()) {
+            if (!sourceProvider.equals(currentProvider)) {
+                return false;
+            }
+            return !targetProvider.equals(currentProvider) || user.totpKeyVersion() != targetKeyVersion;
+        }
+        return !targetProvider.equals(currentProvider) || user.totpKeyVersion() != targetKeyVersion;
     }
 
     private void recordFailure(AppUser user, Instant now, String action, String target, String clientAddress) {
@@ -326,10 +378,14 @@ public class AppUserService {
     }
 
     private byte[] decryptTotpSecret(AppUser user) {
+        String providerId = user.totpProvider() == null || user.totpProvider().isBlank()
+                ? ConfigKeyProvider.PROVIDER_ID
+                : user.totpProvider();
+        KeyProvider provider = keyProviderLookup.require(providerId);
+        byte[] nonce = user.totpSecretNonce() != null ? user.totpSecretNonce() : new byte[0];
         try {
-            return AesGcmCipher.decrypt(vaultKeys.key(user.totpKeyVersion()), user.totpSecretEnc(),
-                    user.totpSecretNonce(), aad(user.id()));
-        } catch (GeneralSecurityException failure) {
+            return provider.decrypt(user.totpKeyVersion(), user.totpSecretEnc(), nonce, aad(user.id()));
+        } catch (KeyProviderCryptoException failure) {
             throw new IllegalStateException("Failed to decrypt TOTP secret", failure);
         }
     }

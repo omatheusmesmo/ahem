@@ -23,6 +23,9 @@ public class AppUserEntity extends PanacheEntityBase {
     @Column(name = "password_hash", nullable = false, length = 255)
     public String passwordHash;
 
+    @Column(name = "totp_provider", length = 32)
+    public String totpProvider;
+
     @Column(name = "totp_secret_enc")
     public byte[] totpSecretEnc;
 

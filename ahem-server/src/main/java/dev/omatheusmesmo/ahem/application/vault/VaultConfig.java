@@ -10,6 +10,13 @@ import io.smallrye.config.WithDefault;
 public interface VaultConfig {
 
     /**
+     * Active key provider identifier: {@code config} (default, built into {@code ahem-server}) or
+     * {@code vault-transit} (optional module enabled with {@code -Pvault-transit}).
+     */
+    @WithDefault("config")
+    String provider();
+
+    /**
      * Encryption keys by version: {@code ahem.vault.keys.1}, {@code ahem.vault.keys.2} and so on, or
      * the environment variables {@code AHEM_VAULT_KEYS_1}, {@code AHEM_VAULT_KEYS_2}. Each is 32
      * random bytes in base64. A version number is never reused for another key. A version set to an

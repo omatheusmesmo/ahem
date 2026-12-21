@@ -21,6 +21,7 @@
     <modules>
         <module>ahem-api</module>
         <module>ahem-kit</module>
+        <module>ahem-vault-spi</module>
         <module>ahem-server</module>
         <module>ahem-cli</module>
         <module>ahem-mcp</module>
@@ -79,6 +80,16 @@
             <dependency>
                 <groupId>dev.omatheusmesmo</groupId>
                 <artifactId>ahem-kit</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.omatheusmesmo</groupId>
+                <artifactId>ahem-vault-spi</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.omatheusmesmo</groupId>
+                <artifactId>ahem-vault-transit</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -299,6 +310,12 @@
                     </plugin>
                 </plugins>
             </build>
+        </profile>
+        <profile>
+            <id>vault-transit</id>
+            <modules>
+                <module>ahem-vault-transit</module>
+            </modules>
         </profile>
     </profiles>
 </project>

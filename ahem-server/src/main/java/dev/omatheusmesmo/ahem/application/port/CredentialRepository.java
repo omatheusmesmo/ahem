@@ -22,4 +22,29 @@ public interface CredentialRepository {
      * At most {@code limit} credentials stored under a key other than {@code keyVersion}.
      */
     List<EncryptedCredential> findNotEncryptedWith(int keyVersion, int limit);
+
+    /**
+     * At most {@code limit} credentials not stored under {@code provider} and {@code keyVersion}.
+     */
+    default List<EncryptedCredential> findNotEncryptedWith(String provider, int keyVersion, int limit) {
+        return findNotEncryptedWith(keyVersion, limit);
+    }
+
+    /**
+     * At most {@code limit} credentials stored under {@code provider} (and optionally excluding
+     * {@code excludeKeyVersion} when migrating within the same provider).
+     */
+    default List<EncryptedCredential> findByProvider(String provider, Integer excludeKeyVersion, int limit) {
+        return findNotEncryptedWith(excludeKeyVersion != null ? excludeKeyVersion : -1, limit).stream()
+                .filter(row -> provider.equals(row.provider()))
+                .toList();
+    }
+
+    default long countNotEncryptedWith(String provider, int keyVersion) {
+        return findNotEncryptedWith(provider, keyVersion, Integer.MAX_VALUE).size();
+    }
+
+    default long countByProvider(String provider, Integer excludeKeyVersion) {
+        return findByProvider(provider, excludeKeyVersion, Integer.MAX_VALUE).size();
+    }
 }

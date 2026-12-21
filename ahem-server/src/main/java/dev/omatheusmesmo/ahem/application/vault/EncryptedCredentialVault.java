@@ -1,8 +1,6 @@
 package dev.omatheusmesmo.ahem.application.vault;
 
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
@@ -11,17 +9,21 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
+import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Secret;
 
 /**
- * Encrypts each credential with AES-256-GCM under the active key. The account id and the kind are
- * authenticated with it, so a ciphertext copied to another row does not decrypt there.
+ * Encrypts each credential through the active {@link KeyProvider}. The account id and the kind are
+ * authenticated with it as associated data, so a ciphertext copied to another row does not decrypt
+ * there.
  */
 @ApplicationScoped
 public class EncryptedCredentialVault implements CredentialVault {
@@ -29,15 +31,24 @@ public class EncryptedCredentialVault implements CredentialVault {
     private static final int ROTATION_BATCH = 100;
 
     private final CredentialRepository credentials;
-    private final VaultKeys keys;
+    private final KeyProvider keyProvider;
+    private final KeyProviderLookup lookup;
     private final Clock clock;
-    private final SecureRandom random;
 
-    public EncryptedCredentialVault(CredentialRepository credentials, VaultKeys keys, Clock clock) {
+    @Inject
+    public EncryptedCredentialVault(
+            CredentialRepository credentials,
+            KeyProvider keyProvider,
+            KeyProviderLookup lookup,
+            Clock clock) {
         this.credentials = credentials;
-        this.keys = keys;
+        this.keyProvider = keyProvider;
+        this.lookup = lookup;
         this.clock = clock;
-        this.random = new SecureRandom();
+    }
+
+    public EncryptedCredentialVault(CredentialRepository credentials, KeyProvider keyProvider, Clock clock) {
+        this(credentials, keyProvider, KeyProviderLookup.single(keyProvider), clock);
     }
 
     @Override
@@ -78,10 +89,11 @@ public class EncryptedCredentialVault implements CredentialVault {
     @Override
     @Transactional
     public VaultRotation rotate() {
-        int active = keys.activeVersion();
+        int active = keyProvider.rotateKey();
+        String activeProvider = keyProvider.providerId();
         Instant now = clock.instant();
         int reencrypted = 0;
-        List<EncryptedCredential> stale = credentials.findNotEncryptedWith(active, ROTATION_BATCH);
+        List<EncryptedCredential> stale = credentials.findNotEncryptedWith(activeProvider, active, ROTATION_BATCH);
         while (!stale.isEmpty()) {
             for (EncryptedCredential stored : stale) {
                 byte[] plaintext = open(stored);
@@ -93,28 +105,40 @@ public class EncryptedCredentialVault implements CredentialVault {
                 }
                 reencrypted++;
             }
-            stale = credentials.findNotEncryptedWith(active, ROTATION_BATCH);
+            stale = credentials.findNotEncryptedWith(activeProvider, active, ROTATION_BATCH);
         }
         return new VaultRotation(active, reencrypted);
+    }
+
+    @Transactional(TxType.REQUIRES_NEW)
+    public void migrateOne(EncryptedCredential stored) {
+        Instant now = clock.instant();
+        byte[] plaintext = open(stored);
+        try {
+            credentials.save(seal(stored.id(), stored.accountId(), stored.kind(), plaintext,
+                    stored.expiresAt(), stored.createdAt(), now));
+        } finally {
+            Arrays.fill(plaintext, (byte) 0);
+        }
     }
 
     private EncryptedCredential seal(UUID id, UUID accountId, CredentialKind kind, byte[] plaintext,
             Instant expiresAt, Instant createdAt, Instant now) {
         try {
-            AesGcmCipher.Sealed sealed = AesGcmCipher.encrypt(keys.active(), plaintext,
-                    associatedData(accountId, kind), random);
-            return new EncryptedCredential(id, accountId, kind, sealed.ciphertext(), sealed.nonce(),
-                    keys.activeVersion(), expiresAt, createdAt, now);
-        } catch (GeneralSecurityException failure) {
+            KeyProvider.Sealed sealed = keyProvider.encrypt(plaintext, associatedData(accountId, kind));
+            return new EncryptedCredential(id, accountId, kind, keyProvider.providerId(), sealed.ciphertext(),
+                    sealed.nonce(), sealed.keyVersion(), expiresAt, createdAt, now);
+        } catch (KeyProviderCryptoException failure) {
             throw new IllegalStateException("The vault could not encrypt a credential", failure);
         }
     }
 
     private byte[] open(EncryptedCredential stored) {
+        KeyProvider provider = lookup.require(stored.provider());
         try {
-            return AesGcmCipher.decrypt(keys.key(stored.keyVersion()), stored.ciphertext(), stored.nonce(),
+            return provider.decrypt(stored.keyVersion(), stored.ciphertext(), stored.nonce(),
                     associatedData(stored.accountId(), stored.kind()));
-        } catch (GeneralSecurityException failure) {
+        } catch (KeyProviderCryptoException failure) {
             throw new CredentialDecryptionException(stored.accountId(), stored.kind(), stored.keyVersion(), failure);
         }
     }

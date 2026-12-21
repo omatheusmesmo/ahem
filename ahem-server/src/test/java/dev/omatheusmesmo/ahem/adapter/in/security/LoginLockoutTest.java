@@ -37,6 +37,9 @@ import io.restassured.specification.RequestSpecification;
  * Login lockout over HTTP. The methods form one ordered scenario because the admin account is the only user the HTTP API
  * reaches: it starts without TOTP, enrols it, and is then throttled, locked and unlocked step by step. The lock lasts five
  * seconds, so the scenario pauses after each lock.
+ * <p>
+ * Each request names its client address in the rightmost X-Forwarded-For value, which {@link LoginLockoutTestProfile}
+ * trusts as the value a proxy appends. The leftmost value is ignored, as it is in production.
  */
 @QuarkusTest
 @TestProfile(LoginLockoutTestProfile.class)
@@ -47,6 +50,7 @@ class LoginLockoutTest {
     private static final String SESSION_COOKIE = "ahem-session";
     private static final String CHALLENGE_COOKIE = "ahem-totp-challenge";
     private static final String FORWARDED_FOR = "X-Forwarded-For";
+    private static final String LEFTMOST_CLIENT_VALUE = "198.51.100.1";
     private static final String ADMIN = SecurityTestResource.ADMIN_USERNAME;
     private static final String PASSWORD = SecurityTestResource.ADMIN_PASSWORD;
     private static final String WRONG_PASSWORD = "not-the-password";
@@ -239,7 +243,7 @@ class LoginLockoutTest {
 
     private static ExtractableResponse<Response> postPassword(String address, String username, String password) {
         return given().redirects().follow(false)
-                .header(FORWARDED_FOR, address)
+                .header(FORWARDED_FOR, forwardedFor(address))
                 .formParam("j_username", username)
                 .formParam("j_password", password)
                 .when().post("/ui/j_security_check")
@@ -248,7 +252,7 @@ class LoginLockoutTest {
 
     private static ExtractableResponse<Response> postTotp(String challenge, String code) {
         return given().redirects().follow(false)
-                .header(FORWARDED_FOR, freshAddress())
+                .header(FORWARDED_FOR, forwardedFor(freshAddress()))
                 .cookie(CHALLENGE_COOKIE, challenge)
                 .formParam("code", code)
                 .when().post("/ui/login/totp")
@@ -284,6 +288,10 @@ class LoginLockoutTest {
         assertNull(response.cookie(SESSION_COOKIE));
         String challenge = response.cookie(CHALLENGE_COOKIE);
         assertTrue(challenge == null || challenge.isEmpty());
+    }
+
+    private static String forwardedFor(String appendedAddress) {
+        return LEFTMOST_CLIENT_VALUE + ", " + appendedAddress;
     }
 
     private static String freshAddress() {

@@ -26,7 +26,7 @@ Set it as `AHEM_PUBLIC_MEDIA_SIGNING_KEY`. Replacing the key drops every link th
 
 ## Cloudflare Tunnel
 
-`cloudflared` has an arm64 build, which matches the Orange Pi. Run the connector on the same machine as Ahem and match paths in order. A trailing rule that returns 404 keeps every other path off the tunnel:
+`cloudflared` has an arm64 build, which matches the Orange Pi. Run the connector on the same machine as Ahem and match paths in order. A trailing rule that returns 404 keeps every other path off the tunnel. The example below is the minimal public-prefix rule set. To also protect the owner UI with Cloudflare Access, and to run Ahem with no host port at all, follow [Hardened deployment](/docs/self-hosting/hardened-deployment/) instead:
 
 ```yaml
 ingress:

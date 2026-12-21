@@ -270,7 +270,8 @@ public class UiSecurityResource {
 
     private PendingEnrolment newPending(WebSessionInfo session) {
         byte[] secret = users.newTotpSecret();
-        return new PendingEnrolment(session.userId(), clock.instant().plus(ENROLMENT_TTL), secret);
+        return new PendingEnrolment(session.userId(), clock.instant().plus(ENROLMENT_TTL), secret,
+                session.sessionVersion());
     }
 
     private Optional<PendingEnrolment> currentPending(WebSessionInfo session) {
@@ -281,6 +282,7 @@ public class UiSecurityResource {
         Instant now = clock.instant();
         return codec.decodePendingEnrolment(cookie.getValue())
                 .filter(pending -> pending.userId().equals(session.userId()))
+                .filter(pending -> pending.sessionVersion() == session.sessionVersion())
                 .filter(pending -> pending.expiresAt().isAfter(now));
     }
 

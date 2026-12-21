@@ -109,21 +109,23 @@ public class WebSessionCodec {
     public String encodePendingEnrolment(PendingEnrolment enrolment) {
         String payload = enrolment.userId()
                 + "|" + enrolment.expiresAt().toEpochMilli()
-                + "|" + Base64.getUrlEncoder().withoutPadding().encodeToString(enrolment.secret());
+                + "|" + Base64.getUrlEncoder().withoutPadding().encodeToString(enrolment.secret())
+                + "|" + enrolment.sessionVersion();
         return seal(payload, ENROLMENT_AAD);
     }
 
     public Optional<PendingEnrolment> decodePendingEnrolment(String cookieValue) {
         return unseal(cookieValue, ENROLMENT_AAD).flatMap(payload -> {
             String[] parts = payload.split("\\|", -1);
-            if (parts.length != 3) {
+            if (parts.length != 4) {
                 return Optional.empty();
             }
             try {
                 UUID userId = UUID.fromString(parts[0]);
                 Instant expiresAt = Instant.ofEpochMilli(Long.parseLong(parts[1]));
                 byte[] secret = Base64.getUrlDecoder().decode(parts[2]);
-                return Optional.of(new PendingEnrolment(userId, expiresAt, secret));
+                int sessionVersion = Integer.parseInt(parts[3]);
+                return Optional.of(new PendingEnrolment(userId, expiresAt, secret, sessionVersion));
             } catch (RuntimeException invalid) {
                 return Optional.empty();
             }
@@ -260,6 +262,6 @@ public class WebSessionCodec {
     public record PendingChallenge(UUID challengeId, UUID userId, Instant expiresAt, String redirectTo) {
     }
 
-    public record PendingEnrolment(UUID userId, Instant expiresAt, byte[] secret) {
+    public record PendingEnrolment(UUID userId, Instant expiresAt, byte[] secret, int sessionVersion) {
     }
 }

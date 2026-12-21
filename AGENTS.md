@@ -42,9 +42,18 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 - Placeholder pages say "Coming with #N" and nothing else. No invented claims.
 - `README.md` at the repository root stays short and links to the site sections.
 
+## Supply chain and CI
+
+- Every `uses:` in `.github/workflows` is pinned to a full commit SHA with the version tag in a trailing comment (`# v7`). Every `actions/checkout` sets `persist-credentials: false`, except a job that pushes with the checkout token; that job carries a `zizmor: ignore[artipacked]` comment with its reason.
+- Scanner images in the workflow `env:` blocks (`GITLEAKS_IMAGE`, `ACTIONLINT_IMAGE`, `ZIZMOR_IMAGE`, `HADOLINT_IMAGE`, `TRIVY_IMAGE`) are pinned as `name:tag@sha256:digest`. Renovate updates them.
+- `.github/workflows/security.yml` gates: gitleaks over the full history (`.gitleaks.toml` holds the reviewed allowlists, and the job fails when it scans no commits), actionlint and zizmor over the workflows, hadolint over the Dockerfiles (`.hadolint.yaml`), `trivy config` over the Dockerfiles and deployment files, and a weekly Trivy scan of the published `latest` image. `publish-images.yml` scans each built image with Trivy before it is pushed. CodeQL runs through GitHub's default setup, not a workflow file.
+- Renovate owns dependency version updates (`renovate.json`, installed as the Mend Renovate GitHub App). Its branches are `chore/renovate-*` and are exempt from the one-issue-one-branch rule. The Quarkus platform is one group, `javaparser-core` is updated by hand to the BOM version, and the `docs/` site follows its own Quarkus version and is never bumped to the application's.
+- Never run Trivy's `vuln` scanner over the repository's `pom.xml` files (for example `trivy fs`) unless the local Maven cache is populated: it resolves POMs from Maven Central and gets the machine rate-limited. `trivy config` and `trivy image` are fine.
+- Vulnerability reports come in through GitHub private reporting, described in `SECURITY.md`.
+
 ## Workflow
 
-- One issue, one branch, one PR. Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<issue>-<slug>`.
+- One issue, one branch, one PR. Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<issue>-<slug>`. Renovate's `chore/renovate-*` branches are the exception.
 - The PR body contains `Closes #N`.
 - Conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), small and atomic.
 - No AI attribution in commits, branches or PRs: no `Co-Authored-By` trailer, no "Generated with" line, no session links.

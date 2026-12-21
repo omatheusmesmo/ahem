@@ -476,3 +476,229 @@ button[type="submit"]:not(.ui-header button) {
   color: var(--color-on-honey);
   font-weight: 600;
 }
+
+.ui-nav-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: var(--color-honey);
+  color: var(--color-on-honey);
+}
+
+.ui-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.ui-page-header .ui-title {
+  margin: 0;
+}
+
+button[type="submit"].ui-button-inline {
+  width: auto;
+  margin-top: 0;
+  padding: 0.45rem 0.85rem;
+}
+
+button[type="submit"].ui-button-secondary {
+  width: auto;
+  margin-top: 0;
+  padding: 0.4rem 0.75rem;
+  color: var(--color-ink);
+  background: var(--color-code-bg);
+  border: 1px solid var(--color-border);
+}
+
+.task-card {
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.task-card:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.task-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.task-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.task-meta {
+  margin: 0.15rem 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.inline-action-form {
+  display: inline;
+  margin: 0;
+}
+
+.task-metrics-details,
+.metrics-edit-details {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--color-paper);
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) / 2);
+}
+
+.task-metrics-details summary,
+.metrics-edit-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.metrics-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.metrics-form-grid label {
+  margin: 0;
+}
+
+.agenda-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.agenda-item {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.agenda-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.agenda-item.is-done {
+  opacity: 0.8;
+}
+
+.agenda-check,
+.agenda-time {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  margin-right: 0.4rem;
+}
+
+.agenda-status {
+  display: inline-block;
+  margin: 0 0.4rem;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.8125rem;
+  background: var(--color-code-bg);
+  border-radius: calc(var(--radius) / 2);
+}
+
+.agenda-subtasks {
+  list-style: none;
+  margin: 0.4rem 0 0 1.5rem;
+  padding: 0;
+  font-size: 0.9375rem;
+}
+
+.comparison-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+
+.comparison-card {
+  padding: 0.75rem 1rem;
+  background: var(--color-paper);
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) / 2);
+}
+
+.comparison-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.comparison-dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.comparison-dl div {
+  display: contents;
+}
+
+.comparison-dl dt {
+  color: var(--color-muted);
+}
+
+.comparison-dl dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  text-align: right;
+}
+
+.metrics-disclosure {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.metrics-chart-wrap {
+  overflow-x: auto;
+}
+
+.metrics-chart {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.ui-table-scroll {
+  overflow-x: auto;
+}
+
+.ui-badge-manual {
+  display: inline-block;
+  margin-left: 0.3rem;
+  padding: 0.05rem 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: var(--color-code-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-ink);
+}
+
+.metrics-actions-cell {
+  min-width: 12rem;
+}

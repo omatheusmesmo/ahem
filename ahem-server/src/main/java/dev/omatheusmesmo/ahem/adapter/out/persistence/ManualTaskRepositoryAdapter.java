@@ -130,6 +130,12 @@ class ManualTaskRepositoryAdapter implements ManualTaskRepository {
                 .toList();
     }
 
+    @Override
+    @Transactional
+    public long countOpen() {
+        return tasks.count("status", ManualTaskStatus.OPEN);
+    }
+
     private static ManualTask toDomain(ManualTaskEntity entity) {
         return new ManualTask(entity.id, entity.publicationId, entity.kind, entity.title, entity.instructions,
                 entity.link, entity.status, entity.createdAt, entity.completedAt);

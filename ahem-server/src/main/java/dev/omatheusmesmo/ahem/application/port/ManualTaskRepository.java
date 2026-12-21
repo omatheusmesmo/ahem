@@ -22,4 +22,6 @@ public interface ManualTaskRepository {
     List<ManualTask> list(ManualTaskStatus status, String seriesSlug, PageRequest page);
 
     List<ManualTask> findOpenByPublicationIds(Collection<UUID> publicationIds);
+
+    long countOpen();
 }

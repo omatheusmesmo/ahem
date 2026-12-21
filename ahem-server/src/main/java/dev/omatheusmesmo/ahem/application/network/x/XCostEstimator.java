@@ -30,6 +30,19 @@ public class XCostEstimator {
         return pricing.price().postRead();
     }
 
+    public BigDecimal readPrice() {
+        return pricing.price().read();
+    }
+
+    public BigDecimal estimateRead(int tweetCount) {
+        if (tweetCount <= 0) {
+            return BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
+        }
+        return pricing.price().read()
+                .multiply(BigDecimal.valueOf(tweetCount))
+                .setScale(6, RoundingMode.HALF_UP);
+    }
+
     private BigDecimal priceForItem(String text) {
         return XTextLength.containsUrl(text) ? pricing.price().postWithUrl() : pricing.price().post();
     }

@@ -33,6 +33,8 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 @Priority(0)
 public class YouTubeOAuthProvider implements OAuthProviderPort {
 
+    public static final String ANALYTICS_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly";
+
     static final String INVALID_GRANT_HINT = "Google OAuth refresh failed with invalid_grant. "
             + "Common causes: the OAuth consent screen is in Testing status (7 day refresh token expiry), "
             + "access was revoked in Google Security settings, or the refresh token was unused for 6 months. "
@@ -76,7 +78,7 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
                 + "&client_id=" + encode(credentials.clientId())
                 + "&redirect_uri=" + encode(redirectUri.toString())
                 + "&state=" + encode(state)
-                + "&scope=" + encode(youtubeConfig.scopes())
+                + "&scope=" + encode(requestedScopes())
                 + "&access_type=offline"
                 + "&prompt=consent"
                 + "&code_challenge=" + encode(pkceChallenge)
@@ -168,7 +170,21 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
         Secret refreshSecret = response.refreshToken() == null || response.refreshToken().isBlank()
                 ? null
                 : Secret.of(response.refreshToken());
-        return new OAuthTokens(Secret.of(response.accessToken()), accessExpiry, refreshSecret, null);
+        return new OAuthTokens(Secret.of(response.accessToken()), accessExpiry, refreshSecret, null, response.scope());
+    }
+
+    String requestedScopes() {
+        String configured = youtubeConfig.scopes() == null ? "" : youtubeConfig.scopes().trim();
+        if (!youtubeConfig.analyticsEnabled()) {
+            return configured;
+        }
+        String[] tokens = configured.isEmpty() ? new String[0] : configured.split("[\\s,]+");
+        for (String token : tokens) {
+            if (ANALYTICS_SCOPE.equals(token)) {
+                return configured;
+            }
+        }
+        return configured.isEmpty() ? ANALYTICS_SCOPE : configured + " " + ANALYTICS_SCOPE;
     }
 
     private static String resolveHandle(String customUrl, String title, String channelId) {

@@ -19,9 +19,13 @@ public interface MetricsPort {
 
     sealed interface CollectResult permits CollectResult.Collected, CollectResult.Unavailable, CollectResult.Retryable {
 
-        record Collected(MetricValues values) implements CollectResult {
+        record Collected(MetricValues values, String note) implements CollectResult {
             public Collected {
                 Objects.requireNonNull(values, "values");
+            }
+
+            public Collected(MetricValues values) {
+                this(values, null);
             }
         }
 

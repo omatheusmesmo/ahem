@@ -12,13 +12,22 @@ public record OAuthTokens(
         Secret accessToken,
         Instant accessTokenExpiresAt,
         Secret refreshToken,
-        Instant refreshTokenExpiresAt) {
+        Instant refreshTokenExpiresAt,
+        String grantedScopes) {
 
     public OAuthTokens {
         Objects.requireNonNull(accessToken, "accessToken");
     }
 
+    public OAuthTokens(
+            Secret accessToken,
+            Instant accessTokenExpiresAt,
+            Secret refreshToken,
+            Instant refreshTokenExpiresAt) {
+        this(accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, null);
+    }
+
     public OAuthTokens(Secret accessToken, Instant accessTokenExpiresAt) {
-        this(accessToken, accessTokenExpiresAt, null, null);
+        this(accessToken, accessTokenExpiresAt, null, null, null);
     }
 }

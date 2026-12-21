@@ -23,5 +23,8 @@ public interface XNetworkPricingConfig {
 
         @WithDefault("0.001")
         BigDecimal postRead();
+
+        @WithDefault("0.005")
+        BigDecimal read();
     }
 }

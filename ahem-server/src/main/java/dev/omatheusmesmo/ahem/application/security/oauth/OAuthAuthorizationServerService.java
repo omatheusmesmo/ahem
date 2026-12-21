@@ -76,7 +76,7 @@ public class OAuthAuthorizationServerService {
                 base,
                 base + "/oauth/authorize",
                 base + "/oauth/token",
-                base + "/oauth/register",
+                serverConfig.registrationEnabled() ? base + "/oauth/register" : null,
                 base + "/oauth/revoke",
                 List.of(RESPONSE_TYPE_CODE),
                 List.of(GRANT_TYPE_AUTHORIZATION_CODE, GRANT_TYPE_REFRESH_TOKEN),
@@ -87,6 +87,9 @@ public class OAuthAuthorizationServerService {
 
     @Transactional
     public OAuthClient registerClient(String clientName, List<String> redirectUris, String tokenEndpointAuthMethod) {
+        if (!serverConfig.registrationEnabled()) {
+            throw new OAuthProtocolException(403, "access_denied", "Dynamic client registration is disabled");
+        }
         String method = tokenEndpointAuthMethod == null || tokenEndpointAuthMethod.isBlank()
                 ? AUTH_METHOD_NONE
                 : tokenEndpointAuthMethod.trim();

@@ -19,6 +19,7 @@ import dev.omatheusmesmo.ahem.application.security.oauth.OAuthProtocolException;
 import dev.omatheusmesmo.ahem.application.security.oauth.RegistrationRateLimiter;
 import dev.omatheusmesmo.ahem.domain.OAuthClient;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.hyperfoil.tools.jjq.mapper.JqName;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.ext.web.RoutingContext;
@@ -31,33 +32,51 @@ public class OAuthServerResource {
 
     private final OAuthAuthorizationServerService service;
     private final RegistrationRateLimiter rateLimiter;
+    private final JqMapper json;
     private final RoutingContext routingContext;
 
     public OAuthServerResource(
             OAuthAuthorizationServerService service,
             RegistrationRateLimiter rateLimiter,
+            JqMapper json,
             RoutingContext routingContext) {
         this.service = service;
         this.rateLimiter = rateLimiter;
+        this.json = json;
         this.routingContext = routingContext;
     }
 
     @GET
     @Path(".well-known/oauth-authorization-server")
     @Produces(MediaType.APPLICATION_JSON)
-    public RestResponse<AuthorizationServerMetadata> metadata() {
+    public RestResponse<String> metadata() {
         ServerMetadata meta = service.metadata();
-        return RestResponse.ok(new AuthorizationServerMetadata(
-                meta.issuer(),
-                meta.authorizationEndpoint(),
-                meta.tokenEndpoint(),
-                meta.registrationEndpoint(),
-                meta.revocationEndpoint(),
-                meta.responseTypesSupported(),
-                meta.grantTypesSupported(),
-                meta.codeChallengeMethodsSupported(),
-                meta.tokenEndpointAuthMethodsSupported(),
-                meta.scopesSupported()));
+        String body;
+        if (meta.registrationEndpoint() == null) {
+            body = json.toJson(new AuthorizationServerMetadataWithoutRegistration(
+                    meta.issuer(),
+                    meta.authorizationEndpoint(),
+                    meta.tokenEndpoint(),
+                    meta.revocationEndpoint(),
+                    meta.responseTypesSupported(),
+                    meta.grantTypesSupported(),
+                    meta.codeChallengeMethodsSupported(),
+                    meta.tokenEndpointAuthMethodsSupported(),
+                    meta.scopesSupported()));
+        } else {
+            body = json.toJson(new AuthorizationServerMetadata(
+                    meta.issuer(),
+                    meta.authorizationEndpoint(),
+                    meta.tokenEndpoint(),
+                    meta.registrationEndpoint(),
+                    meta.revocationEndpoint(),
+                    meta.responseTypesSupported(),
+                    meta.grantTypesSupported(),
+                    meta.codeChallengeMethodsSupported(),
+                    meta.tokenEndpointAuthMethodsSupported(),
+                    meta.scopesSupported()));
+        }
+        return RestResponse.ok(body);
     }
 
     @POST
@@ -142,6 +161,20 @@ public class OAuthServerResource {
             @JqName("authorization_endpoint") String authorizationEndpoint,
             @JqName("token_endpoint") String tokenEndpoint,
             @JqName("registration_endpoint") String registrationEndpoint,
+            @JqName("revocation_endpoint") String revocationEndpoint,
+            @JqName("response_types_supported") List<String> responseTypesSupported,
+            @JqName("grant_types_supported") List<String> grantTypesSupported,
+            @JqName("code_challenge_methods_supported") List<String> codeChallengeMethodsSupported,
+            @JqName("token_endpoint_auth_methods_supported") List<String> tokenEndpointAuthMethodsSupported,
+            @JqName("scopes_supported") List<String> scopesSupported) {
+    }
+
+    @JqMapped
+    @RegisterForReflection
+    public record AuthorizationServerMetadataWithoutRegistration(
+            String issuer,
+            @JqName("authorization_endpoint") String authorizationEndpoint,
+            @JqName("token_endpoint") String tokenEndpoint,
             @JqName("revocation_endpoint") String revocationEndpoint,
             @JqName("response_types_supported") List<String> responseTypesSupported,
             @JqName("grant_types_supported") List<String> grantTypesSupported,

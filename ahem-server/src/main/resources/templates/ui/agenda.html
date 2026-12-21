@@ -1,0 +1,68 @@
+{#include ui/layout title='Agenda' active=active flash=flash}
+<div class="ui-page-header">
+  <h1 class="ui-title">Agenda</h1>
+  {#if page.seriesSlug}
+  <a class="ui-button" href="/ui/agenda/markdown?series={page.seriesSlug}&amp;lang={page.lang}">Download Markdown</a>
+  {/if}
+</div>
+
+<form method="get" action="/ui/agenda" class="ui-filters">
+  <label>Series
+    <select name="series">
+      {#for s in page.seriesOptions}
+      <option value="{s.slug}" {#if s.slug == page.seriesSlug}selected{/if}>{s.title}</option>
+      {/for}
+    </select>
+  </label>
+  <label>Language
+    <select name="lang">
+      <option value="pt" {#if page.lang == 'pt'}selected{/if}>Português (pt)</option>
+      <option value="en" {#if page.lang == 'en'}selected{/if}>English (en)</option>
+    </select>
+  </label>
+  <button type="submit" class="ui-button-inline">Apply</button>
+</form>
+
+{#if page.seriesSlug}
+<p class="ui-muted">{page.seriesTitle} · Times shown in {page.zoneId}</p>
+{/if}
+
+{#if page.days.isEmpty()}
+<section class="ui-panel">
+  <p class="ui-muted">{page.emptyMessage}</p>
+</section>
+{#else}
+{#for day in page.days}
+<section class="ui-panel" data-agenda-day="{day.date}">
+  <h2>{day.heading}</h2>
+  <ul class="agenda-list">
+    {#for pub in day.publications}
+    <li class="agenda-item {#if pub.published}is-done{/if}">
+      <span class="agenda-check" aria-hidden="true">{#if pub.published}[x]{#else}[ ]{/if}</span>
+      <span class="agenda-time">{pub.localTime}</span>
+      <strong>{pub.networkLabel}</strong>
+      <span class="ui-muted">{pub.formatName}</span>
+      {#if pub.postTitle}<span>{pub.postTitle}</span>{/if}
+      <span class="agenda-status">{pub.statusLabel}</span>
+      <a href="/ui/publication?id={pub.id}">Details</a>
+      {#if pub.permalink}
+      <a href="{pub.permalink}" target="_blank" rel="noopener noreferrer">Permalink</a>
+      {/if}
+      {#if !pub.openTasks.isEmpty()}
+      <ul class="agenda-subtasks">
+        {#for task in pub.openTasks}
+        <li>
+          <span class="agenda-check" aria-hidden="true">[ ]</span>
+          <strong>{task.title}</strong>{#if task.instructions}: {task.instructions}{/if}
+          {#if task.link} (<a href="{task.link}" target="_blank" rel="noopener noreferrer">Link</a>){/if}
+        </li>
+        {/for}
+      </ul>
+      {/if}
+    </li>
+    {/for}
+  </ul>
+</section>
+{/for}
+{/if}
+{/include}

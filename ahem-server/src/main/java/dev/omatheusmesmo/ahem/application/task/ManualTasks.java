@@ -87,6 +87,14 @@ public class ManualTasks {
         return tasks.findOpenByPublicationIds(publicationIds);
     }
 
+    public long countOpen() {
+        return tasks.countOpen();
+    }
+
+    public ManualTask getById(UUID id) {
+        return requireTask(id);
+    }
+
     private ManualTask requireTask(UUID id) {
         return tasks.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no manual task " + id));

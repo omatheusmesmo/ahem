@@ -1,0 +1,161 @@
+{#include ui/layout title='Metrics' active=active flash=flash}
+<div class="ui-page-header">
+  <h1 class="ui-title">Metrics</h1>
+  {#if page.seriesSlug}
+  <a class="ui-button" href="/ui/metrics/csv?series={page.seriesSlug}">Download CSV</a>
+  {/if}
+</div>
+
+{#if error}
+<p class="ui-alert" role="alert">{error}</p>
+{/if}
+
+<form method="get" action="/ui/metrics" class="ui-filters">
+  <label>Series
+    <select name="series">
+      {#for s in page.seriesOptions}
+      <option value="{s.slug}" {#if s.slug == page.seriesSlug}selected{/if}>{s.title}</option>
+      {/for}
+    </select>
+  </label>
+  <label>Compare by
+    <select name="groupBy">
+      <option value="linkedin_format" {#if page.groupBy == 'linkedin_format'}selected{/if}>LinkedIn format</option>
+      <option value="network" {#if page.groupBy == 'network'}selected{/if}>Network</option>
+      <option value="format" {#if page.groupBy == 'format'}selected{/if}>Format</option>
+    </select>
+  </label>
+  <button type="submit" class="ui-button-inline">Apply</button>
+</form>
+
+{#if page.seriesSlug}
+<p class="ui-muted">Checkpoint: {page.checkpointHours}h · Times shown in {page.zoneId}</p>
+{/if}
+
+<section class="ui-panel">
+  <h2>Group comparison (per 1,000 impressions)</h2>
+  {#if page.unequalGroupSizes}
+  <p class="ui-alert" role="alert" data-comparison-warning="true">{page.interpretationNote}</p>
+  {/if}
+  {#if page.comparisonGroups.isEmpty()}
+  <p class="ui-muted">No published metrics to compare yet.</p>
+  {#else}
+  <div class="comparison-grid">
+    {#for group in page.comparisonGroups}
+    <article class="comparison-card" data-comparison-group="{group.group}">
+      <h3>{group.group} <span class="ui-muted">(n={group.count})</span></h3>
+      <dl class="comparison-dl">
+        <div><dt>Saves / 1k</dt><dd>{group.avgSavesPer1000}</dd></div>
+        <div><dt>Likes / 1k</dt><dd>{group.avgLikesPer1000}</dd></div>
+        <div><dt>Comments / 1k</dt><dd>{group.avgCommentsPer1000}</dd></div>
+        <div><dt>Reposts / 1k</dt><dd>{group.avgRepostsPer1000}</dd></div>
+        <div><dt>Profile visits / 1k</dt><dd>{group.avgProfileVisitsPer1000}</dd></div>
+        <div><dt>Follows / 1k</dt><dd>{group.avgFollowsPer1000}</dd></div>
+        <div><dt>Link clicks / 1k</dt><dd>{group.avgLinkClicksPer1000}</dd></div>
+      </dl>
+    </article>
+    {/for}
+  </div>
+  {/if}
+  <p class="ui-muted metrics-disclosure">{page.derivedMetricsDisclosure}</p>
+</section>
+
+{#if page.chartSvg}
+<section class="ui-panel">
+  <h2>Impressions by post</h2>
+  <div class="metrics-chart-wrap">{page.chartSvg.raw}</div>
+</section>
+{/if}
+
+<section class="ui-panel">
+  <h2>Publication metrics</h2>
+  {#if page.rows.isEmpty()}
+  <p class="ui-muted">No published items for this series.</p>
+  {#else}
+  <div class="ui-table-scroll">
+    <table class="ui-table metrics-table">
+      <thead>
+        <tr>
+          <th>Post</th>
+          <th>Network</th>
+          <th>Format</th>
+          <th>Posted at</th>
+          <th>LinkedIn format</th>
+          <th>Impressions</th>
+          <th>Likes</th>
+          <th>Comments</th>
+          <th>Reposts</th>
+          <th>Saves</th>
+          <th>Profile visits</th>
+          <th>Follows</th>
+          <th>Link clicks</th>
+          <th>Video views</th>
+          <th>Avg watch (s)</th>
+          <th>Saves / 1k</th>
+          <th>Notes</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#for row in page.rows}
+        <tr data-publication-id="{row.publicationId}">
+          <td>
+            <a href="/ui/publication?id={row.publicationId}">{row.post}</a>
+            {#if row.manual}<span class="ui-badge-manual">manual</span>{/if}
+          </td>
+          <td>{row.network}</td>
+          <td>{row.format}</td>
+          <td>{row.postedAtLocal}</td>
+          <td>{row.linkedinFormat}</td>
+          <td>{row.impressions}</td>
+          <td>{row.likes}</td>
+          <td>{row.comments}</td>
+          <td>{row.reposts}</td>
+          <td>{row.saves}</td>
+          <td>{row.profileVisits}</td>
+          <td>{row.follows}</td>
+          <td>{row.linkClicks}</td>
+          <td>{row.videoViews}</td>
+          <td>{row.avgWatchSeconds}</td>
+          <td>{row.savesPer1000}</td>
+          <td>{row.notes}</td>
+          <td class="metrics-actions-cell">
+            <form method="post" action="/ui/metrics/{row.publicationId}/collect" class="inline-action-form">
+              <input type="hidden" name="csrf-token" value="{csrfToken}">
+              <input type="hidden" name="series" value="{page.seriesSlug}">
+              <input type="hidden" name="groupBy" value="{page.groupBy}">
+              <button type="submit" class="ui-button-secondary">Collect now</button>
+            </form>
+            <details class="metrics-edit-details">
+              <summary>Edit manual</summary>
+              <form method="post" action="/ui/metrics/{row.publicationId}/manual" class="metrics-inline-form">
+                <input type="hidden" name="csrf-token" value="{csrfToken}">
+                <input type="hidden" name="series" value="{page.seriesSlug}">
+                <input type="hidden" name="groupBy" value="{page.groupBy}">
+                <div class="metrics-form-grid">
+                  <label>Impressions <input type="number" min="0" step="1" name="impressions" value="{row.rawImpressions}"></label>
+                  <label>Likes <input type="number" min="0" step="1" name="likes" value="{row.rawLikes}"></label>
+                  <label>Comments <input type="number" min="0" step="1" name="comments" value="{row.rawComments}"></label>
+                  <label>Reposts <input type="number" min="0" step="1" name="reposts" value="{row.rawReposts}"></label>
+                  <label>Saves <input type="number" min="0" step="1" name="saves" value="{row.rawSaves}"></label>
+                  <label>Profile visits <input type="number" min="0" step="1" name="profileVisits" value="{row.rawProfileVisits}"></label>
+                  <label>Follows <input type="number" min="0" step="1" name="follows" value="{row.rawFollows}"></label>
+                  <label>Link clicks <input type="number" min="0" step="1" name="linkClicks" value="{row.rawLinkClicks}"></label>
+                  <label>Video views <input type="number" min="0" step="1" name="videoViews" value="{row.rawVideoViews}"></label>
+                  <label>Avg watch (s) <input type="number" min="0" step="0.01" name="avgWatchSeconds" value="{row.rawAvgWatchSeconds}"></label>
+                </div>
+                <label>Note <input type="text" name="note" maxlength="500" value="{row.rawNotes}"></label>
+                <div class="task-actions">
+                  <button type="submit" class="ui-button-inline">Save manual</button>
+                </div>
+              </form>
+            </details>
+          </td>
+        </tr>
+        {/for}
+      </tbody>
+    </table>
+  </div>
+  {/if}
+</section>
+{/include}

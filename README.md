@@ -141,7 +141,7 @@ Generic Streamable HTTP MCP client:
 ```
 - **Roles**: `reader`, `editor`, `approver`, `admin`, each including the ones before it. Give an agent an `editor` key: it can draft and schedule, and only an `approver` can approve or publish.
 - **OAuth clients**: the built-in authorization server at `/oauth/authorize` never preselects `approver`, requires a fresh web step-up for an `approver` grant, and names non-loopback redirect hosts. Turn public client registration off with `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false`.
-- **Web UI**: server-rendered Qute pages at `/ui/` (see [ADR 0003](docs/adr/0003-web-ui-qute.md)) for the admin user seeded from `AHEM_ADMIN_USERNAME` and `AHEM_ADMIN_PASSWORD_HASH` (Argon2id PHC hash) into `app_user` on first startup. Two-factor authentication (TOTP, RFC 6238) is required by default (`AHEM_SECURITY_TOTP_REQUIRED=true`), with 10 single-use recovery codes, lockout after repeated failures, step-up verification for sensitive actions (`X-Ahem-Totp` header on REST when TOTP is enrolled), "Sign out everywhere" session revocation, and an append-only audit log (`/ui/audit`, `GET /api/v1/admin/audit`, `ahem audit`). Secrets can also be supplied via `AHEM_*_FILE` environment variables (Docker secrets).
+- **Web UI**: server-rendered Qute pages at `/ui/` (see [ADR 0003](docs/adr/0003-web-ui-qute.md)) for the admin user seeded from `AHEM_ADMIN_USERNAME` and `AHEM_ADMIN_PASSWORD_HASH` (Argon2id PHC hash) into `app_user` on first startup. Two-factor authentication (TOTP, RFC 6238) is required by default (`AHEM_SECURITY_TOTP_REQUIRED=true`), with 10 single-use recovery codes, an authenticator replacement flow from `/ui/security` that needs a fresh step-up and keeps the current authenticator active until the new one is confirmed (a confirmed enrolment or replacement signs out the other sessions), lockout after repeated failures, step-up verification for sensitive actions (`X-Ahem-Totp` header on REST when TOTP is enrolled), "Sign out everywhere" session revocation, and an append-only audit log (`/ui/audit`, `GET /api/v1/admin/audit`, `ahem audit`). Secrets can also be supplied via `AHEM_*_FILE` environment variables (Docker secrets).
 - **Local TOTP reset**: TOTP reset is intentionally never exposed over HTTP. If you lose both your authenticator device and recovery codes, reset TOTP locally via PostgreSQL and re-enrol on next sign-in:
 
 ```shell
@@ -174,6 +174,8 @@ Preview it locally with `./mvnw quarkus:dev` inside `docs/`, then open http://lo
 ## Contributing
 
 Read [AGENTS.md](AGENTS.md) first: it holds the workflow, architecture, native image and testing rules for humans and coding agents alike.
+
+Found a security issue? Report it privately, never in a public issue: see [SECURITY.md](SECURITY.md).
 
 ## Licence
 

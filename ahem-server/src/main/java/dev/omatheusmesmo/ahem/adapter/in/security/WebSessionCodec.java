@@ -31,9 +31,12 @@ public class WebSessionCodec {
     public static final String SESSION_COOKIE = "ahem-session";
     public static final String CHALLENGE_COOKIE = "ahem-totp-challenge";
     public static final String REDIRECT_COOKIE = "ahem-redirect";
+    public static final String PENDING_ENROLMENT_COOKIE = "ahem-totp-enrolment";
+    public static final String PENDING_ENROLMENT_PATH = "/ui/security";
     private static final String KEY_PROPERTY = "quarkus.http.auth.session.encryption-key";
     private static final byte[] SESSION_AAD = "ahem-web-session-v1".getBytes(StandardCharsets.UTF_8);
     private static final byte[] CHALLENGE_AAD = "ahem-totp-challenge-v1".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] ENROLMENT_AAD = "ahem-totp-enrolment-v1".getBytes(StandardCharsets.UTF_8);
 
     private final SecretKey key;
     private final SecureRandom random;
@@ -103,6 +106,47 @@ public class WebSessionCodec {
         });
     }
 
+    public String encodePendingEnrolment(PendingEnrolment enrolment) {
+        String payload = enrolment.userId()
+                + "|" + enrolment.expiresAt().toEpochMilli()
+                + "|" + Base64.getUrlEncoder().withoutPadding().encodeToString(enrolment.secret())
+                + "|" + enrolment.sessionVersion();
+        return seal(payload, ENROLMENT_AAD);
+    }
+
+    public Optional<PendingEnrolment> decodePendingEnrolment(String cookieValue) {
+        return unseal(cookieValue, ENROLMENT_AAD).flatMap(payload -> {
+            String[] parts = payload.split("\\|", -1);
+            if (parts.length != 4) {
+                return Optional.empty();
+            }
+            try {
+                UUID userId = UUID.fromString(parts[0]);
+                Instant expiresAt = Instant.ofEpochMilli(Long.parseLong(parts[1]));
+                byte[] secret = Base64.getUrlDecoder().decode(parts[2]);
+                int sessionVersion = Integer.parseInt(parts[3]);
+                return Optional.of(new PendingEnrolment(userId, expiresAt, secret, sessionVersion));
+            } catch (RuntimeException invalid) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    public NewCookie pendingEnrolmentCookie(String value, boolean secure, int maxAgeSeconds) {
+        return new NewCookie.Builder(PENDING_ENROLMENT_COOKIE)
+                .value(value)
+                .path(PENDING_ENROLMENT_PATH)
+                .httpOnly(true)
+                .secure(secure)
+                .sameSite(NewCookie.SameSite.STRICT)
+                .maxAge(maxAgeSeconds)
+                .build();
+    }
+
+    public NewCookie clearPendingEnrolmentCookie(boolean secure) {
+        return pendingEnrolmentCookie("", secure, 0);
+    }
+
     public NewCookie sessionCookie(String value, boolean secure, int maxAgeSeconds) {
         return new NewCookie.Builder(SESSION_COOKIE)
                 .value(value)
@@ -148,11 +192,7 @@ public class WebSessionCodec {
         if (context == null || context.request() == null) {
             return false;
         }
-        if (context.request().isSSL()) {
-            return true;
-        }
-        String forwardedProto = context.request().getHeader("X-Forwarded-Proto");
-        return "https".equalsIgnoreCase(forwardedProto);
+        return context.request().isSSL() || "https".equalsIgnoreCase(context.request().scheme());
     }
 
     private String seal(String plaintext, byte[] aad) {
@@ -216,5 +256,8 @@ public class WebSessionCodec {
     }
 
     public record PendingChallenge(UUID challengeId, UUID userId, Instant expiresAt, String redirectTo) {
+    }
+
+    public record PendingEnrolment(UUID userId, Instant expiresAt, byte[] secret, int sessionVersion) {
     }
 }

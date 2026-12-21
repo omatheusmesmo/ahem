@@ -16,6 +16,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.application.media.PublicMediaNotFoundException;
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks.ServedPublicMedia;
@@ -59,7 +60,7 @@ public class PublicMediaResource {
         if (filename == null || filename.isBlank()) {
             throw new PublicMediaNotFoundException();
         }
-        ServedPublicMedia media = links.open(token, clientAddress(request))
+        ServedPublicMedia media = links.open(token, ClientAddressResolver.resolve(request))
                 .orElseThrow(PublicMediaNotFoundException::new);
         long totalSize = media.sizeBytes();
         if (rangeHeader == null || rangeHeader.isBlank()) {
@@ -98,17 +99,6 @@ public class PublicMediaResource {
                 .header(HttpHeaders.CONTENT_LENGTH, length)
                 .header(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL)
                 .header("X-Robots-Tag", ROBOTS);
-    }
-
-    private static String clientAddress(HttpServerRequest request) {
-        if (request == null || request.remoteAddress() == null) {
-            return "unknown";
-        }
-        String address = request.remoteAddress().hostAddress();
-        if (address == null || address.isBlank()) {
-            return "unknown";
-        }
-        return address;
     }
 
     private static StreamingOutput streamRange(java.nio.file.Path file, long start, long length) {

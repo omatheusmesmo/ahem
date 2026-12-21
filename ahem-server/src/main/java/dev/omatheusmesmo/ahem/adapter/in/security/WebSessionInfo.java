@@ -24,4 +24,8 @@ public record WebSessionInfo(
     public WebSessionInfo withTotpVerified(Instant now, boolean enrolled) {
         return new WebSessionInfo(sessionId, userId, username, sessionVersion, createdAt, now, now, enrolled);
     }
+
+    public WebSessionInfo withTotpReplaced(int nextSessionVersion, Instant now) {
+        return new WebSessionInfo(sessionId, userId, username, nextSessionVersion, createdAt, now, now, true);
+    }
 }

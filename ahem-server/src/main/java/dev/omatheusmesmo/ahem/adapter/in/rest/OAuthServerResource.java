@@ -12,6 +12,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.IssuedTokens;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.ServerMetadata;
@@ -84,9 +85,7 @@ public class OAuthServerResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public RestResponse<ClientRegistrationResponse> register(ClientRegistrationRequest request) {
-        String caller = routingContext.request().remoteAddress() == null
-                ? "unknown"
-                : routingContext.request().remoteAddress().host();
+        String caller = ClientAddressResolver.resolve(routingContext.request());
         if (!rateLimiter.tryAcquire(caller)) {
             throw new OAuthProtocolException(429, "temporarily_unavailable",
                     "Too many client registrations; try again later");

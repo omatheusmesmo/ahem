@@ -16,6 +16,8 @@
     <p class="tagline"><strong>{clientName}</strong> requests access to your Ahem server.</p>
     {#if stepUpMessage}
     <p class="ui-alert" role="alert">{stepUpMessage}</p>
+    {/if}
+    {#if stepUpUrl}
     <p><a href="{stepUpUrl}">Verify with your authenticator and continue</a></p>
     {/if}
     {#if nonLoopback}
@@ -39,6 +41,9 @@
       <input type="hidden" name="resource" value="{resource}">
       <fieldset class="ui-panel">
         <legend>Granted role</legend>
+        {#if notice}
+        <p>{notice}</p>
+        {/if}
         {#for option in roles}
         <label>
           <input type="radio" name="role" value="{option.value}" {#if option.selected}checked{/if}>

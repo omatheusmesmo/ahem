@@ -35,7 +35,13 @@ public class OAuthAuthorizeResource {
 
     private static final String DECISION_APPROVE = "approve";
     private static final String RESPONSE_TYPE_CODE = "code";
-    private static final String STEP_UP_MESSAGE = "Granting approver access requires a fresh step-up verification.";
+    private static final String STEP_UP_MESSAGE = "Granting approver access needs a fresh authenticator check, because two-factor "
+            + "authentication is enabled for this account. Verify with your authenticator, then choose approver again "
+            + "to confirm the grant.";
+    private static final String APPROVER_NOTICE = "Approver is never preselected. If you want to grant it, select approver "
+            + "and authorize again. Granting it may ask for an authenticator check first.";
+    private static final String NO_WEB_SESSION_MESSAGE = "Granting approver access needs a signed-in web session. "
+            + "Sign in to the web UI at /ui/login, then restart the sign-in flow from your client.";
 
     private final Template authorizeTemplate;
     private final Template errorTemplate;
@@ -74,7 +80,8 @@ public class OAuthAuthorizeResource {
         try {
             AuthorizationContext context = oauthServer.validateAuthorizationRequest(
                     clientId, redirectUri, responseType, codeChallenge, codeChallengeMethod, scope, resource);
-            return renderConsent(context, state, null, null);
+            String notice = OAuthScopeRole.requests(scope, Role.APPROVER) ? APPROVER_NOTICE : null;
+            return renderConsent(context, state, null, null, notice);
         } catch (OAuthProtocolException invalid) {
             return renderError(invalid.description());
         }
@@ -111,12 +118,15 @@ public class OAuthAuthorizeResource {
         if (chosen.isEmpty()) {
             return renderError("Select a valid role: reader, editor or approver.");
         }
-        if (chosen.get() == Role.APPROVER && !stepUp.isWebStepUpFresh()) {
-            String returnTo = authorizationReturnTo(validated, state, chosen.get());
-            if (UiSecurityResource.safeOAuthAuthorizeReturnTo(returnTo) == null) {
-                return renderError("Invalid authorization request. Restart the sign-in flow from your client.");
+        if (chosen.get() == Role.APPROVER) {
+            if (stepUp.currentSession() == null) {
+                return renderError(NO_WEB_SESSION_MESSAGE);
             }
-            return renderConsent(validated, state, STEP_UP_MESSAGE, UiSecurityResource.oauthStepUpUrl(returnTo));
+            if (!stepUp.isApproverGrantAllowed()) {
+                String returnTo = authorizationReturnTo(validated, state, Role.APPROVER);
+                return renderConsent(validated, state, STEP_UP_MESSAGE,
+                        UiSecurityResource.oauthStepUpUrl(returnTo), null);
+            }
         }
         try {
             String code = oauthServer.issueAuthorizationCode(
@@ -134,7 +144,8 @@ public class OAuthAuthorizeResource {
         }
     }
 
-    private Response renderConsent(AuthorizationContext context, String state, String message, String stepUpUrl) {
+    private Response renderConsent(AuthorizationContext context, String state, String message, String stepUpUrl,
+            String notice) {
         List<RoleOption> roles = OAuthScopeRole.allowedRoles().stream()
                 .map(role -> new RoleOption(role.roleName(), roleLabel(role), role == context.defaultRole()))
                 .toList();
@@ -153,6 +164,7 @@ public class OAuthAuthorizeResource {
                 .data("roles", roles)
                 .data("stepUpMessage", message)
                 .data("stepUpUrl", stepUpUrl)
+                .data("notice", notice)
                 .data("csrfToken", csrf.token(routingContext));
         return Response.ok(page.render()).type(MediaType.TEXT_HTML).build();
     }

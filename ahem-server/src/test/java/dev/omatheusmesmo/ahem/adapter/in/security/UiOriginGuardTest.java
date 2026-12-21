@@ -58,6 +58,18 @@ class UiOriginGuardTest {
     }
 
     @Test
+    void sameHostOverHttpsIsAcceptedBehindATlsProxyThatDoesNotForwardTheScheme() {
+        given()
+                .header("Origin", originOverHttps())
+                .header("Sec-Fetch-Site", "same-origin")
+                .formParam("j_username", "origin-" + UUID.randomUUID())
+                .formParam("j_password", "not-the-password")
+                .redirects().follow(false)
+                .when().post("/ui/j_security_check")
+                .then().statusCode(302);
+    }
+
+    @Test
     void requestWithNeitherOriginNorFetchMetadataIsAccepted() {
         given()
                 .formParam("j_username", "origin-" + UUID.randomUUID())
@@ -77,7 +89,15 @@ class UiOriginGuardTest {
     }
 
     private String origin() {
+        return originWithScheme(loginPage.getProtocol());
+    }
+
+    private String originOverHttps() {
+        return originWithScheme("https");
+    }
+
+    private String originWithScheme(String scheme) {
         URL base = loginPage;
-        return base.getProtocol() + "://" + base.getHost() + (base.getPort() == -1 ? "" : ":" + base.getPort());
+        return scheme + "://" + base.getHost() + (base.getPort() == -1 ? "" : ":" + base.getPort());
     }
 }

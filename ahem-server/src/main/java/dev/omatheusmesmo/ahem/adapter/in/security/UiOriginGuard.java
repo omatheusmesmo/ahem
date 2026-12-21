@@ -51,10 +51,16 @@ public class UiOriginGuard {
                 .build();
     }
 
+    /**
+     * The request's own host and port are accepted over either scheme. A TLS proxy that does not forward the scheme
+     * makes the browser send an https Origin for a request that arrives as http, and a cross-site page cannot send
+     * this host as its Origin.
+     */
     private List<UiOriginPolicy.Origin> ownOrigins(URI baseUri) {
         List<UiOriginPolicy.Origin> origins = new ArrayList<>();
-        if (baseUri != null && baseUri.getScheme() != null && baseUri.getHost() != null) {
-            origins.add(UiOriginPolicy.of(baseUri.getScheme(), baseUri.getHost(), baseUri.getPort()));
+        if (baseUri != null && baseUri.getHost() != null) {
+            origins.add(UiOriginPolicy.of("http", baseUri.getHost(), baseUri.getPort()));
+            origins.add(UiOriginPolicy.of("https", baseUri.getHost(), baseUri.getPort()));
         }
         Optional<String> configured = config.getOptionalValue(PUBLIC_BASE_URL, String.class);
         configured.flatMap(UiOriginPolicy::parse).ifPresent(origins::add);

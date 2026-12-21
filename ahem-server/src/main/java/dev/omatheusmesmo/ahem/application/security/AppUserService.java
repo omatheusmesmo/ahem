@@ -363,6 +363,15 @@ public class AppUserService {
         }
     }
 
+    /**
+     * Ends every web session of the user. Sessions carry the {@code session_version} they were issued with, so a
+     * copied cookie stops working as soon as the version moves on.
+     */
+    @Transactional
+    public void revokeWebSessions(UUID userId) {
+        users.findById(userId).ifPresent(user -> users.save(user.withIncrementedSessionVersion(clock.instant())));
+    }
+
     @Transactional
     public void signOutEverywhere(UUID userId, String actor, String clientAddress) {
         users.findById(userId).ifPresent(user -> {

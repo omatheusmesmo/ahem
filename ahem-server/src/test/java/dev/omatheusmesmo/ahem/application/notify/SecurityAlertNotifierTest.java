@@ -24,7 +24,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import jakarta.inject.Inject;
-import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,12 +40,12 @@ import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.oauth.PkceVerifier;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
+import dev.omatheusmesmo.ahem.support.AuditLogCleanup;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
-import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
@@ -71,9 +70,6 @@ class SecurityAlertNotifierTest {
     @Inject
     MutableClock clock;
 
-    @Inject
-    EntityManager entityManager;
-
     @BeforeEach
     void setUp() {
         webhookServer.resetAll();
@@ -83,10 +79,7 @@ class SecurityAlertNotifierTest {
     @AfterEach
     void tearDown() {
         clock.reset();
-        QuarkusTransaction.requiringNew().run(() -> entityManager
-                .createNativeQuery("delete from audit_event where at > :limit")
-                .setParameter("limit", Instant.now().plus(Duration.ofDays(1)))
-                .executeUpdate());
+        AuditLogCleanup.deleteEventsAfter(Instant.now().plus(Duration.ofDays(1)));
     }
 
     static Stream<Arguments> defaultAlerts() {
@@ -221,10 +214,14 @@ class SecurityAlertNotifierTest {
                 Arguments.of("unreachable", aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
     }
 
+    /**
+     * The earlier sign-ins of the shared admin are removed, so that this one comes from a new address and alerts. The
+     * clock stays real, because the login rate limiter would keep a window opened in the future.
+     */
     @ParameterizedTest(name = "{0}")
     @MethodSource("brokenWebhooks")
     void brokenWebhookDoesNotDelayOrFailSignIn(String name, ResponseDefinitionBuilder answer) {
-        forgetAdminSignIns();
+        AuditLogCleanup.deleteSignInsOf(ADMIN_USERNAME);
         webhookServer.resetAll();
         webhookServer.stubFor(post(urlEqualTo(WebhookTestResource.PATH)).willReturn(answer));
 
@@ -236,17 +233,6 @@ class SecurityAlertNotifierTest {
         assertTrue(taken.compareTo(Duration.ofMillis(2_500)) < 0, name + " webhook delayed sign-in: " + taken);
         awaitMatching(json -> "LOGIN_NEW_ADDRESS".equals(json.getField("alert").asText())
                 && ADMIN_USERNAME.equals(json.getField("actor").asText()));
-    }
-
-    /**
-     * Makes the next sign-in of the admin one from a new address. The clock stays real here, because the login rate
-     * limiter would keep a window opened in the future.
-     */
-    private void forgetAdminSignIns() {
-        QuarkusTransaction.requiringNew().run(() -> entityManager
-                .createNativeQuery("delete from audit_event where action = 'LOGIN_SUCCESS' and actor = :actor")
-                .setParameter("actor", ADMIN_USERNAME)
-                .executeUpdate());
     }
 
     /**

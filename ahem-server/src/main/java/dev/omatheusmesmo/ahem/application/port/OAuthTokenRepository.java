@@ -15,4 +15,6 @@ public interface OAuthTokenRepository {
     boolean markRotated(UUID id, Instant rotatedAt);
 
     void revokeAllForGrant(UUID grantId, Instant revokedAt);
+
+    void revokeAll(Instant revokedAt);
 }

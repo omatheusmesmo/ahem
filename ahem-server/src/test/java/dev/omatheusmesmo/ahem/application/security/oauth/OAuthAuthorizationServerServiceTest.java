@@ -18,12 +18,15 @@ import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
+import dev.omatheusmesmo.ahem.application.port.LockdownRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthAuthorizationCodeRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthClientRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthTokenRepository;
 import dev.omatheusmesmo.ahem.application.retention.RetentionConfig;
+import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.IssuedTokens;
+import dev.omatheusmesmo.ahem.domain.Lockdown;
 import dev.omatheusmesmo.ahem.domain.OAuthAuthorizationCode;
 import dev.omatheusmesmo.ahem.domain.OAuthClient;
 import dev.omatheusmesmo.ahem.domain.OAuthGrant;
@@ -74,6 +77,11 @@ class OAuthAuthorizationServerServiceTest {
         };
         OAuthAuthorizationCodeRepository codes = new OAuthAuthorizationCodeRepository() {
             @Override
+            public void consumeAll(Instant consumedAt) {
+                codeStore.clear();
+            }
+
+            @Override
             public OAuthAuthorizationCode save(OAuthAuthorizationCode code) {
                 codeStore.put(code.id(), code);
                 return code;
@@ -97,6 +105,11 @@ class OAuthAuthorizationServerServiceTest {
             }
         };
         OAuthGrantRepository grants = new OAuthGrantRepository() {
+            @Override
+            public void revokeAll(Instant revokedAt, String reason) {
+                grantStore.clear();
+            }
+
             @Override
             public OAuthGrant save(OAuthGrant grant) {
                 grantStore.put(grant.id(), grant);
@@ -136,6 +149,11 @@ class OAuthAuthorizationServerServiceTest {
             }
         };
         OAuthTokenRepository tokens = new OAuthTokenRepository() {
+            @Override
+            public void revokeAll(Instant revokedAt) {
+                tokenStore.clear();
+            }
+
             @Override
             public OAuthToken save(OAuthToken token) {
                 tokenStore.put(token.id(), token);
@@ -240,8 +258,32 @@ class OAuthAuthorizationServerServiceTest {
                 return MAX_UNUSED_CLIENTS;
             }
         };
+        LockdownRepository lockdowns = new LockdownRepository() {
+            @Override
+            public Lockdown read() {
+                return Lockdown.never();
+            }
+
+            @Override
+            public Lockdown readShared() {
+                return Lockdown.never();
+            }
+
+            @Override
+            public Lockdown readForUpdate() {
+                return Lockdown.never();
+            }
+
+            @Override
+            public void save(Lockdown lockdown) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        LockdownService lockdownService = new LockdownService(lockdowns, null, null, null, null, null, null, null,
+                clock);
         service = new OAuthAuthorizationServerService(clients, codes, grants, tokens,
-                new OAuthGrantRevoker(grants, tokens), oauthConfig, serverConfig, retentionConfig, clock);
+                new OAuthGrantRevoker(grants, tokens), oauthConfig, serverConfig, retentionConfig, lockdownService,
+                clock);
     }
 
     @Test

@@ -81,6 +81,15 @@ class ApiKeyRepositoryAdapter implements ApiKeyRepository {
                 unlessUsedAfter);
     }
 
+    @Override
+    @Transactional
+    public int revokeAllExcept(UUID keep, Instant revokedAt) {
+        if (keep == null) {
+            return apiKeys.update("revokedAt = ?1 where revokedAt is null", revokedAt);
+        }
+        return apiKeys.update("revokedAt = ?1 where revokedAt is null and id <> ?2", revokedAt, keep);
+    }
+
     private static ApiKey toDomain(ApiKeyEntity entity) {
         Set<Role> roles = Arrays.stream(entity.roles.split(ROLE_SEPARATOR)).map(Role::valueOf)
                 .collect(Collectors.toUnmodifiableSet());

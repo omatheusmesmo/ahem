@@ -134,6 +134,16 @@ public record Publication(
         };
     }
 
+    /**
+     * Takes back the approval of a publication that a lock down held, and records why.
+     */
+    public Publication heldByLockdown(String reason, Instant now) {
+        Publication moved = transitionTo(PublicationStatus.SCHEDULED, now);
+        return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, null, publishedAt,
+                externalId, permalink, reason, aiGenerated, madeForKids, estimatedCostUsd, items, version, createdAt,
+                now);
+    }
+
     public Publication retry(Instant now) {
         Publication approved = transitionTo(PublicationStatus.APPROVED, now);
         return new Publication(approved.id(), approved.postId(), approved.accountId(), approved.network(),
@@ -146,7 +156,7 @@ public record Publication(
     public Publication scheduledFor(Instant slot, Instant now) {
         requireEditable("The scheduled time");
         return new Publication(id, postId, accountId, network, format, status, slot, approvedAt, publishedAt,
-                externalId, permalink, failureReason, aiGenerated, madeForKids, estimatedCostUsd, items, version,
+                externalId, permalink, null, aiGenerated, madeForKids, estimatedCostUsd, items, version,
                 createdAt, now);
     }
 

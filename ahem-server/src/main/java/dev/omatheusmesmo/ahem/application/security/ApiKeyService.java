@@ -99,6 +99,24 @@ public class ApiKeyService {
     }
 
     /**
+     * Creates an admin key when none is active, which happens when a lock down revoked every key from the web UI.
+     * Nothing else could create one again.
+     */
+    @Transactional
+    public Optional<CreatedApiKey> createIfNoActiveAdmin(String name) {
+        Instant now = clock.instant();
+        for (int page = 0;; page++) {
+            List<ApiKey> batch = apiKeys.findAll(new PageRequest(page, BOOTSTRAP_SCAN_PAGE_SIZE));
+            if (batch.stream().anyMatch(key -> key.isActive(now) && key.grantedRoles().contains(Role.ADMIN))) {
+                return Optional.empty();
+            }
+            if (batch.size() < BOOTSTRAP_SCAN_PAGE_SIZE) {
+                return Optional.of(create(name, EnumSet.of(Role.ADMIN)));
+            }
+        }
+    }
+
+    /**
      * Registers the given secret as an admin key when the server has no API key at all.
      *
      * @return true when the key was registered

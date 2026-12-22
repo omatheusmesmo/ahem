@@ -1,0 +1,43 @@
+{#include ui/layout title='Lock down' active=active flash=flash}
+<h1 class="ui-title">Lock down</h1>
+{#if lockedDown}
+<section class="ui-panel">
+  <p class="ui-alert" role="alert">Lock down is on since {since}, entered by <code>{by}</code>. Nothing is being published.</p>
+  <p>Before lifting it, check the <a href="/ui/audit">audit log</a>, the <a href="/ui/access">API keys</a> and the publications that are still approved for later.</p>
+  <p>After lifting it, publications whose time has passed need a new approval or a new time. Publications approved for a later time will go out at that time.</p>
+  {#if check == 'ENROL_SECOND_FACTOR'}
+  <p><a class="ui-button" href="/ui/security/totp">Enrol an authenticator app to lift the lock down</a></p>
+  {#else if check == 'ALLOWED'}
+  <form method="post" action="/ui/security/lockdown/leave">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <button type="submit">Lift the lock down</button>
+  </form>
+  {#else}
+  <p><a class="ui-button" href="/ui/security/step-up?returnTo=/ui/security/lockdown">Verify your second factor to lift the lock down</a></p>
+  {/if}
+</section>
+<section class="ui-panel">
+  <h2>Revoke again</h2>
+  <form method="post" action="/ui/security/lockdown/enter">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <label><input type="checkbox" name="revokeApiKeys" value="true"> Also revoke every API key (cannot be undone)</label>
+    <button type="submit" class="ui-button-secondary">Sign everyone out again</button>
+  </form>
+</section>
+{#else}
+<section class="ui-panel">
+  <p>Locking down does this at once:</p>
+  <ul class="ui-list">
+    <li>pauses publishing (a request already being sent to a network may still finish)</li>
+    <li>signs out every web session, including this one</li>
+    <li>revokes every OAuth grant and token</li>
+  </ul>
+  <p>Lifting it needs a new sign-in with your second factor, from this web UI.</p>
+  <form method="post" action="/ui/security/lockdown/enter">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <label><input type="checkbox" name="revokeApiKeys" value="true"> Also revoke every API key (cannot be undone; the command line and agents stop working)</label>
+    <button type="submit">Lock down now</button>
+  </form>
+</section>
+{/if}
+{/include}

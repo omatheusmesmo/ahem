@@ -58,7 +58,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem accounts get` | One account |
 | `ahem accounts health` | Token expiry and health |
 | `ahem accounts connect` | Connect an account (`--timeout`) |
-| `ahem accounts remove` | Disconnect an account |
+| `ahem accounts remove` | Disconnect an account (`--totp`) |
 | `ahem media upload` | Upload files |
 | `ahem media list` | Uploaded media (`--page`, `--size`) |
 | `ahem media get` | One media asset |
@@ -73,7 +73,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
 | `ahem pub set` | Set the AI-generated flag |
 | `ahem pub schedule` | Schedule (`--at`, `--zone`) |
-| `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`) |
+| `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
 | `ahem pub cancel` | Cancel |
 | `ahem pub retry` | Queue a failed publication again |
@@ -91,8 +91,8 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem metrics collect` | Collect metrics of a publication now |
 | `ahem metrics set` | Record metrics by hand |
 | `ahem keys list` | Your API keys (`--page`, `--size`) |
-| `ahem keys create` | New key (`--name`, `--roles`, `--expires-at`) |
-| `ahem keys revoke` | Revoke a key |
+| `ahem keys create` | New key (`--name`, `--roles`, `--expires-at`, `--totp`) |
+| `ahem keys revoke` | Revoke a key (`--totp`) |
 | `ahem audit` | Security audit events |
 | `ahem lockdown` | Pause publishing and revoke sessions and grants (`--revoke-keys`, `--status`) |
 | `ahem sessions list` | List the active web sessions (administrators, `--user-id`) |
@@ -118,7 +118,9 @@ The limits are on the [LinkedIn](/docs/networks/linkedin/#text-and-image-posts) 
 
 ## Users and roles
 
-A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key, and the CLI does not send one: they use the REST API with the `X-Ahem-Totp` header.
+A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key.
+
+When the server asks for a fresh authenticator code, `ahem pub approve`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke` and `ahem sessions revoke` ask for it on a terminal. Without a terminal, pass `--totp`. A typed code stays out of the process list and the history files, and the interactive shell does not record a line that has `--totp`.
 
 ## Lock down
 

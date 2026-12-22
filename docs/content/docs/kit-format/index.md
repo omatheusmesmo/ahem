@@ -22,7 +22,7 @@ my-series/
 - The name of the series folder is the slug of the series.
 - Every folder in it is one post, except `_src`, which is skipped. Keep other folders out of the kit.
 - Posts are numbered in the order of their folder names, so pad the numbers: `post-02` sorts before `post-10`.
-- A publication folder is named `<order>-<kind>`. A folder with another name or an unknown kind is skipped, and so is a publication with a missing file. `ahem kit scan` and the server-side import report what they skip, but `ahem kit import` does not: run `ahem kit scan` first.
+- A publication folder is named `<order>-<kind>`. A folder with another name or an unknown kind is skipped, and so is a publication with a missing file. `ahem kit scan`, `ahem kit import` and the server-side import report what they skip.
 
 A post may instead be [composed once](/docs/compose-once/#content-kit): its folder holds the text and media, and a `composition` in `ahem.json` names the networks. It has no publication folders.
 
@@ -83,7 +83,7 @@ ahem kit scan ./my-series
 ahem kit import ./my-series --start 2027-03-01
 ```
 
-`ahem kit import --dry-run` is not a local check: it asks the server to read the same path under its own kits folder. Use `ahem kit scan` to check a folder on your machine.
+`ahem kit import --dry-run` reads the same local folder and asks the server to check it. It saves no publication, but it uploads the media the server lacks, which stays there. Use `ahem kit scan` to check a folder without the server changing.
 
 On the server, put the kit under the kits folder (`AHEM_KITS_ROOT`, default `/data/kits`) and import it by its path relative to that folder:
 

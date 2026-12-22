@@ -10,6 +10,7 @@ cd "$repo_root"
 
 base=deploy/compose.yaml
 overlay=deploy/compose.cloudflared.yaml
+mcp_port=deploy/compose.mcp-port.yaml
 
 export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
 export AHEM_SESSION_ENCRYPTION_KEY="$(openssl rand -base64 32)"
@@ -46,6 +47,19 @@ assert_isolation() {
 merged="$(render -f "$base")"
 assert_isolation base
 assert "base: ahem is published on loopback port 8080 only" '[.services.ahem.ports[] | [.host_ip, (.published | tostring), .target]] == [["127.0.0.1", "8080", 8080]]'
+
+assert "base: the MCP server is off without its profile" '.services | has("ahem-mcp") | not'
+
+merged="$(render -f "$base" --profile mcp)"
+assert_isolation "mcp profile"
+assert "mcp profile: the MCP server publishes no host port" '(.services["ahem-mcp"].ports // []) | length == 0'
+assert "mcp profile: the MCP server stays off the internal network" '(.services["ahem-mcp"].networks | keys) == ["default"]'
+assert "mcp profile: the MCP server calls Ahem by its service name" '.services["ahem-mcp"].environment.AHEM_MCP_SERVER_URL == "http://ahem:8080"'
+assert "mcp profile: approval through MCP is off" '.services["ahem-mcp"].environment.AHEM_MCP_ALLOW_APPROVAL == "false"'
+assert "mcp profile: the MCP server is limited and cannot gain privileges" '.services["ahem-mcp"] | (.mem_limit | tonumber) == 134217728 and (.pids_limit | tonumber) > 0 and .read_only == true and ((.security_opt // []) | index("no-new-privileges:true") != null)'
+
+merged="$(render -f "$base" -f "$mcp_port" --profile mcp)"
+assert "mcp port: the MCP server is published on loopback port 8081 only" '[.services["ahem-mcp"].ports[] | [.host_ip, (.published | tostring), .target]] == [["127.0.0.1", "8081", 8081]]'
 
 merged="$(render -f "$base" -f "$overlay")"
 assert_isolation overlay

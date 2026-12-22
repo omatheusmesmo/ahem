@@ -1,0 +1,8 @@
+# Publishes the MCP server on the loopback address of the host, for a client on the same machine, an SSH
+# tunnel or a reverse proxy on this host that terminates TLS.
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.mcp-port.yaml --profile mcp up -d
+services:
+  ahem-mcp:
+    ports:
+      - "127.0.0.1:${AHEM_MCP_PORT:-8081}:8081"

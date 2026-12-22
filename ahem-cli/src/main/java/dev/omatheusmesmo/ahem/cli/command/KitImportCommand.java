@@ -153,7 +153,7 @@ public class KitImportCommand extends AhemCommand {
     private static KitItemRequest toItem(KitItemDescriptor item) {
         List<KitMediaRequest> media = item.media().stream()
                 .map(reference -> new KitMediaRequest(reference.sha256(), reference.relativePath(),
-                        reference.fileName()))
+                        reference.fileName(), reference.altText()))
                 .toList();
         return new KitItemRequest(item.position(), item.title(), item.text(), media, item.altText());
     }

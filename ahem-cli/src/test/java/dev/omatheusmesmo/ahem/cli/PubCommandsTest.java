@@ -13,6 +13,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -210,6 +211,47 @@ class PubCommandsTest {
         stubProblem("POST", "/api/v1/publications", 400, "Bad Request");
         assertEquals(1, launcher.launch("pub", "create", "--server", server, "--api-key", "ahm_test",
                 "--account", ACCOUNT_ID, "--format", "X_THREAD", "--text-file", text.toString()).exitCode());
+    }
+
+    @Test
+    void createSendsOneAltTextForEachImageOfALinkedInPost(QuarkusMainLauncher launcher, @TempDir Path dir)
+            throws IOException {
+        Path text = dir.resolve("post.txt");
+        Path first = dir.resolve("first.png");
+        Path second = dir.resolve("second.png");
+        Path firstAlt = dir.resolve("first.txt");
+        Path secondAlt = dir.resolve("second.txt");
+        Files.writeString(text, "Two images");
+        Files.writeString(first, "png-1");
+        Files.writeString(second, "png-2");
+        Files.writeString(firstAlt, "First alt\n");
+        Files.writeString(secondAlt, "Second alt\n");
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/media"))
+                .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json")
+                        .withBody("{\"id\":\"" + MEDIA_ID + "\",\"sha256\":\"abc\",\"originalFilename\":\"first.png\","
+                                + "\"contentType\":\"image/png\",\"sizeBytes\":5,\"width\":1,"
+                                + "\"height\":1,\"durationMs\":null,\"createdAt\":\"2026-12-20T10:00:00Z\"}")));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/publications"))
+                .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json")
+                        .withBody(pubJson(PUB_ID, "DRAFT", false, 0, "Two images"))));
+
+        LaunchResult result = launcher.launch("pub", "create", "--server", server, "--api-key", "ahm_test",
+                "--account", ACCOUNT_ID, "--format", "linkedin_post", "--text-file", text.toString(),
+                "--media", first + "," + second, "--alt-text-file", firstAlt + "," + secondAlt);
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        PublicationCreateRequest body = MAPPER.fromJson(
+                wiremock.findAll(postRequestedFor(urlPathEqualTo("/api/v1/publications"))).getFirst()
+                        .getBodyAsString(),
+                PublicationCreateRequest.class);
+        assertEquals("LINKEDIN_POST", body.format());
+        assertNull(body.items().getFirst().altText());
+        assertEquals("First alt", body.items().getFirst().media().get(0).altText());
+        assertEquals("Second alt", body.items().getFirst().media().get(1).altText());
+
+        assertEquals(2, launcher.launch("pub", "create", "--server", server, "--api-key", "ahm_test",
+                "--account", ACCOUNT_ID, "--format", "linkedin_post", "--text-file", text.toString(),
+                "--media", first.toString(), "--alt-text-file", firstAlt + "," + secondAlt).exitCode());
     }
 
     @Test

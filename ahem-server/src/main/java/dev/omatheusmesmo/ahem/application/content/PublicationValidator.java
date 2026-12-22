@@ -28,6 +28,8 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 public class PublicationValidator {
 
     private static final int LINKEDIN_MAX_TEXT = 3000;
+    private static final int LINKEDIN_MAX_ALT_TEXT = 1000;
+    private static final long LINKEDIN_IMAGE_PIXEL_LIMIT = 36_152_320L;
     private static final int INSTAGRAM_MAX_TEXT = 2200;
     private static final int INSTAGRAM_MAX_MENTIONS = 20;
     private static final int INSTAGRAM_MAX_ALT_TEXT = 1000;
@@ -88,6 +90,7 @@ public class PublicationValidator {
             case X_THREAD -> validateXThread(items);
             case LINKEDIN_DOCUMENT -> validateLinkedInDocument(items, primaryAssets);
             case LINKEDIN_VIDEO -> validateVideoFormat("LINKEDIN_VIDEO", items, LINKEDIN_MAX_TEXT, false, primaryAssets);
+            case LINKEDIN_POST -> validateLinkedInPost(items, primaryAssets);
             case INSTAGRAM_CAROUSEL -> validateInstagramCarousel(items, primaryAssets, constraints);
             case INSTAGRAM_REEL -> validateInstagramReel(items, primaryAssets, constraints);
             case INSTAGRAM_IMAGE -> validateInstagramImage(items, primaryAssets, constraints);
@@ -123,6 +126,47 @@ public class PublicationValidator {
         long pdfCount = primaryAssets.stream().filter(a -> "application/pdf".equals(a.contentType())).count();
         if (pdfCount != 1 || primaryAssets.size() != 1) {
             throw new DomainException("LINKEDIN_DOCUMENT requires exactly one PDF attachment");
+        }
+    }
+
+    private void validateLinkedInPost(List<PublicationItem> items, List<MediaAsset> primaryAssets) {
+        PublicationItem item = requireSingleItem("LINKEDIN_POST", items);
+        if (item.text().isBlank()) {
+            throw new DomainException("LINKEDIN_POST requires a non-blank text");
+        }
+        if (item.text().length() > LINKEDIN_MAX_TEXT) {
+            throw new DomainException("LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
+        }
+        if (primaryAssets.size() != item.media().size()) {
+            throw new DomainException("LINKEDIN_POST accepts only PNG or JPEG images, without a thumbnail");
+        }
+        for (MediaAsset image : primaryAssets) {
+            requireLinkedInPixels(image);
+        }
+        if (item.altText() != null
+                && (item.media().size() != 1 || item.media().getFirst().altText() != null)) {
+            throw new DomainException("LINKEDIN_POST takes the alt text of the item only for a single image "
+                    + "that has none of its own; set altText on each media attachment");
+        }
+        requireAltTextLength(item.altText());
+        for (PublicationItemMedia attachment : item.media()) {
+            requireAltTextLength(attachment.altText());
+        }
+    }
+
+    private static void requireLinkedInPixels(MediaAsset image) {
+        if (image.width() == null || image.height() == null) {
+            throw new DomainException("Image dimensions could not be verified for LINKEDIN_POST");
+        }
+        if ((long) image.width() * image.height() >= LINKEDIN_IMAGE_PIXEL_LIMIT) {
+            throw new DomainException("LinkedIn images must have fewer than " + LINKEDIN_IMAGE_PIXEL_LIMIT
+                    + " pixels, got " + image.width() + "x" + image.height());
+        }
+    }
+
+    private static void requireAltTextLength(String altText) {
+        if (altText != null && altText.codePointCount(0, altText.length()) > LINKEDIN_MAX_ALT_TEXT) {
+            throw new DomainException("Alt text exceeds " + LINKEDIN_MAX_ALT_TEXT + " characters");
         }
     }
 
@@ -162,8 +206,18 @@ public class PublicationValidator {
     }
 
     private static void requireAltTextSupport(PublicationFormat format, List<PublicationItem> items) {
-        if (format != PublicationFormat.INSTAGRAM_IMAGE && items.stream().anyMatch(item -> item.altText() != null)) {
-            throw new DomainException("Alt text is only supported for INSTAGRAM_IMAGE; remove it from " + format);
+        boolean onItem = items.stream().anyMatch(item -> item.altText() != null);
+        boolean onMedia = items.stream()
+                .flatMap(item -> item.media().stream())
+                .anyMatch(media -> media.altText() != null);
+        boolean linkedInPost = format == PublicationFormat.LINKEDIN_POST;
+        if (onItem && !linkedInPost && format != PublicationFormat.INSTAGRAM_IMAGE) {
+            throw new DomainException(
+                    "Alt text is only supported for INSTAGRAM_IMAGE and LINKEDIN_POST; remove it from " + format);
+        }
+        if (onMedia && !linkedInPost) {
+            throw new DomainException(
+                    "Alt text on a media attachment is only supported for LINKEDIN_POST; remove it from " + format);
         }
     }
 

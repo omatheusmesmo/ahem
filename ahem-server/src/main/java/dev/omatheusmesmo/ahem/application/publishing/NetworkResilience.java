@@ -12,7 +12,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.faulttolerance.exceptions.CircuitBreakerOpenException;
 import org.eclipse.microprofile.faulttolerance.exceptions.TimeoutException;
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -65,7 +68,7 @@ public class NetworkResilience {
                     .failureRatio(failureRatio)
                     .delay(delayMillis, ChronoUnit.MILLIS)
                     .successThreshold(successThreshold)
-                    .onStateChange(state -> LOG.warnf("Circuit breaker for network %s changed to %s", network, state))
+                    .onStateChange(state -> logStateChange(network, state))
                     .done()
                     .build());
             standard.put(network, Guard.create()
@@ -84,6 +87,13 @@ public class NetworkResilience {
         this.circuitGuards = Map.copyOf(circuits);
         this.standardTimeouts = Map.copyOf(standard);
         this.uploadTimeouts = Map.copyOf(uploads);
+    }
+
+    private static void logStateChange(Network network, CircuitBreakerState state) {
+        LogFields.event("circuit_breaker.changed")
+                .and(LogField.NETWORK, network)
+                .and(LogField.STATE, state)
+                .log(LOG, state == CircuitBreakerState.CLOSED ? Level.INFO : Level.WARN, "circuit breaker changed");
     }
 
     public StepResult execute(Network network, String action, Supplier<StepResult> invocation) {

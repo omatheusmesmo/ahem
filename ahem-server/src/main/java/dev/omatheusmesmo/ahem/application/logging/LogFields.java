@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.logging;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 import org.jboss.logging.Logger;
@@ -32,6 +33,13 @@ public final class LogFields {
 
     public static LogFields event(String event) {
         return of(LogField.EVENT, event);
+    }
+
+    /**
+     * The fields of one run of a scheduled job.
+     */
+    public static LogFields job(String job) {
+        return of(LogField.JOB, job).and(LogField.RUN_ID, UUID.randomUUID());
     }
 
     public LogFields and(String name, Object value) {

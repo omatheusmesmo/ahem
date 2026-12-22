@@ -20,6 +20,29 @@ public final class LogField {
     public static final String REASON = "reason";
     public static final String VIOLATIONS = "violations";
 
+    public static final String PUBLICATION_ID = "publicationId";
+    public static final String ACCOUNT_ID = "accountId";
+    public static final String NETWORK = "network";
+    public static final String STEP = "step";
+    public static final String STEP_POSITION = "stepPosition";
+    public static final String ATTEMPT = "attempt";
+    public static final String OUTCOME = "outcome";
+    public static final String NEXT_ATTEMPT_AT = "nextAttemptAt";
+    public static final String FROM_STATUS = "fromStatus";
+    public static final String TO_STATUS = "toStatus";
+    public static final String JOB = "job";
+    public static final String RUN_ID = "runId";
+    public static final String WORKER_ID = "workerId";
+    public static final String CLAIMED = "claimed";
+    public static final String CHECKPOINT_HOURS = "checkpointHours";
+    public static final String STATE = "state";
+    public static final String CREDENTIAL_KIND = "credentialKind";
+    public static final String KEY_PROVIDER = "keyProvider";
+    public static final String KEY_VERSION = "keyVersion";
+    public static final String CREDENTIALS = "credentials";
+    public static final String TOTP_SECRETS = "totpSecrets";
+    public static final String REMAINING = "remaining";
+
     private LogField() {
     }
 }

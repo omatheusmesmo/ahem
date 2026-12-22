@@ -5,15 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sign in · \\ahem</title>
   <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/_static/@fontsource-variable/fraunces/wght.css">
-  <link rel="stylesheet" href="/_static/@fontsource-variable/atkinson-hyperlegible-next/wght.css">
-  <link rel="stylesheet" href="/_static/@fontsource-variable/jetbrains-mono/wght.css">
+  <link rel="stylesheet" href="/ui/assets/fonts.css">
   <link rel="stylesheet" href="/ui/assets/ahem.css">
 </head>
 <body class="ui-auth">
   <main class="auth-card">
     <h1 class="brand"><img src="/ui/assets/ahem-mark.svg" alt=""><span><span class="bell">\\a</span>hem</span></h1>
     <p class="tagline">Sign in with the admin account configured for this server.</p>
+    {#if showLockdown}
+    <p class="ui-alert" role="alert">Ahem is locked down and every session was signed out. Sign in again to see the state or lift it.</p>
+    {/if}
     {#if showExpired}
     <p class="ui-alert" role="alert">Your session expired. Sign in again to continue.</p>
     {/if}

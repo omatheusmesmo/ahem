@@ -37,6 +37,10 @@ curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://127.0.0.1:8080/ap
 
 PostgreSQL is on an internal network with no route out. Only `ahem` also joins a network with a way out. See [Network isolation](../docs/content/docs/self-hosting/network-isolation.md) for the outbound destinations and the firewall rules that keep the server off your home network.
 
+## Database roles
+
+By default the server uses `POSTGRES_USER` for everything. Set `AHEM_DB_RUNTIME_USER` and `AHEM_DB_RUNTIME_PASSWORD` to have it connect as a role that cannot run DDL or rewrite the audit log, created by `postgres/10-runtime-role.sh`. See [Database roles](../docs/content/docs/self-hosting/database-roles.md), including the steps for an existing installation.
+
 ## Upgrading
 
 1. Back up the database, media volume and `deploy/.env` (see below).

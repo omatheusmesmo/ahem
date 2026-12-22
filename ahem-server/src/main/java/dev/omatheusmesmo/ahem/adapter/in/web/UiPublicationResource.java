@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.DetailPage;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
@@ -182,6 +183,8 @@ public class UiPublicationResource {
                 }
             }
             return UiWebFlash.redirect("/ui/publication?id=" + id, "Action completed: " + action);
+        } catch (LockdownActiveException lockedDown) {
+            return UiWebFlash.redirect("/ui/publication?id=" + id, lockedDown.getMessage());
         } catch (CalendarViolationException violation) {
             if ("approve".equals(action) && !forced) {
                 String message = encodeFlash(violation.getMessage());

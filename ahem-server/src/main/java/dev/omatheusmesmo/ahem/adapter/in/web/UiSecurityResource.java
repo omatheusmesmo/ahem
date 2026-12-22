@@ -33,6 +33,7 @@ import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolment;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolmentConfirmation;
+import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
@@ -63,6 +64,7 @@ public class UiSecurityResource {
     private final AuditService audit;
     private final Clock clock;
     private final RoutingContext routingContext;
+    private final LockdownService lockdown;
 
     @Inject
     UiSecurityResource(
@@ -79,7 +81,8 @@ public class UiSecurityResource {
             RateLimitResponseWriter writer,
             AuditService audit,
             Clock clock,
-            RoutingContext routingContext) {
+            RoutingContext routingContext,
+            LockdownService lockdown) {
         this.securityTemplate = securityTemplate;
         this.totpEnrollTemplate = totpEnrollTemplate;
         this.totpRecoveryTemplate = totpRecoveryTemplate;
@@ -94,6 +97,7 @@ public class UiSecurityResource {
         this.audit = audit;
         this.clock = clock;
         this.routingContext = routingContext;
+        this.lockdown = lockdown;
     }
 
     @GET
@@ -106,6 +110,7 @@ public class UiSecurityResource {
                 .data("username", session == null ? "" : session.username())
                 .data("totpEnabled", session != null && session.totpEnrolled())
                 .data("stepUpFresh", stepUp.isWebStepUpFresh())
+                .data("lockedDown", lockdown.current().active())
                 .data("lastTotpVerifiedAt", session == null ? null : session.lastTotpVerifiedAt());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }

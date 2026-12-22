@@ -39,6 +39,8 @@ final class WebStepUpSupport {
     private static final Pattern RECOVERY_PATTERN = Pattern
             .compile("<li><code>([A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4})</code></li>");
 
+    private static Enrolment shared;
+
     private WebStepUpSupport() {
     }
 
@@ -49,7 +51,18 @@ final class WebStepUpSupport {
         }
     }
 
-    static Enrolment enrol() {
+    /**
+     * Enrols the admin only when the server still asks for it, so that the classes that share one application and
+     * database share one enrolment.
+     */
+    static synchronized Enrolment enrolOnce() {
+        if (postPassword().header("Location").endsWith("/ui/security/totp")) {
+            shared = enrol();
+        }
+        return Objects.requireNonNull(shared, "the admin is enrolled, but not by this test run");
+    }
+
+    private static Enrolment enrol() {
         ExtractableResponse<Response> initial = postPassword();
         assertEquals(302, initial.statusCode());
         assertTrue(initial.header("Location").endsWith("/ui/security/totp"));

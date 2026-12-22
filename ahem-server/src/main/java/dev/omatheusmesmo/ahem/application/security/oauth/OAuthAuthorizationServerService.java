@@ -18,6 +18,7 @@ import dev.omatheusmesmo.ahem.application.port.OAuthClientRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthTokenRepository;
 import dev.omatheusmesmo.ahem.application.retention.RetentionConfig;
+import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.domain.OAuthAuthorizationCode;
 import dev.omatheusmesmo.ahem.domain.OAuthClient;
 import dev.omatheusmesmo.ahem.domain.OAuthGrant;
@@ -50,6 +51,7 @@ public class OAuthAuthorizationServerService {
     private final OAuthConfig oauthConfig;
     private final OAuthServerConfig serverConfig;
     private final RetentionConfig retentionConfig;
+    private final LockdownService lockdown;
     private final Clock clock;
     private final SecureRandom random;
 
@@ -62,6 +64,7 @@ public class OAuthAuthorizationServerService {
             OAuthConfig oauthConfig,
             OAuthServerConfig serverConfig,
             RetentionConfig retentionConfig,
+            LockdownService lockdown,
             Clock clock) {
         this.clients = clients;
         this.codes = codes;
@@ -71,6 +74,7 @@ public class OAuthAuthorizationServerService {
         this.oauthConfig = oauthConfig;
         this.serverConfig = serverConfig;
         this.retentionConfig = retentionConfig;
+        this.lockdown = lockdown;
         this.clock = clock;
         this.random = new SecureRandom();
     }
@@ -172,6 +176,7 @@ public class OAuthAuthorizationServerService {
             String codeChallengeMethod,
             String resource,
             Role chosenRole) {
+        refuseWhileLockedDown();
         AuthorizationContext validated = validateAuthorizationRequest(clientId, redirectUri, RESPONSE_TYPE_CODE,
                 codeChallenge, codeChallengeMethod, null, resource);
         if (!OAuthScopeRole.allowedRoles().contains(chosenRole)) {
@@ -201,6 +206,7 @@ public class OAuthAuthorizationServerService {
             String redirectUri,
             String clientId,
             String codeVerifier) {
+        refuseWhileLockedDown();
         if (!OAuthTokenSecret.isCodeFormat(code)) {
             throw new OAuthProtocolException(400, "invalid_grant", "Invalid authorization code");
         }
@@ -317,6 +323,13 @@ public class OAuthAuthorizationServerService {
 
     public boolean revokeGrant(UUID grantId, String reason) {
         return revoker.revokeFamily(grantId, clock.instant(), reason);
+    }
+
+    private void refuseWhileLockedDown() {
+        if (!lockdown.tryAllowNewGrant()) {
+            throw new OAuthProtocolException(400, "access_denied",
+                    "Ahem is locked down: no new authorization until the lock down is lifted");
+        }
     }
 
     private IssuedTokens mintTokenPair(OAuthGrant grant, int generation, Instant now) {

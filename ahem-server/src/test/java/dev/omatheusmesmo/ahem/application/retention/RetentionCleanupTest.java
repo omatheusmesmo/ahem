@@ -45,6 +45,8 @@ class RetentionCleanupTest {
     private static final Duration LONG_AGO = Duration.ofDays(365);
     private static final int BATCH_SIZE = 500;
     private static final Pattern REMOVED = Pattern.compile("removed=(\\d+)");
+    private static final String BOOTSTRAP_ADMIN_ID = "(select id from app_user where instance_role = 'INSTANCE_ADMIN'"
+            + " order by created_at, id limit 1)";
 
     @Inject
     RetentionService retention;
@@ -193,8 +195,9 @@ class RetentionCleanupTest {
     private UUID insertCode(String client, Instant expiresAt) throws SQLException {
         UUID id = UUID.randomUUID();
         update("insert into oauth_authorization_code (id, code_hash, client_id, redirect_uri, code_challenge,"
-                + " code_challenge_method, role, created_at, expires_at)"
-                + " values (?, ?, ?, 'http://127.0.0.1/callback', 'challenge', 'S256', 'READER', ?, ?)",
+                + " code_challenge_method, role, created_at, expires_at, owner_user_id)"
+                + " values (?, ?, ?, 'http://127.0.0.1/callback', 'challenge', 'S256', 'READER', ?, ?, "
+                + BOOTSTRAP_ADMIN_ID + ")",
                 id, id.toString(), client, expiresAt, expiresAt);
         return id;
     }
@@ -202,8 +205,9 @@ class RetentionCleanupTest {
     private UUID insertGrant(String client, Instant createdAt, Instant lastUsedAt, Instant revokedAt)
             throws SQLException {
         UUID id = UUID.randomUUID();
-        update("insert into oauth_grant (id, client_id, client_name, role, created_at, last_used_at, revoked_at)"
-                + " values (?, ?, 'retention', 'READER', ?, ?, ?)", id, client, createdAt, lastUsedAt, revokedAt);
+        update("insert into oauth_grant (id, client_id, client_name, role, created_at, last_used_at, revoked_at,"
+                + " owner_user_id) values (?, ?, 'retention', 'READER', ?, ?, ?, " + BOOTSTRAP_ADMIN_ID + ")",
+                id, client, createdAt, lastUsedAt, revokedAt);
         return id;
     }
 

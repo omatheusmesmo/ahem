@@ -10,7 +10,7 @@ If someone ever takes over the server container through a flaw in a dependency o
 | Network | Members | Way out |
 | --- | --- | --- |
 | `backend` (`ahem_backend`) | `ahem`, `postgres` | None. It is `internal`, so it has no default route. |
-| `default` (`ahem_default`) | `ahem` | Yes. Its subnet is `AHEM_EGRESS_SUBNET` (default `172.30.251.0/28`), IPv4 only. |
+| `default` (`ahem_default`) | `ahem`, and `ahem-mcp` with the [`mcp` profile](/docs/self-hosting/#run-the-mcp-server) | Yes. Its subnet is `AHEM_EGRESS_SUBNET` (default `172.30.251.0/28`), IPv4 only. |
 | `edge` (`ahem_edge`, [tunnel overlay](/docs/self-hosting/hardened-deployment/) only) | `ahem`, `cloudflared` | Yes. Its subnet is `AHEM_EDGE_SUBNET` (default `172.30.250.0/29`). |
 
 PostgreSQL is only on `backend`: it has no published port and cannot open a connection to the internet or to your LAN. An internal network still has an address on the host, so a container on it can reach services that the host itself listens on for all addresses. Docker's [`isolated` gateway mode](https://docs.docker.com/engine/network/port-publishing/#gateway-modes) removes that address. The Compose file does not set it, because this project has not tried it. A service you add to the stack without a `networks` entry joins `default`, not `backend`, so it cannot reach PostgreSQL.

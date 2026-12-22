@@ -1,0 +1,67 @@
+---
+title: Users and invitations
+description: Invite people you trust, choose what they may do, and disable them.
+---
+
+One Ahem instance can have several users. There is no public sign-up and Ahem sends no e-mail: an administrator creates an invitation and passes the link along.
+
+**Read this first.** Users of one instance still share the social accounts, series, posts, publications, media, tasks and metrics. Do not invite somebody who must not see the existing content, and remember that an `editor` can change it and an `approver` can publish it to the connected accounts. Content gets an owner in a later release.
+
+## Two kinds of role
+
+- The **role** of a user over their own resources: `reader`, `editor` or `approver`. It is a ceiling: no web session, API key or OAuth grant of the user can do more. An `editor` drafts and schedules, only an `approver` approves and publishes.
+- The **instance role**: `USER` or `INSTANCE_ADMIN`. The administrator manages users and the instance (audit log, vault, lock down, account connections) and gets no access to what belongs to other users.
+
+The account you had before users existed is the administrator, with the `approver` role. There is exactly one administrator.
+
+Lowering a role or disabling a user takes effect on the next request. Lowering a role changes no stored API key or token; disabling revokes them.
+
+## Invite somebody
+
+In the web UI open **Users**, enter the e-mail address and the role, and copy the link. It is shown once, works once and expires after seven days (`AHEM_INVITATIONS_TTL`). Set `AHEM_PUBLIC_BASE_URL` first: the link is built from it. A new invitation for the same address revokes the earlier one.
+
+The person opens the link, chooses a user name and a password (at least 20 characters), and enrols an authenticator app. The account exists only after the code is confirmed. Ten recovery codes are shown once.
+
+Unless you turned `AHEM_SECURITY_TOTP_REQUIRED` off, you need a second factor before you can invite anyone. If you only used the API so far, sign in to the web UI once and enrol TOTP. Until then the API answers `403` with `urn:ahem:problem:second-factor-required`.
+
+With the API, using an `admin` key and the `X-Ahem-Totp` header:
+
+```shell
+curl -X POST http://127.0.0.1:8080/api/v1/admin/invitations \
+  -H "Authorization: Bearer $ADMIN_KEY" \
+  -H "X-Ahem-Totp: 123456" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"friend@example.org","role":"editor"}'
+```
+
+| Request | Does |
+| --- | --- |
+| `GET /api/v1/admin/invitations` | Lists invitations and their state. |
+| `DELETE /api/v1/admin/invitations/{id}` | Revokes a pending one. |
+| `GET /api/v1/admin/users`, `GET /api/v1/admin/users/{id}` | Lists or reads users. |
+| `PUT /api/v1/admin/users/{id}/role-ceiling` | Changes the role: `{"role":"reader"}`. |
+| `POST /api/v1/admin/users/{id}/disable` and `/enable` | Disables or enables a user. |
+
+## API keys and OAuth for users
+
+A user signs in from an MCP client or `ahem auth login` and gets an OAuth token with at most their role. With it they can manage their own API keys over `/api/v1/api-keys`. Creating or revoking a key needs a fresh `X-Ahem-Totp` code, and a key never carries more than the credential that creates it. The administrator's keys are managed with an `admin` key, as before.
+
+Every user changes their password with `PUT /api/v1/me/password` (current password, new password and TOTP code) and reads their own profile with `GET /api/v1/me`. The second factor and "sign out everywhere" are under **Security** in the web UI.
+
+## Disable
+
+Disabling ends the web sessions and revokes the API keys, OAuth grants, tokens and pending authorization codes of the user, and the pending invitations they created, at once. The audit log records how many of each. Enabling lets the user sign in again and brings nothing else back: they create new keys and authorize their clients again. The last active administrator cannot be disabled. A lock down revokes pending invitations.
+
+Disabling does not change the password or the second factor, and Ahem cannot reset them for another user yet. If somebody else may hold them, leave the user disabled.
+
+### Review what they approved
+
+**Approvals stay.** A publication the user approved remains approved and is still published at its time. Right after disabling somebody, review the publications in the approved state and unapprove or cancel what you do not want to go out.
+
+The audit log says who approved: look for `PUBLICATION_APPROVED` (one publication, in `target`) and `PUBLICATION_BULK_APPROVED` (only a count) with the user's id in `actorUserId`, from `GET /api/v1/admin/audit`. There is no filter parameter, so page through the log and filter the result. A bulk approval does not name its publications, so after one, review everything that is approved. Entries older than the audit retention (`AHEM_RETENTION_AUDIT_EVENTS`) are gone. A [lock down](/docs/self-hosting/compromised/) pauses all publishing while you look.
+
+## Upgrading
+
+The migration gives every existing API key, OAuth grant and authorization code to the administrator. A server that had API keys but no admin password gets an administrator without a password; set `AHEM_ADMIN_PASSWORD_HASH` and restart to sign in. `AHEM_ADMIN_EMAIL` stores an e-mail address for the administrator.
+
+Back up the database before upgrading.

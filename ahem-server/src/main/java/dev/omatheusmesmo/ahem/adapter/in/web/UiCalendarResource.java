@@ -7,6 +7,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
@@ -23,11 +24,13 @@ import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService.Page;
 import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @Path("/ui/calendar")
 public class UiCalendarResource {
 
@@ -72,6 +75,7 @@ public class UiCalendarResource {
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
+    @RolesAllowed(Roles.EDITOR)
     @POST
     @Path("reschedule")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)

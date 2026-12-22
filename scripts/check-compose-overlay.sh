@@ -10,6 +10,7 @@ cd "$repo_root"
 
 base=deploy/compose.yaml
 overlay=deploy/compose.cloudflared.yaml
+mcp_port=deploy/compose.mcp-port.yaml
 
 export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
 export AHEM_SESSION_ENCRYPTION_KEY="$(openssl rand -base64 32)"
@@ -47,6 +48,7 @@ merged="$(render -f "$base")"
 assert_isolation base
 assert "base: ahem is published on loopback port 8080 only" '[.services.ahem.ports[] | [.host_ip, (.published | tostring), .target]] == [["127.0.0.1", "8080", 8080]]'
 
+assert "base: the MCP server is off without its profile" '.services | has("ahem-mcp") | not'
 assert "base: one database role unless a runtime role is named" '.services.ahem.environment | .QUARKUS_DATASOURCE_USERNAME == "ahem" and .AHEM_DB_MIGRATION_USER == "" and .AHEM_DB_MIGRATION_PASSWORD == ""'
 
 merged="$(AHEM_DB_RUNTIME_USER=ahem_app AHEM_DB_RUNTIME_PASSWORD=runtime-check render -f "$base")"
@@ -71,6 +73,17 @@ for required in POSTGRES_PASSWORD AHEM_SESSION_ENCRYPTION_KEY AHEM_PUBLIC_MEDIA_
     fi
     printf 'ok: %s or %s_FILE is required\n' "$required" "$required"
 done
+
+merged="$(render -f "$base" --profile mcp)"
+assert_isolation "mcp profile"
+assert "mcp profile: the MCP server publishes no host port" '(.services["ahem-mcp"].ports // []) | length == 0'
+assert "mcp profile: the MCP server stays off the internal network" '(.services["ahem-mcp"].networks | keys) == ["default"]'
+assert "mcp profile: the MCP server calls Ahem by its service name" '.services["ahem-mcp"].environment.AHEM_MCP_SERVER_URL == "http://ahem:8080"'
+assert "mcp profile: approval through MCP is off" '.services["ahem-mcp"].environment.AHEM_MCP_ALLOW_APPROVAL == "false"'
+assert "mcp profile: the MCP server is limited and cannot gain privileges" '.services["ahem-mcp"] | (.mem_limit | tonumber) == 134217728 and (.pids_limit | tonumber) > 0 and .read_only == true and ((.security_opt // []) | index("no-new-privileges:true") != null)'
+
+merged="$(render -f "$base" -f "$mcp_port" --profile mcp)"
+assert "mcp port: the MCP server is published on loopback port 8081 only" '[.services["ahem-mcp"].ports[] | [.host_ip, (.published | tostring), .target]] == [["127.0.0.1", "8081", 8081]]'
 
 merged="$(render -f "$base" -f "$overlay")"
 assert_isolation overlay

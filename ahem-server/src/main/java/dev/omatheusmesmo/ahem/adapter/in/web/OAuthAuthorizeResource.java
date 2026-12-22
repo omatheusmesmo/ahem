@@ -5,7 +5,10 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
@@ -18,6 +21,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
@@ -26,12 +30,14 @@ import dev.omatheusmesmo.ahem.application.security.oauth.OAuthProtocolException;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthScopeRole;
 import dev.omatheusmesmo.ahem.application.security.oauth.RedirectUriValidator;
 import dev.omatheusmesmo.ahem.domain.Role;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @Path("/oauth/authorize")
 public class OAuthAuthorizeResource {
 
@@ -53,6 +59,7 @@ public class OAuthAuthorizeResource {
     private final RoutingContext routingContext;
     private final AuditService audit;
     private final AuditActorResolver actorResolver;
+    private final CurrentActor currentActor;
 
     @Inject
     OAuthAuthorizeResource(
@@ -63,7 +70,9 @@ public class OAuthAuthorizeResource {
             UiCsrf csrf,
             RoutingContext routingContext,
             AuditService audit,
-            AuditActorResolver actorResolver) {
+            AuditActorResolver actorResolver,
+            CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.authorizeTemplate = authorizeTemplate;
         this.errorTemplate = errorTemplate;
         this.oauthServer = oauthServer;
@@ -126,6 +135,9 @@ public class OAuthAuthorizeResource {
         if (chosen.isEmpty()) {
             return renderError("Select a valid role: reader, editor or approver.");
         }
+        if (!currentActor.roles().contains(chosen.get())) {
+            return renderError("Your account cannot grant the " + chosen.get().roleName() + " role.");
+        }
         if (chosen.get() == Role.APPROVER) {
             if (stepUp.currentSession() == null) {
                 return renderError(NO_WEB_SESSION_MESSAGE);
@@ -138,6 +150,7 @@ public class OAuthAuthorizeResource {
         }
         try {
             String code = oauthServer.issueAuthorizationCode(
+                    currentActor.userId(),
                     validated.client().id(),
                     validated.redirectUri(),
                     validated.codeChallenge(),
@@ -159,8 +172,14 @@ public class OAuthAuthorizeResource {
 
     private Response renderConsent(AuthorizationContext context, String state, String message, String stepUpUrl,
             String notice) {
+        Set<Role> mine = currentActor.roles();
+        Role preselected = Stream.of(context.defaultRole(), Role.EDITOR, Role.READER)
+                .filter(mine::contains)
+                .findFirst()
+                .orElse(Role.READER);
         List<RoleOption> roles = OAuthScopeRole.allowedRoles().stream()
-                .map(role -> new RoleOption(role.roleName(), roleLabel(role), role == context.defaultRole()))
+                .filter(mine::contains)
+                .map(role -> new RoleOption(role.roleName(), roleLabel(role), role == preselected))
                 .toList();
         String redirectHost = RedirectUriValidator.hostOf(context.redirectUri());
         boolean nonLoopback = redirectHost != null && !RedirectUriValidator.isLoopbackHost(redirectHost);

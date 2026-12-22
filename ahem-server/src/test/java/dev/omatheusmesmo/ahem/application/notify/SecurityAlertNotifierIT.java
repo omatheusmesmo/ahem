@@ -18,6 +18,7 @@ import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
@@ -61,6 +62,7 @@ class SecurityAlertNotifierIT {
                 String body = found.get().getBodyAsString();
                 assertEquals(WebhookNotifier.sign(WebhookTestResource.SECRET, body),
                         found.get().getHeader("X-Ahem-Signature-256"));
+                assertEquals(SecurityTestResource.ADMIN_USERNAME, JqValues.parse(body).getField("actorUser").asText());
                 return;
             }
             Thread.sleep(100);

@@ -21,6 +21,7 @@ public class StepUpGuard {
     public static final String TOTP_HEADER = "X-Ahem-Totp";
 
     private final SecurityIdentity identity;
+    private final CurrentActor currentActor;
     private final AppUserService users;
     private final WebSecurityConfig config;
     private final AuditActorResolver actorResolver;
@@ -28,11 +29,13 @@ public class StepUpGuard {
 
     public StepUpGuard(
             SecurityIdentity identity,
+            CurrentActor currentActor,
             AppUserService users,
             WebSecurityConfig config,
             AuditActorResolver actorResolver,
             Clock clock) {
         this.identity = identity;
+        this.currentActor = currentActor;
         this.users = users;
         this.config = config;
         this.actorResolver = actorResolver;
@@ -122,12 +125,12 @@ public class StepUpGuard {
     }
 
     /**
-     * Enforces step-up on REST endpoints when TOTP is enrolled on the server. Callers must provide a
-     * valid 6-digit TOTP code in the {@code X-Ahem-Totp} header.
+     * Enforces step-up on REST endpoints when the owner of the credential has TOTP enrolled. Callers must provide
+     * a valid 6-digit TOTP code of that owner in the {@code X-Ahem-Totp} header.
      */
     public void requireRestStepUp(String totpHeader) {
-        Optional<AppUser> primary = users.findPrimaryUser();
-        if (primary.isEmpty() || !primary.get().totpEnabled()) {
+        Optional<AppUser> owner = users.findById(currentActor.userId());
+        if (owner.isEmpty() || !owner.get().totpEnabled()) {
             return;
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
@@ -135,7 +138,7 @@ public class StepUpGuard {
             throw new StepUpRequiredException(
                     "Step-up authentication required: provide a valid TOTP code in the " + TOTP_HEADER + " header.");
         }
-        boolean verified = users.verifyRestStepUpCode(primary.get().id(), totpHeader, credentialOf(actor),
+        boolean verified = users.verifyRestStepUpCode(owner.get().id(), totpHeader, credentialOf(actor),
                 actor.actor(), actor.actorType(), actor.clientAddress());
         if (!verified) {
             throw new StepUpRequiredException(

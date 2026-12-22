@@ -38,7 +38,9 @@ import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.oauth.PkceVerifier;
+import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 import dev.omatheusmesmo.ahem.support.AuditLogCleanup;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
@@ -69,6 +71,9 @@ class SecurityAlertNotifierTest {
 
     @Inject
     MutableClock clock;
+
+    @Inject
+    AppUserService users;
 
     @BeforeEach
     void setUp() {
@@ -119,6 +124,20 @@ class SecurityAlertNotifierTest {
         assertEquals(target, json.getField("target").asText());
         assertEquals("SUCCESS", json.getField("outcome").asText());
         assertEquals(ADDRESS, json.getField("clientAddress").asText());
+    }
+
+    @Test
+    void anAlertNamesTheOwnerOfTheKeyThatActed() {
+        nextWindow();
+        AppUser owner = users.bootstrapAdmin().orElseThrow();
+        String lookalike = "api-key:twin-" + UUID.randomUUID();
+
+        AuditEvent event = audit.recordFor(owner.id(), lookalike, "api-key", "API_KEY_CREATED", "key-id", "SUCCESS",
+                ADDRESS);
+
+        JqValue json = JqValues.parse(await("API_KEY_CREATED", event).getBodyAsString());
+        assertEquals(lookalike, json.getField("actor").asText());
+        assertEquals(owner.username(), json.getField("actorUser").asText());
     }
 
     @Test

@@ -66,7 +66,7 @@ public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAu
                 return null;
             }
             AppUser user = userOpt.get();
-            if (user.sessionVersion() != info.sessionVersion()) {
+            if (!user.isActive() || user.sessionVersion() != info.sessionVersion()) {
                 return null;
             }
             WebSessionInfo hydrated = new WebSessionInfo(
@@ -81,7 +81,7 @@ public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAu
             QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()
                     .setPrincipal(new QuarkusPrincipal(user.username()))
                     .addAttribute(SESSION_INFO_ATTRIBUTE, hydrated);
-            Role.ADMIN.implied().stream().map(Role::roleName).forEach(builder::addRole);
+            Identities.apply(builder, user, Role.ADMIN.implied());
             return builder.build();
         });
     }

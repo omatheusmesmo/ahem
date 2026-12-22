@@ -13,3 +13,8 @@ regexes = ['''this\.linkedInConfig = linkedInConfig;''']
 description = "The empty placeholder of the example environment file and the made-up key of the vault configuration test"
 targetRules = ["generic-api-key"]
 paths = ['''^deploy/\.env\.example$''', '''^ahem-server/src/test/java/dev/omatheusmesmo/ahem/application/vault/VaultConfigTest\.java$''']
+
+[[allowlists]]
+description = "The published RFC 6238 test secret (base32 of 12345678901234567890) used by the TOTP tests"
+targetRules = ["generic-api-key"]
+regexes = ['''^GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ$''']

@@ -212,6 +212,38 @@ class OwnerScopingTest {
     }
 
     @Test
+    void compositionsFollowTheOwnerOfTheirPost() {
+        String base = "/api/v1/posts/";
+        Map<String, Object> body = Map.of("body", "Text", "targets", List.of(Map.of("accountId", a.accountId())));
+        asA().contentType("application/json").body(body).put(base + a.postId() + "/composition")
+                .then().statusCode(200);
+        List<Function<String, Response>> verbs = List.of(
+                post -> asB().get(base + post + "/composition"),
+                post -> asB().contentType("application/json").body(body).put(base + post + "/composition"),
+                post -> asB().contentType("application/json").body(body).post(base + post + "/composition/preview"),
+                post -> asB().contentType("application/json").body(Map.of())
+                        .post(base + post + "/composition/apply"));
+        for (Function<String, Response> verb : verbs) {
+            assertIndistinguishable(a.postId().toString(), UUID.randomUUID().toString(), verb);
+        }
+
+        asB().contentType("application/json").body(Map.of("slug", a.slug(), "title", "Mine"))
+                .post("/api/v1/series").then().statusCode(201);
+        String own = asB().contentType("application/json").body(Map.of("ordinal", 1, "slug", "p1", "title", "Mine"))
+                .post(base.replace("posts/", "series/") + a.slug() + "/posts").then().statusCode(201).extract()
+                .path("id");
+        for (String path : List.of("/composition", "/composition/preview")) {
+            assertIndistinguishable(a.mediaId().toString(), UUID.randomUUID().toString(), media -> {
+                RequestSpecification request = asB().contentType("application/json")
+                        .body(Map.of("body", "Text", "targets", List.of(Map.of("accountId", a.accountId(),
+                                "override", Map.of("media", List.of(media))))));
+                return path.endsWith("preview") ? request.post(base + own + path) : request.put(base + own + path);
+            });
+        }
+        asA().get(base + a.postId() + "/composition").then().statusCode(200).body("revision", equalTo(1));
+    }
+
+    @Test
     void theSameSlugBelongsToBothUsersAndKitImportNeverTouchesTheOther() {
         asB().contentType("application/json").body(Map.of("slug", a.slug(), "title", "Mine"))
                 .post("/api/v1/series").then().statusCode(201);

@@ -9,6 +9,7 @@ import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
+import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
 
 /**
  * Resumable, idempotent migration of encrypted credentials and admin TOTP secrets to the active
@@ -24,6 +25,7 @@ public class VaultMigrationService {
     private final EncryptedCredentialVault vault;
     private final AppUserService users;
     private final NetworkAppService apps;
+    private final UserSettingsService userSettings;
     private final KeyProvider keyProvider;
 
     @Inject
@@ -32,11 +34,13 @@ public class VaultMigrationService {
             EncryptedCredentialVault vault,
             AppUserService users,
             NetworkAppService apps,
+            UserSettingsService userSettings,
             KeyProvider keyProvider) {
         this.credentials = credentials;
         this.vault = vault;
         this.users = users;
         this.apps = apps;
+        this.userSettings = userSettings;
         this.keyProvider = keyProvider;
     }
 
@@ -56,9 +60,10 @@ public class VaultMigrationService {
         }
 
         int totpMigrated = users != null ? users.migrateTotpSecrets(source) : 0;
-        credentialsMigrated += apps.reencrypt(source);
+        credentialsMigrated += apps.reencrypt(source) + userSettings.reencrypt(source);
         long remainingCredentials = countRemaining(source, targetProvider, targetKeyVersion)
-                + apps.countNeedingReencryption(source);
+                + apps.countNeedingReencryption(source)
+                + userSettings.countNeedingReencryption(source);
         long remainingTotp = users != null ? users.countTotpSecretsNeedingMigration(source) : 0;
 
         return new VaultMigration(targetProvider, targetKeyVersion, credentialsMigrated, totpMigrated,

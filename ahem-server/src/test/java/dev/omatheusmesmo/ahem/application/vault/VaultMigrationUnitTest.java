@@ -18,17 +18,73 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
+import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.port.NetworkAppRepository;
+import dev.omatheusmesmo.ahem.application.port.UserSettingsRepository;
+import dev.omatheusmesmo.ahem.application.port.UserSettingsRepository.Stored;
+import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
 import dev.omatheusmesmo.ahem.domain.Secret;
 
 class VaultMigrationUnitTest {
+
+    private static UserSettingsService noUserSettings(KeyProviderRegistry registry) {
+        return new UserSettingsService(new NoUserSettings(), null, registry.active(), registry,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void theWebhookOfAUserMovesToTheNewProviderAndStillOpens() {
+        NoUserSettings rows = new NoUserSettings();
+        ConfigKeyProvider configProvider = new ConfigKeyProvider(new VaultKeys(Map.of("1", KEY_1), 1));
+        AppUserRepository users = Mockito.mock(AppUserRepository.class);
+        UUID owner = UUID.randomUUID();
+        UserSettingsService before = new UserSettingsService(rows, users, configProvider,
+                new KeyProviderRegistry(List.of(configProvider), ConfigKeyProvider.PROVIDER_ID),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        before.save(owner, null, "https://93.184.216.34/hook", "made-up-webhook-secret");
+
+        FlakyRemoteProvider remote = new FlakyRemoteProvider(Integer.MAX_VALUE);
+        KeyProviderRegistry registry = new KeyProviderRegistry(List.of(configProvider, remote), "vault-transit");
+        UserSettingsService after = new UserSettingsService(rows, users, registry.active(), registry,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        assertEquals(1, after.reencrypt("config"));
+        assertEquals(0, after.countNeedingReencryption(null));
+        assertEquals("made-up-webhook-secret", after.webhook(owner).orElseThrow().secret().reveal());
+    }
+
+    private static final class NoUserSettings implements UserSettingsRepository {
+
+        private final Map<UUID, Stored> rows = new HashMap<>();
+
+        @Override
+        public Optional<Stored> find(UUID ownerId) {
+            return Optional.ofNullable(rows.get(ownerId));
+        }
+
+        @Override
+        public void save(UUID ownerId, Stored settings, Instant now) {
+            rows.put(ownerId, settings);
+        }
+
+        @Override
+        public boolean resealWebhook(UUID ownerId, SealedValue expected, SealedValue sealed) {
+            rows.put(ownerId, new Stored(rows.get(ownerId).xMonthlyBudgetUsd(), sealed));
+            return true;
+        }
+
+        @Override
+        public List<UUID> ownersWithWebhookAcrossOwners() {
+            return List.copyOf(rows.keySet());
+        }
+    }
 
     private static NetworkAppService noNetworkApps(KeyProviderRegistry registry) {
         return networkApps(new MemoryNetworkApps(), registry);
@@ -137,6 +193,7 @@ class VaultMigrationUnitTest {
         EncryptedCredentialVault afterVault = new EncryptedCredentialVault(rows, registry.active(), registry,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         VaultMigrationService migrationService = new VaultMigrationService(rows, afterVault, null, noNetworkApps(registry),
+                noUserSettings(registry),
                 registry.active());
 
         assertThrows(KeyProviderUnavailableException.class, () -> migrationService.migrate("config"));

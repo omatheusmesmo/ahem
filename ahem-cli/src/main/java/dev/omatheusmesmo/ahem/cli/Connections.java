@@ -42,7 +42,7 @@ public class Connections {
         StoredProxy stored = proxyOf(settings);
         try {
             List<HeaderReference> wanted = new ArrayList<>(fromFile(stored));
-            wanted.addAll(ProxyEnvironment.headers(System::getenv));
+            wanted.addAll(ProxyEnvironment.headerReferences(System::getenv));
             TokenCommandSpec wantedCommand = ProxyEnvironment.tokenCommand(System::getenv)
                     .orElseGet(() -> fromFile(stored == null ? null : stored.tokenCommand()));
             if (credentials == null || wantedCommand == null || !wanted.equals(references)

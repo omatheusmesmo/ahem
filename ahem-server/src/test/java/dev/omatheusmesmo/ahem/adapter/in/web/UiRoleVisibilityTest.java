@@ -43,6 +43,8 @@ import io.quarkus.test.junit.QuarkusTest;
 class UiRoleVisibilityTest {
 
     private static final Pattern POST_FORM = Pattern.compile("<form[^>]*method=\"post\"[^>]*action=\"([^\"]+)\"");
+    private static final Pattern LINK = Pattern.compile("href=\"(/ui/[^\"]*)\"");
+    private static final Pattern GET_FORM = Pattern.compile("<form[^>]*method=\"get\"[^>]*action=\"(/ui/[^\"]*)\"");
     private static final List<String> OPEN_TO_A_READER = List.of("/ui/logout", "/ui/access/", "/ui/security/",
             "/ui/settings/password");
 
@@ -101,6 +103,16 @@ class UiRoleVisibilityTest {
                 .when().put("/api/v1/admin/users/" + user.id() + "/role-ceiling")
                 .then().statusCode(200);
 
+        List<String> targets = new ArrayList<>(matches(session, pages, LINK));
+        targets.addAll(matches(session, pages, GET_FORM));
+        assertTrue(targets.contains("/ui/settings"), targets.toString());
+        for (String target : targets.stream().distinct().toList()) {
+            int status = given().redirects().follow(false).urlEncodingEnabled(false).cookie(SESSION_COOKIE, session)
+                    .when().get(target.replace("&amp;", "&"))
+                    .statusCode();
+            assertTrue(status != 403, target);
+        }
+
         for (String action : formsOf(session, pages)) {
             assertTrue(OPEN_TO_A_READER.stream().anyMatch(action::startsWith), action);
         }
@@ -115,12 +127,16 @@ class UiRoleVisibilityTest {
     }
 
     private static List<String> formsOf(String session, List<String> pages) {
+        return matches(session, pages, POST_FORM);
+    }
+
+    private static List<String> matches(String session, List<String> pages, Pattern pattern) {
         List<String> actions = new ArrayList<>();
         for (String page : pages) {
             String html = given().cookie(SESSION_COOKIE, session).when().get(page)
                     .then().statusCode(200)
                     .extract().asString();
-            Matcher form = POST_FORM.matcher(html);
+            Matcher form = pattern.matcher(html);
             while (form.find()) {
                 actions.add(form.group(1));
             }

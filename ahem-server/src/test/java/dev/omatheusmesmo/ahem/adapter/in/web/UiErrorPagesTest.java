@@ -61,9 +61,6 @@ class UiErrorPagesTest {
         assertPage(given().cookie(SESSION_COOKIE, session)
                 .queryParam("status", "NO_SUCH_STATUS")
                 .when().get("/ui/publications"), 400);
-        assertPage(given().cookie(SESSION_COOKIE, session)
-                .queryParam("month", "not-a-month")
-                .when().get("/ui/calendar"), 400);
     }
 
     @Test

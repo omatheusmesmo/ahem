@@ -36,6 +36,20 @@ All four network adapters follow the baseline rules in [ADR 0002: Platform terms
 - **Respect limits and policy rejections**: Ahem honors `Retry-After` and platform rate-limit headers, and never retries policy, duplicate content, or permission rejections.
 - **Disconnect purge**: deleting an account (`DELETE /api/v1/accounts/{id}`) revokes tokens where supported and immediately deletes encrypted OAuth tokens and cached profile data from the vault.
 
+## What the Accounts page shows
+
+For a network that is not ready, `/ui/accounts` shows the instance administrator what is missing, by variable name:
+
+- `AHEM_NETWORKS_<NETWORK>_ENABLED`, when the network is off.
+- `AHEM_NETWORKS_<NETWORK>_CLIENT_ID` and `AHEM_NETWORKS_<NETWORK>_CLIENT_SECRET`, when they are not set.
+- `AHEM_PUBLIC_BASE_URL`, when it is not an `https` address.
+
+It also shows the exact callback URL to register and a link to the guide of the network. It never shows the value of a setting other than that URL. Restart the server after changing a variable. Other users only see that the administrator has to enable the network.
+
+With an `http` public address, **Connect** is still offered for a network that has its credentials: some networks accept an `http` callback for local use, others refuse it.
+
+While no account is connected, the dashboard points to the Accounts page.
+
 ## Connecting an account
 
 Once a network's app credentials are set and `AHEM_NETWORKS_<NETWORK>_ENABLED=true` is active, start the OAuth flow with an `admin` API key (or from `/ui/accounts`):

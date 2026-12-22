@@ -22,7 +22,7 @@ public record ComposePage(String postId, String postTitle, String seriesSlug, St
 
     @RegisterForReflection
     public record Media(String id, String name, String contentType, boolean image, boolean video, String url,
-            String altText, boolean focusUp, boolean focusDown) {
+            String altText, boolean focusUp, boolean focusDown, boolean removed) {
     }
 
     @RegisterForReflection

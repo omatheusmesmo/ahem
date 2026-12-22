@@ -136,13 +136,18 @@ public class MediaVariantService {
     private MediaVariant storeVariant(MediaAsset asset, String variantName, Path temporaryFile) {
         return QuarkusTransaction.joiningExisting().call(() -> {
             cleanup.holdFiles(asset.ownerId());
-            StoredMedia stored;
-            try (InputStream input = Files.newInputStream(temporaryFile)) {
-                stored = store.store(asset.ownerId(), input);
-            }
+            StoredMedia stored = storeFile(asset.ownerId(), temporaryFile);
             return variants.save(asset.ownerId(), new MediaVariant(asset.id(), variantName, stored.sha256(),
                     stored.sizeBytes(), stored.storagePath()));
         });
+    }
+
+    private StoredMedia storeFile(UUID ownerId, Path file) {
+        try (InputStream input = Files.newInputStream(file)) {
+            return store.store(ownerId, input);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Failed to store the Instagram JPEG", failure);
+        }
     }
 
     private static void validateDimensions(MediaAsset asset, boolean reelCover) {

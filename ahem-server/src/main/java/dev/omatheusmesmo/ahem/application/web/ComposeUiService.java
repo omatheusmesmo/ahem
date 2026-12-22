@@ -388,7 +388,7 @@ public class ComposeUiService {
                     ComposePage.Media file = file(ownerId, id, files);
                     return new ComposePage.Media(file.id(), file.name(), file.contentType(), file.image(),
                             file.video(), file.url(), null, ("up:" + scope + ":" + id).equals(focus),
-                            ("down:" + scope + ":" + id).equals(focus));
+                            ("down:" + scope + ":" + id).equals(focus), file.removed());
                 })
                 .toList();
         return new ComposePage.MediaList(scope, listed);
@@ -403,17 +403,17 @@ public class ComposeUiService {
     private static ComposePage.Media file(MediaAsset asset) {
         return new ComposePage.Media(asset.id().toString(), asset.originalFilename(), asset.contentType(),
                 asset.contentType().startsWith("image/"), asset.contentType().startsWith("video/"),
-                "/ui/media/" + asset.id() + "/content", null, false, false);
+                "/ui/media/" + asset.id() + "/content", null, false, false, asset.purged());
     }
 
     private static ComposePage.Media withAltText(ComposePage.Media file, String altText) {
         return new ComposePage.Media(file.id(), file.name(), file.contentType(), file.image(), file.video(),
-                file.url(), altText, false, false);
+                file.url(), altText, false, false, file.removed());
     }
 
     private ComposePage.Library library(UUID ownerId, ComposeDraft draft) {
         int page = draft.libraryPage();
-        List<MediaAsset> found = media.list(ownerId, new PageRequest(page, LIBRARY_PAGE_SIZE));
+        List<MediaAsset> found = media.listAvailable(ownerId, new PageRequest(page, LIBRARY_PAGE_SIZE));
         return new ComposePage.Library(page, page + 1, page > 0, found.size() == LIBRARY_PAGE_SIZE,
                 found.stream().map(ComposeUiService::file).toList());
     }

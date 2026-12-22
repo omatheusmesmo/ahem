@@ -69,6 +69,16 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
 
     @Override
     @Transactional
+    public List<MediaAsset> listAvailable(UUID ownerId, PageRequest page) {
+        return assets.find("ownerUserId = ?1 and purgedAt is null", Sort.by("createdAt", Sort.Direction.Descending), ownerId)
+                .page(Page.of(page.page(), page.size()))
+                .stream()
+                .map(MediaAssetRepositoryAdapter::toDomain)
+                .toList();
+    }
+
+    @Override
+    @Transactional
     public Optional<MediaAsset> findById(UUID ownerId, UUID id) {
         return assets.find("id = ?1 and ownerUserId = ?2", id, ownerId).firstResultOptional()
                 .map(MediaAssetRepositoryAdapter::toDomain);

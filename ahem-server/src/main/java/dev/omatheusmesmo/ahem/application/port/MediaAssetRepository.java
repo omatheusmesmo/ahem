@@ -18,6 +18,9 @@ public interface MediaAssetRepository {
 
     Optional<MediaAsset> findBySha256(UUID ownerId, String sha256);
 
+    /** The same page as {@code list}, without the purged rows. */
+    List<MediaAsset> listAvailable(UUID ownerId, PageRequest page);
+
     /** Reads the row and keeps the cleanup and other uploads of the same file away until the transaction ends. */
     Optional<MediaAsset> lockById(UUID ownerId, UUID id);
 

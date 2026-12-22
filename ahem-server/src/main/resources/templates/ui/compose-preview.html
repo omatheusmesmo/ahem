@@ -12,9 +12,13 @@
     <ol class="compose-media">
       {#for file in item.media}
       <li>
+        {#if file.removed}
+        <span class="ui-muted">{file.name}: file removed after publishing</span>
+        {#else}
         {#if file.image}<img src="{file.url}" alt="{file.altText ?: ''}" loading="lazy" class="media-image">{/if}
         {#if file.video}<video controls preload="none" src="{file.url}" class="media-video"></video>{/if}
         <a href="{file.url}">{file.name}</a>
+        {/if}
         {#if file.altText}<span class="ui-muted">Alt text: {file.altText}</span>{/if}
       </li>
       {/for}

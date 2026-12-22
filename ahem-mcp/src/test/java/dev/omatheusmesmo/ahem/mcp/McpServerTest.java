@@ -231,7 +231,7 @@ class McpServerTest {
         try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
             client.when()
                     .resourcesRead("ahem://rules/calendar")
-                    .withErrorAssert(error -> assertEquals("HTTP 403: Forbidden", error.message()))
+                    .withErrorAssert(error -> assertEquals("HTTP 403: Forbidden [/api/v1/rules]", error.message()))
                     .send()
                     .thenAssertResults();
         }

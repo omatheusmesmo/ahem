@@ -94,18 +94,22 @@ class SecretFilesStartupIT {
         try {
             long deadline = System.nanoTime() + START_TIMEOUT.toNanos();
             while (process.isAlive() && System.nanoTime() < deadline) {
-                if (Files.readString(logFile, StandardCharsets.UTF_8).contains("Listening on:")) {
+                if (read(logFile).contains("Listening on:")) {
                     break;
                 }
                 Thread.sleep(200);
             }
-            return Files.readString(logFile, StandardCharsets.UTF_8);
+            return read(logFile);
         } finally {
             process.destroy();
             if (!process.waitFor(30, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
             }
         }
+    }
+
+    private static String read(Path logFile) throws IOException {
+        return new String(Files.readAllBytes(logFile), StandardCharsets.UTF_8);
     }
 
     private List<String> command(Path directory) throws IOException {

@@ -47,6 +47,9 @@ public class PubApproveCommand extends AhemCommand {
     @Option(name = "yes", hasValue = false, description = "Skip interactive confirmation prompt")
     boolean yes;
 
+    @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
+    String totp;
+
     @Override
     protected GlobalOptions options() {
         return options;
@@ -98,8 +101,8 @@ public class PubApproveCommand extends AhemCommand {
                 fromTime,
                 toTime,
                 force);
-        BulkApproveResponse response = session.api().call(session.settings(),
-                (api, auth) -> api.bulkApprove(auth, request));
+        BulkApproveResponse response = StepUp.send(totp, code -> session.api().call(session.settings(),
+                (api, auth) -> api.bulkApprove(auth, code, request)));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("approvedIds", response.approvedIds().stream().map(UUID::toString).toList());
         out.put("count", response.count());

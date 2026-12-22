@@ -69,6 +69,7 @@ public class AccountService {
     public SocialAccount upsertConnectedAccount(Network network, OAuthIdentity identity, OAuthTokens tokens) {
         Instant now = clock.instant();
         SocialAccount saved = accounts.findByNetworkAndExternalId(network, identity.externalId())
+                .flatMap(existing -> accounts.findByIdForUpdate(existing.id()))
                 .map(existing -> existing.reconnected(identity.handle(), identity.displayName(), now)
                         .withGrantedScopes(tokens.grantedScopes(), now))
                 .orElseGet(() -> new SocialAccount(UUID.randomUUID(), network, identity.externalId(),

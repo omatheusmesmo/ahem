@@ -1,6 +1,5 @@
 package dev.omatheusmesmo.ahem.application.notify;
 
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.HexFormat;
@@ -15,11 +14,9 @@ import jakarta.enterprise.event.Observes;
 import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
-import dev.omatheusmesmo.ahem.application.port.WebhookSender;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStatusChanged;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
-import io.hyperfoil.tools.jjq.mapper.JqMapper;
 
 /**
  * Delivers an optional HMAC-SHA256 signed webhook after publication status transitions commit.
@@ -35,53 +32,44 @@ public class WebhookNotifier {
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final int MAX_REASON_LENGTH = 500;
 
-    private final NotifyConfig config;
+    private final SignedWebhook webhook;
     private final PublicationRepository publications;
-    private final WebhookSender sender;
-    private final JqMapper jqMapper;
 
-    public WebhookNotifier(NotifyConfig config, PublicationRepository publications, WebhookSender sender,
-            JqMapper jqMapper) {
-        this.config = config;
+    public WebhookNotifier(SignedWebhook webhook, PublicationRepository publications) {
+        this.webhook = webhook;
         this.publications = publications;
-        this.sender = sender;
-        this.jqMapper = jqMapper;
     }
 
     void onStatusChanged(@Observes PublicationStatusChanged event) {
         if (!shouldNotify(event.to())) {
             return;
         }
-        String rawUrl = config.webhookUrl().map(String::strip).filter(value -> !value.isEmpty()).orElse(null);
-        if (rawUrl == null) {
+        if (!webhook.isConfigured()) {
             return;
         }
         try {
-            URI target = URI.create(rawUrl);
             Optional<Publication> found = publications.findById(event.publicationId());
             String network = found.map(pub -> pub.network().name()).orElse(null);
             String permalink = found.map(Publication::permalink).orElse(null);
             String reason = found.map(Publication::failureReason).map(WebhookNotifier::truncate).orElse(null);
-            WebhookPayload payload = new WebhookPayload(
+            webhook.send(EVENT_NAME, new WebhookPayload(
                     EVENT_NAME,
+                    text(event.to(), network),
                     event.publicationId().toString(),
                     event.to().name(),
                     event.from() != null ? event.from().name() : null,
                     network,
                     permalink,
                     reason,
-                    event.at());
-            String json = jqMapper.toJson(payload);
-            String signature = config.webhookSecret()
-                    .map(String::strip)
-                    .filter(value -> !value.isEmpty())
-                    .map(secret -> sign(secret, json))
-                    .orElse(null);
-            sender.send(target, EVENT_NAME, signature, json);
+                    event.at()));
         } catch (RuntimeException failure) {
             LOG.warnf("Webhook delivery failed for publication %s: %s", event.publicationId(),
                     failure.getClass().getSimpleName());
         }
+    }
+
+    private static String text(PublicationStatus status, String network) {
+        return "Ahem publication " + status.name() + (network == null ? "" : " on " + network);
     }
 
     public static boolean shouldNotify(PublicationStatus status) {

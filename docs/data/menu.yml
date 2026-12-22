@@ -11,6 +11,8 @@ items:
         url: /docs/self-hosting/public-access/
       - title: Network isolation
         url: /docs/self-hosting/network-isolation/
+      - title: Security alerts and audit log
+        url: /docs/self-hosting/security-alerts/
       - title: Hardened deployment
         url: /docs/self-hosting/hardened-deployment/
       - title: Vault Transit

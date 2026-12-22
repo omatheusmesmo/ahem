@@ -17,7 +17,9 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.AuthorizationContext;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthProtocolException;
@@ -49,6 +51,8 @@ public class OAuthAuthorizeResource {
     private final StepUpGuard stepUp;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
+    private final AuditService audit;
+    private final AuditActorResolver actorResolver;
 
     @Inject
     OAuthAuthorizeResource(
@@ -57,13 +61,17 @@ public class OAuthAuthorizeResource {
             OAuthAuthorizationServerService oauthServer,
             StepUpGuard stepUp,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext,
+            AuditService audit,
+            AuditActorResolver actorResolver) {
         this.authorizeTemplate = authorizeTemplate;
         this.errorTemplate = errorTemplate;
         this.oauthServer = oauthServer;
         this.stepUp = stepUp;
         this.csrf = csrf;
         this.routingContext = routingContext;
+        this.audit = audit;
+        this.actorResolver = actorResolver;
     }
 
     @GET
@@ -136,6 +144,11 @@ public class OAuthAuthorizeResource {
                     validated.codeChallengeMethod(),
                     validated.resource(),
                     chosen.get());
+            if (chosen.get() == Role.APPROVER) {
+                AuditActorResolver.ActorInfo actor = actorResolver.current();
+                audit.record(actor.actor(), actor.actorType(), "OAUTH_APPROVER_GRANTED", validated.client().id(),
+                        "SUCCESS", actor.clientAddress());
+            }
             return Response.status(Response.Status.FOUND)
                     .location(appendQuery(validated.redirectUri(), "code", code, "state", state))
                     .build();

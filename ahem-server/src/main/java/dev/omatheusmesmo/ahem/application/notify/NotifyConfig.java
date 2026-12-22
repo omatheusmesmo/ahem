@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.notify;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.Set;
 
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
@@ -15,4 +16,29 @@ public interface NotifyConfig {
 
     @WithDefault("PT5S")
     Duration webhookTimeout();
+
+    Alerts alerts();
+
+    interface Alerts {
+
+        @WithDefault("true")
+        boolean enabled();
+
+        @WithDefault("LOGIN_LOCKED,REPEATED_LOGIN_FAILURES,LOGIN_NEW_ADDRESS,TOTP_ENROLLED,TOTP_REPLACED,"
+                + "RECOVERY_CODE_USED,API_KEY_CREATED,API_KEY_REVOKED,OAUTH_APPROVER_GRANTED,ACCOUNT_DISCONNECTED,"
+                + "VAULT_ROTATED,VAULT_MIGRATED,SIGN_OUT_EVERYWHERE")
+        Set<String> actions();
+
+        @WithDefault("100")
+        int queueCapacity();
+
+        @WithDefault("5")
+        int failedSignInThreshold();
+
+        @WithDefault("PT15M")
+        Duration failedSignInWindow();
+
+        @WithDefault("P30D")
+        Duration newAddressLookback();
+    }
 }

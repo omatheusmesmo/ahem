@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.transaction.Transactional;
 import jakarta.transaction.Transactional.TxType;
 
@@ -29,10 +30,12 @@ public class AuditService {
 
     private final AuditEventRepository repository;
     private final Clock clock;
+    private final Event<AuditEvent> recorded;
 
-    public AuditService(AuditEventRepository repository, Clock clock) {
+    public AuditService(AuditEventRepository repository, Clock clock, Event<AuditEvent> recorded) {
         this.repository = repository;
         this.clock = clock;
+        this.recorded = recorded;
     }
 
     @Transactional(TxType.REQUIRES_NEW)
@@ -77,6 +80,7 @@ public class AuditService {
                 truncate(defaultIfBlank(outcome, "UNKNOWN"), MAX_OUTCOME),
                 clientAddress == null || clientAddress.isBlank() ? null
                         : truncate(clientAddress.strip(), MAX_CLIENT_ADDRESS));
+        recorded.fire(event);
         return repository.save(event);
     }
 

@@ -293,6 +293,8 @@ Variables marked "not in Compose" can be added to the `environment:` block of `d
 | `AHEM_CALENDAR_MIN_LEAD_TIME` | `5m` | Minimum lead time before a scheduled slot (not in Compose). |
 | `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule (not in Compose). |
 
+The server reports the values it enforces, with this configuration applied: `GET /api/v1/rules` (role `reader`), `ahem rules`, and the MCP resource `ahem://rules/calendar`. The response holds the calendar policy and, per network and format, the daily cap and the text and media limits.
+
 ### Network credentials and options
 
 Per-network variables are documented in detail in the individual network guides under [Networks](/docs/networks/). Compose passes the core OAuth client variables for all four networks plus the Instagram Reel options; add X pricing or LinkedIn version/scope overrides to `deploy/compose.yaml` if you change their defaults.

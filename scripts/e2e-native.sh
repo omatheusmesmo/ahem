@@ -309,6 +309,14 @@ log "Importing 2-day fixture kit via native CLI (start=$start_date)"
 log "Validating calendar via native CLI"
 "$cli_bin" calendar validate "$series_slug" > "$tmp_dir/calendar-validate.json"
 
+log "Reading the publishing rules via native CLI"
+"$cli_bin" rules > "$tmp_dir/rules.json"
+if ! grep -q "PT7M" "$tmp_dir/rules.json"; then
+  echo "ahem rules does not show the server's configured minimum lead time" >&2
+  cat "$tmp_dir/rules.json" >&2
+  exit 1
+fi
+
 log "Approving all publications in $series_slug via native CLI"
 "$cli_bin" pub approve --series "$series_slug" --yes --force > "$tmp_dir/approve.json"
 

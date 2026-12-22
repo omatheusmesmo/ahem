@@ -19,6 +19,7 @@ For what each status means, see [Publication states](/docs/publication-states/).
 **Approve**, **publish now** and **retry** can put something on a network. If your account uses an
 authenticator app, the UI asks for a fresh code when your last check is older than 15 minutes (the
 default). After the code you return to the confirmation page and confirm there.
+Bulk approval, a kit import, and connecting or disconnecting an account ask for it too.
 
 ## Dashboard
 

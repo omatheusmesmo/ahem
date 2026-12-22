@@ -292,6 +292,27 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
     }
 
     @Test
+    void adoptsARecentReelWithoutCaptionInsteadOfPublishingAgain() {
+        UUID videoId = uploadReelVideo();
+        UUID publicationId = createReelPublication("", false, videoId, null);
+        stubReelCreate("silent-container", false);
+        stubReelStatusSequence("silent-container", List.of("FINISHED"));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/" + IG_USER_ID + "/media"))
+                .willReturn(json("{\"data\":[{\"id\":\"silent-reel\",\"timestamp\":\""
+                        + InstagramMediaPages.timestamp(T0) + "\"}]}")));
+        stubPermalink("silent-reel", "https://www.instagram.com/reel/silent-reel/");
+
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+        clock.advance(Duration.ofSeconds(1));
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+
+        Publication published = publications.findById(publicationId).orElseThrow();
+        assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
+        assertEquals("silent-reel", published.externalId());
+        assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
+    }
+
+    @Test
     void rebuildsAnExpiredContainerOnlyAfterRecheckingQuota() {
         UUID videoId = uploadReelVideo();
         UUID publicationId = createReelPublication("Expired Reel container", false, videoId, null);

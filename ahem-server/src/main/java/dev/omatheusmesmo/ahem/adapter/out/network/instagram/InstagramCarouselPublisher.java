@@ -23,6 +23,7 @@ import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConf
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
 import dev.omatheusmesmo.ahem.application.publishing.StepContext;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
+import dev.omatheusmesmo.ahem.domain.MediaConstraintPolicy;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -38,7 +39,8 @@ public class InstagramCarouselPublisher implements PublisherPort {
 
     private static final String CONTAINER_STATUS_FIELDS = "status_code";
     private static final String CAROUSEL_MEDIA_TYPE = "CAROUSEL";
-    private static final int MAX_SLIDES = 10;
+    private static final int MAX_SLIDES = MediaConstraintPolicy
+            .forFormat(PublicationFormat.INSTAGRAM_CAROUSEL).maxItems();
     private static final int MAX_CONTAINER_REBUILDS = 2;
     private static final Duration CONTAINER_POLL_INTERVAL = Duration.ofSeconds(2);
     private static final Duration CONTAINER_RESUME_AGE = Duration.ofHours(23);

@@ -1,0 +1,31 @@
+# Content kit layout
+
+A kit is one folder per series. The folder name is the series slug. Each sub folder is a post, ordered by name. Each post has one folder per publication, named `<order>-<kind>`. A folder named `_src` is ignored.
+
+```text
+launch-week/
+  01-announcement/
+    01-linkedin-carousel/
+      post.txt
+      document-title.txt
+      carousel.pdf
+    02-x-post/
+      post.txt
+      reply.txt
+      image.png
+```
+
+| Kind | Required files | Optional |
+|---|---|---|
+| `linkedin-carousel` | `post.txt`, `document-title.txt`, `carousel.pdf` | |
+| `linkedin-video` | `post.txt`, `video.mp4` | |
+| `linkedin-post` | `post.txt` | one `image.png`, `image.jpg` or `image.jpeg` with `alt.txt`, or numbered `image-1.png`, `image-2.jpg` and so on with `alt-1.txt`, `alt-2.txt` |
+| `instagram-carousel` | `caption.txt`, `slide-01.png` and following, numbered without gaps (PNG or JPEG) | |
+| `instagram-reel` | `caption.txt`, `reel.mp4` | |
+| `instagram-image` | `caption.txt`, one `image.png`, `image.jpg` or `image.jpeg` | `alt.txt` |
+| `x-thread` | `1-post.txt`, `2-post.txt` and following; other files with the same number are that item's media | |
+| `x-post` | `post.txt` | `reply.txt`, `image.png` or `image.jpg` |
+| `youtube-short` | `title.txt`, `description.txt`, `short.mp4` | |
+| `youtube` | `title.txt`, `description.txt`, `video.mp4` | `thumbnail.png` or `thumbnail.jpg` |
+
+Scanned without a manifest, a series uses the time zone `America/Sao_Paulo` and every post needs `--start` on import. Each network of the kit needs a connected account.

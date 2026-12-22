@@ -12,10 +12,12 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -32,6 +34,8 @@ import dev.omatheusmesmo.ahem.application.content.CalendarPolicyMapper;
 import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.PublicationValidator;
 import dev.omatheusmesmo.ahem.application.content.SeriesService;
+import dev.omatheusmesmo.ahem.application.media.DiskReserve;
+import dev.omatheusmesmo.ahem.application.media.MediaConfig;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.application.port.KitImportLinkRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
@@ -42,6 +46,7 @@ import dev.omatheusmesmo.ahem.domain.CalendarEvaluationPolicy;
 import dev.omatheusmesmo.ahem.domain.CalendarFinding;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.KitImportLink;
+import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
@@ -75,6 +80,8 @@ public class KitImportService {
     private final KitImportLinkRepository kitLinks;
     private final SocialAccountRepository accounts;
     private final MediaService media;
+    private final DiskReserve reserve;
+    private final MediaConfig mediaConfig;
     private final PublicationValidator publicationValidator;
     private final CalendarService calendarService;
     private final CalendarPolicyMapper calendarPolicy;
@@ -91,6 +98,8 @@ public class KitImportService {
             KitImportLinkRepository kitLinks,
             SocialAccountRepository accounts,
             MediaService media,
+            DiskReserve reserve,
+            MediaConfig mediaConfig,
             PublicationValidator publicationValidator,
             CalendarService calendarService,
             CalendarPolicyMapper calendarPolicy,
@@ -105,6 +114,8 @@ public class KitImportService {
         this.kitLinks = kitLinks;
         this.accounts = accounts;
         this.media = media;
+        this.reserve = reserve;
+        this.mediaConfig = mediaConfig;
         this.publicationValidator = publicationValidator;
         this.calendarService = calendarService;
         this.calendarPolicy = calendarPolicy;
@@ -168,32 +179,52 @@ public class KitImportService {
         List<KitImportSkippedResult> skipped = new ArrayList<>();
 
         Instant now = clock.instant();
-        for (KitPostDescriptor postDescriptor : descriptor.posts()) {
-            LocalDate plannedDate = postDescriptor.plannedDate();
-            if (plannedDate == null) {
-                plannedDate = startDate.plusDays(postDescriptor.ordinal() - 1L);
-            }
-            Post post = resolvePost(ownerId, series, postDescriptor, plannedDate, now);
-            for (KitPublicationDescriptor publicationDescriptor : postDescriptor.publications()) {
-                PublicationFormat format = PublicationFormat.valueOf(publicationDescriptor.format().name());
-                SocialAccount account = resolveAccount(format.network(), accountHandles);
-                Optional<KitImportLink> existingLink = kitLinks.find(
-                        ownerId,
-                        series.id(),
-                        postDescriptor.kitFolder(),
-                        publicationDescriptor.kitFolder());
-                if (existingLink.isPresent()) {
-                    Publication existing = publications.findById(ownerId, existingLink.get().publicationId()).orElseThrow();
-                    if (existing.status() != PublicationStatus.DRAFT && existing.status() != PublicationStatus.SCHEDULED) {
-                        skipped.add(new KitImportSkippedResult(
-                                existing.id(),
-                                postDescriptor.kitFolder(),
-                                publicationDescriptor.kitFolder(),
-                                "Publication is " + existing.status() + " and was not changed"));
+        try (DiskReserve.Claim claim = claimNewMedia(ownerId, descriptor, mediaRoot)) {
+            KitMedia kitMedia = new KitMedia(mediaRoot, claim);
+            for (KitPostDescriptor postDescriptor : descriptor.posts()) {
+                LocalDate plannedDate = postDescriptor.plannedDate();
+                if (plannedDate == null) {
+                    plannedDate = startDate.plusDays(postDescriptor.ordinal() - 1L);
+                }
+                Post post = resolvePost(ownerId, series, postDescriptor, plannedDate, now);
+                for (KitPublicationDescriptor publicationDescriptor : postDescriptor.publications()) {
+                    PublicationFormat format = PublicationFormat.valueOf(publicationDescriptor.format().name());
+                    SocialAccount account = resolveAccount(format.network(), accountHandles);
+                    Optional<KitImportLink> existingLink = kitLinks.find(
+                            ownerId,
+                            series.id(),
+                            postDescriptor.kitFolder(),
+                            publicationDescriptor.kitFolder());
+                    if (existingLink.isPresent()) {
+                        Publication existing = publications.findById(ownerId, existingLink.get().publicationId()).orElseThrow();
+                        if (existing.status() != PublicationStatus.DRAFT && existing.status() != PublicationStatus.SCHEDULED) {
+                            skipped.add(new KitImportSkippedResult(
+                                    existing.id(),
+                                    postDescriptor.kitFolder(),
+                                    publicationDescriptor.kitFolder(),
+                                    "Publication is " + existing.status() + " and was not changed"));
+                            continue;
+                        }
+                        Publication refreshed = applyPublication(
+                                existing,
+                                account.id(),
+                                format,
+                                publicationDescriptor,
+                                postDescriptor,
+                                seriesDescriptor,
+                                importAiGenerated,
+                                zone,
+                                policy,
+                                plannedDate,
+                                kitMedia,
+                                now);
+                        publications.save(refreshed);
+                        updated.add(result(postDescriptor, publicationDescriptor, refreshed));
                         continue;
                     }
-                    Publication refreshed = applyPublication(
-                            existing,
+                    Publication draft = newPublication(
+                            ownerId,
+                            post.id(),
                             account.id(),
                             format,
                             publicationDescriptor,
@@ -203,35 +234,18 @@ public class KitImportService {
                             zone,
                             policy,
                             plannedDate,
-                            mediaRoot,
+                            kitMedia,
                             now);
-                    publications.save(refreshed);
-                    updated.add(result(postDescriptor, publicationDescriptor, refreshed));
-                    continue;
+                    Publication saved = publications.save(draft);
+                    kitLinks.save(ownerId, new KitImportLink(
+                            UUID.randomUUID(),
+                            series.id(),
+                            postDescriptor.kitFolder(),
+                            publicationDescriptor.kitFolder(),
+                            post.id(),
+                            saved.id()));
+                    created.add(result(postDescriptor, publicationDescriptor, saved));
                 }
-                Publication draft = newPublication(
-                        ownerId,
-                        post.id(),
-                        account.id(),
-                        format,
-                        publicationDescriptor,
-                        postDescriptor,
-                        seriesDescriptor,
-                        importAiGenerated,
-                        zone,
-                        policy,
-                        plannedDate,
-                        mediaRoot,
-                        now);
-                Publication saved = publications.save(draft);
-                kitLinks.save(ownerId, new KitImportLink(
-                        UUID.randomUUID(),
-                        series.id(),
-                        postDescriptor.kitFolder(),
-                        publicationDescriptor.kitFolder(),
-                        post.id(),
-                        saved.id()));
-                created.add(result(postDescriptor, publicationDescriptor, saved));
             }
         }
 
@@ -274,9 +288,9 @@ public class KitImportService {
             ZoneId zone,
             CalendarEvaluationPolicy policy,
             LocalDate plannedDate,
-            Path mediaRoot,
+            KitMedia kitMedia,
             Instant now) {
-        List<PublicationItem> items = toItems(ownerId, publicationDescriptor, mediaRoot);
+        List<PublicationItem> items = toItems(ownerId, publicationDescriptor, kitMedia);
         boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, publicationDescriptor, importAiGenerated);
         publicationValidator.validateContent(ownerId, format, items);
         Publication draft = Publication.draft(
@@ -306,9 +320,9 @@ public class KitImportService {
             ZoneId zone,
             CalendarEvaluationPolicy policy,
             LocalDate plannedDate,
-            Path mediaRoot,
+            KitMedia kitMedia,
             Instant now) {
-        List<PublicationItem> items = toItems(existing.ownerId(), publicationDescriptor, mediaRoot);
+        List<PublicationItem> items = toItems(existing.ownerId(), publicationDescriptor, kitMedia);
         boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, publicationDescriptor, importAiGenerated);
         publicationValidator.validateContent(existing.ownerId(), format, items);
         Instant scheduledAt = scheduleInstant(publicationDescriptor, format, plannedDate, zone, policy);
@@ -322,13 +336,13 @@ public class KitImportService {
         return updated;
     }
 
-    private List<PublicationItem> toItems(UUID ownerId, KitPublicationDescriptor publicationDescriptor, Path mediaRoot) {
+    private List<PublicationItem> toItems(UUID ownerId, KitPublicationDescriptor publicationDescriptor, KitMedia kitMedia) {
         List<PublicationItem> items = new ArrayList<>();
         for (KitItemDescriptor itemDescriptor : publicationDescriptor.items()) {
             List<PublicationItemMedia> mediaRefs = new ArrayList<>();
             int mediaPosition = 0;
             for (KitMediaRef ref : itemDescriptor.media()) {
-                UUID mediaId = resolveMedia(ownerId, ref, mediaRoot);
+                UUID mediaId = resolveMedia(ownerId, ref, kitMedia);
                 MediaRole role = ref.fileName() != null
                         && ref.fileName().toLowerCase(Locale.ROOT).startsWith("thumbnail.")
                                 ? MediaRole.THUMBNAIL
@@ -346,26 +360,56 @@ public class KitImportService {
         return items;
     }
 
-    private UUID resolveMedia(UUID ownerId, KitMediaRef ref, Path mediaRoot) {
+    private UUID resolveMedia(UUID ownerId, KitMediaRef ref, KitMedia kitMedia) {
         return media.findBySha256(ownerId, ref.sha256())
-                .orElseGet(() -> ingestMedia(ownerId, ref, mediaRoot))
+                .orElseGet(() -> ingestMedia(ownerId, ref, kitMedia))
                 .id();
     }
 
-    private dev.omatheusmesmo.ahem.domain.MediaAsset ingestMedia(UUID ownerId, KitMediaRef ref, Path mediaRoot) {
-        if (mediaRoot == null) {
+    private MediaAsset ingestMedia(UUID ownerId, KitMediaRef ref, KitMedia kitMedia) {
+        if (kitMedia.root() == null) {
             throw new DomainException("Media sha256 " + ref.sha256() + " is not uploaded yet");
         }
-        Path normalizedRoot = mediaRoot.toAbsolutePath().normalize();
-        Path file = normalizedRoot.resolve(ref.relativePath().replace('\\', '/')).normalize();
-        if (!file.startsWith(normalizedRoot) || !Files.isRegularFile(file)) {
-            throw new DomainException("Media file is missing in the kit: " + ref.relativePath());
-        }
+        Path file = kitFile(kitMedia.root(), ref)
+                .orElseThrow(() -> new DomainException("Media file is missing in the kit: " + ref.relativePath()));
         try (InputStream content = Files.newInputStream(file)) {
-            return media.upload(ownerId, content, ref.fileName()).asset();
+            return media.upload(ownerId, content, ref.fileName(), kitMedia.claim()).asset();
         } catch (IOException failure) {
             LOG.warnf(failure, "Could not read kit media %s", ref.relativePath());
             throw new DomainException("Could not read kit media " + ref.relativePath());
+        }
+    }
+
+    /**
+     * Claims the space for every file the kit adds before the first one is written, so that a kit that does not fit
+     * is refused without leaving files behind.
+     */
+    private DiskReserve.Claim claimNewMedia(UUID ownerId, KitDescriptor descriptor, Path mediaRoot) {
+        if (mediaRoot == null) {
+            return reserve.exempt();
+        }
+        Set<String> seen = new HashSet<>();
+        long bytes = descriptor.posts().stream()
+                .flatMap(post -> post.publications().stream())
+                .flatMap(publication -> publication.items().stream())
+                .flatMap(item -> item.media().stream())
+                .filter(ref -> seen.add(ref.sha256()) && media.findBySha256(ownerId, ref.sha256()).isEmpty())
+                .mapToLong(ref -> kitFile(mediaRoot, ref).map(KitImportService::sizeOf).orElse(0L))
+                .sum();
+        return bytes == 0 ? reserve.exempt() : reserve.claim(Path.of(mediaConfig.root()), bytes);
+    }
+
+    private static Optional<Path> kitFile(Path mediaRoot, KitMediaRef ref) {
+        Path normalizedRoot = mediaRoot.toAbsolutePath().normalize();
+        Path file = normalizedRoot.resolve(ref.relativePath().replace('\\', '/')).normalize();
+        return file.startsWith(normalizedRoot) && Files.isRegularFile(file) ? Optional.of(file) : Optional.empty();
+    }
+
+    private static long sizeOf(Path file) {
+        try {
+            return Files.size(file);
+        } catch (IOException failure) {
+            throw new DomainException("Could not read kit media " + file.getFileName() + ": " + failure.getMessage());
         }
     }
 
@@ -473,5 +517,8 @@ public class KitImportService {
             LOG.error("Dry run could not roll back", failure);
             throw new DomainException("Dry run could not roll back");
         }
+    }
+
+    private record KitMedia(Path root, DiskReserve.Claim claim) {
     }
 }

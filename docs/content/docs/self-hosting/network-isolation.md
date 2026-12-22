@@ -45,6 +45,7 @@ These are the connections the server container opens. Everything uses HTTPS on p
 | YouTube enabled | The host in the upload session URL that Google returns (`www.googleapis.com` or `youtube.googleapis.com`) | Resumable video upload |
 | `AHEM_NOTIFY_WEBHOOK_URL` set | The host and port of that URL | Status notifications |
 | `AHEM_VAULT_PROVIDER=vault-transit` | The host and port of `AHEM_VAULT_TRANSIT_URL` (often port 8200) | [Vault Transit](/docs/self-hosting/vault-transit/) |
+| `AHEM_SECURITY_PROXY_ASSERTION_ENABLED=true` | The host of `AHEM_SECURITY_PROXY_ASSERTION_ISSUER`, or of `AHEM_SECURITY_PROXY_ASSERTION_JWKS_URI` when set | Signing keys of the proxy assertion |
 | Always | Your DNS resolver, port 53 (UDP and TCP) | Name lookups |
 
 The sign-in pages of the networks (`x.com`, `www.linkedin.com`, `www.instagram.com`, `accounts.google.com`) open in your browser, not from the container. Instagram downloading your media is an inbound connection to `AHEM_PUBLIC_BASE_URL`, and the container does not open a connection to that address.

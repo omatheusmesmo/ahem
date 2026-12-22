@@ -45,9 +45,11 @@ public class SecurityAlertNotifier {
     private static final String NEW_ADDRESS = "LOGIN_NEW_ADDRESS";
     private static final String RECOVERY_CODE_USED = "RECOVERY_CODE_USED";
     private static final String SIGN_IN_SUCCESS = "LOGIN_SUCCESS";
-    private static final Set<String> FAILED_SIGN_INS = Set.of("LOGIN_FAILED", "LOGIN_TOTP_FAILED", ACCOUNT_LOCKED);
+    private static final String PROXY_MISMATCH = "LOGIN_PROXY_MISMATCH";
+    private static final Set<String> FAILED_SIGN_INS = Set.of("LOGIN_FAILED", "LOGIN_TOTP_FAILED", ACCOUNT_LOCKED,
+            PROXY_MISMATCH);
     private static final Set<String> KNOWN_NAMES = Set.of(ACCOUNT_LOCKED, REPEATED_FAILURES, NEW_ADDRESS,
-            RECOVERY_CODE_USED, SIGN_IN_SUCCESS, "LOGIN_FAILED", "LOGIN_TOTP_FAILED", "LOGOUT", "RATE_LIMITED",
+            RECOVERY_CODE_USED, SIGN_IN_SUCCESS, PROXY_MISMATCH, "LOGIN_FAILED", "LOGIN_TOTP_FAILED", "LOGOUT", "RATE_LIMITED",
             "STEP_UP_VERIFIED", "STEP_UP_FAILED", "TOTP_ENROLMENT_STARTED", "TOTP_ENROLMENT_FAILED", "TOTP_ENROLLED",
             "TOTP_REPLACED", "SIGN_OUT_EVERYWHERE", "API_KEY_CREATED", "API_KEY_REVOKED", "OAUTH_APPROVER_GRANTED",
             "ACCOUNT_CONNECT_STARTED", "ACCOUNT_CONNECTED", "ACCOUNT_DISCONNECTED", "VAULT_ROTATED", "VAULT_MIGRATED",
@@ -106,7 +108,7 @@ public class SecurityAlertNotifier {
         if (enabled.contains(REPEATED_FAILURES) && FAILED_SIGN_INS.contains(action) && reachedFailureThreshold()) {
             alerts.add(REPEATED_FAILURES);
         }
-        if (enabled.contains(RECOVERY_CODE_USED) && "recovery-code".equals(event.target())
+        if (enabled.contains(RECOVERY_CODE_USED) && usedRecoveryCode(event.target())
                 && (SIGN_IN_SUCCESS.equals(action) || "STEP_UP_VERIFIED".equals(action))) {
             alerts.add(RECOVERY_CODE_USED);
         }
@@ -114,6 +116,13 @@ public class SecurityAlertNotifier {
             alerts.add(NEW_ADDRESS);
         }
         return alerts;
+    }
+
+    /**
+     * A sign-in target can carry the proxy identity after the method.
+     */
+    private static boolean usedRecoveryCode(String target) {
+        return target != null && (target.equals("recovery-code") || target.startsWith("recovery-code "));
     }
 
     private boolean firstLockInWindow(String actor) {

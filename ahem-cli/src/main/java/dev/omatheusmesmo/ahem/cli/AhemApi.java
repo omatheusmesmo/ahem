@@ -34,11 +34,6 @@ import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
 import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
-import dev.omatheusmesmo.ahem.api.CompositionApplyRequest;
-import dev.omatheusmesmo.ahem.api.CompositionApplyResponse;
-import dev.omatheusmesmo.ahem.api.CompositionPreviewResponse;
-import dev.omatheusmesmo.ahem.api.CompositionRequest;
-import dev.omatheusmesmo.ahem.api.CompositionResponse;
 import dev.omatheusmesmo.ahem.api.InfoResponse;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -49,7 +44,6 @@ import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
-import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
@@ -58,11 +52,12 @@ import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
+import dev.omatheusmesmo.ahem.client.CompositionApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
-public interface AhemApi {
+public interface AhemApi extends CompositionApi {
 
     @GET
     @Path("/info")
@@ -128,36 +123,6 @@ public interface AhemApi {
     @GET
     @Path("/series/{slug}")
     SeriesResponse series(@HeaderParam("Authorization") String authorization, @PathParam("slug") String slug);
-
-    @GET
-    @Path("/series/{slug}/posts")
-    List<PostResponse> posts(
-            @HeaderParam("Authorization") String authorization,
-            @PathParam("slug") String slug,
-            @QueryParam("page") int page,
-            @QueryParam("size") int size);
-
-    @GET
-    @Path("/posts/{id}/composition")
-    CompositionResponse composition(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
-
-    @PUT
-    @Path("/posts/{id}/composition")
-    @Consumes(MediaType.APPLICATION_JSON)
-    CompositionResponse saveComposition(@HeaderParam("Authorization") String authorization,
-            @PathParam("id") UUID id, CompositionRequest request);
-
-    @POST
-    @Path("/posts/{id}/composition/preview")
-    @Consumes(MediaType.APPLICATION_JSON)
-    CompositionPreviewResponse previewComposition(@HeaderParam("Authorization") String authorization,
-            @PathParam("id") UUID id, CompositionRequest request);
-
-    @POST
-    @Path("/posts/{id}/composition/apply")
-    @Consumes(MediaType.APPLICATION_JSON)
-    CompositionApplyResponse applyComposition(@HeaderParam("Authorization") String authorization,
-            @PathParam("id") UUID id, CompositionApplyRequest request);
 
     @GET
     @Path("/publications")

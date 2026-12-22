@@ -10,7 +10,7 @@ exec 3<>"/dev/tcp/${host}/${port}" || {
 }
 printf 'GET /q/health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
 read -r _ status _ <&3
-if [ "$status" != "200" ]; then
+if [[ "$status" != "200" ]]; then
   echo "healthcheck: readiness at ${host}:${port} answered '${status:-no status}' instead of 200" >&2
   exit 1
 fi

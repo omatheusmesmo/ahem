@@ -112,6 +112,14 @@ curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://localhost:8080/ap
 
 Every variable is described in [`deploy/.env.example`](deploy/.env.example). Upgrades, backups, CLI installation and platform terms reminders live in [`deploy/README.md`](deploy/README.md).
 
+## Downloads
+
+- **Server image**: `ghcr.io/omatheusmesmo/ahem`, `linux/amd64` and `linux/arm64`.
+- **MCP server image**: `ghcr.io/omatheusmesmo/ahem-mcp`, same platforms. In Compose it starts with `--profile mcp`; see [Run the MCP server](docs/content/docs/self-hosting/index.md#run-the-mcp-server).
+- **CLI**: native archives with SHA-256 checksums, from a release or from the rolling [`dev` pre-release](https://github.com/omatheusmesmo/ahem/releases/tag/dev) of `main`; see [Get the ahem CLI](docs/content/docs/self-hosting/index.md#get-the-ahem-cli).
+
+Images are tagged `dev` on every push to `main` and with the version on a release. A release also attaches `ahem-mcp` binary archives.
+
 ## Access
 
 Health checks, the OAuth callback and signed public media URLs are reachable without credentials. Everything else needs an API key or the web UI session.

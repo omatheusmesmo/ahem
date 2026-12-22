@@ -224,5 +224,6 @@ These rules bind every contributor and agent and come from [ADR 0002: Platform t
 
 - `./mvnw -B verify` is green locally and in CI.
 - The behaviour is covered by tests.
+- The documentation is part of the change. A PR that changes what a user sees or does (a screen, command, MCP tool, REST endpoint, setting, state or limit) updates the page under `docs/content/` that explains it, and the PR description names that page. When no page needs a change, the description says why.
 - Anything marked "believed current", "confirm" or "verify" in the issue was checked against the official documentation, and any difference is written in the PR description.
 - `AGENTS.md`, `README.md` and `.env.example` are updated when conventions, configuration keys or commands change.

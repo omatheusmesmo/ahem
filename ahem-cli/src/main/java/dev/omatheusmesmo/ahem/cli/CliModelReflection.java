@@ -17,6 +17,10 @@ import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
 import dev.omatheusmesmo.ahem.api.CalendarDayResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
+import dev.omatheusmesmo.ahem.api.CalendarRuleResponse;
+import dev.omatheusmesmo.ahem.api.CalendarRulesResponse;
+import dev.omatheusmesmo.ahem.api.CalendarSlotResponse;
+import dev.omatheusmesmo.ahem.api.FormatRulesResponse;
 import dev.omatheusmesmo.ahem.api.InfoResponse;
 import dev.omatheusmesmo.ahem.api.KitAccountRequest;
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
@@ -37,9 +41,11 @@ import dev.omatheusmesmo.ahem.api.ManualMetricsRequest;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MeResponse;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
+import dev.omatheusmesmo.ahem.api.MediaRulesResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonGroupResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
+import dev.omatheusmesmo.ahem.api.NetworkRulesResponse;
 import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
 import dev.omatheusmesmo.ahem.api.ProblemViolation;
@@ -53,9 +59,11 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationStepResponse;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.TextRulesResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
@@ -115,6 +123,14 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         SeriesMetricRowResponse.class,
         SeriesMetricsResponse.class,
         SeriesResponse.class,
+        CalendarRuleResponse.class,
+        CalendarRulesResponse.class,
+        CalendarSlotResponse.class,
+        FormatRulesResponse.class,
+        MediaRulesResponse.class,
+        NetworkRulesResponse.class,
+        PublishingRulesResponse.class,
+        TextRulesResponse.class,
         WebSessionResponse.class,
         MeResponse.class,
         StoredProfile.class,

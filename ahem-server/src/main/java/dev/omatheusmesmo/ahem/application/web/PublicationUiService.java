@@ -115,7 +115,8 @@ public class PublicationUiService {
                 canEdit,
                 canSchedule,
                 altTextSupported,
-                mediaAltTextSupported);
+                mediaAltTextSupported,
+                publication.postId());
     }
 
     @Transactional
@@ -278,7 +279,8 @@ public class PublicationUiService {
             boolean canEdit,
             boolean canSchedule,
             boolean altTextSupported,
-            boolean mediaAltTextSupported) {
+            boolean mediaAltTextSupported,
+            UUID postId) {
     }
 
     public record ItemRow(

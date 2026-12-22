@@ -270,13 +270,17 @@ class ComposeWebTest {
                 .post("/api/v1/media").then().statusCode(201).extract().path("id");
     }
 
-    private static String account(String network, String handle) throws SQLException {
-        UUID id = UUID.randomUUID();
+    protected Connection database() throws SQLException {
         Properties credentials = new Properties();
         credentials.setProperty("user", OWNER_DB_USER);
         credentials.setProperty("password", OWNER_DB_PASSWORD);
-        String url = ConfigProvider.getConfig().getValue("quarkus.datasource.jdbc.url", String.class);
-        try (Connection database = new Driver().connect(url, credentials);
+        return new Driver().connect(ConfigProvider.getConfig().getValue("quarkus.datasource.jdbc.url", String.class),
+                credentials);
+    }
+
+    private String account(String network, String handle) throws SQLException {
+        UUID id = UUID.randomUUID();
+        try (Connection database = database();
                 PreparedStatement insert = database.prepareStatement(
                         "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
                                 + " values (?, ?, ?, ?, 'ACTIVE', ?, ?)")) {

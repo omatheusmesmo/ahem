@@ -16,6 +16,8 @@ import org.jboss.logging.Logger;
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.Network;
+import io.quarkus.runtime.annotations.RegisterForReflection;
+import io.smallrye.faulttolerance.CdiSpi;
 import io.smallrye.faulttolerance.api.CircuitBreakerMaintenance;
 import io.smallrye.faulttolerance.api.CircuitBreakerState;
 import io.smallrye.faulttolerance.api.Guard;
@@ -23,7 +25,12 @@ import io.smallrye.faulttolerance.api.Guard;
 /**
  * Applies per-network timeout and circuit breaker guards around outbound publishing steps.
  * Retries stay solely in the publishing engine so no step is retried by two mechanisms.
+ *
+ * <p>
+ * The programmatic fault tolerance API loads {@link CdiSpi} through {@code ServiceLoader}. In the
+ * native executable that happens at run time, which needs the reflection registration below.
  */
+@RegisterForReflection(targets = CdiSpi.class)
 @ApplicationScoped
 public class NetworkResilience {
 

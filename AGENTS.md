@@ -113,6 +113,7 @@ Every dependency choice must work in a native executable.
 - Builder and runtime images are the ones Quarkus 4 generates for UBI 10: `quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25` and `quay.io/quarkus/ubi10-quarkus-micro-image:2.0`. Change both together, in `application.properties` and in the Dockerfiles.
 - `-march=compatibility` stays on, for arm64 as well, so the binary runs on any ARMv8-A board. Mandrel's serial garbage collector stays too.
 - No `--initialize-at-run-time` and no reflection JSON without a failing test that proves the need.
+- `io.smallrye.faulttolerance.api.SpiAccess$Holder` is initialized at run time (#159): its provider applies only once ArC is up, and the builder does not order that against the analysis, so build-time initialization failed at random. It needs the three settings together: the build argument, `META-INF/services/io.smallrye.faulttolerance.api.Spi` in `quarkus.native.resources.includes`, and `CdiSpi` registered for reflection. `ObservabilityHealthIT` fails if the run time lookup does not work.
 - The native CI job runs on an arm64 runner because arm64 is the deployment architecture. Never build the native image on the Orange Pi itself.
 - The runtime image has bash but no curl: the container health check is `ahem-server/src/main/docker/healthcheck.sh`, which reads the management interface (`QUARKUS_MANAGEMENT_HOST` and `QUARKUS_MANAGEMENT_PORT`, default `127.0.0.1:9000`). The native heap is capped with `-Xmx` as the container command.
 

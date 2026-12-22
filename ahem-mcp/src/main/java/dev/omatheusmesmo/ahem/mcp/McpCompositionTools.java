@@ -118,7 +118,7 @@ public class McpCompositionTools {
     }
 
     private CompositionRequest stored(String auth, UUID postId) {
-        CompositionResponse stored = support.call(() -> serverClient.getComposition(auth, postId));
+        CompositionResponse stored = support.call(() -> serverClient.composition(auth, postId));
         return new CompositionRequest(stored.title(), stored.body(), stored.aiGenerated(), stored.media(),
                 stored.targets());
     }
@@ -135,7 +135,7 @@ public class McpCompositionTools {
         List<PostResponse> found;
         do {
             int current = page++;
-            found = support.call(() -> serverClient.listPosts(auth, series, current, PAGE_SIZE));
+            found = support.call(() -> serverClient.posts(auth, series, current, PAGE_SIZE));
             for (PostResponse candidate : found) {
                 if (candidate.slug().equals(slug)) {
                     return candidate.id();

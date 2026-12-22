@@ -84,7 +84,7 @@ public class McpWriteTools {
             LocalDate start = support.parseOptionalDate(startDate, "startDate");
             String auth = support.authorizationHeader();
             KitImportPathRequest request = new KitImportPathRequest(kitPath, start, dryRun, aiGenerated);
-            KitImportResponse response = serverClient.importKitPath(auth, request, dryRun);
+            KitImportResponse response = support.call(() -> serverClient.importKitPath(auth, request, dryRun));
             return support.ok(toImportSummary(dryRun, response));
         });
     }
@@ -118,7 +118,7 @@ public class McpWriteTools {
                     madeForKids,
                     toItemRequests(items));
             String auth = support.authorizationHeader();
-            PublicationResponse created = serverClient.createPublication(auth, request);
+            PublicationResponse created = support.call(() -> serverClient.createPublication(auth, request));
             return support.ok(support.toSummary(created, ZoneId.of("UTC")));
         });
     }
@@ -146,7 +146,8 @@ public class McpWriteTools {
                     items == null ? null : toItemRequests(items));
             String auth = support.authorizationHeader();
             String ifMatch = "\"" + expectedVersion + "\"";
-            PublicationResponse updated = serverClient.updatePublication(auth, publicationId, ifMatch, request);
+            PublicationResponse updated = support
+                    .call(() -> serverClient.updatePublication(auth, publicationId, ifMatch, request));
             return support.ok(support.toSummary(updated, ZoneId.of("UTC")));
         });
     }
@@ -169,7 +170,7 @@ public class McpWriteTools {
                     explicit,
                     local,
                     support.blankToNull(zone));
-            PublicationResponse scheduled = serverClient.schedulePublication(auth, publicationId, request);
+            PublicationResponse scheduled = support.call(() -> serverClient.schedulePublication(auth, publicationId, request));
             return support.ok(support.toSummary(scheduled, ZoneId.of("UTC")));
         });
     }
@@ -182,10 +183,10 @@ public class McpWriteTools {
             String slug = support.requireNonBlank(series, "series");
             LocalDate start = support.parseRequiredDate(startDate, "startDate");
             String auth = support.authorizationHeader();
-            ApplyDefaultSlotsResponse response = serverClient.applyDefaultSlots(
+            ApplyDefaultSlotsResponse response = support.call(() -> serverClient.applyDefaultSlots(
                     auth,
                     slug,
-                    new ApplyDefaultSlotsRequest(start));
+                    new ApplyDefaultSlotsRequest(start)));
             return support.ok(new ApplyCalendarResult(slug, start, response.scheduled()));
         });
     }
@@ -196,7 +197,7 @@ public class McpWriteTools {
         return support.execute(() -> {
             UUID publicationId = support.parseRequiredUuid(id, "id");
             String auth = support.authorizationHeader();
-            PublicationResponse cancelled = serverClient.cancelPublication(auth, publicationId);
+            PublicationResponse cancelled = support.call(() -> serverClient.cancelPublication(auth, publicationId));
             return support.ok(support.toSummary(cancelled, ZoneId.of("UTC")));
         });
     }

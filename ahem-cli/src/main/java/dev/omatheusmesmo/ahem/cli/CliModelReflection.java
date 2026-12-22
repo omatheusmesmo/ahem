@@ -108,7 +108,10 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         PublicationUpdateRequest.class,
         SeriesMetricRowResponse.class,
         SeriesMetricsResponse.class,
-        SeriesResponse.class
+        SeriesResponse.class,
+        StoredProxy.class,
+        StoredProxy.StoredHeader.class,
+        StoredProxy.StoredTokenCommand.class
 })
 final class CliModelReflection {
 

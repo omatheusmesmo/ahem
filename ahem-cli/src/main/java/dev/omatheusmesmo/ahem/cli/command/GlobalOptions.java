@@ -21,6 +21,9 @@ public class GlobalOptions {
     @Option(name = "no-color", hasValue = false, description = "Never emit ANSI escape codes")
     boolean noColor;
 
+    @Option(shortName = 'v', name = "verbose", hasValue = false, description = "Print request lines to standard error, with secrets masked; version also prints commit, source URL and licence")
+    boolean verbose;
+
     private Boolean resolvedTable;
 
     String server() {
@@ -41,6 +44,10 @@ public class GlobalOptions {
 
     boolean noColor() {
         return noColor;
+    }
+
+    boolean verbose() {
+        return verbose;
     }
 
     void setResolvedTable(boolean value) {

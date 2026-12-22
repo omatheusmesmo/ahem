@@ -15,10 +15,13 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import dev.omatheusmesmo.ahem.client.ProxyRefusal;
+import dev.omatheusmesmo.ahem.client.Secret;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.hyperfoil.tools.jjq.mapper.JqName;
@@ -37,7 +40,10 @@ public class OAuthClient {
 
     public OAuthClient(JqMapper mapper) {
         this.mapper = mapper;
-        this.http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+        this.http = HttpClient.newBuilder()
+                .connectTimeout(TIMEOUT)
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
         this.random = new SecureRandom();
     }
 
@@ -80,14 +86,13 @@ public class OAuthClient {
         return authorizationEndpoint + separator + encodeForm(params);
     }
 
-    public OAuthServerMetadata discover(String server) throws CliException {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(stripTrailingSlash(server) + METADATA_PATH))
+    public OAuthServerMetadata discover(ServerConnection connection) throws CliException {
+        HttpRequest.Builder request = HttpRequest.newBuilder()
+                .uri(URI.create(stripTrailingSlash(connection.server()) + METADATA_PATH))
                 .timeout(TIMEOUT)
                 .header("Accept", "application/json")
-                .GET()
-                .build();
-        HttpResponse<String> response = send(request, server);
+                .GET();
+        HttpResponse<String> response = send(connection, request, connection.server());
         if (response.statusCode() != 200) {
             throw new CliException(CliException.FAILURE, response.statusCode(),
                     "OAuth discovery failed", "Server did not return OAuth 2.1 metadata at " + METADATA_PATH);
@@ -100,17 +105,16 @@ public class OAuthClient {
         }
     }
 
-    public ClientRegistrationResponse register(String registrationEndpoint, String clientName, String redirectUri)
-            throws CliException {
+    public ClientRegistrationResponse register(ServerConnection connection, String registrationEndpoint,
+            String clientName, String redirectUri) throws CliException {
         String body = mapper.toJson(new ClientRegistrationRequest(clientName, List.of(redirectUri), "none"));
-        HttpRequest request = HttpRequest.newBuilder()
+        HttpRequest.Builder request = HttpRequest.newBuilder()
                 .uri(URI.create(registrationEndpoint))
                 .timeout(TIMEOUT)
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                .build();
-        HttpResponse<String> response = send(request, registrationEndpoint);
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+        HttpResponse<String> response = send(connection, request, registrationEndpoint);
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw oauthError(response, CliException.FAILURE, "Client registration failed");
         }
@@ -123,6 +127,7 @@ public class OAuthClient {
     }
 
     public OAuthTokenResponse exchangeCode(
+            ServerConnection connection,
             String tokenEndpoint,
             String clientId,
             String code,
@@ -134,21 +139,21 @@ public class OAuthClient {
         form.put("code", code);
         form.put("redirect_uri", redirectUri);
         form.put("code_verifier", codeVerifier);
-        return postToken(tokenEndpoint, form);
+        return postToken(connection, tokenEndpoint, form);
     }
 
-    public OAuthTokenResponse refresh(String tokenEndpoint, String clientId, String refreshToken)
-            throws CliException {
+    public OAuthTokenResponse refresh(ServerConnection connection, String tokenEndpoint, String clientId,
+            String refreshToken) throws CliException {
         Map<String, String> form = new LinkedHashMap<>();
         form.put("grant_type", "refresh_token");
         form.put("refresh_token", refreshToken);
         if (clientId != null && !clientId.isBlank()) {
             form.put("client_id", clientId);
         }
-        return postToken(tokenEndpoint, form);
+        return postToken(connection, tokenEndpoint, form);
     }
 
-    public boolean revoke(String revocationEndpoint, String clientId, String token) {
+    public boolean revoke(ServerConnection connection, String revocationEndpoint, String clientId, String token) {
         if (revocationEndpoint == null || revocationEndpoint.isBlank() || token == null || token.isBlank()) {
             return false;
         }
@@ -157,32 +162,28 @@ public class OAuthClient {
         if (clientId != null && !clientId.isBlank()) {
             form.put("client_id", clientId);
         }
-        HttpRequest request = HttpRequest.newBuilder()
+        HttpRequest.Builder request = HttpRequest.newBuilder()
                 .uri(URI.create(revocationEndpoint))
                 .timeout(TIMEOUT)
                 .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(encodeForm(form), StandardCharsets.UTF_8))
-                .build();
+                .POST(HttpRequest.BodyPublishers.ofString(encodeForm(form), StandardCharsets.UTF_8));
         try {
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = send(connection, request, revocationEndpoint);
             return response.statusCode() >= 200 && response.statusCode() < 300;
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return false;
-        } catch (IOException | RuntimeException unreachable) {
+        } catch (CliException | IllegalArgumentException unreachable) {
             return false;
         }
     }
 
-    private OAuthTokenResponse postToken(String tokenEndpoint, Map<String, String> form) throws CliException {
-        HttpRequest request = HttpRequest.newBuilder()
+    private OAuthTokenResponse postToken(ServerConnection connection, String tokenEndpoint,
+            Map<String, String> form) throws CliException {
+        HttpRequest.Builder request = HttpRequest.newBuilder()
                 .uri(URI.create(tokenEndpoint))
                 .timeout(TIMEOUT)
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(encodeForm(form), StandardCharsets.UTF_8))
-                .build();
-        HttpResponse<String> response = send(request, tokenEndpoint);
+                .POST(HttpRequest.BodyPublishers.ofString(encodeForm(form), StandardCharsets.UTF_8));
+        HttpResponse<String> response = send(connection, request, tokenEndpoint);
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw oauthError(response, CliException.AUTHENTICATION, "OAuth token request failed");
         }
@@ -194,15 +195,46 @@ public class OAuthClient {
         }
     }
 
-    private HttpResponse<String> send(HttpRequest request, String target) throws CliException {
+    private HttpResponse<String> send(ServerConnection connection, HttpRequest.Builder builder, String target)
+            throws CliException {
+        URI uri = builder.build().uri();
+        Map<String, Secret> headers = connection.proxyHeadersFor(uri);
+        HttpResponse<String> response = transmit(connection, builder, headers, target);
+        Optional<ProxyRefusal> refusal = refusalOf(response);
+        if (refusal.isPresent() && refusal.get().retryable() && !headers.isEmpty()
+                && connection.proxy().expire(headers)) {
+            response = transmit(connection, builder, connection.proxyHeadersFor(uri), target);
+            refusal = refusalOf(response);
+        }
+        if (refusal.isPresent()) {
+            throw connection.refused(refusal.get());
+        }
+        return response;
+    }
+
+    private HttpResponse<String> transmit(ServerConnection connection, HttpRequest.Builder builder,
+            Map<String, Secret> headers, String target) throws CliException {
+        HttpRequest.Builder attempt = builder.copy();
+        headers.forEach((name, value) -> attempt.header(name, value.reveal()));
+        HttpRequest request = attempt.build();
+        connection.traceRequest(request.method(), request.uri(), headers.keySet());
         try {
-            return http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = http.send(request,
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            connection.traceResponse(response.statusCode());
+            return response;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new CliException(CliException.FAILURE, 0, "Request interrupted", target);
         } catch (IOException unreachable) {
             throw new CliException(CliException.UNREACHABLE, 0, "Server unreachable", target);
         }
+    }
+
+    private static Optional<ProxyRefusal> refusalOf(HttpResponse<String> response) {
+        return ProxyRefusal.detect(response.statusCode(),
+                response.headers().firstValue("Content-Type").orElse(null),
+                response.headers().firstValue("Location").orElse(null), true);
     }
 
     private CliException oauthError(HttpResponse<String> response, int exitCode, String defaultTitle) {

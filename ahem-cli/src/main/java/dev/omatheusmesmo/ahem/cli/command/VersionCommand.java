@@ -5,7 +5,6 @@ import java.util.Map;
 
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Mixin;
-import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.cli.CliConfig;
 import dev.omatheusmesmo.ahem.cli.CliException;
@@ -20,9 +19,6 @@ public class VersionCommand extends AhemCommand {
     @Mixin
     GlobalOptions options;
 
-    @Option(shortName = 'v', name = "verbose", hasValue = false, description = "Include commit, source URL and licence")
-    boolean verbose;
-
     @Override
     protected GlobalOptions options() {
         return options;
@@ -34,7 +30,7 @@ public class VersionCommand extends AhemCommand {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("name", "ahem-cli");
         fields.put("version", config.version());
-        if (verbose) {
+        if (options.verbose()) {
             fields.put("commit", config.commit());
             fields.put("sourceUrl", config.sourceUrl());
             fields.put("license", LICENSE);

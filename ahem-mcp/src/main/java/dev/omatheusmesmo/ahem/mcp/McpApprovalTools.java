@@ -36,13 +36,13 @@ public class McpApprovalTools {
             UUID publicationId = support.parseRequiredUuid(id, "id");
             String suppliedHash = support.requireNonBlank(confirmationHash, "confirmationHash");
             String auth = support.authorizationHeader();
-            PublicationResponse current = serverClient.getPublication(auth, publicationId);
+            PublicationResponse current = support.call(() -> serverClient.getPublication(auth, publicationId));
             String expectedHash = ApprovalConfirmationHash.compute(current);
             if (!ApprovalConfirmationHash.matches(expectedHash, suppliedHash)) {
                 return ToolResponse.error(
                         "Confirmation hash is stale or does not match the current publication state. Call get_publication again, show the full preview (and YouTube ToS Sec 9.1 notice when applicable) to the human, and obtain explicit confirmation before retrying.");
             }
-            PublicationResponse approved = serverClient.approvePublication(auth, publicationId, force);
+            PublicationResponse approved = support.call(() -> serverClient.approvePublication(auth, publicationId, force));
             return support.ok(support.toDetail(approved, ZoneId.of("UTC")));
         });
     }

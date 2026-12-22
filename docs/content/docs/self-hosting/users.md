@@ -7,9 +7,13 @@ One Ahem instance can have several users. There is no public sign-up and Ahem se
 
 **Read this first.** Series, posts, publications, media, tasks and metrics belong to one user, and nobody else can see or change them, the administrator included (through the application; whoever runs the server can read its database and files). **Social accounts have an owner too**: nobody else sees them or publishes to them. Users with the `approver` role connect their own, through a developer app of their own (below). Publications they had approved for a shared account are not sent: they move to needs attention.
 
-The daily publishing limit and the YouTube quota belong to the account at the network, so they are shared by users who connected the same one. The X budget is still one for the instance. A failure message may mention the spend of the whole instance. The instance webhook reports only the administrator's publications.
+The daily publishing limit and the YouTube quota belong to the account at the network, so they are shared by users who connected the same one. Each user has their own X budget and their own notification webhook (below).
 
 Disconnecting an account deletes its tokens and the metrics read from the network. Publications that used it stay in your history, without the handle of the account. On LinkedIn they also lose their URN and permalink, as LinkedIn requires. The daily limit and the YouTube quota already used still count if you connect the account again.
+
+## Your budget and webhook
+
+`PUT /api/v1/me/settings` (`approver`, with `X-Ahem-Totp`) replaces your settings: `xMonthlyBudgetUsd`, `webhookUrl` and `webhookSecret`. A value you leave out is removed. `GET` shows the budget and whether a webhook is set, never its address. Without a budget of your own, the instance one (`AHEM_NETWORKS_X_MONTHLY_BUDGET`) applies to your spend alone. Your webhook reports your publications and must be a public `https` address, except the administrator's. The instance webhook keeps the security alerts, and the administrator's publications while they set none of their own.
 
 ## Developer apps
 

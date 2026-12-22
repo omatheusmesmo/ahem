@@ -30,7 +30,7 @@ What a command uses, first match first:
 2. The selected profile. It never falls back to another account: a missing variable or file is an error.
 3. Without a profile: `AHEM_SERVER` and `AHEM_API_KEY`, then the configuration file written by `ahem auth`.
 
-`ahem auth set`, `login`, `logout` and `clear` change the default account only and refuse to run with a profile selected. The `proxy` section of the configuration file is sent with a profile only when the profile's server has the same origin as the configured server. `AHEM_PROXY_*` environment variables apply to every profile.
+`ahem auth set`, `login`, `logout` and `clear` change the default account only and refuse to run with a profile selected. So do the commands about this computer (`ahem version`, `ahem config` and `ahem skill`), which refuse `--profile`. The `proxy` section of the configuration file is sent with a profile only when the profile's server has the same origin as the configured server. `AHEM_PROXY_*` environment variables apply to every profile.
 
 Profiles live in `profiles.json` next to the configuration file (`ahem config path`), with mode `0600`. The CLI refuses the file when other users can read or write it. On a file system without POSIX permissions it warns, and you have to restrict access yourself.
 

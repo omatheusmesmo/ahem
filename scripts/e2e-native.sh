@@ -170,6 +170,7 @@ srv_env=(
   -e "AHEM_PUBLIC_MEDIA_SIGNING_KEY=$media_key"
   -e AHEM_SECURITY_TOTP_REQUIRED=false
   -e AHEM_SCHEDULER_POLL_INTERVAL=1s
+  -e AHEM_CALENDAR_MIN_LEAD_TIME=7m
   -e AHEM_METRICS_POLL_INTERVAL=2s
   -e AHEM_NETWORKS_X_ENABLED=true
   -e AHEM_NETWORKS_X_CLIENT_ID=e2e-x-client
@@ -319,6 +320,14 @@ log "Importing 3-day fixture kit via native CLI (start=$start_date)"
 
 log "Validating calendar via native CLI"
 "$cli_bin" calendar validate "$series_slug" > "$tmp_dir/calendar-validate.json"
+
+log "Reading the publishing rules via native CLI"
+"$cli_bin" rules > "$tmp_dir/rules.json"
+if ! grep -q "PT7M" "$tmp_dir/rules.json"; then
+  echo "ahem rules does not show the server's configured minimum lead time" >&2
+  cat "$tmp_dir/rules.json" >&2
+  exit 1
+fi
 
 log "Approving all publications in $series_slug via native CLI"
 "$cli_bin" pub approve --series "$series_slug" --yes --force > "$tmp_dir/approve.json"
@@ -591,6 +600,14 @@ if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
     cat "$tmp_dir/mcp-pubs.out" >&2
     exit 1
   fi
+  curl -fsS -X POST "${mcp_call_headers[@]}" \
+    -d '{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"ahem://rules/calendar"}}' \
+    "http://127.0.0.1:${mcp_port}/mcp" > "$tmp_dir/mcp-rules.out"
+  if ! grep -q "PT7M" "$tmp_dir/mcp-rules.out"; then
+    echo "MCP ahem://rules/calendar does not show the server's configured minimum lead time" >&2
+    cat "$tmp_dir/mcp-rules.out" >&2
+    exit 1
+  fi
 
   log "Checking over MCP that the second user sees nothing of the first"
   curl -fsS -D "$mcp_headers" -X POST \
@@ -627,7 +644,6 @@ if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
   grep -q 'HTTP 404' "$tmp_dir/second.out" || fail_isolation "MCP update_publication did not answer 404"
   "$cli_bin" pub get "$linkedin_post_id" | grep -q '"status":"PUBLISHED"' \
     || fail_isolation "the second user changed the publication of the first"
-
   kill "$mcp_pid" 2>/dev/null || true
   wait "$mcp_pid" 2>/dev/null || true
   mcp_pid=""

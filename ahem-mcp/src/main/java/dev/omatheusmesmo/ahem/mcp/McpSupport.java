@@ -33,6 +33,8 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationItemDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationMediaDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationStepDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationSummary;
+import io.quarkiverse.mcp.server.JsonRpcErrorCodes;
+import io.quarkiverse.mcp.server.McpException;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -92,6 +94,25 @@ public class McpSupport {
             return ToolResponse.error(failure.getMessage());
         } catch (ProcessingException failure) {
             return ToolResponse.error(describe(failure));
+        }
+    }
+
+    /**
+     * The resource counterpart of {@link #execute}: a resource has no error result, so a failure
+     * becomes a JSON-RPC error carrying the same message.
+     */
+    <T> T read(Supplier<T> action) {
+        try {
+            return action.get();
+        } catch (IllegalArgumentException invalid) {
+            throw new McpException(invalid.getMessage(), JsonRpcErrorCodes.INVALID_REQUEST);
+        } catch (WebApplicationException failure) {
+            throw new McpException(proxy.credentials().redact(formatProblem(failure)),
+                    JsonRpcErrorCodes.INTERNAL_ERROR);
+        } catch (ProxyTokenException failure) {
+            throw new McpException(failure.getMessage(), JsonRpcErrorCodes.INTERNAL_ERROR);
+        } catch (ProcessingException failure) {
+            throw new McpException(describe(failure), JsonRpcErrorCodes.INTERNAL_ERROR);
         }
     }
 

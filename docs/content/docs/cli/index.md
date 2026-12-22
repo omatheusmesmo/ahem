@@ -1,6 +1,176 @@
 ---
 title: CLI
-description: The ahem command line client.
+description: Install, configure and use the ahem command line client.
 ---
 
-Coming with [#14](https://github.com/omatheusmesmo/ahem/issues/14).
+`ahem` is a native command line client for the REST API of an Ahem server. It runs on Linux, on amd64 and arm64.
+
+## Install
+
+Each release has `ahem-cli-<version>-linux-<arch>.tar.gz` with a `.sha256` file next to it. Download both from the [releases page](https://github.com/omatheusmesmo/ahem/releases), check the archive and put the binary on your `PATH`:
+
+```shell
+sha256sum -c ahem-cli-<version>-linux-<arch>.tar.gz.sha256
+tar -xzf ahem-cli-<version>-linux-<arch>.tar.gz ahem
+install -m 0755 ahem ~/.local/bin/ahem
+ahem version --verbose
+```
+
+The script [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) does the same steps. With the argument `dev` it installs the rolling `dev` pre-release, built from every push to `main`.
+
+## Configure
+
+Point the CLI at your server, then give it a credential:
+
+```shell
+ahem config set server https://ahem.example.com
+ahem auth login --role editor
+ahem auth check
+```
+
+`ahem auth login` signs in through the browser with OAuth. With an API key instead, run `ahem auth set` and paste the key when it waits for input, so that it stays out of the shell history. `AHEM_SERVER` and `AHEM_API_KEY` override the stored values. The key or token is kept in the configuration file (`ahem config path` prints where), readable only by you.
+
+`ahem config set` accepts `server`, `output` (`json` or `table`), `pretty`, `no-color` and `default-series`. A server behind an identity-aware proxy needs extra headers: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).
+
+To act as more than one user from the same computer, or to see whom a key belongs to, see [Profiles and whoami](/docs/cli/profiles/).
+
+## Output and exit codes
+
+The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable.
+
+## Commands
+
+Every command that calls the server takes `--server`, `--api-key`, `--profile`, `--output`, `--pretty`, `--no-color` and `-v` (`--verbose`). A test checks this table against the command tree of the CLI.
+
+| Command | What it does |
+|---|---|
+| `ahem version` | CLI version |
+| `ahem info` | Server name, version and build time |
+| `ahem whoami` | The user the credential belongs to and what it may do |
+| `ahem auth login` | Browser sign-in with OAuth (`--role`, `--no-browser`) |
+| `ahem auth logout` | Revoke the OAuth session |
+| `ahem auth set` | Store the server and an API key |
+| `ahem auth check` | Check that the server accepts the credential |
+| `ahem auth clear` | Remove the configuration file |
+| `ahem config path` | Where the configuration file is |
+| `ahem config show` | Stored settings, without secrets |
+| `ahem config get` | One setting |
+| `ahem config set` | Change one setting |
+| `ahem config unset` | Remove one setting |
+| `ahem config profile set` | Create or replace a profile (`--server`, `--api-key-env`, `--api-key-file`) |
+| `ahem config profile list` | List the profiles |
+| `ahem config profile remove` | Remove a profile |
+| `ahem accounts list` | Connected accounts |
+| `ahem accounts get` | One account |
+| `ahem accounts health` | Token expiry and health |
+| `ahem accounts connect` | Connect an account (`--timeout`) |
+| `ahem accounts remove` | Disconnect an account |
+| `ahem media upload` | Upload files |
+| `ahem media list` | Uploaded media (`--page`, `--size`) |
+| `ahem media get` | One media asset |
+| `ahem series list` | Series (`--page`, `--size`) |
+| `ahem series get` | One series |
+| `ahem kit scan` | Read a kit folder without changing anything |
+| `ahem kit import` | Import a kit (`--start`, `--dry-run`, `--ai-generated`) |
+| `ahem pub list` | Publications (`--status`, `--network`, `--series`, `--from`, `--to`, `--cursor`, `--size`) |
+| `ahem pub get` | One publication |
+| `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
+| `ahem pub set` | Set the AI-generated flag |
+| `ahem pub schedule` | Schedule (`--at`, `--zone`) |
+| `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`) |
+| `ahem pub unapprove` | Back to scheduled |
+| `ahem pub cancel` | Cancel |
+| `ahem pub retry` | Queue a failed publication again |
+| `ahem pub publish-now` | Publish an approved publication now |
+| `ahem calendar show` | Calendar of a series (`--from`, `--to`) |
+| `ahem calendar validate` | Rule findings of a series |
+| `ahem calendar apply-default-slots` | Default times for unscheduled drafts (`--start`) |
+| `ahem rules` | Calendar rules and publishing limits that the server enforces |
+| `ahem agenda` | Agenda of a series (`--markdown`, `--lang`, `--out`) |
+| `ahem tasks list` | Manual tasks (`--status`, `--series`, `--page`, `--size`) |
+| `ahem tasks done` | Close a task |
+| `ahem tasks dismiss` | Dismiss a task |
+| `ahem metrics show` | Metrics of a series |
+| `ahem metrics csv` | Metrics as CSV (`--out`) |
+| `ahem metrics collect` | Collect metrics of a publication now |
+| `ahem metrics set` | Record metrics by hand |
+| `ahem keys list` | Your API keys (`--page`, `--size`) |
+| `ahem keys create` | New key (`--name`, `--roles`, `--expires-at`, `--totp`) |
+| `ahem keys revoke` | Revoke a key (`--totp`) |
+| `ahem audit` | Security audit events |
+| `ahem lockdown` | Pause publishing and revoke sessions and grants (`--revoke-keys`, `--status`) |
+| `ahem sessions list` | List the active web sessions (administrators, `--user-id`) |
+| `ahem sessions revoke <session-id>` | Sign one web session out (`--totp`) |
+| `ahem admin hash-password` | Hash an admin password, without a server (`--stdin`, `--min-length`, `--username`) |
+| `ahem admin users list` | Users of the instance (`--page`, `--size`) |
+| `ahem admin users disable` | Disable a user (`--totp`) |
+| `ahem admin users enable` | Enable a user again (`--totp`) |
+| `ahem admin invitations create` | Invite a person (`--email`, `--role`, `--totp`) |
+| `ahem admin invitations list` | Invitations and their state (`--page`, `--size`) |
+| `ahem admin invitations revoke` | Revoke a pending invitation (`--totp`) |
+| `ahem me network-apps list` | Your developer apps |
+| `ahem me network-apps set` | Store a developer app (`--client-id`, `--client-secret-file`, `--totp`) |
+| `ahem me network-apps remove` | Remove a developer app (`--totp`) |
+| `ahem me settings show` | Your X budget and whether a webhook is set |
+| `ahem me settings set` | Change them (`--x-monthly-budget`, `--no-x-budget`, `--webhook-url-file`, `--webhook-secret-file`, `--remove-webhook`, `--totp`) |
+| `ahem skill install` | Install the agent skill (`--target`, `--scope`, `--dir`, `--force`) |
+| `ahem skill show` | Print the skill (`--file`) |
+| `ahem skill path` | Where it is installed |
+| `ahem skill uninstall` | Remove it (`--force`) |
+| `ahem mcp config` | Print MCP client configuration (`--client`, `--url`) |
+| `ahem completion` | Shell completion script for bash or zsh |
+
+## LinkedIn text and image posts
+
+`ahem pub create --format LINKEDIN_POST` takes a text and no image, one image or several. Give one `--alt-text-file` for each `--media` file, in the same order, or a single one for a single image:
+
+```shell
+ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt \
+  --media one.png,two.png --alt-text-file one.txt,two.txt
+```
+
+The limits are on the [LinkedIn](/docs/networks/linkedin/#text-and-image-posts) page.
+
+## Users and roles
+
+A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Creating or revoking a key asks for a TOTP code when the server demands one: type it at the prompt or pass `--totp`. Instance administrators and each user's own apps and settings have their own commands: see [Users, network apps and settings](/docs/cli/administration/).
+
+## Lock down
+
+`ahem lockdown` needs an `admin` key, `ahem lockdown --status` any key of the administrator. A lock down pauses publishing and revokes every web session, OAuth grant and token, and pending invitation. API keys are kept unless you pass `--revoke-keys`, which revokes every key except the one making the call and cannot be undone.
+
+```shell
+ahem lockdown --status
+ahem lockdown
+ahem lockdown --revoke-keys
+```
+
+`--status` only reports whether a lock down is active. The CLI cannot lift one: only the web UI can. See [If you think you were compromised](/docs/self-hosting/compromised/).
+
+## Agent skill
+
+The CLI carries an [Agent Skill](https://agentskills.io) named `ahem` that teaches an agent the publishing workflow and what needs a human. [Read the whole skill](/docs/cli/agent-skill/). Installing it needs no network and no key.
+
+```shell
+ahem skill install
+ahem skill install --scope project
+ahem skill install --target agents
+ahem skill install --dir ~/agents/skills
+ahem skill path
+```
+
+| Options | Directory |
+|---|---|
+| none | `~/.claude/skills/ahem/`, the user skills of Claude Code |
+| `--scope project` | `.claude/skills/ahem/` under the current directory |
+| `--target agents` | `~/.agents/skills/ahem/`, the location other agents read |
+| `--target agents --scope project` | `.agents/skills/ahem/` under the current directory |
+| `--dir <directory>` | `<directory>/ahem/` |
+
+**Update:** install again after upgrading the CLI. The output says which version replaced which. A file you edited, or one that `ahem` did not write, is left alone unless you pass `--force`. A symbolic link that leads out of the target is refused.
+
+**Remove:** `ahem skill uninstall` with the same options. It deletes only the files it installed. Edited ones stay unless you pass `--force`.
+
+An agent without a skill directory can be given the output of `ahem skill show`.
+
+The skill is guidance, not a permission. Give an agent a key with the `editor` role, so that the server itself refuses approval.

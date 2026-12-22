@@ -36,6 +36,7 @@ import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.client.IdentityApi;
@@ -45,6 +46,10 @@ import dev.omatheusmesmo.ahem.client.IdentityApi;
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
 public interface AhemServerClient extends IdentityApi {
+
+    @GET
+    @Path("/rules")
+    PublishingRulesResponse publishingRules(@HeaderParam("Authorization") String authorization);
 
     @GET
     @Path("/accounts/health")

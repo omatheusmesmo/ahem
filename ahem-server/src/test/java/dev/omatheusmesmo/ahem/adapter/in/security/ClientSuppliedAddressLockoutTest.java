@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Instant;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -15,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.security.TotpCodec;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.TotpSteps;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.response.ExtractableResponse;
@@ -78,7 +78,7 @@ class ClientSuppliedAddressLockoutTest {
                 .cookie(SESSION_COOKIE, enrolmentSession)
                 .cookie(WebSessionCodec.PENDING_ENROLMENT_COOKIE, pendingEnrolment)
                 .formParam("csrf-token", extractSingle(CSRF_PATTERN, enrolPage))
-                .formParam("code", TotpCodec.generateCodeForStep(secret, TotpCodec.timeStep(Instant.now()) - 1, 6))
+                .formParam("code", TotpCodec.generateCodeForStep(secret, TotpSteps.previousStep(), 6))
                 .when().post("/ui/security/totp/confirm")
                 .then().statusCode(200);
     }

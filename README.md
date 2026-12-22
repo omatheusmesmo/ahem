@@ -54,7 +54,7 @@ curl http://localhost:9000/q/health
 java -jar ahem-cli/target/quarkus-app/quarkus-run.jar
 ```
 
-It prints the version and exits with code 0.
+It prints the version and exits with code 0. `ahem skill install` writes the [agent skill](docs/content/docs/cli/index.md#agent-skill) that teaches an agent the publishing workflow.
 
 ## Native executable and container image
 
@@ -127,6 +127,8 @@ The OAuth callback, signed public media URLs, the endpoints of the built-in OAut
 - **API and MCP**: an API key sent as `Authorization: Bearer ahm_...`. The first one comes from `AHEM_BOOTSTRAP_API_KEY`; the others are created with `POST /api/v1/api-keys` (name and roles), listed with `GET` and revoked with `DELETE /api/v1/api-keys/{id}`. A key is shown once and stored only as a hash. `ahem-mcp` runs separately on port `8081` (`AHEM_MCP_HTTP_PORT`) pointing to `AHEM_MCP_SERVER_URL` (default `http://localhost:8080`) because `quarkus-mcp-server-http` requires `quarkus-jackson` while `ahem-server` uses `jjq-quarkus` (`quarkiverse/quarkus-mcp-server#1210`).
 
 ### MCP client configuration
+
+The [MCP page](docs/content/docs/mcp/index.md) has the full setup, and `ahem mcp config` prints these.
 
 If somebody invited you to their instance, follow [If you were invited](docs/content/docs/self-hosting/invited.md).
 

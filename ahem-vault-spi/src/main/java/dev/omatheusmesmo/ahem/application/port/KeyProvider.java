@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -86,6 +87,25 @@ public interface KeyProvider {
             Objects.requireNonNull(nonce, "nonce");
             ciphertext = ciphertext.clone();
             nonce = nonce.clone();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Sealed that
+                    && keyVersion == that.keyVersion
+                    && Arrays.equals(ciphertext, that.ciphertext)
+                    && Arrays.equals(nonce, that.nonce);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(keyVersion, Arrays.hashCode(ciphertext), Arrays.hashCode(nonce));
+        }
+
+        @Override
+        public String toString() {
+            return "Sealed[ciphertext=" + ciphertext.length + " bytes, nonce=" + nonce.length + " bytes, keyVersion="
+                    + keyVersion + "]";
         }
     }
 

@@ -33,7 +33,7 @@ public class UiCsrf {
 
     public UiCsrf(WebSessionCodec codec) {
         this.codec = codec;
-        this.signingKey = deriveSigningKey();
+        this.signingKey = deriveSigningKey(new SecureRandom());
     }
 
     public String token(RoutingContext context) {
@@ -77,11 +77,11 @@ public class UiCsrf {
         }
     }
 
-    private static byte[] deriveSigningKey() {
-        return hmacSha256(resolveKeyMaterial(), KEY_LABEL);
+    private static byte[] deriveSigningKey(SecureRandom random) {
+        return hmacSha256(resolveKeyMaterial(random), KEY_LABEL);
     }
 
-    private static byte[] resolveKeyMaterial() {
+    private static byte[] resolveKeyMaterial(SecureRandom random) {
         return ConfigProvider.getConfig()
                 .getOptionalValue(KEY_PROPERTY, String.class)
                 .map(String::strip)
@@ -89,7 +89,7 @@ public class UiCsrf {
                 .map(value -> value.getBytes(StandardCharsets.UTF_8))
                 .orElseGet(() -> {
                     byte[] fallback = new byte[32];
-                    new SecureRandom().nextBytes(fallback);
+                    random.nextBytes(fallback);
                     return fallback;
                 });
     }

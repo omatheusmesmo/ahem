@@ -44,7 +44,8 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
 
     public HmacPublicMediaLinks(PublicMediaConfig config, OAuthConfig oauth, Clock clock, MediaAssetRepository assets,
             PublicationRepository publications, MediaStore store, MediaVariantRepository variants) {
-        this.signingKey = PublicMediaToken.keyBytes(config.signingKey().orElse(null));
+        this.signingKey = config.signingKey().map(PublicMediaToken::keyBytes)
+                .orElseThrow(PublicMediaToken::missingKey);
         this.config = config;
         this.oauth = oauth;
         this.clock = clock;

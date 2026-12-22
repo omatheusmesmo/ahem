@@ -6,7 +6,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -258,6 +260,30 @@ public class WebSessionCodec {
     public record PendingChallenge(UUID challengeId, UUID userId, Instant expiresAt, String redirectTo) {
     }
 
+    /**
+     * A TOTP enrolment that still waits for its first code. The secret is compared without stopping at the first
+     * different byte, and {@link #toString()} never prints it.
+     */
     public record PendingEnrolment(UUID userId, Instant expiresAt, byte[] secret, int sessionVersion) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof PendingEnrolment that
+                    && sessionVersion == that.sessionVersion
+                    && Objects.equals(userId, that.userId)
+                    && Objects.equals(expiresAt, that.expiresAt)
+                    && MessageDigest.isEqual(secret, that.secret);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(userId, expiresAt, Arrays.hashCode(secret), sessionVersion);
+        }
+
+        @Override
+        public String toString() {
+            return "PendingEnrolment[userId=" + userId + ", expiresAt=" + expiresAt + ", secret=***, sessionVersion="
+                    + sessionVersion + "]";
+        }
     }
 }

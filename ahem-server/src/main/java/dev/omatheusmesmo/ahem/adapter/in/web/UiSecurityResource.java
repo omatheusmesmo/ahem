@@ -46,6 +46,7 @@ public class UiSecurityResource {
     private static final String TOTP_PAGE = "/ui/security/totp";
     private static final String TOTP_CONFIRM_BUCKET = "totp-confirm";
     private static final String STEP_UP_PATH = "/ui/security/step-up";
+    private static final String LOGIN_PAGE = "/ui/login";
 
     private final Template securityTemplate;
     private final Template totpEnrollTemplate;
@@ -110,6 +111,9 @@ public class UiSecurityResource {
     @Produces(MediaType.TEXT_HTML)
     public Response enrollPage(@QueryParam("error") String error) {
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return Response.seeOther(URI.create(LOGIN_PAGE)).build();
+        }
         Optional<PendingEnrolment> pending = currentPending(session);
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         if (pending.isEmpty() && !session.totpEnrolled()) {
@@ -249,7 +253,7 @@ public class UiSecurityResource {
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         users.signOutEverywhere(session.userId(), session.username(), clientAddress);
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
-        return Response.seeOther(URI.create("/ui/login"))
+        return Response.seeOther(URI.create(LOGIN_PAGE))
                 .cookie(codec.clearSessionCookie(secure), codec.clearChallengeCookie(secure))
                 .build();
     }

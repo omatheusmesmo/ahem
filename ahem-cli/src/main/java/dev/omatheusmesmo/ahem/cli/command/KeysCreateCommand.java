@@ -20,7 +20,7 @@ import dev.omatheusmesmo.ahem.cli.Session;
 @CommandDefinition(name = "create", description = "Create an API key")
 public class KeysCreateCommand extends AhemCommand {
 
-    private static final Set<String> ROLES = Set.of("reader", "editor", "approver", "admin");
+    private static final Set<String> KNOWN_ROLES = Set.of("reader", "editor", "approver", "admin");
 
     @Mixin
     GlobalOptions options;
@@ -72,7 +72,7 @@ public class KeysCreateCommand extends AhemCommand {
         List<String> parts = Arrays.stream(value == null ? new String[0] : value.split(","))
                 .map(String::strip)
                 .toList();
-        if (parts.isEmpty() || parts.stream().anyMatch(part -> part.isEmpty() || !ROLES.contains(part))) {
+        if (parts.isEmpty() || parts.stream().anyMatch(part -> part.isEmpty() || !KNOWN_ROLES.contains(part))) {
             throw CliException.usage("--roles must list reader, editor, approver or admin");
         }
         return Set.copyOf(parts);

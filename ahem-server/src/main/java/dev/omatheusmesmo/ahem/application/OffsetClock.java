@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -69,9 +68,5 @@ public class OffsetClock extends Clock {
     @Override
     public Instant instant() {
         return base.instant().plus(offset.get());
-    }
-
-    public static OffsetClock systemUtc() {
-        return withBase(Clock.system(ZoneOffset.UTC));
     }
 }

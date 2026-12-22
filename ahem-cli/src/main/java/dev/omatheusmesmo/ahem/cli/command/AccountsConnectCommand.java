@@ -1,6 +1,5 @@
 package dev.omatheusmesmo.ahem.cli.command;
 
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +15,7 @@ import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
 import dev.omatheusmesmo.ahem.api.AccountResponse;
+import dev.omatheusmesmo.ahem.cli.BrowserLauncher;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
@@ -53,7 +53,7 @@ public class AccountsConnectCommand extends AhemCommand {
         pending.put("expiresAt", authorization.expiresAt() == null ? null : authorization.expiresAt().toString());
         System.err.println("Open this URL to authorize: " + url);
 
-        openBrowser(url);
+        BrowserLauncher.open(url);
         AccountResponse connected = waitForNewAccount(session, known, timeout);
         if (connected == null) {
             Map<String, Object> result = new LinkedHashMap<>(pending);
@@ -87,26 +87,5 @@ public class AccountsConnectCommand extends AhemCommand {
             }
         }
         return null;
-    }
-
-    private static void openBrowser(String url) {
-        if (!open(new ProcessBuilder("xdg-open", url))) {
-            open(new ProcessBuilder("open", url));
-        }
-    }
-
-    private static boolean open(ProcessBuilder builder) {
-        builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-        builder.redirectError(ProcessBuilder.Redirect.DISCARD);
-        try {
-            Process process = builder.start();
-            if (!process.waitFor(Duration.ofSeconds(1))) {
-                process.destroy();
-                return false;
-            }
-            return process.exitValue() == 0;
-        } catch (Exception e) {
-            return false;
-        }
     }
 }

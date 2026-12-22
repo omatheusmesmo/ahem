@@ -40,7 +40,7 @@ class HashPasswordCommandTest {
         CliException refused = assertThrows(CliException.class,
                 () -> command(20, null).hashNewPassword(input(nineteen + "\n")));
 
-        assertEquals(CliException.USAGE, refused.exitCode());
+        assertEquals(CliException.USAGE_ERROR, refused.exitCode());
         assertEquals("Password rejected", refused.title());
         assertEquals("The password must have at least 20 characters; it has 19.", refused.detail());
     }
@@ -83,7 +83,7 @@ class HashPasswordCommandTest {
         CliException refused = assertThrows(CliException.class,
                 () -> command(20, null).hashNewPassword(input(overlong + "\n")));
 
-        assertEquals(CliException.USAGE, refused.exitCode());
+        assertEquals(CliException.USAGE_ERROR, refused.exitCode());
         assertEquals("Password rejected", refused.title());
         assertFalse(refused.detail().contains(overlong), refused::detail);
     }

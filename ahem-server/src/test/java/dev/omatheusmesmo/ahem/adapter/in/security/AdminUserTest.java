@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -69,8 +70,8 @@ class AdminUserTest {
 
     @Test
     void wellFormedOrAbsentHashLetsTheServerStart() {
-        adminWith(Optional.of(ARGON2_CLI_VECTOR)).onStart(null);
-        adminWith(Optional.empty()).onStart(null);
+        assertDoesNotThrow(() -> adminWith(Optional.of(ARGON2_CLI_VECTOR)).onStart(null));
+        assertDoesNotThrow(() -> adminWith(Optional.empty()).onStart(null));
     }
 
     @Test

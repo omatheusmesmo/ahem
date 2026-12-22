@@ -66,11 +66,12 @@ RUN chown 1001 /work \
     && mkdir /data \
     && chown 1001:root /data \
     && chmod "g+rwX" /data
-COPY --from=build --chown=1001:root --chmod=0755 /project/ahem-server/target/*-runner /work/application
-COPY --from=build --chown=1001:root /project/ahem-server/target/*.so /work/
-COPY --from=build --chown=1001:root /project/ahem-server/target/THIRD-PARTY.txt /work/THIRD-PARTY.txt
-COPY --chown=1001:root LICENSE /work/LICENSE
-COPY --chown=1001:root --chmod=0755 ahem-server/src/main/docker/healthcheck.sh /work/healthcheck.sh
+# Program files belong to root and are read-only: the process, which runs as 1001, cannot rewrite what it executes.
+COPY --from=build --chown=root:root --chmod=0555 /project/ahem-server/target/*-runner /work/application
+COPY --from=build --chown=root:root --chmod=0444 /project/ahem-server/target/*.so /work/
+COPY --from=build --chown=root:root --chmod=0444 /project/ahem-server/target/THIRD-PARTY.txt /work/THIRD-PARTY.txt
+COPY --chown=root:root --chmod=0444 LICENSE /work/LICENSE
+COPY --chown=root:root --chmod=0555 ahem-server/src/main/docker/healthcheck.sh /work/healthcheck.sh
 
 EXPOSE 8080
 VOLUME /data

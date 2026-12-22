@@ -88,16 +88,21 @@ public final class TestUsers {
         ExtractableResponse<Response> enrolment = chooseAccount(token, username, password);
         assertEquals(200, enrolment.statusCode());
         byte[] secret = TotpCodec.decodeBase32(single(SECRET_PATTERN, enrolment.asString()));
-        long step = TotpCodec.timeStep(Instant.now()) - 1;
-        String done = given()
+        long step = TotpSteps.previousStep();
+        ExtractableResponse<Response> confirmed = given().redirects().follow(false)
                 .cookie(PENDING_COOKIE, enrolment.cookie(PENDING_COOKIE))
                 .formParam("token", token)
                 .formParam("code", TotpCodec.generateCodeForStep(secret, step, TotpCodec.DIGITS))
                 .when().post("/ui/invitation/confirm")
-                .then().statusCode(200)
-                .extract().asString();
+                .then()
+                .extract();
+        assertEquals(200, confirmed.statusCode(), "confirming the invitation; a redirect means that the pending"
+                + " account cookie was not accepted");
+        String done = confirmed.asString();
         Queue<String> codes = new ConcurrentLinkedQueue<>(all(RECOVERY_PATTERN, done));
-        assertEquals(10, codes.size());
+        assertEquals(10, codes.size(), () -> SECRET_PATTERN.matcher(done).find()
+                ? "the enrolment page came back: the TOTP code was rejected"
+                : "the page has neither the recovery codes nor the enrolment form");
         UUID id = null;
         for (int page = 0; id == null; page++) {
             List<Map<String, Object>> users = ApiKeys.asAdmin()
@@ -141,7 +146,7 @@ public final class TestUsers {
          * twice, so this waits for the clock when the next free step is still too far ahead.
          */
         public String freshCode() {
-            long step = Math.max(TotpCodec.timeStep(Instant.now()) - 1, lastStep.get() + 1);
+            long step = Math.max(TotpSteps.previousStep(), lastStep.get() + 1);
             while (step > TotpCodec.timeStep(Instant.now()) + 1) {
                 pause();
             }

@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.CompositionRepository;
@@ -72,6 +73,15 @@ public class MediaService {
                 probe.audioSampleRate(),
                 probe.audioChannels());
         return new UploadOutcome(assets.save(created), true);
+    }
+
+    /**
+     * Commits the asset on its own, so that a file a caller generated keeps its row when the caller's
+     * transaction rolls back: it stays visible, deletable and reused by the next identical upload.
+     */
+    @Transactional(TxType.REQUIRES_NEW)
+    public UploadOutcome uploadIndependently(UUID ownerId, InputStream content, String originalFilename) {
+        return upload(ownerId, content, originalFilename);
     }
 
     public List<MediaAsset> list(UUID ownerId, PageRequest page) {

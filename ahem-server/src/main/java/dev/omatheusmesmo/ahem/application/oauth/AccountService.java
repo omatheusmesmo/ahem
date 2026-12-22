@@ -164,23 +164,29 @@ public class AccountService {
                 || !accounts.isSharedThroughInstanceAppAcrossOwners(account.ownerId(), account.network(),
                         account.externalId());
         if (revocable) {
-            try {
-                Secret access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN).map(Credential::secret)
-                        .orElse(null);
-                Secret refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN).map(Credential::secret)
-                        .orElse(null);
-                revoked = revokeTokens(account, access, refresh);
-            } catch (CredentialDecryptionException unreadable) {
-                revoked = false;
-            } catch (KeyProviderUnavailableException | UnknownVaultKeyException unavailable) {
-                if (!giveUpOnKeys) {
-                    throw unavailable;
-                }
-                revoked = false;
-            }
+            TokenRead access = readForRevocation(account.id(), CredentialKind.ACCESS_TOKEN, giveUpOnKeys);
+            TokenRead refresh = readForRevocation(account.id(), CredentialKind.REFRESH_TOKEN, giveUpOnKeys);
+            boolean sent = revokeTokens(account, access.token(), refresh.token());
+            revoked = sent && access.readable() && refresh.readable();
         }
         purgeAccount(account.ownerId(), account.id());
         return revoked;
+    }
+
+    private record TokenRead(Secret token, boolean readable) {
+    }
+
+    private TokenRead readForRevocation(UUID accountId, CredentialKind kind, boolean giveUpOnKeys) {
+        try {
+            return new TokenRead(vault.read(accountId, kind).map(Credential::secret).orElse(null), true);
+        } catch (CredentialDecryptionException unreadable) {
+            return new TokenRead(null, false);
+        } catch (KeyProviderUnavailableException | UnknownVaultKeyException unavailable) {
+            if (!giveUpOnKeys) {
+                throw unavailable;
+            }
+            return new TokenRead(null, false);
+        }
     }
 
     private boolean revokeTokens(SocialAccount account, Secret access, Secret refresh) {

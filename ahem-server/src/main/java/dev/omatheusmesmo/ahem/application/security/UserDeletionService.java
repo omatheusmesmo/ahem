@@ -63,6 +63,7 @@ public class UserDeletionService {
         try {
             boolean giveUpOnKeys = requested.get().plus(config.deletionRevocationDeadline()).isBefore(clock.instant());
             purge.handOverQuotaUsage(userId);
+            purge.detachRecordedSpend(userId);
             removeAccounts(userId, giveUpOnKeys);
             purge.unsharedMediaOutsideOwnDirectory(userId).forEach(media::delete);
             media.deleteOwnerDirectory(userId);

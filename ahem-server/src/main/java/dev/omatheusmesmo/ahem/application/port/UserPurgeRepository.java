@@ -20,6 +20,9 @@ public interface UserPurgeRepository {
      */
     void handOverQuotaUsage(UUID userId);
 
+    /** The recorded cost stays in the instance totals, without pointing at anything of the user. */
+    void detachRecordedSpend(UUID userId);
+
     boolean hasPublicationInFlight(UUID userId, Instant now);
 
     List<UUID> usersBeingDeleted(int limit);

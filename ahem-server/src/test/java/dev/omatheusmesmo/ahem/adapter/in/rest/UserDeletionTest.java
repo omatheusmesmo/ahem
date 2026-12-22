@@ -127,6 +127,47 @@ class UserDeletionTest {
     }
 
     @Test
+    void theQuotaOfASharedChannelAndTheRecordedSpendAreKept() throws SQLException {
+        TestUser a = TestUsers.create("approver");
+        TestUser b = TestUsers.create("approver");
+        String channel = "ext-" + UUID.randomUUID();
+        UUID aAccount = insertAccount(a.id(), "YOUTUBE", channel);
+        UUID bAccount = insertAccount(b.id(), "YOUTUBE", channel);
+        insertQuota(aAccount, 100);
+        insertQuota(bAccount, 40);
+        UUID cost = UUID.randomUUID();
+        execute("insert into x_read_cost (id, account_id, tweet_count, cost_usd, recorded_at)"
+                + " values (?, ?, 1, 0.005, now())", cost, bAccount);
+
+        delete(b.id(), 204);
+
+        assertEquals(140, count("select units_used from youtube_quota_usage where account_id = ?", aAccount));
+        assertEquals(1, count("select count(*) from x_read_cost where id = ? and account_id is null"
+                + " and cost_usd = 0.005", cost));
+    }
+
+    @Test
+    void aPublicationBeingSentKeepsTheDeletionWaiting() throws SQLException {
+        TestUser user = TestUsers.create("approver");
+        String token = user.authorize("approver").accessToken();
+        UUID account = insertAccount(user.id(), "ext-" + UUID.randomUUID());
+        String publication = withBearer(token).contentType("application/json")
+                .body(Map.of("accountId", account.toString(), "format", "X_THREAD",
+                        "items", List.of(Map.of("position", 0, "text", "Made up text"))))
+                .when().post("/api/v1/publications").then().statusCode(201).extract().path("id");
+        execute("update publication set locked_until = now() + interval '1 hour', locked_by = 'made-up'"
+                + " where id = ?", UUID.fromString(publication));
+
+        delete(user.id(), 202);
+
+        assertEquals(1, count("select count(*) from publication where owner_user_id = ?", user.id()));
+        assertEquals(1, count("select count(*) from social_account where id = ?", account));
+        execute("update publication set locked_until = null, locked_by = null where id = ?",
+                UUID.fromString(publication));
+        delete(user.id(), 204);
+    }
+
+    @Test
     void youCannotDeleteYourselfEvenWithAnotherAdministrator() throws SQLException {
         TestUser other = TestUsers.create("approver");
         execute("update app_user set instance_role = 'INSTANCE_ADMIN' where id = ?", other.id());
@@ -171,12 +212,21 @@ class UserDeletionTest {
                 .when().post("/api/v1/media").then().statusCode(201).extract().path("id");
     }
 
+    private void insertQuota(UUID account, int units) throws SQLException {
+        execute("insert into youtube_quota_usage (id, account_id, quota_date, bucket, units_used, updated_at)"
+                + " values (?, ?, current_date, 'DEFAULT', ?, now())", UUID.randomUUID(), account, units);
+    }
+
     private UUID insertAccount(UUID owner, String externalId) throws SQLException {
+        return insertAccount(owner, "X", externalId);
+    }
+
+    private UUID insertAccount(UUID owner, String network, String externalId) throws SQLException {
         UUID id = UUID.randomUUID();
         Object now = OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC);
         execute("insert into social_account (id, network, external_id, handle, status, created_at, updated_at,"
-                + " owner_user_id) values (?, 'X', ?, ?, 'ACTIVE', ?, ?, ?)",
-                id, externalId, "@" + id, now, now, owner);
+                + " owner_user_id) values (?, ?, ?, ?, 'ACTIVE', ?, ?, ?)",
+                id, network, externalId, "@" + id, now, now, owner);
         return id;
     }
 

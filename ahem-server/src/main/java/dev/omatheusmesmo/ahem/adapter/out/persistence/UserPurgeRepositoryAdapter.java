@@ -14,12 +14,14 @@ import dev.omatheusmesmo.ahem.application.port.UserPurgeRepository;
 @ApplicationScoped
 class UserPurgeRepositoryAdapter implements UserPurgeRepository {
 
+    private static final String DETACH_SPEND = """
+            update x_read_cost set account_id = null, publication_id = null
+            where account_id in (select id from social_account where owner_user_id = :owner)
+               or publication_id in (select id from publication where owner_user_id = :owner)
+            """;
+
     private static final List<String> OWNED_ROWS = List.of(
-            """
-                    update x_read_cost set account_id = null, publication_id = null
-                    where account_id in (select id from social_account where owner_user_id = :owner)
-                       or publication_id in (select id from publication where owner_user_id = :owner)
-                    """,
+            DETACH_SPEND,
             "delete from kit_import_link where series_id in (select id from series where owner_user_id = :owner)",
             "delete from manual_task where owner_user_id = :owner",
             "delete from metric_snapshot where owner_user_id = :owner",
@@ -76,6 +78,12 @@ class UserPurgeRepositoryAdapter implements UserPurgeRepository {
                 .setParameter("owner", userId)
                 .getResultStream()
                 .findFirst();
+    }
+
+    @Override
+    @Transactional
+    public void detachRecordedSpend(UUID userId) {
+        entityManager.createNativeQuery(DETACH_SPEND).setParameter("owner", userId).executeUpdate();
     }
 
     @Override

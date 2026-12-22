@@ -157,7 +157,7 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository, MediaUsageRep
                 from (
                     select max(size_bytes) as size_bytes
                     from (
-                        select storage_path, size_bytes from media_asset
+                        select storage_path, size_bytes from media_asset where purged_at is null
                         union all
                         select storage_path, size_bytes from media_variant
                     ) stored

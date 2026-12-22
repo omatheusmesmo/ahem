@@ -48,6 +48,7 @@ import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.application.port.CompositionRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaPurgeRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
+import dev.omatheusmesmo.ahem.application.port.MediaUsageRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -102,6 +103,9 @@ class MediaCleanupTest {
 
     @Inject
     MediaStore store;
+
+    @Inject
+    MediaUsageRepository usage;
 
     @Inject
     MediaVariantRepository variants;
@@ -190,6 +194,17 @@ class MediaCleanupTest {
         assertFalse(reload(recent).purged());
         assertTrue(reload(old).purged());
         assertFalse(exists(old));
+    }
+
+    @Test
+    void stopsCountingARemovedFileAsStored() throws SQLException {
+        MediaAsset asset = oldAsset();
+        long before = usage.storedBytesAcrossOwners();
+
+        cleanup.purge();
+
+        assertTrue(reload(asset).purged());
+        assertTrue(usage.storedBytesAcrossOwners() <= before - asset.sizeBytes());
     }
 
     @Test

@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.PersistenceException;
 import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 
@@ -35,6 +36,8 @@ import io.quarkus.panache.common.Sort;
 
 @ApplicationScoped
 class PublicationRepositoryAdapter implements PublicationRepository {
+
+    private static final String COMPOSED_ACCOUNT_INDEX = "uq_publication_composed_account";
 
     private final PanachePublicationRepository publications;
     private final EntityManager entityManager;
@@ -68,6 +71,14 @@ class PublicationRepositoryAdapter implements PublicationRepository {
             publications.persistAndFlush(entity);
         } catch (OptimisticLockException stale) {
             throw new ConcurrentUpdateException("Publication", publication.id());
+        } catch (PersistenceException failure) {
+            boolean raced = ConstraintViolations.in(failure)
+                    .filter(violation -> COMPOSED_ACCOUNT_INDEX.equals(violation.getConstraintName()))
+                    .isPresent();
+            if (!raced) {
+                throw failure;
+            }
+            throw new ConcurrentUpdateException("Publication", publication.id());
         }
         return toDomain(entity);
     }
@@ -100,6 +111,14 @@ class PublicationRepositoryAdapter implements PublicationRepository {
     public List<Publication> findByPost(UUID ownerId, UUID postId, PageRequest page) {
         return publications.find("postId = ?1 and ownerUserId = ?2", Sort.by("createdAt").and("id"), postId, ownerId)
                 .page(Page.of(page.page(), page.size())).stream().map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public List<Publication> findComposedByPost(UUID ownerId, UUID postId) {
+        return publications.find("postId = ?1 and ownerUserId = ?2 and compositionRevision is not null",
+                Sort.by("createdAt").and("id"), postId, ownerId).stream()
+                .map(PublicationRepositoryAdapter::toDomain).toList();
     }
 
     @Override
@@ -356,6 +375,8 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         entity.madeForKids = publication.madeForKids();
         entity.estimatedCostUsd = publication.estimatedCostUsd();
         entity.updatedAt = publication.updatedAt();
+        entity.compositionRevision = publication.compositionRevision();
+        entity.customized = publication.customized();
         copyItems(publication, entity);
     }
 
@@ -403,6 +424,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         return new Publication(entity.id, entity.ownerUserId, entity.postId, entity.accountId, entity.network, entity.format,
                 entity.status, entity.scheduledAt, entity.approvedAt, entity.publishedAt, entity.externalId,
                 entity.permalink, entity.failureReason, entity.aiGenerated, entity.madeForKids, entity.estimatedCostUsd,
-                items, entity.version, entity.createdAt, entity.updatedAt);
+                items, entity.version, entity.createdAt, entity.updatedAt, entity.compositionRevision,
+                entity.customized);
     }
 }

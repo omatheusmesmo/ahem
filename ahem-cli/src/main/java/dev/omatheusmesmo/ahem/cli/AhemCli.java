@@ -43,10 +43,10 @@ public class AhemCli implements QuarkusApplication {
     }
 
     @Override
-    public int run(String... args) throws IOException {
+    public int run(String... args) {
         try {
             return dispatch(args);
-        } catch (RuntimeException | Error failure) {
+        } catch (IOException | RuntimeException | Error failure) {
             boolean verbose = Arrays.asList(args).contains("--verbose") || Arrays.asList(args).contains("-v");
             return CliFailures.report(new CliOutput(mapper, false, false), failure, verbose,
                     UnaryOperator.identity());

@@ -77,7 +77,7 @@ abstract class AhemCommand implements Command<CommandInvocation> {
             String masked = redactor(refresh).apply(redactor(settings.apiKey()).apply(text));
             try {
                 return bean(Connections.class).open(settings).proxy().redact(masked);
-            } catch (CliException unreadable) {
+            } catch (CliException | RuntimeException unreadable) {
                 return masked;
             }
         };

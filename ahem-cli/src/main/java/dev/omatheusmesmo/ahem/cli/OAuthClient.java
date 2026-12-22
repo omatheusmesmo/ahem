@@ -257,7 +257,8 @@ public class OAuthClient {
         try {
             ProblemResponse problem = mapper.fromJson(response.body(), ProblemResponse.class);
             if (problem != null && (problem.title() != null || problem.detail() != null)) {
-                return new CliException(exitCode, response.statusCode(), problem.title(), ApiGateway.detailOf(problem),
+                String title = problem.title() == null ? defaultTitle : problem.title();
+                return new CliException(exitCode, response.statusCode(), title, ApiGateway.detailOf(problem),
                         problem.instance(), problem.errorId());
             }
         } catch (RuntimeException ignored) {

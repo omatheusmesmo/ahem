@@ -199,6 +199,19 @@ class AhemCliTest {
     }
 
     @Test
+    void successThatCannotBeReadIsNotCalledUnreachableOrPrinted(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/info"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("not json")));
+
+        LaunchResult result = launcher.launch("info", "--server", server, "--api-key", "ahm_key");
+
+        assertEquals(1, result.exitCode());
+        ErrorOutput error = read(result.getErrorOutput(), ErrorOutput.class);
+        assertEquals("Unreadable answer", error.title(), result.getErrorOutput());
+        assertFalse(result.getErrorOutput().contains("not json"), result.getErrorOutput());
+    }
+
+    @Test
     void errorBodyThatIsNotAProblemIsNotPrinted(QuarkusMainLauncher launcher) {
         wiremock.stubFor(get(urlPathEqualTo("/api/v1/info")).willReturn(aResponse().withStatus(500)
                 .withHeader("Content-Type", "application/json").withBody("{\"error\":\"other-service\"}")));

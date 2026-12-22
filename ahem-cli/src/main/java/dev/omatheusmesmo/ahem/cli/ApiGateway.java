@@ -32,6 +32,7 @@ import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
 public class ApiGateway {
 
     private static final Duration REFRESH_SKEW = Duration.ofSeconds(60);
+    private static final String UNREADABLE = "The server answered with a body that cannot be read: check the server URL and any proxy in front of the server";
     private static final String NOT_A_PROBLEM = "The answer is not an Ahem error document: check the server URL and any proxy in front of the server";
 
     private final OAuthClient oauthClient;
@@ -158,6 +159,8 @@ public class ApiGateway {
                 throw connection.refused(refusal);
             }
             throw new CliException(CliException.UNREACHABLE, 0, "Server unreachable", connection.server());
+        } catch (IllegalArgumentException unreadable) {
+            throw new CliException(CliException.FAILURE, 0, "Unreadable answer", UNREADABLE);
         } finally {
             close(api);
         }

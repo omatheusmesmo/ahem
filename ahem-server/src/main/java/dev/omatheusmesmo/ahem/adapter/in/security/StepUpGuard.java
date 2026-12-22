@@ -73,6 +73,26 @@ public class StepUpGuard {
         return isVerifiedWithinWindow(session.lastTotpVerifiedAt());
     }
 
+    /**
+     * Decides whether the current web session may lift a lock down: it was signed in after the lock down started,
+     * the account has a second factor, and that factor was verified within {@code step-up.max-age}. Fails closed
+     * without a web session. An account without a second factor has to enrol one first.
+     */
+    public LiftCheck lockdownLiftCheck(Instant enteredAt) {
+        WebSessionInfo session = currentSession();
+        if (session == null || session.createdAt().toEpochMilli() < enteredAt.toEpochMilli()) {
+            return LiftCheck.SIGN_IN_AGAIN;
+        }
+        if (!users.findById(session.userId()).map(AppUser::totpEnabled).orElse(false)) {
+            return LiftCheck.ENROL_SECOND_FACTOR;
+        }
+        Instant verifiedAt = session.lastTotpVerifiedAt();
+        if (!isVerifiedWithinWindow(verifiedAt) || verifiedAt.toEpochMilli() < enteredAt.toEpochMilli()) {
+            return LiftCheck.STEP_UP;
+        }
+        return LiftCheck.ALLOWED;
+    }
+
     private boolean isVerifiedWithinWindow(Instant verifiedAt) {
         if (verifiedAt == null) {
             return false;
@@ -121,5 +141,12 @@ public class StepUpGuard {
             throw new StepUpRequiredException(
                     "Step-up authentication failed: the TOTP code in " + TOTP_HEADER + " was not accepted.");
         }
+    }
+
+    public enum LiftCheck {
+        ALLOWED,
+        SIGN_IN_AGAIN,
+        ENROL_SECOND_FACTOR,
+        STEP_UP
     }
 }

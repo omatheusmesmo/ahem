@@ -14,6 +14,9 @@
   <main class="auth-card">
     <h1 class="brand"><img src="/ui/assets/ahem-mark.svg" alt=""><span><span class="bell">\\a</span>hem</span></h1>
     <p class="tagline">Sign in with the admin account configured for this server.</p>
+    {#if showLockdown}
+    <p class="ui-alert" role="alert">Ahem is locked down and every session was signed out. Sign in again to see the state or lift it.</p>
+    {/if}
     {#if showExpired}
     <p class="ui-alert" role="alert">Your session expired. Sign in again to continue.</p>
     {/if}

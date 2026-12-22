@@ -19,7 +19,7 @@ public final class ProxyEnvironment {
     private ProxyEnvironment() {
     }
 
-    public static List<HeaderReference> headers(List<String> names) {
+    public static List<HeaderReference> headerReferences(List<String> names) {
         List<HeaderReference> references = new ArrayList<>();
         for (String name : names) {
             String trimmed = name.strip();
@@ -30,9 +30,9 @@ public final class ProxyEnvironment {
         return references;
     }
 
-    public static List<HeaderReference> headers(UnaryOperator<String> environment) {
+    public static List<HeaderReference> headerReferences(UnaryOperator<String> environment) {
         String names = environment.apply(HEADERS);
-        return names == null || names.isBlank() ? List.of() : headers(splitList(names));
+        return names == null || names.isBlank() ? List.of() : headerReferences(splitList(names));
     }
 
     public static Optional<TokenCommandSpec> tokenCommand(UnaryOperator<String> environment) {

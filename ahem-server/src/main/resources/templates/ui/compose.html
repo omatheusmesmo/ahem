@@ -85,13 +85,13 @@
         {#if card.status != 'ACTIVE'}<p class="ui-muted">Account status: {card.status}</p>{/if}
         {#if card.selected}
         <label for="format-{card.id}">Format</label>
-        <select id="format-{card.id}" name="format-{card.id}">
+        <select id="format-{card.id}" name="format-{card.id}" {#if card.formatInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
           {#for choice in card.formats}
           <option value="{choice.value}" {#if choice.selected}selected{/if}>{choice.label}</option>
           {/for}
         </select>
         <label for="scheduledAt-{card.id}">Scheduled time, {page.zoneId} (optional)</label>
-        <input type="datetime-local" id="scheduledAt-{card.id}" name="scheduledAt-{card.id}" value="{card.scheduledAt}">
+        <input type="datetime-local" id="scheduledAt-{card.id}" name="scheduledAt-{card.id}" value="{card.scheduledAt}" {#if card.timeInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
         {#if card.x}
         <label class="compose-check"><input type="checkbox" name="single-{card.id}" value="true" {#if card.single}checked{/if}> One post, not a thread</label>
         {#else if card.single}

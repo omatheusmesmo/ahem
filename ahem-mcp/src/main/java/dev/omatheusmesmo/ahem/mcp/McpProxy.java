@@ -30,7 +30,7 @@ public class McpProxy {
                     proxy.tokenTimeoutSeconds().map(Duration::ofSeconds).orElse(null));
         }
         this.credentials = ProxyCredentials.load(
-                ProxyEnvironment.headers(proxy.headers().orElse(List.of())), tokenCommand, System::getenv);
+                ProxyEnvironment.headerReferences(proxy.headers().orElse(List.of())), tokenCommand, System::getenv);
     }
 
     ProxyCredentials credentials() {

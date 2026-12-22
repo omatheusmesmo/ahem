@@ -305,6 +305,7 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | --- | --- | --- |
 | `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing. LinkedIn and Instagram always enforce approval even if set to `false`. |
 | `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications. |
+| `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](#cancel-window) before a publication that would go out at once. `0` disables it. |
 | `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative daily cap per LinkedIn account. |
@@ -314,6 +315,10 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule. |
 
 The server reports the values it enforces, with this configuration applied: `GET /api/v1/rules` (role `reader`), `ahem rules`, and the MCP resource `ahem://rules/calendar`. The response holds the calendar policy and, per network and format, the daily cap and the text and media limits.
+
+#### Cancel window
+
+Publish now, a retry, and an approval given after the scheduled time do not publish at once. The publication waits for `AHEM_PUBLISHING_GRACE_PERIOD` (2 minutes by default), counted from that action, so that you can still stop it: cancel or unapprove it in the web UI, with `ahem pub cancel` or `ahem pub unapprove`, or with the REST API. The publication page shows the time left. A publication approved ahead of its scheduled time is not delayed. With `AHEM_APPROVAL_REQUIRED=false`, a due X or YouTube publication cannot be unapproved, because it would then be sent without approval: cancel it instead.
 
 ### Network credentials and options
 

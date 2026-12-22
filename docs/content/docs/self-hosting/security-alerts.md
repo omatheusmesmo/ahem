@@ -31,11 +31,14 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
 {"event":"security.alert","alert":"API_KEY_CREATED",
  "text":"Ahem security alert: API_KEY_CREATED from 203.0.113.9",
  "eventId":"0b9d2c4e-5f7a-4c1b-9a57-2f7d6d1f3a10","action":"API_KEY_CREATED","actor":"admin","actorType":"web",
- "actorUser":null,"target":"6c1f0e0a-8a0f-4a55-9d0e-3f1f2b6b9f11","outcome":"SUCCESS","clientAddress":"203.0.113.9",
+ "actorUser":null,"target":"6c1f0e0a-8a0f-4a55-9d0e-3f1f2b6b9f11","publicationId":null,"title":null,
+ "outcome":"SUCCESS","clientAddress":"203.0.113.9",
  "occurredAt":"2026-12-21T14:03:11.482Z","droppedAlerts":0}
 ```
 
-`text` holds the alert name and the address only, so that nothing typed by a visitor is rendered by a chat service. Treat `actor` and `target` as untrusted text.
+`text` holds the alert name and the address only, so that nothing typed by a visitor is rendered by a chat service. Treat `actor`, `target` and `title` as untrusted text.
+
+An alert about one publication (`PUBLICATION_PUBLISH_NOW`, `PUBLICATION_APPROVED_DUE`, and `PUBLICATION_APPROVED` or `PUBLICATION_RETRIED` if you add them) carries its id in `publicationId` and, when the publication belongs to an instance administrator, the title of its post in `title`. The webhook belongs to the operator, so the titles of other users stay out of it, and a `KIT_IMPORTED` alert for another user has no `target`. No alert carries post text, a token or a code.
 
 When an API key or an OAuth grant acted, `actor` is the name of the key or of the OAuth client, which its owner chose and which can copy somebody else's. `actorUser` then holds the user name of the owner; it is `null` otherwise. The audit page shows the same name next to the actor.
 
@@ -56,6 +59,11 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `INVITATION_CREATED`, `INVITATION_ACCEPTED` | A [user](/docs/self-hosting/users/) is invited or accepts an invitation. |
 | `USER_ROLE_CHANGED`, `USER_DISABLED`, `USER_ENABLED` | An instance administrator changes a user. |
 | `PASSWORD_CHANGED` | A user changes their password. |
+| `PUBLICATION_PUBLISH_NOW` | Publish now is requested. |
+| `PUBLICATION_APPROVED_DUE` | A publication is approved after its scheduled time, so it goes out once the [cancel window](/docs/self-hosting/#cancel-window) ends. One alert per publication, also in a bulk approval. |
+| `KIT_IMPORTED` | A content kit is imported (a dry run is not). |
+| `ACCOUNT_CONNECTED` | A social account is connected. The actor is `oauth-callback`: the network redirect does not say who started the connection. |
+| `STEP_UP_NEW_ADDRESS` | A step-up succeeds from an address with no successful sign-in or step-up of that user within the lookback. |
 | `STORAGE_LOW` | The free space of the media volume drops below twice `AHEM_MEDIA_MIN_FREE_SPACE`. Once, until it has been above three times the reserve. The `actor` is `system` and there is no address. |
 
 `AHEM_NOTIFY_ALERTS_ACTIONS` replaces the whole list. Besides the names above it takes any audit action, such as `PUBLICATION_APPROVED`. A name Ahem does not know is reported with a warning at startup.
@@ -70,7 +78,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `AHEM_NOTIFY_ALERTS_QUEUE_CAPACITY` | `100` | Alerts waiting for delivery, from 1 to 10000. |
 | `AHEM_NOTIFY_ALERTS_FAILED_SIGN_IN_THRESHOLD` | `5` | Failed sign-ins that raise `REPEATED_LOGIN_FAILURES`. |
 | `AHEM_NOTIFY_ALERTS_FAILED_SIGN_IN_WINDOW` | `PT15M` | Window of that count and of the one alert per locked account. |
-| `AHEM_NOTIFY_ALERTS_NEW_ADDRESS_LOOKBACK` | `P30D` | How far back a sign-in makes an address known. Audit events that were purged no longer count. |
+| `AHEM_NOTIFY_ALERTS_NEW_ADDRESS_LOOKBACK` | `P30D` | How far back a sign-in (or, for step-up, a step-up) makes an address known. Audit events that were purged no longer count. |
 
 Delivery never delays or fails the request that caused the event. It is attempted once. When the queue is full the alert is dropped, a warning is logged and `droppedAlerts` of later alerts counts it since the start of the server. Alerts still queued when the server stops are lost, and the counters reset on restart. The audit log and the log lines keep every event regardless.
 

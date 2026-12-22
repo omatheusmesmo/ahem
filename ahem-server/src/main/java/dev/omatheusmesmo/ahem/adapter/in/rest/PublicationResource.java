@@ -47,6 +47,7 @@ import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.AllowedActions;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.content.PublicationService.BulkApproval;
 import dev.omatheusmesmo.ahem.application.content.PublicationService.PublicationDetail;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Cursor;
@@ -180,6 +181,10 @@ public class PublicationResource {
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", id.toString(), "SUCCESS",
                 actor.clientAddress());
+        if (detail.publication().approvedWhenDue()) {
+            audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE", id.toString(), "SUCCESS",
+                    actor.clientAddress());
+        }
         return withEtag(RestResponse.Status.OK, detail);
     }
 
@@ -232,11 +237,14 @@ public class PublicationResource {
         Instant from = request.from() == null ? null : request.from().toInstant();
         Instant to = request.to() == null ? null : request.to().toInstant();
         boolean force = Boolean.TRUE.equals(request.force());
-        List<UUID> approved = publicationService.bulkApprove(currentActor.userId(), request.ids(), request.series(), from, to,
-                force);
+        BulkApproval approval = publicationService.bulkApprove(currentActor.userId(), request.ids(), request.series(), from,
+                to, force);
+        List<UUID> approved = approval.approved();
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
                 "count=" + approved.size(), "SUCCESS", actor.clientAddress());
+        approval.due().forEach(due -> audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE",
+                due.toString(), "SUCCESS", actor.clientAddress()));
         return RestResponse.ok(new BulkApproveResponse(approved, approved.size()));
     }
 

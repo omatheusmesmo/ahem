@@ -14,11 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -117,6 +119,35 @@ class PublicationTest {
         assertEquals(publishedAt, published.publishedAt());
         assertEquals("1890", published.externalId());
         assertEquals("https://x.test/1890", published.permalink());
+    }
+
+    @Test
+    void publishingNowOrApprovingALateSlotOpensTheCancelWindow() {
+        Duration grace = Duration.ofMinutes(2);
+        Publication scheduled = draft().scheduledFor(SLOT, NOW).transitionTo(SCHEDULED, NOW);
+        Instant early = SLOT.minusSeconds(60);
+        Instant late = SLOT.plusSeconds(60);
+
+        Publication ahead = scheduled.transitionTo(APPROVED, early);
+        assertEquals(Optional.empty(), ahead.heldUntil(grace));
+        assertEquals(Optional.of(early.plus(grace)), ahead.publishNow(early).heldUntil(grace));
+        assertEquals(Optional.of(late.plus(grace)), ahead.publishNow(late).heldUntil(grace));
+        assertEquals(Optional.of(late.plus(grace)), scheduled.transitionTo(APPROVED, late).heldUntil(grace));
+        assertEquals(Optional.of(SLOT.plus(grace)), scheduled.transitionTo(APPROVED, SLOT).heldUntil(grace));
+        assertEquals(Optional.empty(), scheduled.transitionTo(APPROVED, late).heldUntil(Duration.ZERO));
+        assertEquals(Optional.of(late.plus(grace)), publicationIn(PUBLISHING).failed("boom", NOW).retry(late)
+                .heldUntil(grace));
+    }
+
+    @Test
+    void unapprovingADuePublicationThatNeedsNoApprovalWouldSendIt() {
+        Duration grace = Duration.ofMinutes(2);
+        Publication approved = draft().scheduledFor(SLOT, NOW).transitionTo(SCHEDULED, NOW).transitionTo(APPROVED, NOW);
+
+        assertTrue(approved.unapprovalWouldSend(false, grace, SLOT));
+        assertFalse(approved.unapprovalWouldSend(true, grace, SLOT));
+        assertFalse(approved.unapprovalWouldSend(false, Duration.ZERO, SLOT));
+        assertFalse(approved.unapprovalWouldSend(false, grace, SLOT.minusSeconds(1)));
     }
 
     @Test

@@ -82,7 +82,7 @@ public final class MediaFixtures {
             buf.put("Exif\0\0MM".getBytes(StandardCharsets.US_ASCII));
             buf.putShort((short) 42).putInt(8).putShort((short) 1);
             buf.putShort((short) 0x0112).putShort((short) 3).putInt(1).putShort((short) orientation);
-            buf.putInt(0);
+            buf.putShort((short) 0).putInt(0);
         }
         buf.put((byte) 0xFF).put((byte) 0xC0).putShort((short) (8 + 3 * components)).put((byte) 8);
         buf.putShort((short) 1350).putShort((short) 1080).put((byte) components);

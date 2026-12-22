@@ -204,6 +204,24 @@ class CompositionResourceTest {
     }
 
     @Test
+    void aRefusedApplyBuildsNoDocumentForTheOtherTargets() throws SQLException {
+        UUID linkedIn = account("LINKEDIN");
+        UUID x = account("X");
+        String slide = upload("slide.png", "image/png", MediaFixtures.slidePng(1080, 1350));
+        String post = post();
+        String url = "/api/v1/posts/" + post + "/composition";
+        editor().body(composition("Text", List.of(slide), target(linkedIn, Map.of("format", "LINKEDIN_DOCUMENT")),
+                target(x, Map.of("scheduledAt", "2020-01-01T00:00:00Z")))).put(url).then().statusCode(200);
+        long documents = builtDocuments();
+
+        editor().body(Map.of()).post(url + "/apply").then().statusCode(422)
+                .body("refused.accountId", equalTo(List.of(x.toString())));
+
+        composed(post).then().body("items", hasSize(0));
+        assertEquals(documents, builtDocuments());
+    }
+
+    @Test
     void aPastTimeOrASecondAccountOfANetworkIsRefused() throws SQLException {
         UUID first = account("X");
         UUID second = account("X");

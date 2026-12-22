@@ -161,7 +161,7 @@ public record MediaConstraints(
         }
     }
 
-    private static int hashtagCount(String caption) {
+    public static int hashtagCount(String caption) {
         int count = 0;
         for (int index = 0; index < caption.length();) {
             int codePoint = caption.codePointAt(index);

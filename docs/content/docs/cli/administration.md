@@ -1,6 +1,6 @@
 ---
-title: Users and your network apps
-description: Administer users and invitations, and manage your own developer apps, from the CLI.
+title: Users, network apps and settings
+description: Administer users and invitations, and manage your own developer apps and settings, from the CLI.
 ---
 
 ## Instance administrators
@@ -28,9 +28,22 @@ ahem me network-apps list
 ahem me network-apps remove x
 ```
 
+## Your settings
+
+Your X monthly budget and your notify webhook. The webhook address and secret are read from files and are never returned.
+
+```bash
+ahem me settings show
+ahem me settings set --x-monthly-budget 10
+ahem me settings set --webhook-url-file ~/webhook-url --webhook-secret-file ~/webhook-secret
+ahem me settings set --remove-webhook
+```
+
+What you leave out is kept. The exception is a configured webhook: the server replaces the settings as a whole and never returns the address, so any change has to send it again (`--webhook-url-file`) or remove it (`--remove-webhook`).
+
 ## Second factor
 
-Creating and revoking invitations, disabling and enabling users, and changing developer apps ask for an authenticator code when the owner of the key has one. Type it at the prompt, or pass `--totp` when there is no terminal.
+Creating and revoking invitations, disabling and enabling users, and changing developer apps or settings ask for an authenticator code when the owner of the key has one. Type it at the prompt, or pass `--totp` when there is no terminal.
 
 ## Commands
 
@@ -46,9 +59,13 @@ ahem admin invitations                       create, list, revoke
 ahem admin invitations create  --email=<email> --role=<role> [--totp]
 ahem admin invitations list    [--page] [--size]
 ahem admin invitations revoke  [--totp] [<id>]
-ahem me                                      network-apps
+ahem me                                      network-apps, settings
 ahem me network-apps                         list, set, remove
 ahem me network-apps list
 ahem me network-apps set      --client-id=<client-id> [--client-secret-file=<file>] [--totp] [<network>]
 ahem me network-apps remove   [--totp] [<network>]
+ahem me settings                             show, set
+ahem me settings show
+ahem me settings set          [--x-monthly-budget=<usd>] [--no-x-budget] [--webhook-url-file=<file>]
+                              [--webhook-secret-file=<file>] [--remove-webhook] [--totp]
 ```

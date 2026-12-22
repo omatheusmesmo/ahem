@@ -63,10 +63,11 @@ Access decides who may open the owner web UI. Create one self-hosted application
 4. Turn on **One-time PIN** as a login method, and put it in **Require**, not in **Include**. New Zero Trust organizations do not add it automatically. Friends then sign in with a code sent to their email, and they do not need a Cloudflare account. With the emails in **Include** and the login method in **Require**, a code only helps someone who is on the list.
 5. Choose a short session duration for the application, for example a few hours. Shorter sessions mean more sign-ins.
 6. Note the **application audience (AUD) tag** on the application's settings page. Set it, and your team name, in `deploy/cloudflared/config.yml` under `originRequest.access`. This makes the connector refuse requests to the owner UI that do not carry a valid Access token, even if the Access check at the edge was skipped.
+7. Make Ahem check the token too: see [Verify the Access assertion at the origin](/docs/self-hosting/public-access/#verify-the-access-assertion-at-the-origin). It also covers a request that reaches Ahem without passing the connector, and binds the sign-in to your own address.
 
 Leave **Require Access protection** (block every hostname that has no Access application) off for this setup. Its exemptions apply per hostname, not per path, and this hostname has public paths.
 
-Important: today Ahem has a single web user. Every person on the allow list passes Access and then signs in with the same Ahem account. Per-person accounts are tracked in issue #85. Until then, invite only people you would trust with the whole owner UI.
+Important: today Ahem has a single web user. Every person on the allow list passes Access and then signs in with the same Ahem account. Per-person accounts are tracked in issue #85. Until then, invite only people you would trust with the whole owner UI. With the proxy assertion bound to your address, the other people on the list cannot sign in at all.
 
 ## Step 4: Edge rules
 
@@ -97,11 +98,94 @@ Check the result:
 - In a private browser window, open `https://ahem.example.com/ui/login`. Access should ask for your email, and after the code, Ahem's sign-in page should appear.
 - Open a path that is not listed, for example `https://ahem.example.com/api/v1/` or `https://ahem.example.com/q/health/live`. The connector answers 404.
 
-To maintain Ahem, run commands inside the container, for example `docker compose -f deploy/compose.yaml -f deploy/compose.cloudflared.yaml exec ahem ...`. Do not add a `ports` entry to make the server reachable locally.
+The server image has no shell ([Hardening](/docs/self-hosting/hardening/)). To check on Ahem, read `docker compose -f deploy/compose.yaml -f deploy/compose.cloudflared.yaml logs ahem` or run the same command with `exec ahem /work/healthcheck --print`. Do not add a `ports` entry to make the server reachable locally.
+
+## Secrets from files only
+
+Every secret can come from a mounted file, so that `deploy/.env` holds paths and no secret value. This needs an image that includes the fix of [issue 188](https://github.com/omatheusmesmo/ahem/issues/188): older ones do not start with `AHEM_SESSION_ENCRYPTION_KEY_FILE` or `AHEM_DB_MIGRATION_PASSWORD_FILE`.
+
+A variable `X_FILE` behaves like the variable `X` with the content of the file, without its trailing line breaks. When both are set, the file wins. The exception is PostgreSQL, which refuses to start when both `POSTGRES_PASSWORD` and `POSTGRES_PASSWORD_FILE` are set.
+
+Create one file per secret in `deploy/secrets/`, which git ignores. The files must be readable by the user inside each container.
+
+```shell
+mkdir -m 700 deploy/secrets
+openssl rand -base64 32 > deploy/secrets/db_owner_password
+openssl rand -base64 32 > deploy/secrets/db_runtime_password
+openssl rand -base64 32 > deploy/secrets/session_key
+openssl rand -base64 32 > deploy/secrets/media_key
+openssl rand -base64 32 > deploy/secrets/vault_key_1
+echo "ahm_$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" > deploy/secrets/bootstrap_api_key
+chmod 644 deploy/secrets/*
+```
+
+Then run `ahem admin hash-password --username admin` and put the hash it prints into `deploy/secrets/admin_password_hash`, without quotes.
+
+On an installation that already has data, do not generate new values: write the current database passwords, vault keys and other secrets from `deploy/.env` into the files. A new vault key cannot read the stored tokens, and PostgreSQL keeps the password it was initialised with.
+
+The `700` mode of the folder keeps other users of the machine out, and `chmod 644 deploy/secrets/*`, run again after you add a file, lets the container users read them.
+
+In `deploy/.env`, remove the plain values (or leave them empty) and set the paths.
+
+```dotenv
+AHEM_DB_RUNTIME_USER=ahem_app
+AHEM_DB_RUNTIME_PASSWORD_FILE=/run/secrets/db_runtime_password
+AHEM_DB_MIGRATION_PASSWORD_FILE=/run/secrets/db_owner_password
+POSTGRES_PASSWORD_FILE=/run/secrets/db_owner_password
+AHEM_SESSION_ENCRYPTION_KEY_FILE=/run/secrets/session_key
+AHEM_PUBLIC_MEDIA_SIGNING_KEY_FILE=/run/secrets/media_key
+```
+
+Then add `deploy/compose.secrets.yaml`, which mounts the files and names the ones that `compose.yaml` does not pass through:
+
+```yaml
+services:
+  ahem:
+    environment:
+      AHEM_BOOTSTRAP_API_KEY_FILE: /run/secrets/bootstrap_api_key
+      AHEM_ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_password_hash
+      AHEM_VAULT_KEYS_1_FILE: /run/secrets/vault_key_1
+    secrets:
+      - db_runtime_password
+      - db_owner_password
+      - session_key
+      - media_key
+      - vault_key_1
+      - bootstrap_api_key
+      - admin_password_hash
+  postgres:
+    secrets:
+      - db_runtime_password
+      - db_owner_password
+
+secrets:
+  db_runtime_password:
+    file: ./secrets/db_runtime_password
+  db_owner_password:
+    file: ./secrets/db_owner_password
+  session_key:
+    file: ./secrets/session_key
+  media_key:
+    file: ./secrets/media_key
+  vault_key_1:
+    file: ./secrets/vault_key_1
+  bootstrap_api_key:
+    file: ./secrets/bootstrap_api_key
+  admin_password_hash:
+    file: ./secrets/admin_password_hash
+```
+
+Network client secrets and the webhook secret work the same way: add `AHEM_NETWORKS_<NETWORK>_CLIENT_SECRET_FILE` or `AHEM_NOTIFY_WEBHOOK_SECRET_FILE` with its mounted file. Start the stack with all the files:
+
+```shell
+docker compose -f deploy/compose.yaml -f deploy/compose.cloudflared.yaml -f deploy/compose.secrets.yaml up -d
+```
+
+Pass `-f deploy/compose.secrets.yaml` to every later `docker compose` command of this page too. After you revoke the bootstrap key, remove its variable, its secret and its file.
 
 ## Command line and MCP clients
 
-By default the API and the OAuth endpoints are not routed, so none of the Ahem command-line or MCP clients can use this tunnel. If you opt in, the `ahem` CLI and `ahem-mcp` send the Access credential as described in [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy). One limit applies today: Ahem does not yet check the Access token itself. That comes with issue #139. Until then, the connector is the only peer that Ahem trusts.
+By default the API and the OAuth endpoints are not routed, so none of the Ahem command-line or MCP clients can use this tunnel. If you opt in, the `ahem` CLI and `ahem-mcp` send the Access credential as described in [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy). Ahem checks the Access token on these paths only when you [add them to the verified paths](/docs/self-hosting/public-access/#which-paths).
 
 If you need the API from outside, create a separate Access application for the API paths only. Its policy decides how a caller gets in. Access applies the more specific path rule first, so the API application takes precedence over the owner UI application for those paths.
 
@@ -114,7 +198,7 @@ A proxy credential never replaces Ahem's own authentication. Behind Access, the 
 
 Two Cloudflare features are not used here:
 
-- **Access managed OAuth** (changelog of 2026-03-20) lets Access act as an OAuth server for non-browser clients. Cloudflare made it opt-in because it changes the 401 responses of applications that run their own OAuth server, which Ahem does. Keep it off for the Ahem application until issue #139 settles how the two fit. The result for a hosted MCP client is that it is not supported behind Access today. Either keep `/mcp` private, or accept the public OAuth endpoints as the only layer. Accepting them means any client on the internet can reach the sign-in endpoints of Ahem.
+- **Access managed OAuth** (changelog of 2026-03-20) lets Access act as an OAuth server for non-browser clients. Cloudflare made it opt-in because it changes the 401 responses of applications that run their own OAuth server, which Ahem does. Keep it off for the Ahem application: Ahem does not accept the Access identity in place of its own authentication. The result for a hosted MCP client is that it is not supported behind Access today. Either keep `/mcp` private, or accept the public OAuth endpoints as the only layer. Accepting them means any client on the internet can reach the sign-in endpoints of Ahem.
 - **Access mTLS** requires an Enterprise or pay-as-you-go Zero Trust plan, and it is not part of the Free plan. Zone-level mTLS with a Cloudflare-managed certificate authority is available on every plan, but this page does not set it up.
 
 ## What the containers can reach

@@ -23,6 +23,9 @@ import io.vertx.ext.web.RoutingContext;
 
 /**
  * Web UI cookie session authentication mechanism registered under the {@code form} scheme.
+ * <p>
+ * Replaces the form authentication of Quarkus, which cannot end a session on the server. Requested upstream in
+ * <a href="https://github.com/quarkusio/quarkus/issues/59568">quarkusio/quarkus#59568</a>.
  */
 @ApplicationScoped
 public class WebSessionAuthenticationMechanism implements HttpAuthenticationMechanism {

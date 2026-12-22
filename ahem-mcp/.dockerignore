@@ -1,4 +1,5 @@
 *
 !target/*-runner
 !target/THIRD-PARTY.txt
-!src/main/docker/healthcheck.sh
+!src/main/docker/healthcheck.c
+!src/main/docker/assemble-rootfs.sh

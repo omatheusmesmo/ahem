@@ -5,7 +5,14 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.Connection;
@@ -15,6 +22,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
@@ -29,6 +37,8 @@ import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.PublicationMediaSeeds;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.RestAssured;
+import io.restassured.specification.RequestSpecification;
 
 @QuarkusTest
 class PublicMediaResourceTest {
@@ -76,13 +86,58 @@ class PublicMediaResourceTest {
                     .extract().asByteArray();
             assertArrayEquals(Arrays.copyOfRange(png, 8, 24), partial);
 
-            given()
-                    .header("Range", "bytes=999999-1000000")
-                    .when().get(path)
-                    .then()
-                    .statusCode(416)
-                    .header("Cache-Control", equalTo("private, no-store"))
-                    .header("X-Robots-Tag", equalTo("noindex"));
+        } finally {
+            held.close();
+        }
+    }
+
+    @Test
+    void everyRangeFormAnswersWithTheExpectedBytesAndHeaders() throws Exception {
+        byte[] png = MediaFixtures.png(64, 64, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
+        Held held = holdPublishing(png);
+        try {
+            String path = link(held.assetId, held.publicationId, Instant.now().plus(15, ChronoUnit.MINUTES), null,
+                    "slide.png");
+            int size = png.length;
+
+            assertWholeFile(path, null, png);
+            assertPartial(path, "bytes=8-23", png, 8, 23);
+            assertPartial(path, "bytes=8-" + (size + 100), png, 8, size - 1);
+            assertPartial(path, "bytes=8-", png, 8, size - 1);
+            assertPartial(path, "bytes=-16", png, size - 16, size - 1);
+            assertPartial(path, "bytes=" + (size - 1) + "-", png, size - 1, size - 1);
+
+            assertWholeFile(path, "bytes=" + size + "-", png);
+            assertWholeFile(path, "bytes=999999-1000000", png);
+            assertWholeFile(path, "bytes=23-8", png);
+            assertWholeFile(path, "bytes=-0", png);
+            assertWholeFile(path, "bytes=-" + (size + 1), png);
+            assertWholeFile(path, "bytes=0-1,4-5", png);
+            assertWholeFile(path, "bytes=abc-def", png);
+            assertWholeFile(path, "items=0-1", png);
+        } finally {
+            held.close();
+        }
+    }
+
+    @Test
+    void headSendsTheHeadersAndNoBody() throws Exception {
+        byte[] png = MediaFixtures.png(64, 64, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
+        Held held = holdPublishing(png);
+        try {
+            String path = link(held.assetId, held.publicationId, Instant.now().plus(15, ChronoUnit.MINUTES), null,
+                    "slide.png");
+
+            String whole = rawHead(path, null);
+            assertTrue(whole.startsWith("HTTP/1.1 200 "), whole);
+            assertHeadHeaders(whole, png.length);
+            assertTrue(whole.endsWith("\r\n\r\n"), "HEAD sent a body: " + whole);
+
+            String ranged = rawHead(path, "bytes=8-23");
+            assertTrue(ranged.startsWith("HTTP/1.1 200 "), ranged);
+            assertHeadHeaders(ranged, png.length);
+            assertFalse(ranged.toLowerCase(Locale.ROOT).contains("content-range:"), ranged);
+            assertTrue(ranged.endsWith("\r\n\r\n"), "HEAD sent a body: " + ranged);
         } finally {
             held.close();
         }
@@ -245,6 +300,75 @@ class PublicMediaResourceTest {
                     .then()
                     .statusCode(204);
         }
+    }
+
+    private static void assertWholeFile(String path, String range, byte[] file) {
+        byte[] body = withRange(range)
+                .when().get(path)
+                .then()
+                .statusCode(200)
+                .header("Content-Range", nullValue())
+                .header("Content-Length", equalTo(String.valueOf(file.length)))
+                .header("Accept-Ranges", equalTo("bytes"))
+                .header("Cache-Control", equalTo("private, no-store"))
+                .header("X-Robots-Tag", equalTo("noindex"))
+                .contentType("image/png")
+                .extract().asByteArray();
+        assertArrayEquals(file, body, "whole file expected for " + range);
+    }
+
+    private static void assertPartial(String path, String range, byte[] file, int start, int end) {
+        byte[] body = withRange(range)
+                .when().get(path)
+                .then()
+                .statusCode(206)
+                .header("Content-Range", equalTo("bytes " + start + "-" + end + "/" + file.length))
+                .header("Content-Length", equalTo(String.valueOf(end - start + 1)))
+                .header("Accept-Ranges", equalTo("bytes"))
+                .header("Cache-Control", equalTo("private, no-store"))
+                .header("X-Robots-Tag", equalTo("noindex"))
+                .contentType("image/png")
+                .extract().asByteArray();
+        assertArrayEquals(Arrays.copyOfRange(file, start, end + 1), body, range);
+    }
+
+    private static RequestSpecification withRange(String range) {
+        return range == null ? given() : given().header("Range", range);
+    }
+
+    private static void assertHeadHeaders(String response, int length) {
+        String head = response.toLowerCase(Locale.ROOT);
+        assertTrue(head.contains("content-length: " + length + "\r\n"), response);
+        assertTrue(head.contains("content-type: image/png\r\n"), response);
+        assertTrue(head.contains("accept-ranges: bytes\r\n"), response);
+        assertTrue(head.contains("cache-control: private, no-store\r\n"), response);
+        assertTrue(head.contains("x-robots-tag: noindex\r\n"), response);
+    }
+
+    private static String rawHead(String path, String range) throws IOException {
+        URI server = URI.create(RestAssured.baseURI);
+        String request = "HEAD " + path + " HTTP/1.1\r\nHost: " + server.getHost() + "\r\nConnection: close\r\n"
+                + (range == null ? "" : "Range: " + range + "\r\n") + "\r\n";
+        try (Socket socket = new Socket(server.getHost(), RestAssured.port)) {
+            socket.setSoTimeout(2_000);
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            return readUntilTheServerStops(socket.getInputStream());
+        }
+    }
+
+    private static String readUntilTheServerStops(InputStream in) throws IOException {
+        ByteArrayOutputStream response = new ByteArrayOutputStream();
+        try {
+            int next = in.read();
+            while (next >= 0) {
+                response.write(next);
+                next = in.read();
+            }
+        } catch (SocketTimeoutException open) {
+            assertTrue(response.size() > 0, "no response before the timeout");
+        }
+        return response.toString(StandardCharsets.ISO_8859_1);
     }
 
     protected Map<String, String> datasource() {

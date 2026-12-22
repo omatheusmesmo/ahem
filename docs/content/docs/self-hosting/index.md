@@ -513,7 +513,7 @@ gh attestation verify oci://ghcr.io/omatheusmesmo/ahem@<digest> --repo omatheusm
   | jq '.[0].verificationResult.statement.predicate' > ahem-maven.cdx.json
 ```
 
-List the components with `jq -r '.components[] | "\(.name) \(.version)"' ahem-maven.cdx.json`. Check that list against new advisories with any scanner that reads CycloneDX JSON, for example `trivy sbom ahem-maven.cdx.json`.
+The file also records the libraries used only while building, marked with the CycloneDX scope `excluded`. List the components that ship in the server with `jq -r '.components[] | select(.scope != "excluded") | "\(.name) \(.version)"' ahem-maven.cdx.json`. Check that list against new advisories with any scanner that reads CycloneDX JSON, for example `trivy sbom ahem-maven.cdx.json`.
 
 ### Step 5: read the SBOM of one platform image
 

@@ -79,6 +79,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem calendar show` | Calendar of a series (`--from`, `--to`) |
 | `ahem calendar validate` | Rule findings of a series |
 | `ahem calendar apply-default-slots` | Default times for unscheduled drafts (`--start`) |
+| `ahem rules` | Calendar rules and publishing limits that the server enforces |
 | `ahem agenda` | Agenda of a series (`--markdown`, `--lang`, `--out`) |
 | `ahem tasks list` | Manual tasks (`--status`, `--series`, `--page`, `--size`) |
 | `ahem tasks done` | Close a task |

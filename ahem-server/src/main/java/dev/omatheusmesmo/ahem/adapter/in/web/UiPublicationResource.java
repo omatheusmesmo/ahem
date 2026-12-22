@@ -6,6 +6,7 @@ import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -230,18 +231,18 @@ public class UiPublicationResource {
             UiNotice done;
             switch (action == null ? "" : action) {
                 case "approve" -> {
-                    publications.approve(currentActor.userId(), id, forced);
+                    boolean due = publications
+                            .approvedImmediately(publications.approve(currentActor.userId(), id, forced).publication());
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
                             actor.clientAddress());
+                    if (due) {
+                        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE", target, "SUCCESS",
+                                actor.clientAddress());
+                    }
                     done = UiNotice.APPROVED;
                 }
-                case "unapprove" -> {
-                    publications.unapprove(currentActor.userId(), id);
-                    done = UiNotice.UNAPPROVED;
-                }
-                case "cancel" -> {
-                    publications.cancel(currentActor.userId(), id);
-                    done = UiNotice.CANCELLED;
+                case "unapprove", "cancel" -> {
+                    return stop(id, action);
                 }
                 case "retry" -> {
                     publications.retry(currentActor.userId(), id);
@@ -269,6 +270,26 @@ public class UiPublicationResource {
             }
             throw violation;
         }
+    }
+
+    private Response stop(UUID id, String action) {
+        boolean cancel = "cancel".equals(action);
+        try {
+            if (cancel) {
+                publications.cancel(currentActor.userId(), id);
+            } else {
+                publications.unapprove(currentActor.userId(), id);
+            }
+        } catch (DomainException refused) {
+            return refusedStop(id, refused.getMessage());
+        }
+        return UiWebFlash.redirect("/ui/publication?id=" + id, cancel ? UiNotice.CANCELLED : UiNotice.UNAPPROVED);
+    }
+
+    private Response refusedStop(UUID id, String message) {
+        DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
+        UiForm form = UiForm.of(id, Map.of(), null, message);
+        return Response.status(422).type(MediaType.TEXT_HTML).entity(detailPage(page, null, form)).build();
     }
 
     @RolesAllowed(Roles.EDITOR)

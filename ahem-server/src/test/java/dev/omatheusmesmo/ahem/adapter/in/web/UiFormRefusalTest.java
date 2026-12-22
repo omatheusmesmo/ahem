@@ -3,10 +3,12 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -27,7 +29,9 @@ import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
+import dev.omatheusmesmo.ahem.domain.ManualTask;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -38,6 +42,7 @@ import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkus.test.junit.QuarkusTest;
 
 /**
@@ -60,6 +65,9 @@ class UiFormRefusalTest {
 
     @Inject
     PublicationRepository publications;
+
+    @Inject
+    ManualTasks manualTasks;
 
     @Test
     void anUnexpectedFailureShowsNothingOfItAndAnErrorIdThatIsInTheLog() {
@@ -155,13 +163,10 @@ class UiFormRefusalTest {
     void aRefusedMetricKeepsEveryTypedNumber() {
         Publication publication = seed(PublicationStatus.PUBLISHED);
         String session = login();
-        Series series = seriesRepository
-                .findById(Owners.admin(), posts.findById(Owners.admin(), publication.postId()).orElseThrow().seriesId())
-                .orElseThrow();
 
         given().cookie(SESSION_COOKIE, session)
                 .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
-                .formParam("series", series.slug())
+                .formParam("series", slugOf(publication))
                 .formParam("likes", "41")
                 .formParam("saves", "-3")
                 .when().post("/ui/metrics/" + publication.id() + "/manual")
@@ -170,6 +175,63 @@ class UiFormRefusalTest {
                 .body(containsString("saves must be a non-negative integer."))
                 .body(containsString("value=\"41\""))
                 .body(containsString("value=\"-3\""));
+    }
+
+    @Test
+    void aRefusedCalendarMoveKeepsTheTypedTimeBesideTheEvent() {
+        Publication publication = seed(PublicationStatus.SCHEDULED);
+        String session = login();
+        String slug = slugOf(publication);
+
+        given().cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
+                .formParam("id", publication.id().toString())
+                .formParam("series", slug)
+                .formParam("month", YearMonth.from(publication.scheduledAt().atZone(ZoneId.of(Series.DEFAULT_TIMEZONE)))
+                        .toString())
+                .formParam("localDateTime", "2001-02-03T04:05")
+                .when().post("/ui/calendar/reschedule")
+                .then().statusCode(422)
+                .body(containsString("value=\"2001-02-03T04:05\""))
+                .body(containsString("aria-invalid=\"true\""))
+                .body(containsString("Scheduled time must be in the future"));
+    }
+
+    @Test
+    void aRefusedTaskMetricKeepsTheTypedNumbers() {
+        Publication publication = seed(PublicationStatus.PUBLISHED);
+        ManualTask task = manualTasks.openLinkedInMetrics(Owners.admin(), publication.id(),
+                "https://linkedin.test/posts/form");
+        String session = login();
+
+        given().cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
+                .formParam("series", slugOf(publication))
+                .formParam("likes", "41")
+                .formParam("saves", "-3")
+                .when().post("/ui/tasks/" + task.id() + "/metrics")
+                .then().statusCode(400)
+                .body(containsString("value=\"41\""))
+                .body(containsString("aria-invalid=\"true\""))
+                .body(containsString("saves must be a non-negative integer."));
+    }
+
+    @Test
+    void aRefusedInvitationKeepsTheNamesAndNeverThePassword() {
+        TestUsers.Invitation invitation = TestUsers.invite("form-" + UUID.randomUUID() + "@example.org", "reader");
+        String password = "made-up-passphrase-for-a-refused-form";
+
+        String html = TestUsers.chooseAccount(invitation.token(), "ab", password).asString();
+
+        assertTrue(html.contains("value=\"ab\""), html);
+        assertTrue(html.contains("aria-invalid=\"true\""), html);
+        assertTrue(html.contains("The user name must have"), html);
+        assertFalse(html.contains(password), html);
+    }
+
+    private String slugOf(Publication publication) {
+        UUID seriesId = posts.findById(Owners.admin(), publication.postId()).orElseThrow().seriesId();
+        return seriesRepository.findById(Owners.admin(), seriesId).orElseThrow().slug();
     }
 
     private Publication seed(PublicationStatus status) {

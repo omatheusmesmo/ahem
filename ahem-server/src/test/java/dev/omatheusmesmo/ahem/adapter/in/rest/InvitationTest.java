@@ -37,6 +37,7 @@ import org.postgresql.Driver;
 
 import dev.omatheusmesmo.ahem.application.security.TotpCodec;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.Problems;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.Invitation;
@@ -98,9 +99,10 @@ class InvitationTest {
                 + "'");
         String unknown = "ahmi_" + UUID.randomUUID();
 
-        String expected = page(unknown).then().statusCode(404).extract().asString();
+        String expected = Problems.withoutErrorId(page(unknown).then().statusCode(404).extract().asString());
         for (String token : List.of(used, revoked.token(), expired.token())) {
-            assertEquals(expected, page(token).then().statusCode(404).extract().asString());
+            assertEquals(expected,
+                    Problems.withoutErrorId(page(token).then().statusCode(404).extract().asString()));
         }
         TestUsers.chooseAccount(expired.token(), newName(), "a-long-test-only-passphrase-expired")
                 .response().then().statusCode(404);

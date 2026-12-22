@@ -301,7 +301,7 @@ Variables marked "not in Compose" can be added to the `environment:` block of `d
 
 #### Cancel window
 
-Publish now, a retry, and an approval given after the scheduled time or less than the grace period before it do not publish at once. The publication waits for `AHEM_PUBLISHING_GRACE_PERIOD` (2 minutes by default), counted from that action, so that you can still stop it: cancel or unapprove it in the web UI, with `ahem pub cancel` or `ahem pub unapprove`, or with the REST API. The publication page shows the time left. A publication approved at least one grace period ahead of its scheduled time is not delayed. With `AHEM_APPROVAL_REQUIRED=false`, an X or YouTube publication that is due or inside its window cannot be unapproved, because it would then be sent without approval: cancel it instead.
+Publish now, a retry, and an approval given after the scheduled time or less than the grace period before it do not publish at once. The publication waits for `AHEM_PUBLISHING_GRACE_PERIOD` (2 minutes by default), counted from that action, so that you can still stop it: cancel or unapprove it in the web UI, with `ahem pub cancel` or `ahem pub unapprove`, or with the REST API. The publication page shows the time left. A publication approved at least one grace period ahead of its scheduled time is not delayed. Keep the grace period below `AHEM_CALENDAR_MIN_LEAD_TIME`, or ordinary approvals close to the slot go out after their scheduled time. With `AHEM_APPROVAL_REQUIRED=false`, an X or YouTube publication that is due or inside its window cannot be unapproved, because it would then be sent without approval: cancel it instead.
 
 ### Network credentials and options
 

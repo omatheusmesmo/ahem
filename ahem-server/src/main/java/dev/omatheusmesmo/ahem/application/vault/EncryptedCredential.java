@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.application.vault;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -45,5 +46,34 @@ public record EncryptedCredential(
             Instant updatedAt) {
         this(id, accountId, kind, ConfigKeyProvider.PROVIDER_ID, ciphertext, nonce, keyVersion, expiresAt, createdAt,
                 updatedAt);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof EncryptedCredential that
+                && keyVersion == that.keyVersion
+                && id.equals(that.id)
+                && accountId.equals(that.accountId)
+                && kind == that.kind
+                && provider.equals(that.provider)
+                && Arrays.equals(ciphertext, that.ciphertext)
+                && Arrays.equals(nonce, that.nonce)
+                && Objects.equals(expiresAt, that.expiresAt)
+                && createdAt.equals(that.createdAt)
+                && updatedAt.equals(that.updatedAt);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, accountId, kind, provider, Arrays.hashCode(ciphertext), Arrays.hashCode(nonce),
+                keyVersion, expiresAt, createdAt, updatedAt);
+    }
+
+    @Override
+    public String toString() {
+        return "EncryptedCredential[id=" + id + ", accountId=" + accountId + ", kind=" + kind + ", provider="
+                + provider + ", ciphertext=" + ciphertext.length + " bytes, nonce=" + nonce.length
+                + " bytes, keyVersion=" + keyVersion + ", expiresAt=" + expiresAt + ", createdAt=" + createdAt
+                + ", updatedAt=" + updatedAt + "]";
     }
 }

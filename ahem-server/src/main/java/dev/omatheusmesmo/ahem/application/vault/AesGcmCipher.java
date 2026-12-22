@@ -2,6 +2,8 @@ package dev.omatheusmesmo.ahem.application.vault;
 
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Objects;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -43,5 +45,22 @@ public final class AesGcmCipher {
     }
 
     public record Sealed(byte[] ciphertext, byte[] nonce) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Sealed that
+                    && Arrays.equals(ciphertext, that.ciphertext)
+                    && Arrays.equals(nonce, that.nonce);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(Arrays.hashCode(ciphertext), Arrays.hashCode(nonce));
+        }
+
+        @Override
+        public String toString() {
+            return "Sealed[ciphertext=" + ciphertext.length + " bytes, nonce=" + nonce.length + " bytes]";
+        }
     }
 }

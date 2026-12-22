@@ -1,11 +1,13 @@
 package dev.omatheusmesmo.ahem.domain;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
  * A human web UI user stored in PostgreSQL. The TOTP secret is kept encrypted with the vault key.
+ * {@link #toString()} never prints the password hash or the encrypted TOTP secret.
  */
 public record AppUser(
         UUID id,
@@ -78,5 +80,40 @@ public record AppUser(
             Instant now) {
         return new AppUser(id, username, passwordHash, provider, ciphertext, nonce, keyVersion, totpEnabled, totpLastStep,
                 sessionVersion, failedAttempts, lockedUntil, createdAt, now);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof AppUser that
+                && totpEnabled == that.totpEnabled
+                && sessionVersion == that.sessionVersion
+                && failedAttempts == that.failedAttempts
+                && id.equals(that.id)
+                && username.equals(that.username)
+                && passwordHash.equals(that.passwordHash)
+                && Objects.equals(totpProvider, that.totpProvider)
+                && Arrays.equals(totpSecretEnc, that.totpSecretEnc)
+                && Arrays.equals(totpSecretNonce, that.totpSecretNonce)
+                && Objects.equals(totpKeyVersion, that.totpKeyVersion)
+                && Objects.equals(totpLastStep, that.totpLastStep)
+                && Objects.equals(lockedUntil, that.lockedUntil)
+                && createdAt.equals(that.createdAt)
+                && updatedAt.equals(that.updatedAt);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, username, passwordHash, totpProvider, Arrays.hashCode(totpSecretEnc),
+                Arrays.hashCode(totpSecretNonce), totpKeyVersion, totpEnabled, totpLastStep, sessionVersion,
+                failedAttempts, lockedUntil, createdAt, updatedAt);
+    }
+
+    @Override
+    public String toString() {
+        return "AppUser[id=" + id + ", username=" + username + ", passwordHash=***, totpProvider=" + totpProvider
+                + ", totpSecret=***, totpKeyVersion=" + totpKeyVersion + ", totpEnabled=" + totpEnabled
+                + ", totpLastStep=" + totpLastStep + ", sessionVersion=" + sessionVersion + ", failedAttempts="
+                + failedAttempts + ", lockedUntil=" + lockedUntil + ", createdAt=" + createdAt + ", updatedAt="
+                + updatedAt + "]";
     }
 }

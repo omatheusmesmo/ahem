@@ -398,12 +398,16 @@ jobs:
           COMMIT: ${{ needs.prepare.outputs.commit }}
         run: |
           set -euo pipefail
-          ./mvnw -B package -DskipTests -Psbom "-Dahem.build.commit=${COMMIT}"
+          ./mvnw -B package quarkus:dependency-sbom -DskipTests "-Dahem.build.commit=${COMMIT}"
+          ./mvnw -B compile quarkus:dependency-sbom -Dquarkus.dependency.sbom.format=xml
           mkdir -p sbom
-          cp target/bom.json "sbom/ahem-${VERSION}.cdx.json"
-          cp target/bom.xml "sbom/ahem-${VERSION}.cdx.xml"
-          (cd sbom && sha256sum "ahem-${VERSION}.cdx.json" > "ahem-${VERSION}.cdx.json.sha256")
-          (cd sbom && sha256sum "ahem-${VERSION}.cdx.xml" > "ahem-${VERSION}.cdx.xml.sha256")
+          for module in server cli mcp; do
+            for format in json xml; do
+              file="ahem-${module}-${VERSION}.cdx.${format}"
+              cp "ahem-${module}/target/ahem-${module}-${VERSION}-dependency-cyclonedx.${format}" "sbom/${file}"
+              (cd sbom && sha256sum "${file}" > "${file}.sha256")
+            done
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sbom

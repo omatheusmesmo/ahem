@@ -20,8 +20,8 @@ record SkillMarker(String version, Map<String, String> files) {
     static final String FILE_NAME = ".ahem-skill";
 
     private static final int MAX_BYTES = 16 * 1024;
-    private static final Pattern VERSION = Pattern.compile("version ([0-9A-Za-z.+-]{1,64})");
-    private static final Pattern ENTRY = Pattern
+    private static final Pattern VERSION_LINE = Pattern.compile("version ([0-9A-Za-z.+-]{1,64})");
+    private static final Pattern ENTRY_LINE = Pattern
             .compile("([0-9a-f]{64}) {2}(SKILL\\.md|references/[a-z0-9][a-z0-9-]*\\.md)");
 
     static Optional<SkillMarker> read(Path directory) throws IOException {
@@ -32,8 +32,8 @@ record SkillMarker(String version, Map<String, String> files) {
         String version = null;
         Map<String, String> files = new LinkedHashMap<>();
         for (String line : new String(Files.readAllBytes(file), StandardCharsets.UTF_8).split("\n")) {
-            Matcher versionLine = VERSION.matcher(line);
-            Matcher entry = ENTRY.matcher(line);
+            Matcher versionLine = VERSION_LINE.matcher(line);
+            Matcher entry = ENTRY_LINE.matcher(line);
             if (versionLine.matches()) {
                 version = versionLine.group(1);
             } else if (entry.matches()) {

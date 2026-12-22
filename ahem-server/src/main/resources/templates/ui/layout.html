@@ -14,6 +14,7 @@
       <img src="/ui/assets/ahem-mark.svg" alt="">
       <span><span class="bell">\\a</span>hem</span>
     </a>
+    {#let signedIn=cdi:uiNav.username}{#if signedIn}<span class="ui-user">{signedIn}</span>{/if}{/let}
     <form class="sign-out" method="post" action="/ui/logout">
       <input type="hidden" name="csrf-token" value="{csrfToken}">
       <button type="submit">Sign out</button>

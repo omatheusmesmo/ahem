@@ -9,6 +9,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.web.DashboardService;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
@@ -29,6 +30,7 @@ public class UiDashboardResource {
     private final LockdownService lockdown;
 
     private final CurrentActor currentActor;
+    private final LimitsService limits;
 
     @Inject
     UiDashboardResource(
@@ -36,7 +38,8 @@ public class UiDashboardResource {
             DashboardService dashboardService,
             UiCsrf csrf,
             RoutingContext routingContext,
-            LockdownService lockdown, CurrentActor currentActor) {
+            LockdownService lockdown, CurrentActor currentActor, LimitsService limits) {
+        this.limits = limits;
         this.currentActor = currentActor;
         this.dashboard = dashboard;
         this.dashboardService = dashboardService;
@@ -57,6 +60,7 @@ public class UiDashboardResource {
                 .data("upcoming", view.upcoming())
                 .data("accounts", view.attention())
                 .data("calendarErrors", view.calendarErrors())
+                .data("noAccounts", limits.usageOf(currentActor.userId()).accounts() == 0)
                 .data("lockedDown", state.active())
                 .data("lockedSince", state.active() ? state.enteredAt().toString() : "");
         return UiTemplateSupport.withCsrf(page, routingContext, csrf);

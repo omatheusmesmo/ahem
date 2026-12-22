@@ -702,3 +702,10 @@ button[type="submit"].ui-button-secondary {
 .metrics-actions-cell {
   min-width: 12rem;
 }
+
+.ui-header .ui-user {
+  margin-left: auto;
+  color: var(--color-on-band);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}

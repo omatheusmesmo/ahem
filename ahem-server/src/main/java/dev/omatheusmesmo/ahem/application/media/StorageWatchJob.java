@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.media;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import io.quarkus.scheduler.Scheduled;
 import io.quarkus.scheduler.Scheduled.ConcurrentExecution;
 import io.smallrye.common.annotation.RunOnVirtualThread;
@@ -18,6 +19,6 @@ public class StorageWatchJob {
     @Scheduled(every = "{ahem.media.space-check-interval}", concurrentExecution = ConcurrentExecution.SKIP, skipExecutionIf = Scheduled.ApplicationNotRunning.class)
     @RunOnVirtualThread
     void run() {
-        storage.checkFreeSpace();
+        LogFields.job("storage-watch").run(storage::checkFreeSpace);
     }
 }

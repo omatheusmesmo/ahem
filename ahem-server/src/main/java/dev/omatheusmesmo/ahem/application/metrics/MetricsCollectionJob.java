@@ -14,7 +14,11 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort;
@@ -75,7 +79,7 @@ public class MetricsCollectionJob {
     @Scheduled(every = "{ahem.metrics.poll-interval}", concurrentExecution = ConcurrentExecution.SKIP, skipExecutionIf = Scheduled.ApplicationNotRunning.class)
     @RunOnVirtualThread
     void poll() {
-        collectDue();
+        LogFields.job("metrics").run(this::collectDue);
     }
 
     public int collectDue() {
@@ -153,6 +157,13 @@ public class MetricsCollectionJob {
                         saved.values(),
                         saved.source(),
                         saved.note()));
+                LogFields.event("metrics.collected")
+                        .and(LogField.PUBLICATION_ID, publication.id())
+                        .and(LogField.ACCOUNT_ID, publication.accountId())
+                        .and(LogField.NETWORK, publication.network())
+                        .and(LogField.CHECKPOINT_HOURS, checkpointHours)
+                        .and(LogField.OUTCOME, saved.source())
+                        .log(LOG, Level.INFO, "metrics collected");
                 syncLinkedInManualTask(publication, saved.source(), checkpointHours == mainCheckpointHours());
                 retryStates.remove(key);
                 yield true;
@@ -183,8 +194,6 @@ public class MetricsCollectionJob {
                         retryable.reason(), retryable.retryAfter());
             };
         } catch (RuntimeException failure) {
-            LOG.warnf("Metrics collection threw %s for publication %s",
-                    failure.getClass().getSimpleName(), publication.id());
             return new CollectOutcome.Retry("Metrics adapter error: " + failure.getClass().getSimpleName(), null);
         }
     }
@@ -198,8 +207,13 @@ public class MetricsCollectionJob {
         Duration delay = computeBackoff(attempts, explicitRetryAfter);
         Instant nextAttemptAt = now.plus(delay);
         retryStates.put(key, new RetryState(attempts, nextAttemptAt));
-        LOG.warnf("Retrying metrics collection for publication %s checkpoint %dh in %s (attempt %d): %s",
-                key.publicationId(), key.checkpointHours(), delay, attempts, reason);
+        LogFields.event("metrics.retry")
+                .and(LogField.PUBLICATION_ID, key.publicationId())
+                .and(LogField.CHECKPOINT_HOURS, key.checkpointHours())
+                .and(LogField.ATTEMPT, attempts)
+                .and(LogField.NEXT_ATTEMPT_AT, nextAttemptAt)
+                .and(LogField.REASON, LogText.freeText(reason))
+                .log(LOG, Level.WARN, "metrics not collected");
     }
 
     private Duration computeBackoff(int attempts, Duration explicitRetryAfter) {

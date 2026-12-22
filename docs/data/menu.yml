@@ -38,6 +38,8 @@ items:
         url: /docs/networks/instagram/
       - title: YouTube
         url: /docs/networks/youtube/
+  - title: Compose once
+    url: /docs/compose-once/
   - title: Kit format
     url: /docs/kit-format/
   - title: CLI

@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService.Page;
+import dev.omatheusmesmo.ahem.application.web.ComposeUiService;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
@@ -38,8 +39,11 @@ public class UiCalendarResource {
 
     private static final String INVALID_MONTH_MESSAGE = "Month must be a year and month, for example 2027-07.";
 
+    private static final int MAX_POSTS_PAGE = 10_000;
+
     private final Template calendar;
     private final CalendarUiService views;
+    private final ComposeUiService composer;
     private final PublicationService publications;
     private final CalendarService calendarService;
     private final UiCsrf csrf;
@@ -51,6 +55,7 @@ public class UiCalendarResource {
     UiCalendarResource(
             @Location("ui/calendar.html") Template calendar,
             CalendarUiService views,
+            ComposeUiService composer,
             PublicationService publications,
             CalendarService calendarService,
             UiCsrf csrf,
@@ -58,6 +63,7 @@ public class UiCalendarResource {
         this.currentActor = currentActor;
         this.calendar = calendar;
         this.views = views;
+        this.composer = composer;
         this.publications = publications;
         this.calendarService = calendarService;
         this.csrf = csrf;
@@ -70,13 +76,17 @@ public class UiCalendarResource {
             @QueryParam("series") String series,
             @QueryParam("month") String month,
             @QueryParam("network") String network,
+            @QueryParam("postsPage") int postsPage,
             @QueryParam("flash") String flash) {
         Page page = views.build(currentActor.userId(), series, month, parseNetwork(network));
         TemplateInstance rendered = calendar
                 .data("active", "calendar")
                 .data("flash", blankToNull(flash))
                 .data("page", page)
-                .data("networks", Network.values());
+                .data("networks", Network.values())
+                .data("posts", composer.postsOf(currentActor.userId(), page.seriesSlug(),
+                        Math.clamp(postsPage, 0, MAX_POSTS_PAGE)))
+                .data("canCompose", currentActor.roleNames().contains(Roles.EDITOR));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 

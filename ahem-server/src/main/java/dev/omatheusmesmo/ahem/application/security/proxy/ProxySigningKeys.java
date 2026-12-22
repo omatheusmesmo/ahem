@@ -27,7 +27,8 @@ import io.quarkus.virtual.threads.VirtualThreads;
  * The signing keys of the issuer, held in memory. A refresh replaces the whole set, so a key the issuer stops
  * publishing is forgotten. At most one fetch runs at a time and fetches start at least
  * {@code min-refresh-interval} apart, so unknown key ids cannot cause a request storm. A failed fetch keeps the
- * previous keys.
+ * previous keys, but only until they are {@code keys-hard-max-age} old: from then on there is no key at all, so a
+ * key the issuer withdrew cannot stay trusted for as long as the downloads are made to fail.
  */
 @ApplicationScoped
 public class ProxySigningKeys {
@@ -57,11 +58,19 @@ public class ProxySigningKeys {
     }
 
     public boolean loaded() {
-        return !snapshot.keys().isEmpty();
+        return !trusted().isEmpty();
     }
 
     Optional<RSAPublicKey> find(String keyId) {
-        return Optional.ofNullable(snapshot.keys().get(keyId));
+        return Optional.ofNullable(trusted().get(keyId));
+    }
+
+    private Map<String, RSAPublicKey> trusted() {
+        Snapshot current = snapshot;
+        Instant fetchedAt = current.fetchedAt();
+        boolean outlived = fetchedAt != null
+                && !clock.instant().isBefore(fetchedAt.plus(settings.keysHardMaxAge()));
+        return outlived ? Map.of() : current.keys();
     }
 
     void refreshIfStale() {

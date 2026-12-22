@@ -20,7 +20,8 @@ public record ProxyAssertionSettings(
         Duration clockSkew,
         Duration fetchTimeout,
         Duration minRefreshInterval,
-        Duration keysMaxAge) {
+        Duration keysMaxAge,
+        Duration keysHardMaxAge) {
 
     static final String PREFIX = "ahem.security.proxy-assertion.";
     static final String CERTS_PATH = "/cdn-cgi/access/certs";
@@ -29,11 +30,12 @@ public record ProxyAssertionSettings(
     private static final List<String> SIGN_IN_PATHS = List.of("/ui/j_security_check", "/ui/login/totp");
     private static final Duration MAX_CLOCK_SKEW = Duration.ofMinutes(5);
     private static final Duration MAX_FETCH_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration MAX_KEYS_AGE = Duration.ofDays(7);
 
     static ProxyAssertionSettings from(ProxyAssertionConfig config) {
         if (!config.enabled()) {
             return new ProxyAssertionSettings(false, "", Set.of(), null, new ProtectedPaths(List.of()),
-                    Optional.empty(), Duration.ZERO, Duration.ZERO, Duration.ZERO, Duration.ZERO);
+                    Optional.empty(), Duration.ZERO, Duration.ZERO, Duration.ZERO, Duration.ZERO, Duration.ZERO);
         }
         String issuer = issuer(config);
         URI jwksUri = config.jwksUri().orElseGet(() -> URI.create(issuer + CERTS_PATH));
@@ -43,12 +45,14 @@ public record ProxyAssertionSettings(
         if (adminEmail.isPresent()) {
             requireAdminEmail(adminEmail.get(), paths);
         }
+        Duration keysMaxAge = between(config.keysMaxAge(), Duration.ofMinutes(1), MAX_KEYS_AGE, "keys-max-age");
         return new ProxyAssertionSettings(true, issuer, audiences(config), jwksUri, paths, adminEmail,
                 between(config.clockSkew(), Duration.ZERO, MAX_CLOCK_SKEW, "clock-skew"),
                 between(config.fetchTimeout(), Duration.ofMillis(100), MAX_FETCH_TIMEOUT, "fetch-timeout"),
                 between(config.minRefreshInterval(), Duration.ofSeconds(1), Duration.ofHours(1),
                         "min-refresh-interval"),
-                between(config.keysMaxAge(), Duration.ofMinutes(1), Duration.ofDays(7), "keys-max-age"));
+                keysMaxAge,
+                between(config.keysHardMaxAge(), keysMaxAge, MAX_KEYS_AGE, "keys-hard-max-age"));
     }
 
     private static String issuer(ProxyAssertionConfig config) {

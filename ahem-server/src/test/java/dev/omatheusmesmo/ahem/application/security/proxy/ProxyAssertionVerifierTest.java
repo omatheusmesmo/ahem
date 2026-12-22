@@ -28,7 +28,8 @@ class ProxyAssertionVerifierTest {
             new ProxyAssertionSettings(true, ProxyTokens.ISSUER, Set.of(ProxyTokens.AUDIENCE),
                     URI.create("https://example.cloudflareaccess.com/cdn-cgi/access/certs"),
                     new ProtectedPaths(List.of("/ui/*")), Optional.empty(), Duration.ofSeconds(30),
-                    Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofHours(1)),
+                    Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofHours(1),
+                    Duration.ofHours(24)),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test

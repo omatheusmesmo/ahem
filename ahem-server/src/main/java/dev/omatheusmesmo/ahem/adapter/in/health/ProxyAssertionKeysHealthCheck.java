@@ -15,8 +15,9 @@ import dev.omatheusmesmo.ahem.application.security.proxy.ProxyAssertionSettings;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxySigningKeys;
 
 /**
- * Protected paths are refused while no signing key has ever been fetched, so the server is not ready then. A later
- * failed fetch keeps the previous keys and leaves it ready.
+ * Protected paths are refused while there is no trusted signing key, so the server is not ready then: before the first
+ * fetch, and once the last one is older than {@code keys-hard-max-age}. Until then a failed fetch keeps the previous
+ * keys and leaves it ready.
  */
 @Readiness
 @ApplicationScoped

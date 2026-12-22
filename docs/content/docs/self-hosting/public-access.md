@@ -164,6 +164,7 @@ AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL=you@example.com
 | `AHEM_SECURITY_PROXY_ASSERTION_FETCH_TIMEOUT` | `PT5S` | Limit of one download of the keys, at most `PT30S`. |
 | `AHEM_SECURITY_PROXY_ASSERTION_MIN_REFRESH_INTERVAL` | `PT30S` | Shortest time between two downloads. |
 | `AHEM_SECURITY_PROXY_ASSERTION_KEYS_MAX_AGE` | `PT1H` | Age after which the keys are downloaded again. |
+| `AHEM_SECURITY_PROXY_ASSERTION_KEYS_HARD_MAX_AGE` | `PT24H` | Age at which keys that could not be downloaded again stop being trusted. At least the value above, at most `P7D`. |
 
 The server refuses to start when verification is on and a required value is missing or wrong. The error names the setting and not its value. The issuer and the keys address must use https (http is accepted only for a loopback host).
 
@@ -189,7 +190,7 @@ Sign-in events name the proxy identity next to the client address, for example `
 
 ### Signing keys
 
-Ahem downloads the public keys of your team domain at startup, when an assertion names a key it does not know, and when the cached keys are older than `keys-max-age`. Downloads are at least `min-refresh-interval` apart, and a failed one keeps the previous keys. Access rotates the signing key every 6 weeks and keeps the previous key valid for 7 days. Until the first download succeeds, the listed paths answer `503` with `Retry-After`, and the readiness check `Proxy assertion keys` is down. The server needs to reach the team domain on port 443.
+Ahem downloads the public keys of your team domain at startup, when an assertion names a key it does not know, and when the cached keys are older than `keys-max-age`. Downloads are at least `min-refresh-interval` apart, and a failed one keeps the previous keys until they are `keys-hard-max-age` old. From then on the listed paths answer `503` and readiness is down until a download succeeds, so a key that Access withdrew cannot stay trusted while the downloads fail. Access rotates the signing key every 6 weeks and keeps the previous key valid for 7 days. Until the first download succeeds, the listed paths answer `503` with `Retry-After`, and the readiness check `Proxy assertion keys` is down. The server needs to reach the team domain on port 443.
 
 Reference pages: [validate the Access token](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) and [application token](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/).
 

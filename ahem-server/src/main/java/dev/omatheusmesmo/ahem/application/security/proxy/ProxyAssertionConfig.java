@@ -39,4 +39,7 @@ public interface ProxyAssertionConfig {
 
     @WithDefault("PT1H")
     Duration keysMaxAge();
+
+    @WithDefault("PT24H")
+    Duration keysHardMaxAge();
 }

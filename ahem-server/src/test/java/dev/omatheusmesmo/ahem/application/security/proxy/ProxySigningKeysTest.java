@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.security.proxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.mock;
 
 import java.math.BigInteger;
 import java.net.URI;
+import java.security.KeyPair;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Clock;
 import java.time.Duration;
@@ -20,6 +22,7 @@ import java.util.ArrayDeque;
 import java.util.Base64;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -34,7 +37,8 @@ import dev.omatheusmesmo.ahem.support.ProxyTokens;
 
 class ProxySigningKeysTest {
 
-    private static final RSAPublicKey PUBLIC = (RSAPublicKey) ProxyTokens.newKeyPair().getPublic();
+    private static final KeyPair PAIR = ProxyTokens.newKeyPair();
+    private static final RSAPublicKey PUBLIC = (RSAPublicKey) PAIR.getPublic();
 
     private final Deque<Runnable> queued = new ArrayDeque<>();
     private final MovingClock clock = new MovingClock();
@@ -42,11 +46,12 @@ class ProxySigningKeysTest {
     private List<ProxyKeySource.PublishedKey> published = List.of(key("first"));
     private boolean broken;
 
-    private final ProxySigningKeys keys = new ProxySigningKeys(
-            new ProxyAssertionSettings(true, ProxyTokens.ISSUER, Set.of(ProxyTokens.AUDIENCE),
-                    URI.create("https://example.cloudflareaccess.com/cdn-cgi/access/certs"),
-                    new ProtectedPaths(List.of("/ui/*")), Optional.empty(), Duration.ofSeconds(30),
-                    Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofHours(1)),
+    private final ProxyAssertionSettings settings = new ProxyAssertionSettings(true, ProxyTokens.ISSUER,
+            Set.of(ProxyTokens.AUDIENCE), URI.create("https://example.cloudflareaccess.com/cdn-cgi/access/certs"),
+            new ProtectedPaths(List.of("/ui/*")), Optional.empty(), Duration.ofSeconds(30), Duration.ofSeconds(5),
+            Duration.ofSeconds(30), Duration.ofHours(1), Duration.ofHours(24));
+
+    private final ProxySigningKeys keys = new ProxySigningKeys(settings,
             (location, timeout) -> {
                 fetches++;
                 if (broken) {
@@ -91,6 +96,43 @@ class ProxySigningKeysTest {
 
         assertTrue(keys.loaded());
         assertTrue(keys.find("first").isPresent());
+    }
+
+    @Test
+    void keysThatCannotBeRefreshedAreDroppedAtTheHardMaximumAge() {
+        fetchNow();
+        broken = true;
+        clock.advance(Duration.ofHours(24).minusSeconds(1));
+        fetchNow();
+        assertTrue(keys.find("first").isPresent());
+
+        clock.advance(Duration.ofSeconds(1));
+
+        assertFalse(keys.loaded());
+        assertTrue(keys.find("first").isEmpty());
+
+        broken = false;
+        clock.advance(Duration.ofSeconds(30));
+        fetchNow();
+        assertTrue(keys.find("first").isPresent());
+    }
+
+    @Test
+    void anAssertionSignedWithAnOutlivedKeyIsRefusedAsUnavailable() {
+        ProxyAssertionService service = new ProxyAssertionService(new ProxyAssertionVerifier(settings, clock), keys);
+        fetchNow();
+        broken = true;
+        clock.advance(Duration.ofHours(24));
+        Map<String, Object> claims = ProxyTokens.claims("owner@example.com");
+        claims.put("iat", clock.instant().getEpochSecond());
+        claims.put("nbf", clock.instant().getEpochSecond());
+        claims.put("exp", clock.instant().getEpochSecond() + 300);
+
+        CompletableFuture<ProxyAssertionResult> result = service.authenticate(ProxyTokens.signed(PAIR, "first", claims));
+        runQueued();
+
+        ProxyAssertionResult.Rejected rejected = assertInstanceOf(ProxyAssertionResult.Rejected.class, result.join());
+        assertEquals(ProxyAssertionResult.Reason.KEYS_UNAVAILABLE, rejected.reason());
     }
 
     @Test

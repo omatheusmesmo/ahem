@@ -39,6 +39,7 @@ The CLI prints `title`, `detail`, each violation as `field: message` and the `er
 | Type | Status | Title | When it happens | What to do |
 |------|--------|-------|-----------------|------------|
 | `urn:ahem:problem:calendar-rule-violated` | 409 | Calendar rule violated | The schedule breaks a calendar rule that is set to `ERROR`. | Choose another time, or change the rule. |
+| `urn:ahem:problem:composition-refused` | 422 | Composition refused | A composition cannot be applied to every target, so nothing was written. | Fix what `findings` and `refused` list, or apply only the valid targets. |
 | `urn:ahem:problem:concurrent-update` | 409 | Changed by someone else | The record changed since you read it. | Read it again and repeat the change. |
 | `urn:ahem:problem:csrf-token-invalid` | 403 | Form out of date | A web UI form came without the token of the current session. | Reload the page and send the form again. |
 | `urn:ahem:problem:duplicate-resource` | 409 | Already exists | Something with that name or key is already there. | Use another value, or change the existing record. |

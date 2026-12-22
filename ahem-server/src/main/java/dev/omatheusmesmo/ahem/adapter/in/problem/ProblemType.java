@@ -12,6 +12,7 @@ import io.quarkiverse.httpproblem.HttpProblem;
 public enum ProblemType {
 
     CALENDAR_RULE_VIOLATED("calendar-rule-violated", 409, "Calendar rule violated"),
+    COMPOSITION_REFUSED("composition-refused", 422, "Composition refused"),
     CONCURRENT_UPDATE("concurrent-update", 409, "Changed by someone else"),
     CSRF_TOKEN_INVALID("csrf-token-invalid", 403, "Form out of date"),
     DUPLICATE_RESOURCE("duplicate-resource", 409, "Already exists"),

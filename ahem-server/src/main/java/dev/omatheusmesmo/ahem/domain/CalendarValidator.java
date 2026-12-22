@@ -122,7 +122,8 @@ public final class CalendarValidator {
                     .map(CalendarScheduledPublication::format)
                     .collect(Collectors.toCollection(LinkedHashSet::new));
             boolean carouselDay = formats.contains(PublicationFormat.LINKEDIN_DOCUMENT)
-                    || formats.contains(PublicationFormat.INSTAGRAM_CAROUSEL);
+                    || formats.contains(PublicationFormat.INSTAGRAM_CAROUSEL)
+                    || formats.contains(PublicationFormat.INSTAGRAM_IMAGE);
             boolean videoDay = formats.contains(PublicationFormat.LINKEDIN_VIDEO)
                     || formats.contains(PublicationFormat.INSTAGRAM_REEL);
             boolean mixed = (formats.contains(PublicationFormat.LINKEDIN_DOCUMENT)
@@ -246,7 +247,8 @@ public final class CalendarValidator {
 
     private static DayKind classifyDay(List<CalendarScheduledPublication> pubs) {
         boolean carousel = pubs.stream().anyMatch(p -> p.format() == PublicationFormat.LINKEDIN_DOCUMENT
-                || p.format() == PublicationFormat.INSTAGRAM_CAROUSEL);
+                || p.format() == PublicationFormat.INSTAGRAM_CAROUSEL
+                || p.format() == PublicationFormat.INSTAGRAM_IMAGE);
         boolean video = pubs.stream().anyMatch(p -> p.format() == PublicationFormat.LINKEDIN_VIDEO
                 || p.format() == PublicationFormat.INSTAGRAM_REEL);
         if (carousel && !video) {

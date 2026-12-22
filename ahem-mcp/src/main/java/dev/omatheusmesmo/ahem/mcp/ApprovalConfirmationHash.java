@@ -43,6 +43,7 @@ final class ApprovalConfirmationHash {
             feed(digest, "item.position", Integer.toString(item.position()));
             feed(digest, "item.title", safe(item.title()));
             feed(digest, "item.text", safe(item.text()));
+            feed(digest, "item.altText", safe(item.altText()));
             List<PublicationMediaResponse> media = (item.media() == null ? List.<PublicationMediaResponse> of()
                     : item.media()).stream()
                     .sorted(Comparator.comparingInt(PublicationMediaResponse::position))

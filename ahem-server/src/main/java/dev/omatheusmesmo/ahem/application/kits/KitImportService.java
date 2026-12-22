@@ -327,7 +327,8 @@ public class KitImportService {
                     itemDescriptor.position(),
                     itemDescriptor.title(),
                     itemDescriptor.text(),
-                    mediaRefs));
+                    mediaRefs,
+                    itemDescriptor.altText()));
         }
         return items;
     }

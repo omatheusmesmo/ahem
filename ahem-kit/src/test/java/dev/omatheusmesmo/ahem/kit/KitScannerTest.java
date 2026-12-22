@@ -78,4 +78,33 @@ class KitScannerTest {
         assertEquals("from-manifest", result.descriptor().series().slug());
         assertEquals(1, result.descriptor().posts().getFirst().publications().size());
     }
+
+    @Test
+    void readsInstagramImageWithItsAltText(@TempDir Path root) throws IOException {
+        Path dir = root.resolve("post-01").resolve("1-instagram-image");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("caption.txt"), "Caption");
+        Files.writeString(dir.resolve("alt.txt"), "A red square");
+        Files.writeString(dir.resolve("image.png"), "fake");
+
+        KitScanResult result = KitScanner.scan(root);
+
+        KitPublicationDescriptor publication = result.descriptor().posts().getFirst().publications().getFirst();
+        assertEquals(KitPublicationFormat.INSTAGRAM_IMAGE, publication.format());
+        assertEquals("A red square", publication.items().getFirst().altText());
+        assertEquals(1, publication.items().getFirst().media().size());
+    }
+
+    @Test
+    void reportsSecondImageOfAnInstagramImage(@TempDir Path root) throws IOException {
+        Path dir = root.resolve("post-01").resolve("1-instagram-image");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("caption.txt"), "Caption");
+        Files.writeString(dir.resolve("image.png"), "fake");
+        Files.writeString(dir.resolve("image.jpg"), "fake");
+
+        KitScanResult result = KitScanner.scan(root);
+
+        assertTrue(result.problems().stream().anyMatch(p -> p.kind() == KitProblemKind.INVALID_LAYOUT));
+    }
 }

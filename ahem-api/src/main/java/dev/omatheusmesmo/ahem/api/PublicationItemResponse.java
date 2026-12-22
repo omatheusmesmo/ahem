@@ -11,5 +11,6 @@ public record PublicationItemResponse(
         int position,
         String title,
         String text,
-        List<PublicationMediaResponse> media) {
+        List<PublicationMediaResponse> media,
+        String altText) {
 }

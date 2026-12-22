@@ -155,7 +155,7 @@ public class KitImportCommand extends AhemCommand {
                 .map(reference -> new KitMediaRequest(reference.sha256(), reference.relativePath(),
                         reference.fileName()))
                 .toList();
-        return new KitItemRequest(item.position(), item.title(), item.text(), media);
+        return new KitItemRequest(item.position(), item.title(), item.text(), media, item.altText());
     }
 
     private static Map<String, Path> mediaFiles(Path root, KitDescriptor descriptor) {

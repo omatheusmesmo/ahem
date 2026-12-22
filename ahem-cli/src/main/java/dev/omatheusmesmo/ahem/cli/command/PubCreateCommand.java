@@ -41,6 +41,9 @@ public class PubCreateCommand extends AhemCommand {
     @Option(name = "title-file", description = "Optional path to the post title file")
     String titleFile;
 
+    @Option(name = "alt-text-file", description = "Optional path to the image alt text (INSTAGRAM_IMAGE only)")
+    String altTextFile;
+
     @OptionList(name = "media", description = "Media file paths to upload and attach")
     List<String> media;
 
@@ -60,6 +63,8 @@ public class PubCreateCommand extends AhemCommand {
         }
         String text = readFile(textFile, "--text-file");
         String title = titleFile == null || titleFile.isBlank() ? null : readFile(titleFile, "--title-file").strip();
+        String altText = altTextFile == null || altTextFile.isBlank() ? null
+                : readFile(altTextFile, "--alt-text-file").strip();
         List<Path> mediaPaths = resolveMediaPaths(media);
 
         List<PublicationMediaRequest> attachments = new ArrayList<>();
@@ -76,7 +81,7 @@ public class PubCreateCommand extends AhemCommand {
                 format.strip().toUpperCase(Locale.ROOT),
                 null,
                 aiGenerated,
-                List.of(new PublicationItemRequest(0, title, text, attachments)));
+                List.of(new PublicationItemRequest(0, title, text, attachments, altText)));
         PublicationResponse created = session.api().call(session.settings(),
                 (api, auth) -> api.createPublication(auth, request));
         session.output().print(PubCommand.fields(created, ZoneOffset.UTC, options.table()));

@@ -6,6 +6,7 @@ public enum PublicationFormat {
     LINKEDIN_VIDEO(Network.LINKEDIN),
     INSTAGRAM_CAROUSEL(Network.INSTAGRAM),
     INSTAGRAM_REEL(Network.INSTAGRAM),
+    INSTAGRAM_IMAGE(Network.INSTAGRAM),
     YOUTUBE_SHORT(Network.YOUTUBE),
     YOUTUBE_VIDEO(Network.YOUTUBE);
 

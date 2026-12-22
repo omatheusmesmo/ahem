@@ -3,44 +3,26 @@ package dev.omatheusmesmo.ahem.adapter.out.network.instagram;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramCarouselStepAction.Kind;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
-import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaDetailsResponse;
-import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.PublishingLimitEntry;
-import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.PublishingLimitResponse;
-import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.RecentMedia;
-import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.RecentMediaResponse;
-import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
-import dev.omatheusmesmo.ahem.application.media.MediaVariantService;
 import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConfig;
-import dev.omatheusmesmo.ahem.application.port.CredentialVault;
-import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
-import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.publishing.StepContext;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
-import dev.omatheusmesmo.ahem.domain.AccountStatus;
-import dev.omatheusmesmo.ahem.domain.Credential;
-import dev.omatheusmesmo.ahem.domain.CredentialKind;
-import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -49,51 +31,34 @@ import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 import dev.omatheusmesmo.ahem.domain.Secret;
-import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 @ApplicationScoped
 @Priority(0)
 public class InstagramCarouselPublisher implements PublisherPort {
 
-    private static final String QUOTA_FIELDS = "quota_usage,config";
     private static final String CONTAINER_STATUS_FIELDS = "status_code";
-    private static final String RECENT_MEDIA_FIELDS = "id,caption,timestamp";
-    private static final String PERMALINK_FIELDS = "permalink";
     private static final String CAROUSEL_MEDIA_TYPE = "CAROUSEL";
-    private static final int RECENT_MEDIA_LIMIT = 100;
     private static final int MAX_SLIDES = 10;
     private static final int MAX_CONTAINER_REBUILDS = 2;
-    private static final Duration MEDIA_URL_TTL = Duration.ofHours(25);
     private static final Duration CONTAINER_POLL_INTERVAL = Duration.ofSeconds(2);
     private static final Duration CONTAINER_RESUME_AGE = Duration.ofHours(23);
-    private static final Duration RECENT_MEDIA_LOOKBACK = Duration.ofMinutes(5);
-    private static final Duration RECENT_MEDIA_LOOKAHEAD = Duration.ofMinutes(5);
 
     private final InstagramGraphApiClient graphApi;
-    private final InstagramGraphApiResponseHandler errors;
     private final InstagramNetworkConfig config;
-    private final CredentialVault vault;
-    private final SocialAccountRepository accounts;
-    private final MediaVariantService variants;
-    private final PublicMediaLinks publicMediaLinks;
+    private final InstagramPublishingGate gate;
+    private final InstagramFeedPublishing feed;
     private final Clock clock;
 
     InstagramCarouselPublisher(
             @RestClient InstagramGraphApiClient graphApi,
-            InstagramGraphApiResponseHandler errors,
             InstagramNetworkConfig config,
-            CredentialVault vault,
-            SocialAccountRepository accounts,
-            MediaVariantService variants,
-            PublicMediaLinks publicMediaLinks,
+            InstagramPublishingGate gate,
+            InstagramFeedPublishing feed,
             Clock clock) {
         this.graphApi = graphApi;
-        this.errors = errors;
         this.config = config;
-        this.vault = vault;
-        this.accounts = accounts;
-        this.variants = variants;
-        this.publicMediaLinks = publicMediaLinks;
+        this.gate = gate;
+        this.feed = feed;
         this.clock = clock;
     }
 
@@ -123,32 +88,8 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("Instagram carousel publisher received an incompatible publication");
         }
 
-        SocialAccount account = accounts.findById(publication.accountId()).orElse(null);
-        if (account == null || account.status() != AccountStatus.ACTIVE || account.externalId() == null
-                || account.externalId().isBlank()) {
-            return new StepResult.NeedsAttention("Reconnect the Instagram account before publishing");
-        }
-        Credential credential = vault.read(account.id(), CredentialKind.ACCESS_TOKEN).orElse(null);
-        if (credential == null || (credential.expiresAt() != null
-                && !clock.instant().isBefore(credential.expiresAt()))) {
-            return new StepResult.NeedsAttention("The Instagram access token is missing or expired; reconnect the account");
-        }
-
-        try {
-            return executeAction(context, parsed.get(), account.externalId(), credential.secret());
-        } catch (WebApplicationException failure) {
-            return errors.toStepResult(failure);
-        } catch (ImageTranscodingUnavailableException unavailable) {
-            return new StepResult.NeedsAttention(unavailable.getMessage());
-        } catch (DomainException invalid) {
-            return new StepResult.Fatal(invalid.getMessage());
-        } catch (IllegalArgumentException invalidConfiguration) {
-            return new StepResult.NeedsAttention("Instagram public media configuration is invalid");
-        } catch (IllegalStateException missingState) {
-            return new StepResult.NeedsAttention("Instagram publishing configuration or media is unavailable");
-        } catch (RuntimeException failure) {
-            return new StepResult.Retryable("Instagram Graph API request failed");
-        }
+        return gate.withAccount(publication, "Instagram public media configuration is invalid",
+                (igUserId, accessToken) -> executeAction(context, parsed.get(), igUserId, accessToken));
     }
 
     private StepResult executeAction(StepContext context, InstagramCarouselStepAction action, String igUserId,
@@ -160,7 +101,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
             case CREATE_SINGLE -> createSingle(context.publication(), action, igUserId, accessToken);
             case CREATE_CAROUSEL -> createCarousel(context, action, igUserId, accessToken);
             case PUBLISH_SINGLE, PUBLISH_CAROUSEL -> publish(context, action, igUserId, accessToken);
-            case PERMALINK -> permalink(context.publication(), accessToken);
+            case PERMALINK -> feed.permalink(context.publication(), accessToken);
         };
     }
 
@@ -174,18 +115,9 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("An Instagram image publication must contain one to ten images");
         }
 
-        PublishingLimitResponse response = graphApi.contentPublishingLimit(
-                config.apiVersion(), igUserId, QUOTA_FIELDS, accessToken.reveal());
-        PublishingLimitEntry entry = response == null || response.data() == null || response.data().isEmpty()
-                ? null
-                : response.data().getFirst();
-        Integer used = entry == null ? null : entry.quotaUsage();
-        Integer total = entry == null || entry.config() == null ? null : entry.config().quotaTotal();
-        if (used == null || total == null || used < 0 || total < 1) {
-            return new StepResult.NeedsAttention("Instagram publishing quota could not be verified");
-        }
-        if (used >= total) {
-            return new StepResult.NeedsAttention("Instagram publishing quota is exhausted for the current 24-hour window");
+        Optional<StepResult> refusal = gate.quotaRefusal(igUserId, accessToken);
+        if (refusal.isPresent()) {
+            return refusal.get();
         }
 
         Kind next = slides.size() == 1 ? Kind.CREATE_SINGLE : Kind.CREATE_CHILD;
@@ -202,7 +134,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("Instagram carousel slide position is invalid");
         }
         UUID assetId = slides.get(action.slidePosition()).mediaAssetId();
-        String imageUrl = publicImageUrl(assetId, publication.id());
+        String imageUrl = feed.publicImageUrl(assetId, publication.id());
         MediaContainerResponse response = publication.aiGenerated()
                 ? graphApi.createAiCarouselChild(config.apiVersion(), igUserId, imageUrl, true, true,
                         accessToken.reveal())
@@ -216,7 +148,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
         if (slides.size() != 1) {
             return new StepResult.Fatal("An Instagram single-image post must contain exactly one image");
         }
-        String imageUrl = publicImageUrl(slides.getFirst().mediaAssetId(), publication.id());
+        String imageUrl = feed.publicImageUrl(slides.getFirst().mediaAssetId(), publication.id());
         String caption = publication.items().getFirst().text();
         MediaContainerResponse response = publication.aiGenerated()
                 ? graphApi.createAiSingleImage(config.apiVersion(), igUserId, imageUrl, caption, true,
@@ -321,57 +253,8 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("An Instagram publish container reference is missing");
         }
 
-        RecentMediaResponse recent = graphApi.recentMedia(
-                config.apiVersion(), igUserId, RECENT_MEDIA_FIELDS, RECENT_MEDIA_LIMIT, accessToken.reveal());
-        if (recent == null || recent.data() == null) {
-            return new StepResult.NeedsAttention("Instagram could not confirm whether this publication already exists");
-        }
-        String caption = publication.items().getFirst().text();
-        Instant publishAttemptAt = readyAt(context, action);
-        Instant earliest = publishAttemptAt.minus(RECENT_MEDIA_LOOKBACK);
-        Instant latest = publishAttemptAt.plus(RECENT_MEDIA_LOOKAHEAD);
-        for (RecentMedia media : recent.data()) {
-            if (media == null || !Objects.equals(caption, media.caption())) {
-                continue;
-            }
-            Instant timestamp = parseTimestamp(media.timestamp());
-            if (timestamp == null) {
-                return new StepResult.NeedsAttention(
-                        "Instagram returned a matching caption without a verifiable timestamp; review before retrying");
-            }
-            if (!timestamp.isBefore(earliest) && !timestamp.isAfter(latest)) {
-                if (media.id() == null || media.id().isBlank()) {
-                    return new StepResult.NeedsAttention(
-                            "Instagram returned a matching post without an ID; review before retrying");
-                }
-                return published(media.id(), action.cycle());
-            }
-        }
-        if (recent.data().size() >= RECENT_MEDIA_LIMIT) {
-            return new StepResult.NeedsAttention(
-                    "Instagram returned a full recent-media page; review the account before retrying");
-        }
-
-        MediaContainerResponse response = graphApi.publishMedia(
-                config.apiVersion(), igUserId, containerId, accessToken.reveal());
-        if (response == null || response.id() == null || response.id().isBlank()) {
-            return new StepResult.NeedsAttention(
-                    "Instagram may have published the media without returning its ID; review before retrying");
-        }
-        return published(response.id(), action.cycle());
-    }
-
-    private StepResult permalink(Publication publication, Secret accessToken) {
-        String mediaId = publication.externalId();
-        if (mediaId == null || mediaId.isBlank()) {
-            return new StepResult.NeedsAttention("Instagram published media ID is missing; review the account");
-        }
-        MediaDetailsResponse response = graphApi.mediaDetails(
-                config.apiVersion(), mediaId, PERMALINK_FIELDS, accessToken.reveal());
-        if (response == null || response.permalink() == null || response.permalink().isBlank()) {
-            return new StepResult.Retryable("Instagram has not returned the publication permalink yet");
-        }
-        return StepResult.Done.published(mediaId, "PUBLISHED", mediaId, response.permalink());
+        return feed.publishOnce(igUserId, accessToken, containerId, publication.items().getFirst().text(),
+                readyAt(context, action), mediaId -> published(mediaId, action.cycle()));
     }
 
     private StepResult created(MediaContainerResponse response, String pollAction) {
@@ -384,14 +267,6 @@ public class InstagramCarouselPublisher implements PublisherPort {
     private StepResult published(String mediaId, int cycle) {
         return new StepResult.Done(mediaId, "PUBLISHED", mediaId, null,
                 List.of(action(Kind.PERMALINK, cycle)));
-    }
-
-    private String publicImageUrl(UUID assetId, UUID publicationId) {
-        if (variants.prepareInstagramJpeg(assetId).isEmpty()) {
-            throw new DomainException("Instagram image asset could not be prepared");
-        }
-        return publicMediaLinks.issue(assetId, publicationId, MEDIA_URL_TTL,
-                MediaVariantService.INSTAGRAM_JPEG_VARIANT).url().toString();
     }
 
     private List<PublicationItemMedia> slides(Publication publication) {
@@ -425,22 +300,6 @@ public class InstagramCarouselPublisher implements PublisherPort {
                 .map(PublicationStep::updatedAt)
                 .findFirst()
                 .orElse(context.publication().updatedAt());
-    }
-
-    private static Instant parseTimestamp(String timestamp) {
-        if (timestamp == null || timestamp.isBlank()) {
-            return null;
-        }
-        try {
-            return Instant.parse(timestamp);
-        } catch (DateTimeParseException ignored) {
-            String normalized = timestamp.replaceFirst("([+-]\\d{2})(\\d{2})$", "$1:$2");
-            try {
-                return OffsetDateTime.parse(normalized).toInstant();
-            } catch (DateTimeParseException invalid) {
-                return null;
-            }
-        }
     }
 
     private static String action(Kind kind, int cycle) {

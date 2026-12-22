@@ -3,8 +3,6 @@ package dev.omatheusmesmo.ahem.adapter.out.network.instagram;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -22,23 +20,15 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaDetailsResponse;
-import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.PublishingLimitEntry;
-import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.PublishingLimitResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.RecentMedia;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.RecentMediaResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramReelStepAction.Kind;
-import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
 import dev.omatheusmesmo.ahem.application.media.MediaVariantService;
 import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConfig;
-import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
-import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.publishing.StepContext;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
-import dev.omatheusmesmo.ahem.domain.AccountStatus;
-import dev.omatheusmesmo.ahem.domain.Credential;
-import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -48,13 +38,11 @@ import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 import dev.omatheusmesmo.ahem.domain.Secret;
-import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 @ApplicationScoped
 @Priority(0)
 public class InstagramReelPublisher implements PublisherPort {
 
-    private static final String QUOTA_FIELDS = "quota_usage,config";
     private static final String CONTAINER_STATUS_FIELDS = "status_code,status";
     private static final String RECENT_MEDIA_FIELDS = "id,caption,timestamp";
     private static final String PERMALINK_FIELDS = "permalink";
@@ -73,8 +61,7 @@ public class InstagramReelPublisher implements PublisherPort {
     private final InstagramGraphApiClient graphApi;
     private final InstagramGraphApiResponseHandler errors;
     private final InstagramNetworkConfig config;
-    private final CredentialVault vault;
-    private final SocialAccountRepository accounts;
+    private final InstagramPublishingGate gate;
     private final MediaVariantService variants;
     private final PublicMediaLinks publicMediaLinks;
     private final Clock clock;
@@ -83,16 +70,14 @@ public class InstagramReelPublisher implements PublisherPort {
             @RestClient InstagramGraphApiClient graphApi,
             InstagramGraphApiResponseHandler errors,
             InstagramNetworkConfig config,
-            CredentialVault vault,
-            SocialAccountRepository accounts,
+            InstagramPublishingGate gate,
             MediaVariantService variants,
             PublicMediaLinks publicMediaLinks,
             Clock clock) {
         this.graphApi = graphApi;
         this.errors = errors;
         this.config = config;
-        this.vault = vault;
-        this.accounts = accounts;
+        this.gate = gate;
         this.variants = variants;
         this.publicMediaLinks = publicMediaLinks;
         this.clock = clock;
@@ -124,32 +109,8 @@ public class InstagramReelPublisher implements PublisherPort {
             return new StepResult.Fatal("Instagram Reel publisher received an incompatible publication");
         }
 
-        SocialAccount account = accounts.findById(publication.accountId()).orElse(null);
-        if (account == null || account.status() != AccountStatus.ACTIVE || account.externalId() == null
-                || account.externalId().isBlank()) {
-            return new StepResult.NeedsAttention("Reconnect the Instagram account before publishing");
-        }
-        Credential credential = vault.read(account.id(), CredentialKind.ACCESS_TOKEN).orElse(null);
-        if (credential == null || (credential.expiresAt() != null
-                && !clock.instant().isBefore(credential.expiresAt()))) {
-            return new StepResult.NeedsAttention("The Instagram access token is missing or expired; reconnect the account");
-        }
-
-        try {
-            return executeAction(context, parsed.get(), account.externalId(), credential.secret());
-        } catch (WebApplicationException failure) {
-            return errors.toStepResult(failure);
-        } catch (ImageTranscodingUnavailableException unavailable) {
-            return new StepResult.NeedsAttention(unavailable.getMessage());
-        } catch (DomainException invalid) {
-            return new StepResult.Fatal(invalid.getMessage());
-        } catch (IllegalArgumentException invalidConfiguration) {
-            return new StepResult.NeedsAttention("Instagram Reel configuration is invalid");
-        } catch (IllegalStateException missingState) {
-            return new StepResult.NeedsAttention("Instagram publishing configuration or media is unavailable");
-        } catch (RuntimeException failure) {
-            return new StepResult.Retryable("Instagram Graph API request failed");
-        }
+        return gate.withAccount(publication, "Instagram Reel configuration is invalid",
+                (igUserId, accessToken) -> executeAction(context, parsed.get(), igUserId, accessToken));
     }
 
     private StepResult executeAction(StepContext context, InstagramReelStepAction action, String igUserId,
@@ -178,20 +139,8 @@ public class InstagramReelPublisher implements PublisherPort {
                     "Instagram Reel poll interval must be greater than zero and at most one minute");
         }
 
-        PublishingLimitResponse response = graphApi.contentPublishingLimit(
-                config.apiVersion(), igUserId, QUOTA_FIELDS, accessToken.reveal());
-        PublishingLimitEntry entry = response == null || response.data() == null || response.data().isEmpty()
-                ? null
-                : response.data().getFirst();
-        Integer used = entry == null ? null : entry.quotaUsage();
-        Integer total = entry == null || entry.config() == null ? null : entry.config().quotaTotal();
-        if (used == null || total == null || used < 0 || total < 1) {
-            return new StepResult.NeedsAttention("Instagram publishing quota could not be verified");
-        }
-        if (used >= total) {
-            return new StepResult.NeedsAttention("Instagram publishing quota is exhausted for the current 24-hour window");
-        }
-        return StepResult.Done.appendSteps(null, "QUOTA_AVAILABLE", List.of(action(Kind.CREATE_REEL, action.cycle())));
+        return gate.quotaRefusal(igUserId, accessToken).orElseGet(() -> StepResult.Done.appendSteps(null,
+                "QUOTA_AVAILABLE", List.of(action(Kind.CREATE_REEL, action.cycle()))));
     }
 
     private StepResult createReel(Publication publication, InstagramReelStepAction action, String igUserId,
@@ -284,7 +233,7 @@ public class InstagramReelPublisher implements PublisherPort {
             if (media == null || !Objects.equals(caption, media.caption())) {
                 continue;
             }
-            Instant timestamp = parseTimestamp(media.timestamp());
+            Instant timestamp = InstagramFeedPublishing.parseTimestamp(media.timestamp());
             if (timestamp == null) {
                 return new StepResult.NeedsAttention(
                         "Instagram reports the Reel as published but its media timestamp could not be verified");
@@ -337,7 +286,7 @@ public class InstagramReelPublisher implements PublisherPort {
             if (media == null || !Objects.equals(caption, media.caption())) {
                 continue;
             }
-            Instant timestamp = parseTimestamp(media.timestamp());
+            Instant timestamp = InstagramFeedPublishing.parseTimestamp(media.timestamp());
             if (timestamp == null) {
                 return new StepResult.NeedsAttention(
                         "Instagram returned a matching Reel caption without a verifiable timestamp; review before retrying");
@@ -449,22 +398,6 @@ public class InstagramReelPublisher implements PublisherPort {
         return status == null || status.isBlank()
                 ? "Instagram Reel container processing failed without a status detail"
                 : "Instagram Reel container processing failed: " + InstagramGraphApiResponseHandler.sanitize(status);
-    }
-
-    private static Instant parseTimestamp(String timestamp) {
-        if (timestamp == null || timestamp.isBlank()) {
-            return null;
-        }
-        try {
-            return Instant.parse(timestamp);
-        } catch (DateTimeParseException ignored) {
-            String normalized = timestamp.replaceFirst("([+-]\\d{2})(\\d{2})$", "$1:$2");
-            try {
-                return OffsetDateTime.parse(normalized).toInstant();
-            } catch (DateTimeParseException invalid) {
-                return null;
-            }
-        }
     }
 
     private static String action(Kind kind, int cycle) {

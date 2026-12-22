@@ -3,7 +3,7 @@ title: Instagram
 description: Meta Developer Portal setup with Instagram Login, public media gateway requirements, container limits, and compliance.
 ---
 
-Ahem connects to a professional (Business or Creator) Instagram account using **Instagram Login** ([ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md)) and publishes approved JPEG carousels and Reels via `graph.instagram.com`.
+Ahem connects to a professional (Business or Creator) Instagram account using **Instagram Login** ([ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md)) and publishes approved single images, JPEG carousels and Reels via `graph.instagram.com`.
 
 Facts in this guide were verified against the official Meta / Instagram documentation on 2026-12-17 and 2026-12-19 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md), [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md), and [ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md).
 
@@ -75,7 +75,7 @@ Meta's servers fetch `image_url`, `video_url`, and `cover_url` over public HTTPS
 - Default token TTL is `PT15M` (`AHEM_PUBLIC_MEDIA_TTL`). Reel video and cover links use a **25-hour** lifetime to span Meta's 24-hour container window while remaining unreachable once the publication leaves `PUBLISHING`.
 - Responses set `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`.
 - If `AHEM_NETWORKS_INSTAGRAM_ENABLED=true` and `AHEM_PUBLIC_BASE_URL` is not `https`, Ahem logs a warning and reports it on the `Public media gateway` readiness check (readiness stays up so you can fix the URL).
-- Images for Instagram must be JPEG. Prepare JPEG variants from PNG slides via `POST /api/v1/media/{id}/variants/jpeg`; Reel covers are converted automatically.
+- Images for Instagram must be JPEG. Ahem converts PNG images, slides and Reel covers to JPEG when it publishes them; `POST /api/v1/media/{id}/variants/jpeg` prepares a variant in advance.
 
 See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx configuration.
 
@@ -85,7 +85,7 @@ See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and
 
 Suggested use-case description (from ADR 0002):
 
-> Self-hosted single-user publishing and insights tool for my own professional (Business/Creator) Instagram account(s). Operated strictly by me in Standard Access / Development mode: publishes my pre-approved JPEG carousels and Reels via temporary signed media URLs (`instagram_business_content_publish`, `instagram_business_basic`) and retrieves insights (`instagram_business_manage_insights`) for my own published posts. No external users, no scraping, and no engagement automation.
+> Self-hosted single-user publishing and insights tool for my own professional (Business/Creator) Instagram account(s). Operated strictly by me in Standard Access / Development mode: publishes my pre-approved JPEG images, carousels and Reels via temporary signed media URLs (`instagram_business_content_publish`, `instagram_business_basic`) and retrieves insights (`instagram_business_manage_insights`) for my own published posts. No external users, no scraping, and no engagement automation.
 
 ## Token lifetime and re-authorization
 
@@ -97,9 +97,29 @@ Suggested use-case description (from ADR 0002):
 
 - **Containers**: expire after **24 hours**; maximum **400 containers per 24 hours** per account.
 - **Published posts**: Meta's Content Publishing overview documents **100 API-published posts per 24 hours**, while a carousel subsection on the same page still mentions **50 posts per 24 hours**. Ahem checks `GET /{ig-user-id}/content_publishing_limit` before creating containers and enforces a conservative local cap of **10 posts per day** (`AHEM_PUBLISHING_NETWORK_DAILY_CAPS_INSTAGRAM`).
+- **Single images** (`INSTAGRAM_IMAGE`): see [Single image posts](#single-image-posts).
 - **Carousels**: JPEG images only, 2 to 10 slides in Ahem (`InstagramCarouselPublisher`).
 - **Reels**: MP4 or MOV, H.264 or HEVC, AAC audio up to 48 kHz, 23 to 60 fps, max width 1,920 px, duration 3 seconds to 15 minutes, max size **300 MB**. Optional JPEG cover up to **8 MB**.
 - **Polling**: Ahem polls container status at `AHEM_NETWORKS_INSTAGRAM_REEL_POLL_INTERVAL` (default `1m`, capped at 1 minute) for up to **5 minutes** before timing out.
+
+## Single image posts
+
+`INSTAGRAM_IMAGE` publishes one image with a caption: one media container and one `media_publish` call. The limits below were checked against Meta's [IG User Media reference](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media) and [content publishing guide](https://developers.facebook.com/docs/instagram-platform/content-publishing) on 2026-12-21.
+
+| Property | Limit |
+| --- | --- |
+| Images | Exactly one PNG or JPEG. PNG is sent as a JPEG variant (`AHEM_MEDIA_INSTAGRAM_JPEG_*`). |
+| Source file | At most 30 MiB. The JPEG that is sent is at most 8 MiB (Meta: 8 MB). |
+| Aspect ratio | 4:5 to 1.91:1. |
+| Width | At least 320 pixels (Meta would scale a smaller image up, Ahem refuses it). Meta scales images wider than 1440 pixels down. |
+| Caption | At most 2200 characters, 30 hashtags and 20 `@` mentions. |
+| Alt text | Optional, at most 1000 characters. |
+
+Alt text is set with `altText` on the publication item (REST and MCP), `ahem pub create --alt-text-file`, the edit screen of the web UI, or an `alt.txt` file in a kit. Other formats refuse it.
+
+In a series kit, the folder suffix is `instagram-image` and it holds `caption.txt`, one `image.png`, `image.jpg` or `image.jpeg`, and optionally `alt.txt`.
+
+Insights are the same as for a carousel (`AHEM_NETWORKS_INSTAGRAM_INSIGHTS_CAROUSEL_METRICS`): `views`, `reach`, `likes`, `comments`, `shares`, `saved`, `total_interactions`, `profile_visits` and `follows`. Watch time exists for Reels only. The post counts against the same publishing quota and daily cap as carousels and Reels.
 
 ## Compliance rules (ADR 0002)
 

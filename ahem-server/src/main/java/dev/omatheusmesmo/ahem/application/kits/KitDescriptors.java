@@ -75,7 +75,7 @@ final class KitDescriptors {
                         m.sha256(),
                         m.fileName() == null ? "media" : m.fileName()))
                 .toList();
-        return new KitItemDescriptor(item.position(), item.title(), item.text(), media);
+        return new KitItemDescriptor(item.position(), item.title(), item.text(), media, item.altText());
     }
 
     static KitDescriptorRequest toRequest(KitDescriptor descriptor) {
@@ -118,7 +118,7 @@ final class KitDescriptors {
         List<KitMediaRequest> media = item.media().stream()
                 .map(m -> new KitMediaRequest(m.sha256(), m.relativePath(), m.fileName()))
                 .toList();
-        return new KitItemRequest(item.position(), item.title(), item.text(), media);
+        return new KitItemRequest(item.position(), item.title(), item.text(), media, item.altText());
     }
 
     static KitImportResponse toResponse(

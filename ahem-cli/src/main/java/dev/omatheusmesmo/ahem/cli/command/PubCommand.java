@@ -173,6 +173,7 @@ public class PubCommand extends GroupCommand {
         out.put("position", item.position());
         out.put("title", item.title());
         out.put("text", item.text());
+        out.put("altText", item.altText());
         out.put("media", item.media() == null ? List.of() : item.media().stream().map(PubCommand::mediaFields).toList());
         return out;
     }

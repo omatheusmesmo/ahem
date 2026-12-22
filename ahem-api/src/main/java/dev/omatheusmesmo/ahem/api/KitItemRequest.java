@@ -10,7 +10,8 @@ public record KitItemRequest(
         int position,
         @Size(max = 255) String title,
         @NotNull @Size(max = 50000) String text,
-        @Size(max = 20) List<@Valid KitMediaRequest> media) {
+        @Size(max = 20) List<@Valid KitMediaRequest> media,
+        @Size(max = 1000) String altText) {
 
     public KitItemRequest {
         media = media == null ? List.of() : List.copyOf(media);

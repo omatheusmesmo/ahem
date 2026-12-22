@@ -1,0 +1,104 @@
+# Requests sent without credentials to the packaged application, with the status each one must get.
+# Columns, separated by tabs: status, method, path. The expectations follow the path policy
+# (quarkus.http.auth.permission.* in application.properties). Change this list together with it.
+
+# permit /oauth/callback/*: reaches the resource, which refuses a callback without a state.
+400	GET	/oauth/callback/x
+# permit /oauth/callback/*: reaches the resource, which does not know the network.
+404	GET	/oauth/callback/unknown-network
+# permit /public/media/*: reaches the resource, which answers an invalid token as not found.
+404	GET	/public/media/not-a-token/slide.png
+404	HEAD	/public/media/not-a-token/slide.png
+# permit /.well-known/oauth-authorization-server: the OAuth server metadata.
+200	GET	/.well-known/oauth-authorization-server
+# permit /oauth/register: an empty registration is refused by validation (no redirect URI), not by auth.
+400	POST-JSON	/oauth/register
+# permit /oauth/token: an unsupported grant type is refused by the resource, not by auth.
+400	POST-FORM	/oauth/token
+# permit /oauth/revoke: revoking an unknown token succeeds (RFC 7009).
+200	POST-FORM	/oauth/revoke
+# oauth-authorize policy (form session): an anonymous browser is sent to the sign-in page.
+302	GET	/oauth/authorize
+
+# login policy: the sign-in page, its static twin and the expired-session page.
+200	GET	/ui/login
+200	GET	/ui/login.html
+200	GET	/ui/session-expired
+# login policy: the second-factor page without a pending challenge goes back to sign-in.
+302	GET	/ui/login/totp
+# login policy: wrong credentials reach the sign-in handler, which redirects back with an error.
+302	POST-FORM	/ui/j_security_check
+# permit /ui/assets/*: static assets of the sign-in page.
+200	GET	/ui/assets/ahem.css
+200	GET	/ui/assets/favicon.svg
+200	GET	/ui/assets/ahem-mark.svg
+404	GET	/ui/assets/no-such-file.css
+# permit /_static/*: bundled font stylesheets.
+200	GET	/_static/@fontsource-variable/fraunces/wght.css
+404	GET	/_static/no-such-package/file.css
+
+# api policy (API key only): every REST surface asks for a key, including the test clock that this
+# build compiles in, and unknown paths under /api/.
+401	GET	/api/v1/info
+401	GET	/api/v1/publications
+401	POST-JSON	/api/v1/publications
+401	GET	/api/v1/series
+401	GET	/api/v1/accounts
+401	POST-JSON	/api/v1/accounts/connect/x
+401	GET	/api/v1/media
+401	GET	/api/v1/tasks
+401	GET	/api/v1/api-keys
+401	POST-JSON	/api/v1/api-keys
+401	GET	/api/v1/admin/audit
+401	POST-JSON	/api/v1/admin/vault/rotate
+401	GET	/api/v1/test/clock
+401	GET	/api/no-such-path
+# api policy: MCP paths and the OpenAPI document ask for a key.
+401	GET	/mcp
+401	POST-JSON	/mcp
+401	GET	/mcp/anything
+401	GET	/q/openapi
+
+# ui policy (form session): every other page, static file or action redirects to sign-in.
+302	GET	/ui
+302	GET	/ui/
+302	GET	/ui/index.html
+302	GET	/ui/dashboard
+302	GET	/ui/publications
+302	GET	/ui/publication
+302	GET	/ui/calendar
+302	GET	/ui/media/00000000-0000-0000-0000-000000000000/content
+302	GET	/ui/metrics
+302	GET	/ui/metrics/csv
+302	GET	/ui/agenda
+302	GET	/ui/tasks
+302	GET	/ui/import
+302	GET	/ui/accounts
+302	GET	/ui/access
+302	GET	/ui/audit
+302	GET	/ui/security
+302	GET	/ui/security/totp
+302	GET	/ui/security/step-up
+302	GET	/ui/error
+302	POST-FORM	/ui/logout
+302	GET	/ui/no-such-page
+
+# Management paths: health and metrics are never answered by the application listener. They fall
+# under everything-else, which denies them like any unknown path.
+401	GET	/q/health
+401	GET	/q/health/live
+401	GET	/q/health/ready
+401	GET	/q/metrics
+401	GET	/q/dev-ui
+
+# everything-else policy (deny): the root, unknown paths, and neighbours of the public prefixes.
+401	GET	/
+401	GET	/anything-else
+401	GET	/favicon.ico
+401	GET	/robots.txt
+401	GET	/.env
+401	GET	/.git/config
+401	GET	/.well-known/security.txt
+401	GET	/oauth/unknown
+401	GET	/oauth/callbackx
+401	GET	/public/other

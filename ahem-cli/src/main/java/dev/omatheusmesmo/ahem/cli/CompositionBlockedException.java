@@ -2,13 +2,13 @@ package dev.omatheusmesmo.ahem.cli;
 
 import java.util.List;
 
-import dev.omatheusmesmo.ahem.api.CompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
+import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 
 public class CompositionBlockedException extends CliException {
 
     private final transient List<CompositionOutcomeResponse> refused;
-    private final transient List<CompositionFindingResponse> findings;
+    private final transient List<KitCompositionFindingResponse> findings;
 
     CompositionBlockedException(int status, CompositionProblem problem) {
         super(BLOCKED, status, problem.title(), problem.detail(), problem.instance());
@@ -20,7 +20,7 @@ public class CompositionBlockedException extends CliException {
         return refused;
     }
 
-    public List<CompositionFindingResponse> findings() {
+    public List<KitCompositionFindingResponse> findings() {
         return findings;
     }
 }

@@ -6,7 +6,6 @@ import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
@@ -23,7 +22,6 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.CompositionOverrideInput;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CompositionRefusal;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CompositionTargetInput;
 import dev.omatheusmesmo.ahem.mcp.McpModels.ItemInput;
-import io.quarkiverse.mcp.server.TextContent;
 import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolResponse;
@@ -60,7 +58,7 @@ public class McpCompositionTools {
             CompositionRequest request = given != null ? given : stored(auth, postId);
             CompositionPreviewResponse preview = support
                     .call(() -> serverClient.previewComposition(auth, postId, request));
-            return structured(false, preview);
+            return support.structured(false, preview);
         });
     }
 
@@ -90,31 +88,14 @@ public class McpCompositionTools {
         try {
             CompositionApplyResponse applied = support.call(
                     () -> serverClient.applyComposition(auth, postId, new CompositionApplyRequest(onlyValid)));
-            return structured(false, applied);
+            return support.structured(false, applied);
         } catch (WebApplicationException failure) {
-            CompositionRefusal refusal = refusal(failure);
-            if (refusal == null) {
+            CompositionRefusal refusal = support.refusal(failure, CompositionRefusal.class);
+            if (refusal == null || refusal.findings() == null) {
                 throw failure;
             }
-            return structured(true, refusal);
+            return support.structured(true, refusal);
         }
-    }
-
-    private static CompositionRefusal refusal(WebApplicationException failure) {
-        Response response = failure.getResponse();
-        if (response == null || !response.bufferEntity()) {
-            return null;
-        }
-        try {
-            CompositionRefusal refusal = response.readEntity(CompositionRefusal.class);
-            return refusal == null || refusal.findings() == null ? null : refusal;
-        } catch (RuntimeException unreadable) {
-            return null;
-        }
-    }
-
-    private ToolResponse structured(boolean error, Object payload) {
-        return new ToolResponse(error, List.of(new TextContent(support.toJson(payload))), payload, null);
     }
 
     private CompositionRequest stored(String auth, UUID postId) {

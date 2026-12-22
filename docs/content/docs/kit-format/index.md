@@ -24,6 +24,8 @@ my-series/
 - Posts are numbered in the order of their folder names, so pad the numbers: `post-02` sorts before `post-10`.
 - A publication folder is named `<order>-<kind>`. A folder with another name or an unknown kind is skipped, and so is a publication with a missing file. `ahem kit scan` and the server-side import report what they skip, but `ahem kit import` does not: run `ahem kit scan` first.
 
+A post may instead be [composed once](/docs/compose-once/#content-kit): its folder holds the text and media, and a `composition` in `ahem.json` names the networks. It has no publication folders.
+
 ## Publication kinds
 
 | Kind | Format | Files |
@@ -63,7 +65,7 @@ Text files are UTF-8, and leading and trailing whitespace is removed.
 - `accounts` names the account to use by handle or external id. It matters only when a network has more than one connected account. The keys are `linkedin`, `x`, `instagram` and `youtube`.
 - `aiGenerated` (`true` or `false`) marks content as AI generated. It can be set on `series`, on a post or on a publication, and the closest one wins.
 
-**The manifest is read only when the server imports a folder itself.** `ahem kit scan` and `ahem kit import` do not read it.
+`ahem kit scan`, `ahem kit import` and the import of a folder by the server all read it. The `scan_kit` tool of the MCP server does not. `ahem kit import` refuses a kit whose `ahem.json` it cannot parse.
 
 ## Dates, accounts and status
 
@@ -83,7 +85,7 @@ ahem kit import ./my-series --start 2027-03-01
 
 `ahem kit import --dry-run` is not a local check: it asks the server to read the same path under its own kits folder. Use `ahem kit scan` to check a folder on your machine.
 
-On the server, put the kit under the kits folder (`AHEM_KITS_ROOT`, default `/data/kits`) and import it by its path relative to that folder, which does read `ahem.json`:
+On the server, put the kit under the kits folder (`AHEM_KITS_ROOT`, default `/data/kits`) and import it by its path relative to that folder:
 
 ```shell
 curl -H "Authorization: Bearer $AHEM_API_KEY" -H "Content-Type: application/json" \

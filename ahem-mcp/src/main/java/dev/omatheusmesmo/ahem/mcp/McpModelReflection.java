@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.api.CompositionRequest;
 import dev.omatheusmesmo.ahem.api.CompositionResponse;
 import dev.omatheusmesmo.ahem.api.CompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.FormatRulesResponse;
+import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -70,6 +71,7 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.KitImportedPublication;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitPostPreview;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitProblemSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitPublicationPreview;
+import dev.omatheusmesmo.ahem.mcp.McpModels.KitRefusal;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitScanSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitSkippedPublication;
 import dev.omatheusmesmo.ahem.mcp.McpModels.MediaInput;
@@ -122,6 +124,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         KitImportedPublication.class,
         KitSkippedPublication.class,
         KitImportSummary.class,
+        KitRefusal.class,
+        KitCompositionFindingResponse.class,
         AccountHealthResponse.class,
         AgendaDayResponse.class,
         AgendaPublicationResponse.class,

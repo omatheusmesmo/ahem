@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import dev.omatheusmesmo.ahem.api.CompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
+import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 
 public final class McpModels {
 
@@ -72,6 +73,14 @@ public final class McpModels {
             String detail,
             List<CompositionOutcomeResponse> refused,
             List<CompositionFindingResponse> findings) {
+    }
+
+    /** The findings that kept a kit from being imported. */
+    public record KitRefusal(
+            String title,
+            String detail,
+            List<CompositionOutcomeResponse> refused,
+            List<KitCompositionFindingResponse> findings) {
     }
 
     public record AccountSummary(
@@ -284,6 +293,7 @@ public final class McpModels {
             List<KitSkippedPublication> skipped,
             List<KitProblemSummary> problems,
             List<CalendarFindingSummary> calendarFindings,
-            String approvalNote) {
+            String approvalNote,
+            List<KitCompositionFindingResponse> compositionFindings) {
     }
 }

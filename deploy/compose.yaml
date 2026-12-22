@@ -147,6 +147,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # The image has no shell. The server writes only to the /data volume and to /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     mem_limit: 512m
@@ -181,8 +187,11 @@ services:
     pids_limit: 128
 
   postgres:
-    image: postgres:18
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     restart: unless-stopped
+    # Starting as the postgres user (uid 999), the entry point needs no capability. A new named volume gets
+    # that owner from the image.
+    user: postgres
     command:
       - postgres
       - -c
@@ -214,6 +223,12 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /var/run/postgresql:size=16m
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     mem_limit: 512m

@@ -69,6 +69,12 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
   docker build -q -f "$repo_root/ahem-server/src/main/docker/Dockerfile.native-micro" -t "$image" "$repo_root/ahem-server" >/dev/null
 fi
 
+log "Checking that the server image has no shell"
+if docker run --rm --entrypoint /bin/sh "$image" -c true >/dev/null 2>&1; then
+  echo "[e2e-native] FAILED: the server image runs /bin/sh" >&2
+  exit 1
+fi
+
 docker network create "$net_name" >/dev/null
 docker network create --internal "$backend_name" >/dev/null
 
@@ -201,6 +207,7 @@ done
 
 srv_cid=$(docker create --name "${project}-ahem" --network "$net_name" --network-alias ahem \
   --memory 512m \
+  --read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true \
   -p "127.0.0.1:${server_port}:8080" \
   "${srv_env[@]}" \
   "$image")
@@ -210,7 +217,7 @@ docker start "$srv_cid" >/dev/null
 base_url="http://127.0.0.1:${server_port}"
 ready_ok=0
 for _ in $(seq 1 120); do
-  if docker exec "$srv_cid" /work/healthcheck.sh >/dev/null 2>&1; then
+  if docker exec "$srv_cid" /work/healthcheck >/dev/null 2>&1; then
     ready_ok=1
     break
   fi
@@ -224,8 +231,11 @@ fi
 
 log "Checking that the server reaches WireMock and that PostgreSQL cannot open an outbound connection"
 wm_address=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$net_name\").IPAddress}}" "$wm_cid")
+# The server image has no shell, so the connection is opened by a second container that shares the network
+# namespace of the one under test.
 opens_wiremock() {
-  timeout 15 docker exec "$1" bash -c 'exec 3<>"/dev/tcp/$0/8080"' "$wm_address" >/dev/null 2>&1
+  timeout 15 docker run --rm --network "container:$1" --entrypoint bash postgres:18 \
+    -c 'exec 3<>"/dev/tcp/$0/8080"' "$wm_address" >/dev/null 2>&1
 }
 if ! opens_wiremock "$srv_cid"; then
   echo "[e2e-native] FAILED: ahem-server cannot connect to WireMock at $wm_address" >&2

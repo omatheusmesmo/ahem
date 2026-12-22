@@ -84,7 +84,12 @@ class PublicationStepTransactions {
         if (state.holds(publication)) {
             return hold(publication, now, transitions);
         }
+        if (publication.heldUntil(capsConfig.gracePeriod()).filter(now::isBefore).isPresent()) {
+            claims.releaseLease(publicationId);
+            return new PreparedRun(null, List.of(), List.of());
+        }
 
+        boolean approvedByAPerson = publication.status() == PublicationStatus.APPROVED;
         if (publication.status() == PublicationStatus.SCHEDULED) {
             if (approvalConfig.required() || publication.network() == Network.LINKEDIN
                     || publication.network() == Network.INSTAGRAM) {
@@ -101,8 +106,7 @@ class PublicationStepTransactions {
             transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.APPROVED,
                     PublicationStatus.PUBLISHING, now));
 
-            if (publication.scheduledAt() != null
-                    && publication.scheduledAt().plus(schedulerConfig.maxLateness()).isBefore(now)) {
+            if (missedSlot(publication, approvedByAPerson && publication.approvedWhenDue(), now)) {
                 return prepareNeedsAttention(publication,
                         "Scheduled slot missed maximum lateness (" + schedulerConfig.maxLateness() + ")",
                         now, transitions);
@@ -173,6 +177,17 @@ class PublicationStepTransactions {
 
         claims.releaseLease(publicationId);
         return new PreparedRun(null, List.of(), List.of());
+    }
+
+    private boolean missedSlot(Publication publication, boolean waitedForTheWindow, Instant now) {
+        if (publication.scheduledAt() == null) {
+            return false;
+        }
+        Instant deadline = publication.scheduledAt().plus(schedulerConfig.maxLateness());
+        if (waitedForTheWindow) {
+            deadline = deadline.plus(capsConfig.gracePeriod());
+        }
+        return deadline.isBefore(now);
     }
 
     private PreparedRun hold(Publication publication, Instant now, List<PublicationStatusChanged> transitions) {

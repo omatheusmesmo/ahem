@@ -290,6 +290,7 @@ Variables marked "not in Compose" can be added to the `environment:` block of `d
 | --- | --- | --- |
 | `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing (not in Compose). LinkedIn and Instagram always enforce approval even if set to `false`. |
 | `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications (not in Compose). |
+| `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](#cancel-window) before a publication that would go out at once. `0` disables it. |
 | `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap (not in Compose). |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account (not in Compose). |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative daily cap per LinkedIn account (not in Compose). |
@@ -297,6 +298,10 @@ Variables marked "not in Compose" can be added to the `environment:` block of `d
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE` | `5` | Conservative daily cap per YouTube channel (not in Compose). |
 | `AHEM_CALENDAR_MIN_LEAD_TIME` | `5m` | Minimum lead time before a scheduled slot (not in Compose). |
 | `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule (not in Compose). |
+
+#### Cancel window
+
+Publish now, a retry, and an approval given after the scheduled time do not publish at once. The publication waits for `AHEM_PUBLISHING_GRACE_PERIOD` (2 minutes by default), counted from that action, so that you can still stop it: cancel or unapprove it in the web UI, with `ahem pub cancel` or `ahem pub unapprove`, or with the REST API. The publication page shows the time left. A publication approved ahead of its scheduled time is not delayed. With `AHEM_APPROVAL_REQUIRED=false`, a due X or YouTube publication cannot be unapproved, because it would then be sent without approval: cancel it instead.
 
 ### Network credentials and options
 

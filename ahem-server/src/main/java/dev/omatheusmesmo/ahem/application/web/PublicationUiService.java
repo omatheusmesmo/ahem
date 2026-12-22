@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.application.web;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -23,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Cursor;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Filter;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.SearchPage;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.application.publishing.PublishingCapsConfig;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
@@ -38,6 +41,7 @@ import dev.omatheusmesmo.ahem.domain.Series;
 public class PublicationUiService {
 
     private static final int DEFAULT_PAGE_SIZE = 20;
+    private static final DateTimeFormatter HELD_UNTIL = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("UTC"));
 
     private final PublicationService publications;
@@ -45,13 +49,19 @@ public class PublicationUiService {
     private final PostRepository posts;
     private final SeriesRepository seriesRepository;
     private final MediaService media;
+    private final PublishingCapsConfig publishing;
+    private final Clock clock;
 
     PublicationUiService(
             PublicationService publications,
             PublicationRepository publicationRepository,
             PostRepository posts,
             SeriesRepository seriesRepository,
-            MediaService media) {
+            MediaService media,
+            PublishingCapsConfig publishing,
+            Clock clock) {
+        this.publishing = publishing;
+        this.clock = clock;
         this.publications = publications;
         this.publicationRepository = publicationRepository;
         this.posts = posts;
@@ -114,7 +124,22 @@ public class PublicationUiService {
                 canEdit,
                 canSchedule,
                 altTextSupported,
-                mediaAltTextSupported);
+                mediaAltTextSupported,
+                cancelWindow(publication, context.zone()));
+    }
+
+    private String cancelWindow(Publication publication, ZoneId zone) {
+        Instant now = clock.instant();
+        return publication.heldUntil(publishing.gracePeriod())
+                .filter(now::isBefore)
+                .map(until -> "Goes out in " + remaining(Duration.between(now, until)) + ", at "
+                        + HELD_UNTIL.format(until.atZone(zone)) + " (" + zone.getId() + ").")
+                .orElse(null);
+    }
+
+    private static String remaining(Duration left) {
+        long seconds = Math.max(1, left.plusNanos(999_999_999).toSeconds());
+        return seconds < 60 ? seconds + " s" : (seconds / 60) + " min " + (seconds % 60) + " s";
     }
 
     @Transactional
@@ -277,7 +302,8 @@ public class PublicationUiService {
             boolean canEdit,
             boolean canSchedule,
             boolean altTextSupported,
-            boolean mediaAltTextSupported) {
+            boolean mediaAltTextSupported,
+            String cancelWindow) {
     }
 
     public record ItemRow(

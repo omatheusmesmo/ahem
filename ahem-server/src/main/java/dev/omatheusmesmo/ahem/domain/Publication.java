@@ -1,10 +1,12 @@
 package dev.omatheusmesmo.ahem.domain;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -128,10 +130,39 @@ public record Publication(
                     .transitionTo(PublicationStatus.APPROVED, now);
             case SCHEDULED -> scheduledFor(now, now).transitionTo(PublicationStatus.APPROVED, now);
             case APPROVED -> new Publication(id, postId, accountId, network, format, PublicationStatus.APPROVED, now,
-                    approvedAt != null ? approvedAt : now, publishedAt, externalId, permalink, failureReason,
+                    now, publishedAt, externalId, permalink, failureReason,
                     aiGenerated, madeForKids, estimatedCostUsd, items, version, createdAt, now);
             default -> throw new IllegalStatusTransitionException(status, PublicationStatus.APPROVED);
         };
+    }
+
+    /**
+     * Whether the approval in force was given when the slot was already due, so that the publication goes out at
+     * once: publish now, retry and a late approval. Publishing now counts as approving again.
+     */
+    public boolean approvedWhenDue() {
+        return approvedAt != null && scheduledAt != null && !approvedAt.isBefore(scheduledAt);
+    }
+
+    /**
+     * The end of the cancel window of an approved publication, before which it must not be sent. Empty when no
+     * window applies.
+     */
+    public Optional<Instant> heldUntil(Duration gracePeriod) {
+        if (status != PublicationStatus.APPROVED || gracePeriod.isZero() || !approvedWhenDue()) {
+            return Optional.empty();
+        }
+        return Optional.of(approvedAt.plus(gracePeriod));
+    }
+
+    /**
+     * Whether taking the approval back now would send the publication instead of stopping it: where no approval is
+     * required, a scheduled publication whose slot has passed goes out at once, without the cancel window.
+     */
+    public boolean unapprovalWouldSend(boolean approvalRequired, Duration gracePeriod, Instant now) {
+        boolean sentWithoutApproval = !approvalRequired && network != Network.LINKEDIN && network != Network.INSTAGRAM;
+        return sentWithoutApproval && !gracePeriod.isZero() && status == PublicationStatus.APPROVED
+                && scheduledAt != null && !scheduledAt.isAfter(now);
     }
 
     /**

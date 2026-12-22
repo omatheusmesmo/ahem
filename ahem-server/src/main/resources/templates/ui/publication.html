@@ -2,6 +2,7 @@
 <h1 class="ui-title">{page.postTitle}</h1>
 <p class="ui-muted">{page.seriesSlug} · {page.network} · {page.format} · {page.status}</p>
 <p>Scheduled: {page.scheduledAt}</p>
+{#if page.cancelWindow}<p class="ui-alert">{page.cancelWindow} Cancel or unapprove it to stop it.</p>{/if}
 {#if page.permalink}<p><a href="{page.permalink}">Permalink</a></p>{/if}
 {#if page.failureReason}<p class="ui-alert">{page.failureReason}</p>{/if}
 <p>AI disclosure: {#if page.aiGenerated}yes{#else}no{/if}</p>

@@ -22,5 +22,8 @@ public record CompositionTarget(UUID accountId, PublicationFormat format, Instan
         if (items != null && (title != null || text != null || media != null)) {
             throw new DomainException("Override either the items, or the title, text and media, not both");
         }
+        if (items != null && items.stream().map(PublicationItem::position).distinct().count() != items.size()) {
+            throw new DomainException("Two items of a target share a position");
+        }
     }
 }

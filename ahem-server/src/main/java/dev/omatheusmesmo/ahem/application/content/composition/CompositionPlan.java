@@ -26,7 +26,7 @@ public record CompositionPlan(List<Planned> publications, List<CompositionFindin
     }
 
     /**
-     * @param network {@code null} when the account is unknown, {@code format} when none fits
+     * @param format {@code null} when no format fits, with no items
      */
     public record Planned(UUID accountId, Network network, PublicationFormat format, Instant scheduledAt,
             Boolean madeForKids, List<PublicationItem> items) {

@@ -62,14 +62,14 @@ public final class CompositionEngine {
 
     private static void warnUnusedMedia(Composition composition, List<CompositionPlan.Planned> publications,
             Map<UUID, MediaAsset> assets, List<CompositionFinding> findings) {
+        if (composition.targets().isEmpty()) {
+            return;
+        }
         Set<String> accepted = new HashSet<>();
         publications.stream()
                 .filter(publication -> publication.format() != null)
                 .forEach(publication -> accepted.addAll(
                         FormatLimits.of(publication.format()).media().acceptedContentTypes()));
-        if (composition.targets().isEmpty()) {
-            return;
-        }
         for (UUID id : composition.media()) {
             MediaAsset asset = assets.get(id);
             if (!accepted.contains(asset.contentType())) {

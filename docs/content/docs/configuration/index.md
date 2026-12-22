@@ -288,7 +288,7 @@ See [YouTube](/docs/networks/youtube/).
 | --- | --- | --- | --- | --- |
 | `AHEM_APPROVAL_REQUIRED` | `true` | Nothing is sent without approval. LinkedIn and Instagram always need it. | Keep it on. | override |
 | `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often due publications are looked for. | Rarely. | override |
-| `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](/docs/self-hosting/#cancel-window) before publish now, a retry or a late approval goes out. `0` disables it. | To have more or less time to stop a publication. | yes |
+| `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](/docs/self-hosting/#cancel-window) before publish now, a retry, or an approval given after the slot or less than this period before it goes out. `0` disables it. | To have more or less time to stop a publication. | yes |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Most posts per X account in 24 hours. | To be more careful, within the platform limits. | override |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Same for LinkedIn. | Rarely. | override |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_INSTAGRAM` | `10` | Same for Instagram. | Rarely. | override |

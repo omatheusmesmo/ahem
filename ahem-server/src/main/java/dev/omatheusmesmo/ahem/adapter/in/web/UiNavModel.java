@@ -30,12 +30,24 @@ public class UiNavModel {
         return identity.hasRole(Roles.INSTANCE_ADMIN);
     }
 
+    public boolean isEditor() {
+        return identity.hasRole(Roles.EDITOR);
+    }
+
+    public boolean isApprover() {
+        return identity.hasRole(Roles.APPROVER);
+    }
+
+    public String username() {
+        return identity.isAnonymous() ? null : identity.getPrincipal().getName();
+    }
+
     public long openTaskCount() {
         return identity.isAnonymous() ? 0 : manualTasks.countOpen(currentActor.userId());
     }
 
     /** Path import reads the server kit directory, so only an instance administrator is offered it. */
     public boolean canImportKitPaths() {
-        return !identity.isAnonymous() && currentActor.ownerIsInstanceAdmin();
+        return isEditor() && currentActor.ownerIsInstanceAdmin();
     }
 }

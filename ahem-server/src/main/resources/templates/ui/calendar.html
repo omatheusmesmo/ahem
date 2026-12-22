@@ -37,6 +37,7 @@
 <article class="ui-panel cal-event cal-{event.network} status-{event.status} {#if page.errorDay(event.day)}cal-error-day{/if}">
   <p><strong>{event.day}</strong> · {event.title} · {event.network} · {event.status}</p>
   {#if event.movable}
+  {#if cdi:uiNav.editor}
   <form method="post" action="/ui/calendar/reschedule">
     <input type="hidden" name="csrf-token" value="{csrfToken}">
     <input type="hidden" name="id" value="{event.id}">
@@ -45,6 +46,7 @@
     <label>New time <input type="datetime-local" name="localDateTime" value="{event.scheduledAt}" required></label>
     <button type="submit">Move</button>
   </form>
+  {/if}
   {/if}
 </article>
 {/for}

@@ -120,6 +120,7 @@
           <td>{row.savesPer1000}</td>
           <td>{row.notes}</td>
           <td class="metrics-actions-cell">
+            {#if cdi:uiNav.editor}
             <form method="post" action="/ui/metrics/{row.publicationId}/collect" class="inline-action-form">
               <input type="hidden" name="csrf-token" value="{csrfToken}">
               <input type="hidden" name="series" value="{page.seriesSlug}">
@@ -150,6 +151,7 @@
                 </div>
               </form>
             </details>
+            {/if}
           </td>
         </tr>
         {/for}

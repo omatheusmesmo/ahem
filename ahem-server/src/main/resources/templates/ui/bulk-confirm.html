@@ -11,6 +11,7 @@
   <li>{row.postTitle} · {row.network} · {row.status} · {row.scheduledAt} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
   {/for}
 </ul>
+{#if cdi:uiNav.approver}
 <form method="post" action="/ui/publications/bulk-approve">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   {#for id in ids}
@@ -21,4 +22,7 @@
   {/if}
   <button type="submit">Approve all</button>
 </form>
+{#else}
+<p class="ui-muted">Your role does not allow approving.</p>
+{/if}
 {/include}

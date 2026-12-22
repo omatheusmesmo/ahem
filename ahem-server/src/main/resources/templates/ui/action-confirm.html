@@ -14,6 +14,7 @@
 <p>Made for Kids (<code>selfDeclaredMadeForKids</code>): {#if page.madeForKids == null}not set (a reminder task will be created after upload){#else if page.madeForKids}yes{#else}no{/if}</p>
 <label><input type="checkbox" name="madeForKidsAck" value="true" form="confirm-form" required> I have reviewed the Made for Kids setting (<code>selfDeclaredMadeForKids</code>) and will set it in YouTube Studio immediately after upload if not set here.</label>
 {/if}
+{#if allowed}
 <form id="confirm-form" method="post" action="/ui/publication">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <input type="hidden" name="id" value="{page.id}">
@@ -24,4 +25,7 @@
   <button type="submit">Confirm</button>
   {/if}
 </form>
+{#else}
+<p class="ui-muted">Your role does not allow this action.</p>
+{/if}
 {/include}

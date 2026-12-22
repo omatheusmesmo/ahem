@@ -43,6 +43,7 @@
     </div>
     <p>{task.instructions}</p>
 
+    {#if cdi:uiNav.editor}
     {#if task.linkedInMetrics}
     <details class="task-metrics-details" open>
       <summary>Enter LinkedIn numbers</summary>
@@ -81,6 +82,7 @@
         <button type="submit" class="ui-button-secondary">Dismiss</button>
       </form>
     </div>
+    {/if}
   </article>
   {/for}
 </section>

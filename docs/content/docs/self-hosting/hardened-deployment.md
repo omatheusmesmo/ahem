@@ -22,7 +22,7 @@ The setup is the Compose overlay `deploy/compose.cloudflared.yaml`. The project 
 | `/oauth/callback/*` | Yes | No Access check. Ahem's single-use `state` value and its rate limit protect it. | The network sends the browser back here with a plain GET. If Access stood in front, a browser without an Access session would see Access's login page instead of Ahem's callback. |
 | `/ui/*`, `/_static/*`, `/oauth/authorize` | Yes, after Access | Cloudflare Access with an allow list, then Ahem's own sign-in | The owner web UI and the consent page. |
 | `/api/*`, `/q/openapi`, `/oauth/register`, `/oauth/token`, `/oauth/revoke`, `/.well-known/oauth-authorization-server` | No, unless you opt in | See "Command line and MCP clients" | Friends do not need them. A client behind Access also needs a proxy credential. |
-| `/mcp/*` | No | Not routed | The MCP server is a separate process (`ahem-mcp`) that is not part of this stack. |
+| `/mcp/*` | No | Not routed | The MCP server is a separate process (`ahem-mcp`). The tunnel does not route to it, even when the stack runs it with the `mcp` profile. |
 | `/q/health/*` | Never | Not routed | Health is served by the management interface, which listens on loopback inside the container. The application port answers this path like any unknown one. |
 | Anything else | No | Answered with 404 by the connector | Only the rules in the connector configuration reach Ahem. |
 

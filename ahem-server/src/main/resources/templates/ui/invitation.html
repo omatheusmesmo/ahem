@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Accept invitation · \\ahem</title>
+  <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/fraunces/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/atkinson-hyperlegible-next/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/jetbrains-mono/wght.css">
+  <link rel="stylesheet" href="/ui/assets/ahem.css">
+</head>
+<body class="ui-auth">
+  <main class="auth-card">
+    <h1 class="brand"><img src="/ui/assets/ahem-mark.svg" alt=""><span><span class="bell">\\a</span>hem</span></h1>
+    <p class="tagline">You were invited. Choose a user name and a password.</p>
+    {#if error}
+    <p class="ui-alert" role="alert">{error}</p>
+    {/if}
+    <form method="post" action="/ui/invitation">
+      <input type="hidden" name="token" value="{token}">
+      <label>
+        <span>Username</span>
+        <input name="username" autocomplete="username" minlength="3" maxlength="64" value="{username}" required>
+      </label>
+      <label>
+        <span>Display name (optional)</span>
+        <input name="displayName" autocomplete="name" maxlength="128" value="{displayName}">
+      </label>
+      <label>
+        <span>Password (a long passphrase)</span>
+        <input name="password" type="password" autocomplete="new-password" required>
+      </label>
+      <label>
+        <span>Repeat the password</span>
+        <input name="passwordConfirm" type="password" autocomplete="new-password" required>
+      </label>
+      <button type="submit">Continue</button>
+    </form>
+  </main>
+</body>
+</html>

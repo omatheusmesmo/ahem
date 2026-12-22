@@ -108,6 +108,31 @@ class LockdownIT {
         assertEquals(false, storedActive());
     }
 
+    @Test
+    void enteringRevokesPendingInvitations() throws SQLException {
+        UUID invitation = UUID.randomUUID();
+        execute("insert into user_invitation (id, email, role_ceiling, token_hash, created_by, created_at, expires_at)"
+                + " select '" + invitation + "', 'pending-" + invitation + "@example.org', 'READER', '"
+                + invitation.toString().replace("-", "") + "', id, now(), now() + interval '1 day' from app_user"
+                + " where instance_role = 'INSTANCE_ADMIN' limit 1");
+
+        ApiKeys.asAdmin()
+                .contentType("application/json")
+                .body(Map.of("revokeApiKeys", false))
+                .when().post("/api/v1/admin/lockdown")
+                .then().statusCode(200);
+
+        try (Connection db = database();
+                PreparedStatement query = db.prepareStatement(
+                        "select revoked_at is not null from user_invitation where id = ?")) {
+            query.setObject(1, invitation);
+            try (ResultSet rows = query.executeQuery()) {
+                assertTrue(rows.next());
+                assertTrue(rows.getBoolean(1));
+            }
+        }
+    }
+
     private boolean storedActive() throws SQLException {
         try (Connection db = database();
                 PreparedStatement query = db.prepareStatement("select active from lockdown where id = 1");

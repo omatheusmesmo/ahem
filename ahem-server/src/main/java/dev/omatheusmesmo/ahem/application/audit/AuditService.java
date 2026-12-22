@@ -10,6 +10,7 @@ import jakarta.transaction.Transactional;
 import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.port.ActingUser;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 
@@ -32,12 +33,19 @@ public class AuditService {
     private final Clock clock;
     private final Event<AuditEvent> recorded;
 
-    public AuditService(AuditEventRepository repository, Clock clock, Event<AuditEvent> recorded) {
+    private final ActingUser actingUser;
+
+    public AuditService(AuditEventRepository repository, Clock clock, Event<AuditEvent> recorded,
+            ActingUser actingUser) {
+        this.actingUser = actingUser;
         this.repository = repository;
         this.clock = clock;
         this.recorded = recorded;
     }
 
+    /**
+     * Records an event of the user the current request acts for.
+     */
     @Transactional(TxType.REQUIRES_NEW)
     public AuditEvent record(
             String actor,
@@ -46,7 +54,24 @@ public class AuditService {
             String target,
             String outcome,
             String clientAddress) {
-        return append(actor, actorType, action, target, outcome, clientAddress);
+        return append(acting(), actor, actorType, action, target, outcome, clientAddress);
+    }
+
+    /**
+     * Records an event of a user the request is not authenticated as, for example while signing in.
+     *
+     * @param actorUserId the user, or {@code null} when no account matched
+     */
+    @Transactional(TxType.REQUIRES_NEW)
+    public AuditEvent recordFor(
+            UUID actorUserId,
+            String actor,
+            String actorType,
+            String action,
+            String target,
+            String outcome,
+            String clientAddress) {
+        return append(actorUserId, actor, actorType, action, target, outcome, clientAddress);
     }
 
     /**
@@ -60,10 +85,31 @@ public class AuditService {
             String target,
             String outcome,
             String clientAddress) {
-        return append(actor, actorType, action, target, outcome, clientAddress);
+        return append(acting(), actor, actorType, action, target, outcome, clientAddress);
+    }
+
+    /**
+     * Like {@link #recordInCurrentTransaction(String, String, String, String, String, String)}, for a user the
+     * request is not authenticated as.
+     */
+    @Transactional(TxType.MANDATORY)
+    public AuditEvent recordInCurrentTransactionFor(
+            UUID actorUserId,
+            String actor,
+            String actorType,
+            String action,
+            String target,
+            String outcome,
+            String clientAddress) {
+        return append(actorUserId, actor, actorType, action, target, outcome, clientAddress);
+    }
+
+    private UUID acting() {
+        return actingUser.userId().orElse(null);
     }
 
     private AuditEvent append(
+            UUID actorUserId,
             String actor,
             String actorType,
             String action,
@@ -79,7 +125,8 @@ public class AuditService {
                 target == null || target.isBlank() ? null : truncate(target.strip(), MAX_TARGET),
                 truncate(defaultIfBlank(outcome, "UNKNOWN"), MAX_OUTCOME),
                 clientAddress == null || clientAddress.isBlank() ? null
-                        : truncate(clientAddress.strip(), MAX_CLIENT_ADDRESS));
+                        : truncate(clientAddress.strip(), MAX_CLIENT_ADDRESS),
+                actorUserId);
         recorded.fire(event);
         return repository.save(event);
     }

@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,12 +14,14 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
+import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthAuthorizationCodeRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthClientRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthTokenRepository;
 import dev.omatheusmesmo.ahem.application.retention.RetentionConfig;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
+import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.OAuthAuthorizationCode;
 import dev.omatheusmesmo.ahem.domain.OAuthClient;
 import dev.omatheusmesmo.ahem.domain.OAuthGrant;
@@ -43,6 +46,7 @@ public class OAuthAuthorizationServerService {
     private static final int MAX_URI_LENGTH = 2048;
     private static final int MAX_REDIRECT_URIS = 10;
 
+    private final AppUserRepository users;
     private final OAuthClientRepository clients;
     private final OAuthAuthorizationCodeRepository codes;
     private final OAuthGrantRepository grants;
@@ -65,7 +69,9 @@ public class OAuthAuthorizationServerService {
             OAuthServerConfig serverConfig,
             RetentionConfig retentionConfig,
             LockdownService lockdown,
+            AppUserRepository users,
             Clock clock) {
+        this.users = users;
         this.clients = clients;
         this.codes = codes;
         this.grants = grants;
@@ -170,6 +176,7 @@ public class OAuthAuthorizationServerService {
 
     @Transactional
     public String issueAuthorizationCode(
+            UUID ownerUserId,
             String clientId,
             String redirectUri,
             String codeChallenge,
@@ -182,10 +189,17 @@ public class OAuthAuthorizationServerService {
         if (!OAuthScopeRole.allowedRoles().contains(chosenRole)) {
             throw new OAuthProtocolException(400, "invalid_scope", "Requested role is not allowed");
         }
+        AppUser owner = users.lockShared(ownerUserId).filter(AppUser::isActive)
+                .orElseThrow(() -> new OAuthProtocolException(400, "access_denied", "This account cannot authorize"));
+        if (!owner.effectiveRoles(Role.ADMIN.implied()).contains(chosenRole)) {
+            throw new OAuthProtocolException(400, "invalid_scope",
+                    "Your account cannot grant the " + chosenRole.roleName() + " role");
+        }
         Instant now = clock.instant();
         String plaintextCode = OAuthTokenSecret.generateCode(random);
         OAuthAuthorizationCode entity = new OAuthAuthorizationCode(
                 UUID.randomUUID(),
+                ownerUserId,
                 OAuthTokenSecret.hash(plaintextCode),
                 validated.client().id(),
                 validated.redirectUri(),
@@ -232,12 +246,14 @@ public class OAuthAuthorizationServerService {
                 || !PkceVerifier.verifyS256(codeVerifier, stored.codeChallenge())) {
             throw new OAuthProtocolException(400, "invalid_grant", "Invalid PKCE code_verifier");
         }
+        AppUser owner = activeOwner(stored.ownerUserId());
         if (!codes.markConsumed(stored.id(), now)) {
             throw new OAuthProtocolException(400, "invalid_grant", "Authorization code was already used");
         }
         OAuthClient client = findClientOrFail(clientId);
         OAuthGrant grant = grants.save(new OAuthGrant(
                 UUID.randomUUID(),
+                stored.ownerUserId(),
                 client.id(),
                 client.clientName(),
                 stored.role(),
@@ -246,7 +262,7 @@ public class OAuthAuthorizationServerService {
                 now,
                 null,
                 null));
-        return mintTokenPair(grant, 1, now);
+        return mintTokenPair(grant, owner, 1, now);
     }
 
     @Transactional
@@ -257,7 +273,7 @@ public class OAuthAuthorizationServerService {
         OAuthToken stored = tokens.findByTokenHash(OAuthTokenSecret.hash(refreshToken))
                 .filter(token -> token.kind() == OAuthTokenKind.REFRESH)
                 .orElseThrow(() -> new OAuthProtocolException(400, "invalid_grant", "Invalid refresh token"));
-        OAuthGrant grant = grants.findById(stored.grantId())
+        OAuthGrant grant = grants.findByTokenGrantId(stored.grantId())
                 .orElseThrow(() -> new OAuthProtocolException(400, "invalid_grant", "Grant no longer exists"));
         if (clientId != null && !clientId.isBlank() && !grant.clientId().equals(clientId)) {
             throw new OAuthProtocolException(400, "invalid_grant", "client_id does not match refresh token");
@@ -270,16 +286,17 @@ public class OAuthAuthorizationServerService {
         if (grant.isRevoked() || stored.isExpired(now)) {
             throw new OAuthProtocolException(400, "invalid_grant", "Refresh token is expired or revoked");
         }
+        AppUser owner = activeOwner(grant.ownerUserId());
         if (!tokens.markRotated(stored.id(), now)) {
             revoker.revokeFamily(grant.id(), now, "refresh_token_reuse");
             throw new OAuthProtocolException(400, "invalid_grant", "Refresh token reuse detected; grant revoked");
         }
         grants.recordUse(grant.id(), now, now.minus(USE_RESOLUTION));
-        return mintTokenPair(grant, stored.generation() + 1, now);
+        return mintTokenPair(grant, owner, stored.generation() + 1, now);
     }
 
     @Transactional
-    public Optional<OAuthGrant> authenticateAccessToken(String secret) {
+    public Optional<AuthenticatedGrant> authenticateAccessToken(String secret) {
         if (!OAuthTokenSecret.isAccessTokenFormat(secret)) {
             return Optional.empty();
         }
@@ -290,9 +307,12 @@ public class OAuthAuthorizationServerService {
         if (token.isEmpty()) {
             return Optional.empty();
         }
-        Optional<OAuthGrant> grant = grants.findById(token.get().grantId())
-                .filter(candidate -> !candidate.isRevoked());
-        grant.ifPresent(found -> grants.recordUse(found.id(), now, now.minus(USE_RESOLUTION)));
+        Optional<AuthenticatedGrant> grant = grants.findByTokenGrantId(token.get().grantId())
+                .filter(candidate -> !candidate.isRevoked())
+                .flatMap(candidate -> users.findById(candidate.ownerUserId())
+                        .filter(AppUser::isActive)
+                        .map(owner -> new AuthenticatedGrant(candidate, owner)));
+        grant.ifPresent(found -> grants.recordUse(found.grant().id(), now, now.minus(USE_RESOLUTION)));
         return grant;
     }
 
@@ -306,7 +326,7 @@ public class OAuthAuthorizationServerService {
             return;
         }
         UUID grantId = found.get().grantId();
-        Optional<OAuthGrant> grant = grants.findById(grantId);
+        Optional<OAuthGrant> grant = grants.findByTokenGrantId(grantId);
         if (grant.isEmpty()) {
             return;
         }
@@ -317,12 +337,22 @@ public class OAuthAuthorizationServerService {
     }
 
     @Transactional
-    public List<OAuthGrant> listGrants(PageRequest page) {
-        return grants.findAll(page);
+    public List<OAuthGrant> listGrants(UUID ownerUserId, PageRequest page) {
+        return grants.findByOwner(ownerUserId, page);
     }
 
-    public boolean revokeGrant(UUID grantId, String reason) {
-        return revoker.revokeFamily(grantId, clock.instant(), reason);
+    /**
+     * @return false when this user has no grant with this id
+     */
+    public boolean revokeGrant(UUID ownerUserId, UUID grantId, String reason) {
+        return grants.findByIdAndOwner(grantId, ownerUserId).isPresent()
+                && revoker.revokeFamily(grantId, clock.instant(), reason);
+    }
+
+    private AppUser activeOwner(UUID ownerUserId) {
+        return users.lockShared(ownerUserId).filter(AppUser::isActive)
+                .orElseThrow(() -> new OAuthProtocolException(400, "invalid_grant",
+                        "The authorization is expired or revoked"));
     }
 
     private void refuseWhileLockedDown() {
@@ -332,7 +362,7 @@ public class OAuthAuthorizationServerService {
         }
     }
 
-    private IssuedTokens mintTokenPair(OAuthGrant grant, int generation, Instant now) {
+    private IssuedTokens mintTokenPair(OAuthGrant grant, AppUser owner, int generation, Instant now) {
         String accessToken = OAuthTokenSecret.generateAccessToken(random);
         String refreshToken = OAuthTokenSecret.generateRefreshToken(random);
         Duration accessTtl = serverConfig.accessTokenTtl();
@@ -357,7 +387,9 @@ public class OAuthAuthorizationServerService {
                 now.plus(refreshTtl),
                 null,
                 null));
-        return new IssuedTokens(accessToken, refreshToken, "Bearer", accessTtl.toSeconds(), grant.role().roleName());
+        String scope = owner.effectiveRoles(grant.grantedRoles()).stream().max(Comparator.naturalOrder())
+                .orElse(Role.READER).roleName();
+        return new IssuedTokens(accessToken, refreshToken, "Bearer", accessTtl.toSeconds(), scope);
     }
 
     private OAuthClient findClientOrFail(String clientId) {
@@ -379,6 +411,10 @@ public class OAuthAuthorizationServerService {
         }
         String trimmed = value.trim();
         return trimmed.length() > maxLength ? trimmed.substring(0, maxLength) : trimmed;
+    }
+
+    /** A grant whose access token was presented, with the current state of its owner. */
+    public record AuthenticatedGrant(OAuthGrant grant, AppUser owner) {
     }
 
     public record ServerMetadata(

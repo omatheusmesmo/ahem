@@ -17,6 +17,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 import jakarta.transaction.Transactional.TxType;
 
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
@@ -29,7 +30,11 @@ import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.RecoveryCode;
+import dev.omatheusmesmo.ahem.domain.UserAccount;
+import dev.omatheusmesmo.ahem.password.PasswordPolicy;
+import dev.omatheusmesmo.ahem.password.PasswordRejectedException;
 
 @ApplicationScoped
 public class AppUserService {
@@ -37,6 +42,7 @@ public class AppUserService {
     public static final int RECOVERY_CODE_COUNT = 10;
     static final String PASSWORD_SCOPE = "password";
     static final String STEP_UP_SCOPE = "rest-step-up";
+    static final String PASSWORD_CHANGE_SCOPE = "password-change";
     private static final char[] RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
     private static final Duration MAX_LOCKOUT_DELAY = Duration.ofSeconds(5);
 
@@ -51,6 +57,7 @@ public class AppUserService {
     private final ProxyIdentityBinding proxyBinding;
     private final Clock clock;
     private final SecureRandom random;
+    private final PasswordPolicy passwordPolicy;
     private volatile String dummyPasswordHash;
 
     public AppUserService(
@@ -63,7 +70,9 @@ public class AppUserService {
             AuditService audit,
             FailureWindowLimiter throttle,
             ProxyIdentityBinding proxyBinding,
+            PasswordPolicy passwordPolicy,
             Clock clock) {
+        this.passwordPolicy = passwordPolicy;
         this.users = users;
         this.recoveryCodes = recoveryCodes;
         this.hasher = hasher;
@@ -78,27 +87,39 @@ public class AppUserService {
     }
 
     /**
-     * Seeds the initial admin user from configuration only when {@code app_user} is empty.
+     * Makes sure the bootstrap administrator exists. It owns everything created before users existed, so a
+     * deployment without a configured password gets one whose password matches nothing. A configured hash is
+     * adopted only while the administrator has no password; the configuration is ignored after that.
      */
     @Transactional
-    public boolean seedIfEmpty(String username, String passwordHash) {
-        if (passwordHash == null || passwordHash.isBlank()) {
-            return false;
-        }
-        String trimmedHash = passwordHash.strip();
-        if (!hasher.isValidPhcHash(trimmedHash)) {
+    public void ensureBootstrapAdmin(String username, String passwordHash, String email) {
+        String configuredHash = passwordHash == null || passwordHash.isBlank() ? null : passwordHash.strip();
+        if (configuredHash != null && !hasher.isValidPhcHash(configuredHash)) {
             throw new IllegalStateException("ahem.admin.password-hash is not a valid Argon2id PHC hash"
                     + " ($argon2id$v=19$m=...,t=...,p=...$<salt>$<hash>) with at least a 16-byte salt and"
                     + " 32-byte hash. In a Compose .env file the value needs single quotes.");
         }
-        if (!users.isEmpty()) {
-            return false;
-        }
         Instant now = clock.instant();
-        String effectiveUser = username == null || username.isBlank() ? "admin" : username.strip();
-        users.save(new AppUser(UUID.randomUUID(), effectiveUser, trimmedHash, null, null, null, null, false, null, 1,
-                0, null, now, now));
-        return true;
+        String name = username == null || username.isBlank() ? "admin" : username.strip();
+        Optional<AppUser> existing = users.findBootstrapAdmin();
+        if (existing.isEmpty()) {
+            if (!users.isEmpty()) {
+                return;
+            }
+            existing = Optional.of(users.save(new AppUser(UUID.randomUUID(), name, AppUser.NO_PASSWORD, null, null,
+                    null, null, false, null, 1, 0, null, now, now, UserAccount.bootstrapAdministrator(null))));
+        }
+        AppUser admin = existing.get();
+        if (!admin.hasUsablePassword() && configuredHash != null) {
+            String adopted = admin.username().equalsIgnoreCase(name) || !users.isUsernameTaken(name)
+                    ? name
+                    : admin.username();
+            admin = users.save(admin.withPassword(adopted, configuredHash, now));
+        }
+        if (admin.account().email() == null && email != null && !email.isBlank()
+                && users.findByEmail(email.strip()).isEmpty()) {
+            users.save(admin.withAccount(admin.account().withEmail(email.strip()), now));
+        }
     }
 
     @Transactional
@@ -107,14 +128,8 @@ public class AppUserService {
     }
 
     @Transactional
-    public Optional<AppUser> findPrimaryUser() {
-        List<AppUser> all = users.findAll();
-        return all.isEmpty() ? Optional.empty() : Optional.of(all.getFirst());
-    }
-
-    @Transactional
-    public boolean isAnyTotpEnabled() {
-        return users.findAll().stream().anyMatch(AppUser::totpEnabled);
+    public Optional<AppUser> bootstrapAdmin() {
+        return users.findBootstrapAdmin();
     }
 
     @Transactional
@@ -126,18 +141,25 @@ public class AppUserService {
         Optional<AppUser> found = safeUser.isEmpty() ? Optional.empty() : users.findByUsername(safeUser);
         if (found.isEmpty()) {
             hasher.verify(attempt, dummyHash());
-            audit.record(safeUser.isEmpty() ? "unknown" : safeUser, AuditEvent.UNVERIFIED, "LOGIN_FAILED",
+            audit.recordFor(null, safeUser.isEmpty() ? "unknown" : safeUser, AuditEvent.UNVERIFIED, "LOGIN_FAILED",
                     signInTarget("password", proxy), "FAILURE", clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
         }
         AppUser user = found.get();
+        if (!user.isActive() || !user.hasUsablePassword()) {
+            hasher.verify(attempt, dummyHash());
+            audit.recordFor(user.id(), user.username(), "web", "LOGIN_FAILED", signInTarget("password", proxy), "DENIED",
+                    clientAddress);
+            pauseAfterFailure();
+            return PasswordResult.failed();
+        }
         boolean matched = hasher.verify(attempt, user.passwordHash());
         if (refusedByProxyBinding(user, "password", clientAddress, proxy)) {
             return PasswordResult.failed();
         }
         if (user.isLocked(now)) {
-            audit.record(user.username(), "web", "LOGIN_LOCKED", signInTarget("password", proxy), "DENIED",
+            audit.recordFor(user.id(), user.username(), "web", "LOGIN_LOCKED", signInTarget("password", proxy), "DENIED",
                     clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
@@ -151,11 +173,11 @@ public class AppUserService {
         }
         AppUser updated = users.save(user.withLoginSucceeded(null, now));
         if (config.totp().required()) {
-            audit.record(updated.username(), "web", "LOGIN_SUCCESS",
+            audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS",
                     signInTarget("totp-enrolment-required", proxy), "SUCCESS", clientAddress);
             return PasswordResult.enrolmentRequired(updated);
         }
-        audit.record(updated.username(), "web", "LOGIN_SUCCESS", signInTarget("password", proxy), "SUCCESS",
+        audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("password", proxy), "SUCCESS",
                 clientAddress);
         return PasswordResult.authenticated(updated);
     }
@@ -166,15 +188,25 @@ public class AppUserService {
      */
     private boolean refusedByProxyBinding(AppUser user, String method, String clientAddress,
             Optional<ProxyIdentity> proxy) {
-        boolean mismatch = proxy.isPresent() && proxyBinding.boundEmail(user)
-                .filter(expected -> !proxy.get().hasEmail(expected))
-                .isPresent();
+        boolean mismatch = proxy.isPresent() && !mayActAs(proxy.get(), user);
         if (mismatch) {
-            audit.record(user.username(), "web", "LOGIN_PROXY_MISMATCH", signInTarget(method, proxy), "DENIED",
-                    clientAddress);
+            audit.recordFor(user.id(), user.username(), "web", "LOGIN_PROXY_MISMATCH", signInTarget(method, proxy),
+                    "DENIED", clientAddress);
             pauseAfterFailure();
         }
         return mismatch;
+    }
+
+    /**
+     * A bound user needs the identity with the bound address. Whether bound or not, nobody signs in as one user with
+     * the identity of another.
+     */
+    private boolean mayActAs(ProxyIdentity identity, AppUser user) {
+        boolean meetsBinding = proxyBinding.boundEmail(user).map(identity::hasEmail).orElse(true);
+        return meetsBinding && identity.email()
+                .flatMap(users::findByEmail)
+                .map(owner -> owner.id().equals(user.id()))
+                .orElse(true);
     }
 
     private static String signInTarget(String method, Optional<ProxyIdentity> proxy) {
@@ -186,7 +218,7 @@ public class AppUserService {
         FailureWindowLimiter.Limit limit = lockoutLimit();
         FailureWindowLimiter.Key key = new FailureWindowLimiter.Key(PASSWORD_SCOPE, user.username(), clientAddress);
         if (throttle.isBlocked(key, limit)) {
-            audit.record(user.username(), "web", "LOGIN_LOCKED", signInTarget("password", proxy), "DENIED",
+            audit.recordFor(user.id(), user.username(), "web", "LOGIN_LOCKED", signInTarget("password", proxy), "DENIED",
                     clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
@@ -194,7 +226,8 @@ public class AppUserService {
         if (!matched) {
             int failures = throttle.recordFailure(key, limit);
             String action = failures >= limit.maxFailures() ? "LOGIN_LOCKED" : "LOGIN_FAILED";
-            audit.record(user.username(), "web", action, signInTarget("password", proxy), "FAILURE", clientAddress);
+            audit.recordFor(user.id(), user.username(), "web", action, signInTarget("password", proxy), "FAILURE",
+                    clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
         }
@@ -204,6 +237,49 @@ public class AppUserService {
 
     private FailureWindowLimiter.Limit lockoutLimit() {
         return new FailureWindowLimiter.Limit(config.lockout().maxAttempts(), config.lockout().duration());
+    }
+
+    /**
+     * Changes the password of a signed-in caller, who has to know the current one. Web sessions of the user end.
+     */
+    @Transactional
+    public void changePassword(UUID userId, char[] current, char[] replacement, String actor, String actorType,
+            String clientAddress) {
+        AppUser user = users.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no such user"));
+        FailureWindowLimiter.Limit limit = lockoutLimit();
+        FailureWindowLimiter.Key key = new FailureWindowLimiter.Key(PASSWORD_CHANGE_SCOPE, userId.toString(), null);
+        boolean matched = user.hasUsablePassword() && hasher.verify(current, user.passwordHash());
+        if (throttle.isBlocked(key, limit) || !matched) {
+            throttle.recordFailure(key, limit);
+            audit.recordFor(user.id(), actor, actorType, "PASSWORD_CHANGE_FAILED", "password", "FAILURE",
+                    clientAddress);
+            pauseAfterFailure();
+            throw new DomainException("The current password was not accepted");
+        }
+        throttle.reset(key);
+        try {
+            passwordPolicy.check(replacement, user.username());
+        } catch (PasswordRejectedException rejected) {
+            throw new DomainException(rejected.getMessage());
+        }
+        users.save(user.withPassword(user.username(), hasher.hash(replacement), clock.instant()));
+        audit.recordInCurrentTransaction(actor, actorType, "PASSWORD_CHANGED", user.id().toString(), "SUCCESS",
+                clientAddress);
+    }
+
+    /**
+     * Stores a user who has just proved the second factor, and returns their recovery codes. Runs in the
+     * transaction of the caller.
+     */
+    @Transactional(TxType.MANDATORY)
+    public List<String> createEnrolledUser(UUID id, String username, String passwordHash, UserAccount account,
+            byte[] totpSecret, long acceptedStep) {
+        Instant now = clock.instant();
+        KeyProvider.Sealed sealed = seal(id, totpSecret);
+        users.save(new AppUser(id, username, passwordHash, keyProvider.providerId(), sealed.ciphertext(),
+                sealed.nonce(), sealed.keyVersion(), true, acceptedStep, 1, 0, null, now, now, account));
+        return issueRecoveryCodes(id, now);
     }
 
     public byte[] newTotpSecret() {
@@ -218,7 +294,7 @@ public class AppUserService {
 
     @Transactional
     public void recordTotpReplacementStarted(UUID userId, String clientAddress) {
-        users.findById(userId).ifPresent(user -> audit.record(user.username(), "web", "TOTP_ENROLMENT_STARTED",
+        users.findById(userId).ifPresent(user -> audit.recordFor(userId, user.username(), "web", "TOTP_ENROLMENT_STARTED",
                 "totp-replacement", "SUCCESS", clientAddress));
     }
 
@@ -234,31 +310,37 @@ public class AppUserService {
             return Optional.empty();
         }
         boolean replacing = user.totpEnabled();
-        KeyProvider.Sealed sealed;
+        KeyProvider.Sealed sealed = seal(user.id(), pendingSecret);
+        AppUser updated = users.save(user.withConfirmedTotpSecret(keyProvider.providerId(), sealed.ciphertext(),
+                sealed.nonce(), sealed.keyVersion(), matchedStep.getAsLong(), now));
+        List<String> plaintextCodes = issueRecoveryCodes(user.id(), now);
+        audit.record(updated.username(), "web", replacing ? "TOTP_REPLACED" : "TOTP_ENROLLED", "totp", "SUCCESS",
+                clientAddress);
+        return Optional.of(new TotpEnrolmentConfirmation(plaintextCodes, updated.sessionVersion()));
+    }
+
+    private KeyProvider.Sealed seal(UUID userId, byte[] totpSecret) {
         try {
-            sealed = keyProvider.encrypt(pendingSecret, aad(user.id()));
+            return keyProvider.encrypt(totpSecret, aad(userId));
         } catch (KeyProviderCryptoException failure) {
             throw new IllegalStateException("Failed to encrypt TOTP secret", failure);
         }
-        AppUser updated = users.save(user.withConfirmedTotpSecret(keyProvider.providerId(), sealed.ciphertext(),
-                sealed.nonce(), sealed.keyVersion(), matchedStep.getAsLong(), now));
-        recoveryCodes.deleteByUserId(user.id());
+    }
+
+    private List<String> issueRecoveryCodes(UUID userId, Instant now) {
+        recoveryCodes.deleteByUserId(userId);
         List<String> plaintextCodes = new ArrayList<>(RECOVERY_CODE_COUNT);
         for (int i = 0; i < RECOVERY_CODE_COUNT; i++) {
             String plain = generateRecoveryCode();
             plaintextCodes.add(plain);
-            String normalized = normalizeRecoveryCode(plain);
-            char[] chars = normalized.toCharArray();
+            char[] chars = normalizeRecoveryCode(plain).toCharArray();
             try {
-                String hashed = hasher.hash(chars);
-                recoveryCodes.save(new RecoveryCode(UUID.randomUUID(), user.id(), hashed, null, now));
+                recoveryCodes.save(new RecoveryCode(UUID.randomUUID(), userId, hasher.hash(chars), null, now));
             } finally {
                 Arrays.fill(chars, '\0');
             }
         }
-        audit.record(updated.username(), "web", replacing ? "TOTP_REPLACED" : "TOTP_ENROLLED", "totp", "SUCCESS",
-                clientAddress);
-        return Optional.of(new TotpEnrolmentConfirmation(List.copyOf(plaintextCodes), updated.sessionVersion()));
+        return List.copyOf(plaintextCodes);
     }
 
     @Transactional
@@ -270,12 +352,10 @@ public class AppUserService {
         }
         AppUser user = found.get();
         Instant now = clock.instant();
-        if (refusedByProxyBinding(user, "totp", clientAddress, proxy)) {
-            return Optional.empty();
-        }
-        if (!user.totpEnabled() || user.totpSecretEnc() == null || user.isLocked(now)) {
-            audit.record(user.username(), "web", user.isLocked(now) ? "LOGIN_LOCKED" : "LOGIN_TOTP_FAILED",
-                    signInTarget("totp", proxy), "DENIED", clientAddress);
+        if (!user.isActive() || !user.totpEnabled() || user.totpSecretEnc() == null || user.isLocked(now)) {
+            audit.recordFor(user.id(), user.username(), "web",
+                    user.isLocked(now) ? "LOGIN_LOCKED" : "LOGIN_TOTP_FAILED", signInTarget("totp", proxy), "DENIED",
+                    clientAddress);
             return Optional.empty();
         }
         byte[] secret = decryptTotpSecret(user);
@@ -283,7 +363,8 @@ public class AppUserService {
             OptionalLong matchedStep = TotpCodec.verify(secret, submittedCode, now, user.totpLastStep());
             if (matchedStep.isPresent()) {
                 AppUser updated = users.save(user.withLoginSucceeded(matchedStep.getAsLong(), now));
-                audit.record(updated.username(), "web", "LOGIN_SUCCESS", signInTarget("totp", proxy), "SUCCESS",
+                audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("totp", proxy),
+                        "SUCCESS",
                         clientAddress);
                 return Optional.of(updated);
             }
@@ -293,7 +374,8 @@ public class AppUserService {
 
         if (consumeRecoveryCode(user, submittedCode, now)) {
             AppUser updated = users.save(user.withLoginSucceeded(null, now));
-            audit.record(updated.username(), "web", "LOGIN_SUCCESS", signInTarget("recovery-code", proxy), "SUCCESS",
+            audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("recovery-code", proxy),
+                    "SUCCESS",
                     clientAddress);
             return Optional.of(updated);
         }
@@ -417,7 +499,7 @@ public class AppUserService {
     public void signOutEverywhere(UUID userId, String actor, String clientAddress) {
         users.findById(userId).ifPresent(user -> {
             users.save(user.withIncrementedSessionVersion(clock.instant()));
-            audit.record(actor, "web", "SIGN_OUT_EVERYWHERE", user.username(), "SUCCESS", clientAddress);
+            audit.recordFor(userId, actor, "web", "SIGN_OUT_EVERYWHERE", user.username(), "SUCCESS", clientAddress);
         });
     }
 
@@ -498,8 +580,8 @@ public class AppUserService {
         int maxAttempts = Math.max(1, config.lockout().maxAttempts());
         Instant lockedUntil = nextAttempts >= maxAttempts ? now.plus(config.lockout().duration()) : null;
         users.save(user.withFailedAttempt(nextAttempts, lockedUntil, now));
-        audit.record(user.username(), "web", lockedUntil != null ? "LOGIN_LOCKED" : action, target, "FAILURE",
-                clientAddress);
+        audit.recordFor(user.id(), user.username(), "web", lockedUntil != null ? "LOGIN_LOCKED" : action, target,
+                "FAILURE", clientAddress);
         pauseAfterFailure();
     }
 
@@ -554,17 +636,16 @@ public class AppUserService {
         return raw.toUpperCase(Locale.ROOT).replace("-", "").replace(" ", "").strip();
     }
 
+    /**
+     * A hash of a password nobody knows, made with the parameters new passwords get, so that an unknown or
+     * disabled user costs as much as a wrong password.
+     */
     private String dummyHash() {
         String existing = dummyPasswordHash;
         if (existing != null) {
             return existing;
         }
-        Optional<AppUser> primary = findPrimaryUser();
-        if (primary.isPresent()) {
-            dummyPasswordHash = primary.get().passwordHash();
-            return dummyPasswordHash;
-        }
-        char[] dummy = "dummy-password-for-constant-time-check".toCharArray();
+        char[] dummy = ApiKeySecret.generate(random).toCharArray();
         try {
             String computed = hasher.hash(dummy);
             dummyPasswordHash = computed;

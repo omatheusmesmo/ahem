@@ -1,0 +1,4 @@
+*
+!target/*-runner
+!target/THIRD-PARTY.txt
+!src/main/docker/healthcheck.sh

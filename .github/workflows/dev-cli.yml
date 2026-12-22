@@ -1,0 +1,159 @@
+name: Development CLI
+
+# Builds native ahem CLI archives for linux/amd64 and linux/arm64 on every push to main and publishes
+# them in a rolling pre-release named dev. A pre-release rather than workflow artifacts: the download
+# needs no token or sign-in, it does not expire and it is listed on the Releases page.
+#
+# Publishing moves the lightweight tag dev to the built commit, through the refs API, and only forward:
+# a run of an older commit never replaces a newer build. No branch is pushed. A manual run builds and
+# smoke tests; it publishes only from main and when publish is set.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish to the dev pre-release (only from main)'
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: CLI native (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    concurrency:
+      group: dev-cli-build-${{ github.ref }}-${{ matrix.arch }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Restore the Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            m2-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build native ahem-cli (${{ matrix.arch }})
+        run: |
+          ./mvnw -B package -Dnative -DskipTests -pl ahem-cli -am "-Dahem.build.commit=${GITHUB_SHA}"
+      - name: Package and smoke test the CLI archive (${{ matrix.arch }})
+        env:
+          ARCH: ${{ matrix.arch }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          archive="ahem-cli-dev-${GITHUB_SHA:0:12}-linux-${ARCH}.tar.gz"
+          stage=$(mktemp -d)
+          check=$(mktemp -d)
+          mkdir -p dist
+          install -m 0755 ahem-cli/target/*-runner "$stage/ahem"
+          cp LICENSE "$stage/LICENSE"
+          tar -C "$stage" -czf "dist/${archive}" ahem LICENSE
+          (cd dist && sha256sum "$archive" > "${archive}.sha256")
+
+          (cd dist && sha256sum -c "${archive}.sha256")
+          tar -C "$check" -xzf "dist/${archive}"
+          out=$("$check/ahem" version --verbose)
+          echo "CLI version --verbose: ${out}"
+          printf '%s' "$out" | python3 -I -c '
+          import json, os, sys
+          data = json.load(sys.stdin)
+          assert data.get("name") == "ahem-cli", data
+          assert data.get("commit") == os.environ["GITHUB_SHA"], data
+          assert data.get("sourceUrl") == os.environ["SOURCE_URL"], data
+          assert data.get("license") == "AGPL-3.0-only", data
+          '
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dev-cli-linux-${{ matrix.arch }}
+          path: dist/ahem-cli-dev-*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish the dev pre-release
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: dev-cli-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dev-cli-linux-amd64
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dev-cli-linux-arm64
+          path: dist
+      - name: Attest CLI provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+      - name: Move the dev tag and replace the assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA:0:12}"
+
+          if current=$(gh api "repos/${GH_REPO}/git/ref/tags/dev" --jq .object.sha 2>/dev/null); then
+            relation=$(gh api "repos/${GH_REPO}/compare/${current}...${GITHUB_SHA}" --jq .status)
+            case "$relation" in
+              ahead|identical) ;;
+              *)
+                echo "::notice::The dev pre-release is at ${current}, which is not an ancestor of ${GITHUB_SHA}; leaving it."
+                exit 0
+                ;;
+            esac
+            gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/dev" -f "sha=${GITHUB_SHA}" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/${GH_REPO}/git/refs" -f ref=refs/tags/dev -f "sha=${GITHUB_SHA}" > /dev/null
+          fi
+
+          notes="Unreleased development build of the ahem CLI from commit ${GITHUB_SHA}. It is replaced on every push to main. Verify a download with: sha256sum -c <archive>.sha256"
+          if gh release view dev > /dev/null 2>&1; then
+            gh release edit dev --prerelease --title "Development build" --notes "$notes"
+          else
+            gh release create dev --verify-tag --prerelease --latest=false --title "Development build" --notes "$notes"
+          fi
+
+          gh release upload dev dist/ahem-cli-dev-* --clobber
+          gh release view dev --json assets --jq '.assets[].name' | while IFS= read -r asset; do
+            case "$asset" in
+              ahem-cli-dev-"${short}"-*) ;;
+              *) gh release delete-asset dev "$asset" --yes ;;
+            esac
+          done
+          echo "Published the dev CLI of ${GITHUB_SHA}" >> "$GITHUB_STEP_SUMMARY"

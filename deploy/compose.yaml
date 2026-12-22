@@ -4,6 +4,8 @@
 #   docker compose -f deploy/compose.yaml up -d
 #
 # Every secret comes from deploy/.env, which is never committed.
+# Setting AHEM_DB_RUNTIME_USER splits the database access in two roles: POSTGRES_USER owns the schema and runs
+# the migrations, the server connects as the runtime role that deploy/postgres/10-runtime-role.sh creates.
 # PostgreSQL sits on the internal network only, so it has no route out. Ahem also joins the default network,
 # the only one with a way out. Its subnet is fixed so that the LAN blocking rules of
 # docs/content/docs/self-hosting/network-isolation.md can name it.
@@ -25,8 +27,12 @@ services:
     command: ["-Xmx${AHEM_MAX_HEAP:-256m}"]
     environment:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-ahem}
-      QUARKUS_DATASOURCE_USERNAME: ${POSTGRES_USER:-ahem}
-      QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      QUARKUS_DATASOURCE_USERNAME: ${AHEM_DB_RUNTIME_USER:-${POSTGRES_USER:-ahem}}
+      QUARKUS_DATASOURCE_PASSWORD: ${AHEM_DB_RUNTIME_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}}
+      QUARKUS_DATASOURCE_PASSWORD_FILE: ${AHEM_DB_RUNTIME_PASSWORD_FILE:-}
+      AHEM_DB_MIGRATION_USER: ${AHEM_DB_RUNTIME_USER:+${POSTGRES_USER:-ahem}}
+      AHEM_DB_MIGRATION_PASSWORD: ${AHEM_DB_RUNTIME_USER:+${POSTGRES_PASSWORD:-}}
+      AHEM_DB_MIGRATION_PASSWORD_FILE: ${AHEM_DB_MIGRATION_PASSWORD_FILE:-}
       QUARKUS_DATASOURCE_JDBC_MAX_SIZE: "8"
       AHEM_BOOTSTRAP_API_KEY: ${AHEM_BOOTSTRAP_API_KEY:-}
       AHEM_ADMIN_USERNAME: ${AHEM_ADMIN_USERNAME:-admin}
@@ -141,12 +147,16 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-ahem}
       POSTGRES_USER: ${POSTGRES_USER:-ahem}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      AHEM_DB_RUNTIME_USER: ${AHEM_DB_RUNTIME_USER:-}
+      AHEM_DB_RUNTIME_PASSWORD: ${AHEM_DB_RUNTIME_PASSWORD:-}
+      AHEM_DB_RUNTIME_PASSWORD_FILE: ${AHEM_DB_RUNTIME_PASSWORD_FILE:-}
     volumes:
       - ahem-postgres:/var/lib/postgresql
+      - ./postgres:/docker-entrypoint-initdb.d:ro
     networks:
       - backend
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 3s
       retries: 5

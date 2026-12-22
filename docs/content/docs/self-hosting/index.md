@@ -109,6 +109,8 @@ Edit `deploy/.env` with at least these required values:
 - `AHEM_PUBLIC_MEDIA_SIGNING_KEY`
 - `AHEM_PUBLIC_BASE_URL`
 
+Recommended before the first start: set `AHEM_DB_RUNTIME_USER` and `AHEM_DB_RUNTIME_PASSWORD`, so the running server cannot change the schema or rewrite the audit log ([Database roles](/docs/self-hosting/database-roles/)).
+
 Then start Ahem and PostgreSQL:
 
 ```shell
@@ -200,6 +202,8 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `POSTGRES_DB` | `ahem` | PostgreSQL database name used by Compose. |
 | `POSTGRES_USER` | `ahem` | PostgreSQL user name used by Compose. |
 | `POSTGRES_PASSWORD` | required | PostgreSQL password. |
+| `AHEM_DB_RUNTIME_USER`, `AHEM_DB_RUNTIME_PASSWORD` | empty | Compose only. A second role for the running server, so `POSTGRES_USER` only migrates. See [Database roles](/docs/self-hosting/database-roles/). |
+| `AHEM_DB_MIGRATION_USER`, `AHEM_DB_MIGRATION_PASSWORD` | datasource user | Owner credentials for the migrations. Compose sets them when a runtime role is named. Set both or neither. |
 | `AHEM_BOOTSTRAP_API_KEY` | empty | Registered as `admin` only when no API key exists yet. Must start with `ahm_`. |
 | `AHEM_ADMIN_USERNAME` | `admin` | Web UI username. |
 | `AHEM_ADMIN_PASSWORD_HASH` | empty | Argon2id PHC hash (`$argon2id$v=19$...`, 16-byte+ salt, 32-byte+ output), made with `ahem admin hash-password` and wrapped in single quotes in `.env`. A hash cannot be checked for length: replace a hash of a password shorter than 20 characters. |

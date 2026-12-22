@@ -22,6 +22,7 @@ fixture_dir="$repo_root/e2e/fixture-kit/$series_slug"
 golden_csv="$repo_root/e2e/golden-metrics.csv"
 
 pg_password="e2e-$(head -c 16 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 20)"
+runtime_password="e2e-$(head -c 16 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 20)"
 session_key="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
 vault_key="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
 media_key="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
@@ -75,10 +76,12 @@ log "Starting PostgreSQL 18"
 pg_cid=$(docker run -d --name "${project}-postgres" --network "$backend_name" --network-alias postgres \
   --memory 512m \
   -e POSTGRES_DB=ahem -e POSTGRES_USER=ahem -e "POSTGRES_PASSWORD=$pg_password" \
+  -e AHEM_DB_RUNTIME_USER=ahem_app -e "AHEM_DB_RUNTIME_PASSWORD=$runtime_password" \
+  -v "$repo_root/deploy/postgres:/docker-entrypoint-initdb.d:ro" \
   postgres:18 postgres -c shared_buffers=128MB -c max_connections=20 -c work_mem=4MB -c maintenance_work_mem=32MB -c effective_cache_size=256MB)
 
 for _ in $(seq 1 60); do
-  if docker exec "$pg_cid" pg_isready -U ahem -d ahem >/dev/null 2>&1; then
+  if docker exec "$pg_cid" pg_isready -h 127.0.0.1 -U ahem -d ahem >/dev/null 2>&1; then
     break
   fi
   sleep 1
@@ -145,8 +148,10 @@ stub '{"request":{"method":"GET","urlPath":"/youtube/v3/videos"},"response":{"st
 log "Starting native ahem-server container"
 srv_env=(
   -e QUARKUS_DATASOURCE_JDBC_URL="jdbc:postgresql://postgres:5432/ahem"
-  -e QUARKUS_DATASOURCE_USERNAME="ahem"
-  -e "QUARKUS_DATASOURCE_PASSWORD=$pg_password"
+  -e QUARKUS_DATASOURCE_USERNAME="ahem_app"
+  -e "QUARKUS_DATASOURCE_PASSWORD=$runtime_password"
+  -e AHEM_DB_MIGRATION_USER="ahem"
+  -e "AHEM_DB_MIGRATION_PASSWORD=$pg_password"
   -e QUARKUS_DATASOURCE_JDBC_MAX_SIZE=8
   -e "AHEM_BOOTSTRAP_API_KEY=$api_key"
   -e "AHEM_ADMIN_USERNAME=$admin_user"
@@ -222,6 +227,26 @@ if opens_wiremock "$pg_cid"; then
   echo "[e2e-native] FAILED: PostgreSQL opened a connection outside the internal network" >&2
   exit 1
 fi
+
+log "Checking that the runtime database role cannot delete audit events or run DDL"
+runtime_sql() {
+  docker exec -e "PGPASSWORD=$runtime_password" "$pg_cid" \
+    psql -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -h 127.0.0.1 -U ahem_app -d ahem -c "$1" 2>&1
+}
+if ! runtime_sql 'select count(*) from audit_event' >/dev/null; then
+  echo "[e2e-native] FAILED: the runtime role cannot read audit_event" >&2
+  exit 1
+fi
+for statement in 'delete from audit_event' 'create table privilege_probe (id integer)'; do
+  if output=$(runtime_sql "$statement"); then
+    echo "[e2e-native] FAILED: the runtime role was allowed to run: $statement" >&2
+    exit 1
+  fi
+  if ! grep -q '42501' <<<"$output"; then
+    echo "[e2e-native] FAILED: unexpected error for: $statement: $output" >&2
+    exit 1
+  fi
+done
 
 log "Verifying test clock control endpoint is enabled in E2E build"
 clock_status=$(curl -sS -o "$tmp_dir/clock.json" -w '%{http_code}' \

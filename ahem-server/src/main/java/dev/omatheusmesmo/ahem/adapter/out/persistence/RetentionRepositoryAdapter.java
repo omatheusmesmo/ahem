@@ -13,15 +13,13 @@ import dev.omatheusmesmo.ahem.application.retention.RetentionRule;
 /**
  * Bounded deletes in SQL, so that no row is ever loaded. The ids are gathered with
  * {@code = any(array(...))}, which PostgreSQL evaluates once: the limit therefore holds whatever plan
- * it picks.
+ * it picks. Audit events go through {@code purge_audit_events}, because the runtime database role has no
+ * {@code DELETE} on that table.
  */
 @ApplicationScoped
 class RetentionRepositoryAdapter implements RetentionRepository {
 
-    private static final String AUDIT_EVENTS = """
-            delete from audit_event where id = any(array(
-                select e.id from audit_event e where e.at < :cutoff order by e.at, e.id limit :limit))
-            """;
+    private static final String AUDIT_EVENTS = "select purge_audit_events(:cutoff, :limit)";
 
     private static final String AUTHORIZATION_CODES = """
             delete from oauth_authorization_code where id = any(array(
@@ -83,6 +81,9 @@ class RetentionRepositoryAdapter implements RetentionRepository {
                 .setParameter("limit", limit);
         if (rule == RetentionRule.UNUSED_CLIENTS) {
             query.setParameter("now", now);
+        }
+        if (rule == RetentionRule.AUDIT_EVENTS) {
+            return ((Number) query.getSingleResult()).intValue();
         }
         return query.executeUpdate();
     }

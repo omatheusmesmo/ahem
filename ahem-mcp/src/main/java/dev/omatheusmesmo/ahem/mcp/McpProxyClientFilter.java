@@ -28,11 +28,10 @@ public class McpProxyClientFilter implements ClientRequestFilter, ClientResponse
     public void filter(ClientRequestContext request) {
         Map<String, Secret> headers = proxy.credentials().headers();
         headers.forEach((name, value) -> request.getHeaders().putSingle(name, value.reveal()));
-        request.setProperty(SENT, headers);
+        request.setProperty(SENT, new SentHeaders(headers));
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public void filter(ClientRequestContext request, ClientResponseContext response) {
         if (response.getHeaders() == null) {
             return;
@@ -40,7 +39,14 @@ public class McpProxyClientFilter implements ClientRequestFilter, ClientResponse
         ProxyRefusal.detect(response.getStatus(), response.getHeaderString(HttpHeaders.CONTENT_TYPE),
                 response.getHeaderString(HttpHeaders.LOCATION), false)
                 .ifPresent(refusal -> {
-                    throw new McpProxyRefusedException(refusal, (Map<String, Secret>) request.getProperty(SENT));
+                    throw new McpProxyRefusedException(refusal, sentWith(request));
                 });
+    }
+
+    private static Map<String, Secret> sentWith(ClientRequestContext request) {
+        return request.getProperty(SENT) instanceof SentHeaders sent ? sent.values() : Map.of();
+    }
+
+    private record SentHeaders(Map<String, Secret> values) {
     }
 }

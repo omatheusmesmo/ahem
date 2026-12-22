@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.concurrent.ThreadLocalRandom;
 
 import javax.imageio.ImageIO;
 
@@ -52,6 +53,43 @@ public final class MediaFixtures {
         } finally {
             image.flush();
         }
+    }
+
+    /** A PNG with real image data, different on every call. */
+    public static byte[] slidePng(int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < Math.min(64, width); x++) {
+            image.setRGB(x, 0, ThreadLocalRandom.current().nextInt());
+        }
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            if (!ImageIO.write(image, "png", output)) {
+                throw new IOException("PNG writer is unavailable");
+            }
+            return output.toByteArray();
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        } finally {
+            image.flush();
+        }
+    }
+
+    /** Only the headers of a JPEG with this many colour components and, optionally, an EXIF orientation. */
+    public static byte[] jpegHeader(int components, int orientation, byte[] extraTail) {
+        ByteBuffer buf = ByteBuffer.allocate(50 + 3 * components + extraTail.length);
+        buf.put((byte) 0xFF).put((byte) 0xD8);
+        if (orientation > 1) {
+            buf.put((byte) 0xFF).put((byte) 0xE1).putShort((short) 34);
+            buf.put("Exif\0\0MM".getBytes(StandardCharsets.US_ASCII));
+            buf.putShort((short) 42).putInt(8).putShort((short) 1);
+            buf.putShort((short) 0x0112).putShort((short) 3).putInt(1).putShort((short) orientation);
+            buf.putShort((short) 0).putInt(0);
+        }
+        buf.put((byte) 0xFF).put((byte) 0xC0).putShort((short) (8 + 3 * components)).put((byte) 8);
+        buf.putShort((short) 1350).putShort((short) 1080).put((byte) components);
+        buf.position(buf.position() + 3 * components);
+        buf.put((byte) 0xFF).put((byte) 0xD9);
+        buf.put(extraTail);
+        return Arrays.copyOf(buf.array(), buf.position());
     }
 
     public static byte[] jpeg(int width, int height) {

@@ -92,7 +92,7 @@ class MediaCleanupIT {
 
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of("ahem.retention.interval", "PT1M");
+            return Map.of("quarkus.scheduler.enabled", "true", "ahem.retention.interval", "PT1M");
         }
     }
 }

@@ -21,6 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import jakarta.inject.Inject;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -51,10 +53,23 @@ class McpServerTest {
 
     WireMock wiremock;
 
+    @Inject
+    McpAuthFilter authFilter;
+
     @BeforeEach
     void reset() {
         wiremock.resetMappings();
         wiremock.resetRequests();
+    }
+
+    @Test
+    void rejectionBodyEscapesControlCharactersThatHttpItselfWouldRefuse() {
+        String path = "/mcp/a\"b\\c\u0001\nd";
+
+        String body = authFilter.problemJson(path);
+
+        assertTrue(body.chars().noneMatch(character -> character < ' '), "unescaped control character in " + body);
+        assertEquals(path, new JsonObject(body).getString("instance"));
     }
 
     @Test

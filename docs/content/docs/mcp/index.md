@@ -97,6 +97,13 @@ claude mcp add --transport http ahem http://localhost:8081/mcp
 
 Then run `/mcp`, choose `ahem` and authenticate. The browser opens the Ahem consent page. Choose `editor` or `reader`.
 
+A client registers where the sign-in returns to (its redirect URI). The server accepts:
+
+- any `https://` address, which must be the same at sign-in as at registration;
+- `http://localhost`, `http://127.0.0.1` or `http://[::1]`, for a client on your own computer. The port may differ at sign-in, but the host and the path must be the ones registered: `localhost` does not stand for `127.0.0.1`.
+
+Anything else is refused, as is a URI with a fragment or a user name. Claude Code uses `http://localhost:PORT/callback`.
+
 For this, `AHEM_MCP_SERVER_URL` must be an address that the client and your browser can open, the same as the server's `AHEM_PUBLIC_BASE_URL`, and client registration must be on (`AHEM_OAUTH_SERVER_REGISTRATION_ENABLED`).
 
 ## Tools

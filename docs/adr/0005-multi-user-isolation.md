@@ -88,6 +88,8 @@ Startup rejects a shared app for X and YouTube. Each user sets their own X budge
 
 Before the first other user connects through a shared LinkedIn app, its description in the developer portal has to stop saying "personal use", and LinkedIn API Terms Sec 7.1.d (report a security incident within 24 hours) covers other members' data too.
 
+**Added on 2026-12-22.** LinkedIn API Terms of Use section 2.2 says "do not require your Users to obtain their own Access Credentials to use your Application" (https://www.linkedin.com/legal/l/api-terms-of-use, last revised 2022-12-13, checked 2026-12-22, Confirmed). It supports the shared instance app for invited users. How it applies to self-hosted operators who each register an app is not stated anywhere (Unconfirmed). The question it raises: with the shared LinkedIn app off, which is the default, an invited user would have to register their own app. The decision above stands until the live tests of ADR 0008 or a later ADR change it. See [ADR 0008](0008-connecting-accounts.md).
+
 ## Consequences
 
 - ADR 0002 no longer scopes Ahem to the maintainer's own accounts only: see the update in that document.

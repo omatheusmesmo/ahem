@@ -45,3 +45,11 @@ If a live Reel test shows `video_url` fails for the file sizes Ahem sends, revis
 |--------|---------|
 | Facebook Login for Business and resumable upload | Needs a linked Facebook Page and different hosts and scopes. `video_url` is the documented Instagram Login path and is enough until a live test shows otherwise. |
 | Unversioned Graph host only | Publishing and quota calls should follow `ahem.networks.instagram.api-version` so a Meta version bump is configuration. Token exchange and refresh stay on the unversioned paths the login guide documents. |
+
+## Additions of 2026-12-22
+
+These were added on 2026-12-22. They do not change the decision above. See [ADR 0008](0008-connecting-accounts.md).
+
+- **Meta now recommends Unified Login.** "A API do Instagram com login unificado é recomendada para novas integrações." (The Instagram API with Unified Login is recommended for new integrations.) Instagram Login is listed for "Integrações existentes de Login do Instagram" (existing Instagram Login integrations) (https://developers.facebook.com/docs/instagram-platform/overview, checked 2026-12-22, Confirmed). Unified Login needs a business portfolio and authorizes through Facebook Login for Business.
+- **Keep or revisit:** keep Instagram Login. Unified Login is more setup for the owner, and the dashboard token below was read in the Instagram Login documentation. The question stays open: the decision stands until the live tests of ADR 0008 or a later ADR change it.
+- **No login flow is needed for the owner's own account.** The App Dashboard generates a 60 day token that the API can refresh, and Meta says no login flow has to be implemented (quotes and URLs in ADR 0008, section 2, Confirmed; the refresh without the app secret is confirmed for long-lived tokens in general). Connecting with a pasted token is planned next to the OAuth flow (#275). A public media URL is still required.

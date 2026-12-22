@@ -199,6 +199,8 @@ REST and MCP keep their own rules. When a second factor is enrolled, the REST ca
 
 Every web sign-in has a session on the server, listed under **Security** with the browser, when it was started and last seen, and the client addresses of both. The current one is marked. **Sign out** ends one session: signing out another session than the current one asks for step-up. **Sign out everywhere** ends all of them, and a plain sign-out ends the current one, so a copy of its cookie stops working too. A revoked session is refused on its next request. The last seen time is updated at most once a minute.
 
+A session cookie that the server cannot accept (unreadable, for example after the session key changed, expired or revoked) counts as no session: the server removes it in that response. The sign-in page still opens, and any other page sends the browser there with a note that the session expired.
+
 A second factor verification counts only from the address it was made from. When the client address of a session changes, the session stays signed in, but the next sensitive action asks for the code again, also after the old address returns. The audit log records `STEP_UP_VOIDED`. Behind a reverse proxy this needs [proxy forwarding](/docs/self-hosting/public-access/) so that Ahem sees the client address and not the proxy.
 
 An instance administrator sees and revokes the sessions of every user with `GET /api/v1/admin/sessions` (optionally `?userId=`) and `DELETE /api/v1/admin/sessions/{id}`, or `ahem sessions list` and `ahem sessions revoke <id>`. Revoking needs the `X-Ahem-Totp` header (`--totp`) when the administrator has a second factor, and is audited as `SESSION_REVOKED`.
@@ -303,6 +305,7 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | --- | --- | --- |
 | `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing. LinkedIn and Instagram always enforce approval even if set to `false`. |
 | `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications. |
+| `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](#cancel-window) before a publication that would go out at once. `0` disables it. |
 | `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative daily cap per LinkedIn account. |
@@ -312,6 +315,10 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule. |
 
 The server reports the values it enforces, with this configuration applied: `GET /api/v1/rules` (role `reader`), `ahem rules`, and the MCP resource `ahem://rules/calendar`. The response holds the calendar policy and, per network and format, the daily cap and the text and media limits.
+
+#### Cancel window
+
+Publish now, a retry, and an approval given after the scheduled time or less than the grace period before it do not publish at once. The publication waits for `AHEM_PUBLISHING_GRACE_PERIOD` (2 minutes by default), counted from that action, so that you can still stop it: cancel or unapprove it in the web UI, with `ahem pub cancel` or `ahem pub unapprove`, or with the REST API. The publication page shows the time left. A publication approved at least one grace period ahead of its scheduled time is not delayed. Keep the grace period below `AHEM_CALENDAR_MIN_LEAD_TIME`, or ordinary approvals close to the slot go out after their scheduled time. With `AHEM_APPROVAL_REQUIRED=false`, an X or YouTube publication that is due or inside its window cannot be unapproved, because it would then be sent without approval: cancel it instead.
 
 ### Network credentials and options
 

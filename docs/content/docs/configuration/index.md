@@ -213,9 +213,11 @@ Enable a network only after setting its client id and secret. See [Networks](/do
 | `AHEM_NETWORKS_LINKEDIN_ENABLED` | `false` | Turns LinkedIn on. | Rarely. | yes |
 | `AHEM_NETWORKS_LINKEDIN_CLIENT_ID` | empty | Client id of your LinkedIn app. | Rarely. | yes |
 | `AHEM_NETWORKS_LINKEDIN_CLIENT_SECRET` | empty | Client secret of your LinkedIn app. | Rarely. | yes |
+| `AHEM_NETWORKS_LINKEDIN_SHARED_APP_ENABLED` | `false` | Lets users other than the administrator connect through your LinkedIn app. See [Users and invitations](/docs/self-hosting/users/). | Only if you accept the responsibility for their use of the app. | yes |
 | `AHEM_NETWORKS_INSTAGRAM_ENABLED` | `false` | Turns Instagram on. | Rarely. | yes |
 | `AHEM_NETWORKS_INSTAGRAM_CLIENT_ID` | empty | Client id of your Instagram app. | Rarely. | yes |
 | `AHEM_NETWORKS_INSTAGRAM_CLIENT_SECRET` | empty | Client secret of your Instagram app. | Rarely. | yes |
+| `AHEM_NETWORKS_INSTAGRAM_SHARED_APP_ENABLED` | `false` | Lets users other than the administrator connect through your Instagram app. See [Users and invitations](/docs/self-hosting/users/). | Only if you accept the responsibility for their use of the app. | yes |
 | `AHEM_NETWORKS_YOUTUBE_ENABLED` | `false` | Turns YouTube on. | Rarely. | yes |
 | `AHEM_NETWORKS_YOUTUBE_CLIENT_ID` | empty | Client id of your YouTube app. | Rarely. | yes |
 | `AHEM_NETWORKS_YOUTUBE_CLIENT_SECRET` | empty | Client secret of your YouTube app. | Rarely. | yes |

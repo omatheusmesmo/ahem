@@ -46,6 +46,7 @@ These are the connections the server container opens. Everything uses HTTPS on p
 | `AHEM_NOTIFY_WEBHOOK_URL` set | The host and port of that URL | Status notifications |
 | A user sets a webhook (`PUT /api/v1/me/settings`) | The host and port of that URL | Their status notifications |
 | `AHEM_VAULT_PROVIDER=vault-transit` | The host and port of `AHEM_VAULT_TRANSIT_URL` (often port 8200) | [Vault Transit](/docs/self-hosting/vault-transit/) |
+| `AHEM_SECURITY_PROXY_ASSERTION_ENABLED=true` | The host of `AHEM_SECURITY_PROXY_ASSERTION_ISSUER`, or of `AHEM_SECURITY_PROXY_ASSERTION_JWKS_URI` when set | Signing keys of the proxy assertion |
 | Always | Your DNS resolver, port 53 (UDP and TCP) | Name lookups |
 
 The sign-in pages of the networks (`x.com`, `www.linkedin.com`, `www.instagram.com`, `accounts.google.com`) open in your browser, not from the container. Instagram downloading your media is an inbound connection to `AHEM_PUBLIC_BASE_URL`, and the container does not open a connection to that address.
@@ -175,11 +176,12 @@ To keep it across reboots, add `include "/etc/ahem-egress.nft"` to your `nftable
 
 ### Check the result
 
-The first command must report `blocked` and the second `reachable`. Use your router's address and a port it serves:
+The server image has no shell, so a second container shares its network. The first check must report `blocked` and the second `reachable`. Use your router's address and a port it serves:
 
 ```shell
-timeout 5 docker compose -f deploy/compose.yaml exec -T ahem bash -c 'exec 3<>/dev/tcp/192.168.1.1/80' && echo reachable || echo blocked
-timeout 5 docker compose -f deploy/compose.yaml exec -T ahem bash -c 'exec 3<>/dev/tcp/api.x.com/443' && echo reachable || echo blocked
+ahem="container:$(docker compose -f deploy/compose.yaml ps -q ahem)"
+docker run --rm --network "$ahem" alpine nc -z -w 5 192.168.1.1 80 && echo reachable || echo blocked
+docker run --rm --network "$ahem" alpine nc -z -w 5 api.x.com 443 && echo reachable || echo blocked
 ```
 
 ## Docker socket and rootless engines

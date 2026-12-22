@@ -82,8 +82,10 @@ the post folder and must stay inside the kit. An absent `media` keeps the base f
 The import writes drafts, never scheduled publications: the planned date and `at`, or the default time of
 the network, are stored on the draft as its proposed time. When a target has an error, nothing of the kit
 is imported. A dry run of the server import reports the same findings without writing: `ahem kit import
---dry-run`, `import_kit` with `dryRun`, or the preview of the web import page. `ahem kit scan` only checks
-the files. Importing again replaces the stored composition and updates the drafts you did not edit.
+--dry-run`, `import_kit` with `dryRun`, or the preview of the web import page. These read the copy of the kit
+under the server's kits directory and need the instance administrator. `ahem kit import` without `--dry-run`
+reads the local folder; when it is refused nothing is imported, but the media it uploaded stays. `ahem kit
+scan` only checks the files. Importing again replaces the stored composition and updates the drafts you did not edit.
 
 ## REST API
 

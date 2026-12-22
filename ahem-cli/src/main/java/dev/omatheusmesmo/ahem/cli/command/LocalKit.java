@@ -36,7 +36,7 @@ final class LocalKit {
             List<KitProblem> problems = new ArrayList<>();
             KitManifest manifest = manifest(root, problems);
             KitScanResult result = KitScanner.scan(root, manifest);
-            if (problems.isEmpty() && compositionsRead(manifest, result)) {
+            if (problems.isEmpty() && KitScanner.compositionsRead(manifest, result)) {
                 return result;
             }
             problems.addAll(result.problems());
@@ -46,17 +46,6 @@ final class LocalKit {
         } catch (IOException e) {
             throw CliException.usage("Cannot scan kit: " + e.getMessage());
         }
-    }
-
-    private static boolean compositionsRead(KitManifest manifest, KitScanResult result) {
-        if (manifest == null || manifest.posts() == null) {
-            return true;
-        }
-        return manifest.posts().stream()
-                .filter(post -> post.composition() != null)
-                .allMatch(post -> result.descriptor().posts().stream()
-                        .anyMatch(scanned -> scanned.kitFolder().equals(post.folder())
-                                && scanned.composition() != null));
     }
 
     private static KitManifest manifest(Path root, List<KitProblem> problems) throws IOException {

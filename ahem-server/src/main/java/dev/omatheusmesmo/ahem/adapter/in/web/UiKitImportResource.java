@@ -21,6 +21,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.application.kits.KitCompositionRefusedException;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
@@ -118,6 +119,8 @@ public class UiKitImportResource {
         } catch (KitCompositionRefusedException refused) {
             return UiWebFlash.redirect("/ui/import",
                     refused.getMessage() + " Preview the folder to see the findings.");
+        } catch (DomainException refused) {
+            return UiWebFlash.redirect("/ui/import", refused.getMessage());
         }
         return UiWebFlash.redirect(
                 "/ui/import",

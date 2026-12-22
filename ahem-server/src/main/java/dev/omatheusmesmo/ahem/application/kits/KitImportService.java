@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.TransactionManager;
@@ -141,6 +142,11 @@ public class KitImportService {
         KitDescriptor descriptor = scan.descriptor();
         List<KitProblem> combined = new ArrayList<>(problems);
         combined.addAll(scan.problems());
+        if (!dryRun && (!problems.isEmpty() || !KitScanner.compositionsRead(manifest, scan))) {
+            throw new DomainException("Nothing was imported: " + combined.stream()
+                    .map(problem -> problem.path() + ": " + problem.message())
+                    .collect(Collectors.joining("; ")));
+        }
         return importInternal(ownerId, descriptor, startDate, dryRun, importAiGenerated, seriesRoot, combined);
     }
 

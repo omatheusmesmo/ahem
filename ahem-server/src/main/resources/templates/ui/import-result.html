@@ -16,6 +16,15 @@
   {/for}
 </ul>
 
+{#if !response.scanProblems.isEmpty()}
+<h2>Kit problems</h2>
+<ul class="ui-list">
+  {#for p in response.scanProblems}
+  <li>{p.kind} · {p.path} · {p.message}</li>
+  {/for}
+</ul>
+{/if}
+
 {#if !response.compositionFindings.isEmpty()}
 <h2>Composition findings</h2>
 <ul class="ui-list">

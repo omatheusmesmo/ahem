@@ -70,14 +70,15 @@ public class KitImportCommand extends AhemCommand {
 
     @Override
     protected void run(Session session) throws CliException {
-        Path root = Path.of(requireDirectory());
+        Path given = Path.of(requireDirectory());
+        Path root = given.toAbsolutePath().normalize();
         LocalDate startDate = start == null || start.isBlank() ? null : parseDate(start);
 
         KitScanResult scan = dryRun ? null : LocalKit.scanForImport(root);
         if (dryRun) {
             KitImportResponse response = session.api().call(session.settings(), (api, auth) -> api.importPath(
                     auth,
-                    new KitImportPathRequest(root.toString(), startDate, true, aiGenerated),
+                    new KitImportPathRequest(given.toString(), startDate, true, aiGenerated),
                     true));
             printResponse(session, response);
             failOnErrorFindings(response);

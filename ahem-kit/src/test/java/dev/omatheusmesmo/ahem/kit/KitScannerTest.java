@@ -204,6 +204,21 @@ class KitScannerTest {
         assertTrue(both.problems().stream().anyMatch(p -> p.message().contains("not both")));
     }
 
+    @Test
+    void readsACompositionUnderARelativeKitRoot() throws IOException {
+        Path root = Files.createTempDirectory(Path.of("target"), "relative-kit");
+        Path post = Files.createDirectories(root.resolve("post-01"));
+        Files.writeString(post.resolve("post.md"), "Base text");
+
+        for (Path given : List.of(root, root.resolve("."))) {
+            KitScanResult result = KitScanner.scan(given, composed("post.md", List.of()));
+
+            assertTrue(result.problems().isEmpty(), () -> result.problems().toString());
+        }
+        assertTrue(KitScanner.compositionsRead(composed("post.md", List.of()),
+                KitScanner.scan(root, composed("post.md", List.of()))));
+    }
+
     private static KitManifest composed(String textFile, List<String> media) {
         var target = new KitManifest.KitManifestTarget("x", null, null, null, null, null, null, null, null, null);
         var composition = new KitManifest.KitManifestComposition(null, null, textFile, media, List.of(target));

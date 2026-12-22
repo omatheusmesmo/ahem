@@ -40,7 +40,7 @@ public class KitScanCommand extends AhemCommand {
 
     @Override
     protected void run(Session session) throws CliException {
-        Path root = Path.of(requireDirectory());
+        Path root = Path.of(requireDirectory()).toAbsolutePath().normalize();
         KitScanResult result;
         try {
             result = LocalKit.scan(root);

@@ -81,6 +81,18 @@ public final class KitScanner {
         return new KitScanResult(new KitDescriptor(series, posts, accounts), List.copyOf(problems));
     }
 
+    /** Whether every composition of the manifest is in the scan: one with a problem is left out of it. */
+    public static boolean compositionsRead(KitManifest manifest, KitScanResult result) {
+        if (manifest == null || manifest.posts() == null) {
+            return true;
+        }
+        return manifest.posts().stream()
+                .filter(post -> post.composition() != null)
+                .allMatch(post -> result.descriptor().posts().stream()
+                        .anyMatch(scanned -> scanned.kitFolder().equals(post.folder())
+                                && scanned.composition() != null));
+    }
+
     private static boolean hasNetworkFolders(Path postDir) throws IOException {
         try (var children = KitFiles.sortedChildren(postDir)) {
             return children.filter(Files::isDirectory)

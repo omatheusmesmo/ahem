@@ -31,7 +31,8 @@ final class KitCompositionScanner {
 
     static Optional<KitCompositionDescriptor> scan(Path seriesRoot, Path postDir,
             KitManifest.KitManifestComposition composition, List<KitProblem> problems) throws IOException {
-        KitCompositionScanner scanner = new KitCompositionScanner(seriesRoot, postDir, problems);
+        KitCompositionScanner scanner = new KitCompositionScanner(seriesRoot.toAbsolutePath().normalize(),
+                postDir.toAbsolutePath().normalize(), problems);
         KitCompositionDescriptor descriptor = scanner.read(composition);
         return scanner.failed ? Optional.empty() : Optional.of(descriptor);
     }
@@ -96,7 +97,7 @@ final class KitCompositionScanner {
             invalid("Invalid path in the composition: " + file);
             return Optional.empty();
         }
-        if (!path.startsWith(seriesRoot.normalize())) {
+        if (!path.startsWith(seriesRoot)) {
             invalid("The composition names a file outside the kit: " + file);
             return Optional.empty();
         }

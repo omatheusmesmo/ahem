@@ -71,8 +71,8 @@ class UiCsrfEnforcementTest {
 
     private static boolean refusedForTheToken(ExtractableResponse<Response> response) {
         String body = response.asString();
-        return response.statusCode() == 403
-                && (body.contains("Form out of date") || body.contains("Invalid CSRF token"));
+        return response.statusCode() == 403 && body.contains("Form out of date")
+                || response.statusCode() == 400 && body.contains("Invalid CSRF token");
     }
 
     private static ExtractableResponse<Response> call(String route, String session, String token) {

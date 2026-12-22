@@ -16,6 +16,7 @@ Pick whichever is closest:
 It does all of this in one database transaction:
 
 - Publishing is paused. Publish now and retry answer `409` with the problem `urn:ahem:problem:lockdown-active`.
+- No new access is given. Creating an API key, inviting a user, enabling a user and raising a user's role answer `409` with the same problem, over REST and from the command line. Revoking a key, disabling a user and lowering a role still work.
 - Every web session ends, including the one you used.
 - Every OAuth grant, access token, refresh token and pending authorization code of Ahem's own authorization server is revoked. MCP clients and `ahem auth login` have to authorize again after you lift the lock down.
 - Every pending invitation is revoked.

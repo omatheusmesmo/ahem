@@ -63,10 +63,11 @@ Access decides who may open the owner web UI. Create one self-hosted application
 4. Turn on **One-time PIN** as a login method, and put it in **Require**, not in **Include**. New Zero Trust organizations do not add it automatically. Friends then sign in with a code sent to their email, and they do not need a Cloudflare account. With the emails in **Include** and the login method in **Require**, a code only helps someone who is on the list.
 5. Choose a short session duration for the application, for example a few hours. Shorter sessions mean more sign-ins.
 6. Note the **application audience (AUD) tag** on the application's settings page. Set it, and your team name, in `deploy/cloudflared/config.yml` under `originRequest.access`. This makes the connector refuse requests to the owner UI that do not carry a valid Access token, even if the Access check at the edge was skipped.
+7. Make Ahem check the token too: see [Verify the Access assertion at the origin](/docs/self-hosting/public-access/#verify-the-access-assertion-at-the-origin). It also covers a request that reaches Ahem without passing the connector, and binds the sign-in to your own address.
 
 Leave **Require Access protection** (block every hostname that has no Access application) off for this setup. Its exemptions apply per hostname, not per path, and this hostname has public paths.
 
-Important: today Ahem has a single web user. Every person on the allow list passes Access and then signs in with the same Ahem account. Per-person accounts are tracked in issue #85. Until then, invite only people you would trust with the whole owner UI.
+Important: today Ahem has a single web user. Every person on the allow list passes Access and then signs in with the same Ahem account. Per-person accounts are tracked in issue #85. Until then, invite only people you would trust with the whole owner UI. With the proxy assertion bound to your address, the other people on the list cannot sign in at all.
 
 ## Step 4: Edge rules
 
@@ -101,7 +102,7 @@ To maintain Ahem, run commands inside the container, for example `docker compose
 
 ## Command line and MCP clients
 
-By default the API and the OAuth endpoints are not routed, so none of the Ahem command-line or MCP clients can use this tunnel. If you opt in, the `ahem` CLI and `ahem-mcp` send the Access credential as described in [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy). One limit applies today: Ahem does not yet check the Access token itself. That comes with issue #139. Until then, the connector is the only peer that Ahem trusts.
+By default the API and the OAuth endpoints are not routed, so none of the Ahem command-line or MCP clients can use this tunnel. If you opt in, the `ahem` CLI and `ahem-mcp` send the Access credential as described in [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy). Ahem checks the Access token on these paths only when you [add them to the verified paths](/docs/self-hosting/public-access/#which-paths).
 
 If you need the API from outside, create a separate Access application for the API paths only. Its policy decides how a caller gets in. Access applies the more specific path rule first, so the API application takes precedence over the owner UI application for those paths.
 
@@ -114,7 +115,7 @@ A proxy credential never replaces Ahem's own authentication. Behind Access, the 
 
 Two Cloudflare features are not used here:
 
-- **Access managed OAuth** (changelog of 2026-03-20) lets Access act as an OAuth server for non-browser clients. Cloudflare made it opt-in because it changes the 401 responses of applications that run their own OAuth server, which Ahem does. Keep it off for the Ahem application until issue #139 settles how the two fit. The result for a hosted MCP client is that it is not supported behind Access today. Either keep `/mcp` private, or accept the public OAuth endpoints as the only layer. Accepting them means any client on the internet can reach the sign-in endpoints of Ahem.
+- **Access managed OAuth** (changelog of 2026-03-20) lets Access act as an OAuth server for non-browser clients. Cloudflare made it opt-in because it changes the 401 responses of applications that run their own OAuth server, which Ahem does. Keep it off for the Ahem application: Ahem does not accept the Access identity in place of its own authentication. The result for a hosted MCP client is that it is not supported behind Access today. Either keep `/mcp` private, or accept the public OAuth endpoints as the only layer. Accepting them means any client on the internet can reach the sign-in endpoints of Ahem.
 - **Access mTLS** requires an Enterprise or pay-as-you-go Zero Trust plan, and it is not part of the Free plan. Zone-level mTLS with a Cloudflare-managed certificate authority is available on every plan, but this page does not set it up.
 
 ## What the containers can reach

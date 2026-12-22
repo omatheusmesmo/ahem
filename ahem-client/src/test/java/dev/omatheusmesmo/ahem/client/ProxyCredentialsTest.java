@@ -46,7 +46,7 @@ class ProxyCredentialsTest {
                 "AHEM_PROXY_HEADER_CF_ACCESS_CLIENT_ID", "id-value",
                 "AHEM_PROXY_HEADER_CF_ACCESS_CLIENT_SECRET", "secret-value");
 
-        ProxyCredentials credentials = ProxyCredentials.load(ProxyEnvironment.headers(environment::get), null,
+        ProxyCredentials credentials = ProxyCredentials.load(ProxyEnvironment.headerReferences(environment::get), null,
                 environment::get);
 
         assertEquals("id-value", credentials.headers().get("CF-Access-Client-Id").reveal());

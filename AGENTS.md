@@ -93,6 +93,7 @@ The `domain` and `application` packages never import adapter packages. Adapters 
 - Entities never leave the persistence adapter.
 - Bean Validation at the API layer.
 - Configuration through `@ConfigMapping` interfaces, not scattered `@ConfigProperty` fields.
+- No `@SuppressWarnings` and no `NOSONAR`: fix the cause of a warning. A finding that has to stay is reviewed in Sonar.
 - No `//` comments. Javadoc only where behaviour is not obvious. Prefer clear names and small methods.
 - No fully qualified class names in source: use `import` and simple names (`@Path`, not `@jakarta.ws.rs.Path`). When two types share a name (for example `jakarta.ws.rs.Path` and `java.nio.file.Path`), import the one used most often and qualify only the other.
 - No em dashes or en dashes in any prose (code, docs, commits, PRs). Use hyphens, colons or parentheses.

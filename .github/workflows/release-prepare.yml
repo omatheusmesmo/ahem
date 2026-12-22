@@ -1,16 +1,30 @@
 name: Prepare Release
 
-# Triggered when a PR updating .github/project.yml is merged into main.
-# If release.current-version is a non-SNAPSHOT version, it bumps the Maven POMs,
-# creates and pushes an annotated v<version> tag, resets POMs and .github/project.yml
-# to release.next-version, and triggers Perform Release for the new tag.
+# main accepts changes only through pull requests with green checks, so this workflow never pushes it.
+# When a PR updating .github/project.yml is merged into main and release.current-version is a
+# non-SNAPSHOT version, it bumps the Maven POMs, creates and pushes an annotated v<version> tag (the
+# tag holds the version commit), triggers Perform Release for the tag and pushes a branch with the
+# next SNAPSHOT version. A maintainer opens that pull request: a pull request opened with the workflow
+# token would not run CI. A manual run is a dry run that pushes and triggers nothing.
 
 on:
   pull_request:
     types:
       - closed
+    branches:
+      - main
     paths:
       - '.github/project.yml'
+  workflow_dispatch:
+    inputs:
+      release-version:
+        description: 'Version of the dry run release (e.g. 1.0.0)'
+        required: true
+        type: string
+      next-version:
+        description: 'Version that would follow it (e.g. 1.0.1-SNAPSHOT)'
+        required: true
+        type: string
 
 permissions: {}
 
@@ -24,22 +38,25 @@ env:
 jobs:
   prepare-release:
     name: Prepare Release
-    if: github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
       actions: write
     steps:
-      # The job pushes the release tag and main itself, so the checkout keeps the token it needs.
+      # The job pushes the release tag and the next version branch, so the checkout keeps the token it needs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 # zizmor: ignore[artipacked]
         with:
-          ref: main
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract versions from .github/project.yml
+      - name: Extract versions from .github/project.yml or the dry run inputs
         id: version
+        env:
+          INPUT_RELEASE_VERSION: ${{ inputs.release-version }}
+          INPUT_NEXT_VERSION: ${{ inputs.next-version }}
         run: |
           set -euo pipefail
           python3 - <<'PYEOF'
@@ -54,8 +71,8 @@ jobs:
                   raise SystemExit(f"Missing {name} in .github/project.yml")
               return m.group(1)
 
-          current_v = field("current-version")
-          next_v = field("next-version")
+          current_v = os.environ.get("INPUT_RELEASE_VERSION") or field("current-version")
+          next_v = os.environ.get("INPUT_NEXT_VERSION") or field("next-version")
           pattern = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$")
           if not pattern.match(current_v):
               raise SystemExit(f"Invalid current-version: {current_v}")
@@ -104,6 +121,7 @@ jobs:
         if: steps.version.outputs.skip == 'false'
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.release_version }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
           tag="v${RELEASE_VERSION}"
@@ -115,18 +133,35 @@ jobs:
           git add -A
           git commit -m "chore: set version to ${RELEASE_VERSION} for release"
           git tag -a "$tag" -m "Release ${RELEASE_VERSION}"
-          git push origin "$tag"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: tag ${tag} was created on the runner and not pushed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            git push origin "$tag"
+          fi
 
-      - name: Set next SNAPSHOT version and push main
+      - name: Trigger Perform Release
+        if: steps.version.outputs.skip == 'false' && github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: v${{ steps.version.outputs.release_version }}
+        run: |
+          gh workflow run release-perform.yml --ref "$RELEASE_TAG" -f "tag=${RELEASE_TAG}" -f "dry_run=false"
+
+      - name: Push the branch with the next SNAPSHOT version
         if: steps.version.outputs.skip == 'false'
         env:
           NEXT_VERSION: ${{ steps.version.outputs.next_version }}
+          RELEASE_VERSION: ${{ steps.version.outputs.release_version }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
           next_snapshot="${NEXT_VERSION}"
           if [[ "$next_snapshot" != *-SNAPSHOT ]]; then
             next_snapshot="${next_snapshot}-SNAPSHOT"
           fi
+          branch="chore/release-${RELEASE_VERSION}-next-version"
+          git checkout -b "$branch" HEAD~1
           ./mvnw -B "$VERSIONS_PLUGIN:set" "-DnewVersion=${next_snapshot}" -DgenerateBackupPoms=false
           NEXT_SNAPSHOT="$next_snapshot" python3 - <<'PYEOF'
           import os, re
@@ -140,12 +175,18 @@ jobs:
           PYEOF
           git add -A
           git commit -m "chore: set version to ${next_snapshot} after release"
-          git push origin main
-
-      - name: Trigger Perform Release
-        if: steps.version.outputs.skip == 'false'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: v${{ steps.version.outputs.release_version }}
-        run: |
-          gh workflow run release-perform.yml --ref "$RELEASE_TAG" -f "tag=${RELEASE_TAG}" -f "dry_run=false"
+          if [ "$DRY_RUN" = "true" ]; then
+            {
+              echo "Dry run: branch ${branch} was not pushed. It would hold:"
+              git show --stat --format='%s' HEAD
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            git push origin "$branch"
+            {
+              echo "Open the pull request for the next version and merge it when green:"
+              echo
+              echo "    gh pr create --base main --head ${branch} --title 'chore: set version to ${next_snapshot} after release' --body 'Follows release ${RELEASE_VERSION}.'"
+              echo
+              echo "Or ${REPOSITORY_URL}/compare/main...${branch}?expand=1"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

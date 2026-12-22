@@ -69,6 +69,8 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 - Conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), small and atomic.
 - No AI attribution in commits, branches or PRs: no `Co-Authored-By` trailer, no "Generated with" line, no session links.
 - Never push to `main`. All changes land through a reviewed PR.
+- The `main` ruleset requires a pull request (no required review) and the `verify` and `native` checks of `ci.yml`, blocks force pushes and deletion, and has no bypass actor. Renaming either job blocks every merge until the ruleset follows. A skipped job counts as passed, so a docs-only PR (no `native` run) stays mergeable, while a workflow skipped by a path or branch filter would leave a required check pending: `ci.yml` takes no such filter.
+- A release never pushes `main`: a PR changes `.github/project.yml`, `release-prepare.yml` tags the version commit and pushes `chore/release-<version>-next-version`, and a maintainer opens that PR (no `Closes #N`, no issue needed). Steps in `deploy/README.md`.
 
 ## Architecture
 

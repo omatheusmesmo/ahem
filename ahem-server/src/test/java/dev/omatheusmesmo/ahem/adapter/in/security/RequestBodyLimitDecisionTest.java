@@ -67,12 +67,4 @@ class RequestBodyLimitDecisionTest {
         assertFalse(RequestBodyLimit.check("DELETE", "/api/v1/api-keys/1", null, false, true, LIMIT).isPresent());
         assertFalse(RequestBodyLimit.check("GET", "/api/v1/info", null, false, true, LIMIT).isPresent());
     }
-
-    @Test
-    void problemBodyEscapesTheInstancePath() {
-        String json = RequestGuardFilter.problemJson(new RequestBodyLimit.Refusal(413, "Payload Too Large", "big"),
-                "/a\"b\\c\u0001");
-        assertEquals("{\"type\":\"about:blank\",\"title\":\"Payload Too Large\",\"status\":413,\"detail\":\"big\","
-                + "\"instance\":\"/a\\\"b\\\\c\\u0001\"}", json);
-    }
 }

@@ -1,6 +1,128 @@
 ---
 title: CLI
-description: The ahem command line client.
+description: Install, configure and use the ahem command line client.
 ---
 
-Coming with [#14](https://github.com/omatheusmesmo/ahem/issues/14).
+`ahem` is a native command line client for the REST API of an Ahem server. It runs on Linux, on amd64 and arm64.
+
+## Install
+
+Each release has `ahem-cli-<version>-linux-<arch>.tar.gz` with a `.sha256` file next to it. Download both from the [releases page](https://github.com/omatheusmesmo/ahem/releases), check the archive and put the binary on your `PATH`:
+
+```shell
+sha256sum -c ahem-cli-<version>-linux-<arch>.tar.gz.sha256
+tar -xzf ahem-cli-<version>-linux-<arch>.tar.gz ahem
+install -m 0755 ahem ~/.local/bin/ahem
+ahem version --verbose
+```
+
+The script [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) does the same steps.
+
+## Configure
+
+Point the CLI at your server, then give it a credential:
+
+```shell
+ahem config set server https://ahem.example.com
+ahem auth login --role editor
+ahem auth check
+```
+
+`ahem auth login` signs in through the browser with OAuth. With an API key instead, run `ahem auth set` and paste the key when it waits for input, so that it stays out of the shell history. `AHEM_SERVER` and `AHEM_API_KEY` override the stored values. The key or token is kept in the configuration file (`ahem config path` prints where), readable only by you.
+
+`ahem config set` accepts `server`, `output` (`json` or `table`), `pretty`, `no-color` and `default-series`. A server behind an identity-aware proxy needs extra headers: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).
+
+## Output and exit codes
+
+The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable.
+
+## Commands
+
+Every command that calls the server takes `--server`, `--api-key`, `--output`, `--pretty`, `--no-color` and `-v` (`--verbose`). A test checks this table against the command tree of the CLI.
+
+| Command | What it does |
+|---|---|
+| `ahem version` | CLI version |
+| `ahem info` | Server name, version and build time |
+| `ahem auth login` | Browser sign-in with OAuth (`--role`, `--no-browser`) |
+| `ahem auth logout` | Revoke the OAuth session |
+| `ahem auth set` | Store the server and an API key |
+| `ahem auth check` | Check that the server accepts the credential |
+| `ahem auth clear` | Remove the configuration file |
+| `ahem config path` | Where the configuration file is |
+| `ahem config show` | Stored settings, without secrets |
+| `ahem config get` | One setting |
+| `ahem config set` | Change one setting |
+| `ahem config unset` | Remove one setting |
+| `ahem accounts list` | Connected accounts |
+| `ahem accounts get` | One account |
+| `ahem accounts health` | Token expiry and health |
+| `ahem accounts connect` | Connect an account (`--timeout`) |
+| `ahem accounts remove` | Disconnect an account |
+| `ahem media upload` | Upload files |
+| `ahem media list` | Uploaded media (`--page`, `--size`) |
+| `ahem media get` | One media asset |
+| `ahem series list` | Series (`--page`, `--size`) |
+| `ahem series get` | One series |
+| `ahem kit scan` | Read a kit folder without changing anything |
+| `ahem kit import` | Import a kit (`--start`, `--dry-run`, `--ai-generated`) |
+| `ahem pub list` | Publications (`--status`, `--network`, `--series`, `--from`, `--to`, `--cursor`, `--size`) |
+| `ahem pub get` | One publication |
+| `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
+| `ahem pub set` | Set the AI-generated flag |
+| `ahem pub schedule` | Schedule (`--at`, `--zone`) |
+| `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`) |
+| `ahem pub unapprove` | Back to scheduled |
+| `ahem pub cancel` | Cancel |
+| `ahem pub retry` | Queue a failed publication again |
+| `ahem pub publish-now` | Publish an approved publication now |
+| `ahem calendar show` | Calendar of a series (`--from`, `--to`) |
+| `ahem calendar validate` | Rule findings of a series |
+| `ahem calendar apply-default-slots` | Default times for unscheduled drafts (`--start`) |
+| `ahem agenda` | Agenda of a series (`--markdown`, `--lang`, `--out`) |
+| `ahem tasks list` | Manual tasks (`--status`, `--series`, `--page`, `--size`) |
+| `ahem tasks done` | Close a task |
+| `ahem tasks dismiss` | Dismiss a task |
+| `ahem metrics show` | Metrics of a series |
+| `ahem metrics csv` | Metrics as CSV (`--out`) |
+| `ahem metrics collect` | Collect metrics of a publication now |
+| `ahem metrics set` | Record metrics by hand |
+| `ahem keys list` | API keys |
+| `ahem keys create` | New key (`--name`, `--roles`, `--expires-at`) |
+| `ahem keys revoke` | Revoke a key |
+| `ahem audit` | Security audit events |
+| `ahem admin hash-password` | Hash an admin password, without a server (`--stdin`, `--min-length`, `--username`) |
+| `ahem skill install` | Install the agent skill (`--target`, `--scope`, `--dir`, `--force`) |
+| `ahem skill show` | Print the skill (`--file`) |
+| `ahem skill path` | Where it is installed |
+| `ahem skill uninstall` | Remove it (`--force`) |
+| `ahem mcp config` | Print MCP client configuration (`--client`, `--url`) |
+| `ahem completion` | Shell completion script for bash or zsh |
+
+## Agent skill
+
+The CLI carries an [Agent Skill](https://agentskills.io) named `ahem` that teaches an agent the publishing workflow and what needs a human. [Read the whole skill](/docs/cli/agent-skill/). Installing it needs no network and no key.
+
+```shell
+ahem skill install
+ahem skill install --scope project
+ahem skill install --target agents
+ahem skill install --dir ~/agents/skills
+ahem skill path
+```
+
+| Options | Directory |
+|---|---|
+| none | `~/.claude/skills/ahem/`, the user skills of Claude Code |
+| `--scope project` | `.claude/skills/ahem/` under the current directory |
+| `--target agents` | `~/.agents/skills/ahem/`, the location other agents read |
+| `--target agents --scope project` | `.agents/skills/ahem/` under the current directory |
+| `--dir <directory>` | `<directory>/ahem/` |
+
+**Update:** install again after upgrading the CLI. The output says which version replaced which. A file you edited, or one that `ahem` did not write, is left alone unless you pass `--force`. A symbolic link that leads out of the target is refused.
+
+**Remove:** `ahem skill uninstall` with the same options. It deletes only the files it installed. Edited ones stay unless you pass `--force`.
+
+An agent without a skill directory can be given the output of `ahem skill show`.
+
+The skill is guidance, not a permission. Give an agent a key with the `editor` role, so that the server itself refuses approval.

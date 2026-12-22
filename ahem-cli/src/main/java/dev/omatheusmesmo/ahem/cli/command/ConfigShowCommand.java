@@ -14,7 +14,7 @@ import dev.omatheusmesmo.ahem.cli.StoredProxy.StoredHeader;
 import dev.omatheusmesmo.ahem.cli.StoredSettings;
 
 @CommandDefinition(name = "show", description = "Show settings from the global CLI configuration file without revealing secrets")
-public class ConfigShowCommand extends AhemCommand {
+public class ConfigShowCommand extends LocalCommand {
 
     @Mixin
     GlobalOptions options;

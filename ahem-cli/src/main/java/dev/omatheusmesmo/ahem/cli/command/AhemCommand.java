@@ -8,6 +8,7 @@ import dev.omatheusmesmo.ahem.cli.ApiGateway;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.CliOutput;
 import dev.omatheusmesmo.ahem.cli.Session;
+import dev.omatheusmesmo.ahem.cli.Settings;
 import dev.omatheusmesmo.ahem.cli.SettingsResolver;
 import dev.omatheusmesmo.ahem.cli.SettingsStore;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
@@ -18,6 +19,10 @@ abstract class AhemCommand implements Command<CommandInvocation> {
     protected abstract GlobalOptions options();
 
     protected abstract void run(Session session) throws CliException;
+
+    protected Settings settings(SettingsResolver resolver, GlobalOptions options) throws CliException {
+        return resolver.resolve(options.server(), options.apiKey(), options.profile());
+    }
 
     @Override
     public CommandResult execute(CommandInvocation invocation) {
@@ -35,7 +40,7 @@ abstract class AhemCommand implements Command<CommandInvocation> {
             return CommandResult.valueOf(e.exitCode());
         }
         try {
-            run(new Session(resolver.resolve(options.server(), options.apiKey()).withVerbose(options.verbose()),
+            run(new Session(settings(resolver, options).withVerbose(options.verbose()),
                     bean(ApiGateway.class), output, bean(SettingsStore.class)));
             return CommandResult.SUCCESS;
         } catch (CliException e) {

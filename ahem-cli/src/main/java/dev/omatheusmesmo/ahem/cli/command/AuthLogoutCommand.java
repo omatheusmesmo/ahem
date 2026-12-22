@@ -16,7 +16,7 @@ import dev.omatheusmesmo.ahem.cli.StoredSettings;
 import io.quarkus.arc.Arc;
 
 @CommandDefinition(name = "logout", description = "Revoke the stored OAuth session and remove local OAuth tokens")
-public class AuthLogoutCommand extends AhemCommand {
+public class AuthLogoutCommand extends DefaultAccountCommand {
 
     @Mixin
     GlobalOptions options;

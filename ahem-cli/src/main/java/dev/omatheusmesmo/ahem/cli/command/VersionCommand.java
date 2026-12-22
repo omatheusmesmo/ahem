@@ -12,7 +12,7 @@ import dev.omatheusmesmo.ahem.cli.Session;
 import io.quarkus.arc.Arc;
 
 @CommandDefinition(name = "version", description = "Print the CLI version")
-public class VersionCommand extends AhemCommand {
+public class VersionCommand extends LocalCommand {
 
     private static final String LICENSE = "AGPL-3.0-only";
 

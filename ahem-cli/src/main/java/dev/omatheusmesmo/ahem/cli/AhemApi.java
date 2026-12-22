@@ -54,11 +54,12 @@ import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
+import dev.omatheusmesmo.ahem.client.IdentityApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
-public interface AhemApi {
+public interface AhemApi extends IdentityApi {
 
     @GET
     @Path("/info")

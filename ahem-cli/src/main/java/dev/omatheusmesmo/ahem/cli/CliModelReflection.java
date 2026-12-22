@@ -35,6 +35,7 @@ import dev.omatheusmesmo.ahem.api.LockdownRequest;
 import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualMetricsRequest;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
+import dev.omatheusmesmo.ahem.api.MeResponse;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonGroupResponse;
@@ -115,6 +116,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         SeriesMetricsResponse.class,
         SeriesResponse.class,
         WebSessionResponse.class,
+        MeResponse.class,
+        StoredProfile.class,
+        StoredProfiles.class,
         StoredProxy.class,
         StoredProxy.StoredHeader.class,
         StoredProxy.StoredTokenCommand.class

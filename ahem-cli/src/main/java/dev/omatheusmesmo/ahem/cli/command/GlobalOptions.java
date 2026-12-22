@@ -12,6 +12,9 @@ public class GlobalOptions {
     @Option(name = "api-key", description = "API key sent as a bearer token (env AHEM_API_KEY)")
     String apiKey;
 
+    @Option(name = "profile", description = "Named profile to act as (env AHEM_PROFILE), see config profile")
+    String profile;
+
     @Option(name = "output", description = "Output format: json or table (env AHEM_OUTPUT)")
     String output;
 
@@ -32,6 +35,10 @@ public class GlobalOptions {
 
     String apiKey() {
         return apiKey;
+    }
+
+    String profile() {
+        return profile;
     }
 
     String rawOutput() {

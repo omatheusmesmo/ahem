@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.cli.command.SeriesCommand;
 import dev.omatheusmesmo.ahem.cli.command.SessionsCommand;
 import dev.omatheusmesmo.ahem.cli.command.TasksCommand;
 import dev.omatheusmesmo.ahem.cli.command.VersionCommand;
+import dev.omatheusmesmo.ahem.cli.command.WhoamiCommand;
 import io.quarkus.runtime.QuarkusApplication;
 import io.quarkus.runtime.annotations.QuarkusMain;
 
@@ -49,7 +50,7 @@ public class AhemCli implements QuarkusApplication {
 
     private int interactive() throws IOException {
         Files.createDirectories(store.historyFile().getParent());
-        AeshConsoleRunner.builder().commands(VersionCommand.class, InfoCommand.class, AuthCommand.class,
+        AeshConsoleRunner.builder().commands(VersionCommand.class, InfoCommand.class, WhoamiCommand.class, AuthCommand.class,
                 AccountsCommand.class, MediaCommand.class, SeriesCommand.class, PubCommand.class,
                 CalendarCommand.class, TasksCommand.class, AgendaCommand.class, KitCommand.class, KeysCommand.class,
                 SessionsCommand.class,

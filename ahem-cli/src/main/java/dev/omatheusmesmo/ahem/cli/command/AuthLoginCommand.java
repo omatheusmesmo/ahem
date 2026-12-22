@@ -30,7 +30,7 @@ import dev.omatheusmesmo.ahem.cli.command.LoopbackCallbackServer.CallbackResult;
 import io.quarkus.arc.Arc;
 
 @CommandDefinition(name = "login", description = "Sign in through the browser using OAuth 2.1 and PKCE")
-public class AuthLoginCommand extends AhemCommand {
+public class AuthLoginCommand extends DefaultAccountCommand {
 
     private static final String CLIENT_NAME = "ahem-cli";
     private static final String MANUAL_REDIRECT_URI = "http://127.0.0.1:8765/callback";

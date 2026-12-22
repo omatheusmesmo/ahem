@@ -12,7 +12,7 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
 @CommandDefinition(name = "path", description = "Print the path to the global CLI configuration file")
-public class ConfigPathCommand extends AhemCommand {
+public class ConfigPathCommand extends LocalCommand {
 
     @Mixin
     GlobalOptions options;

@@ -1,13 +1,16 @@
 package dev.omatheusmesmo.ahem.cli;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.cli.StoredProxy.StoredTokenCommand;
 import dev.omatheusmesmo.ahem.client.HeaderReference;
+import dev.omatheusmesmo.ahem.client.Origins;
 import dev.omatheusmesmo.ahem.client.ProxyConfigurationException;
 import dev.omatheusmesmo.ahem.client.ProxyCredentials;
 import dev.omatheusmesmo.ahem.client.ProxyEnvironment;
@@ -24,17 +27,19 @@ import io.quarkus.arc.Unremovable;
 public class Connections {
 
     private final SettingsStore store;
+    private final CliConfig config;
     private List<HeaderReference> references;
     private TokenCommandSpec tokenCommand;
     private ProxyCredentials credentials;
 
-    public Connections(SettingsStore store) {
+    public Connections(SettingsStore store, CliConfig config) {
         this.store = store;
+        this.config = config;
     }
 
     public synchronized ServerConnection open(Settings settings) throws CliException {
         store.requireReadable();
-        StoredProxy stored = store.read().map(StoredSettings::proxy).orElse(null);
+        StoredProxy stored = proxyOf(settings);
         try {
             List<HeaderReference> wanted = new ArrayList<>(fromFile(stored));
             wanted.addAll(ProxyEnvironment.headers(System::getenv));
@@ -50,6 +55,24 @@ public class Connections {
             throw CliException.usage(invalid.getMessage());
         }
         return new ServerConnection(settings.server(), credentials, settings.verbose());
+    }
+
+    /**
+     * The {@code proxy} section belongs to the server of the configuration file: a profile on another origin does not
+     * get those credentials.
+     */
+    private StoredProxy proxyOf(Settings settings) {
+        StoredSettings file = store.read().orElse(StoredSettings.empty());
+        if (settings.profile() == null) {
+            return file.proxy();
+        }
+        String own = file.server() != null && !file.server().isBlank() ? file.server()
+                : Objects.requireNonNullElse(System.getenv("AHEM_SERVER"), config.server());
+        try {
+            return Origins.same(URI.create(own), URI.create(settings.server())) ? file.proxy() : null;
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
     }
 
     private static List<HeaderReference> fromFile(StoredProxy stored) {

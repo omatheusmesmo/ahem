@@ -103,6 +103,14 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
     @Override
     @Transactional
+    public List<Publication> findComposedByPost(UUID ownerId, UUID postId) {
+        return publications.find("postId = ?1 and ownerUserId = ?2 and compositionRevision is not null",
+                Sort.by("createdAt").and("id"), postId, ownerId).stream()
+                .map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
     public SearchPage search(UUID ownerId, Filter filter, Cursor cursor, int size) {
         StringBuilder jpql = new StringBuilder("select p from PublicationEntity p");
         List<String> where = new ArrayList<>();
@@ -350,6 +358,8 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         entity.madeForKids = publication.madeForKids();
         entity.estimatedCostUsd = publication.estimatedCostUsd();
         entity.updatedAt = publication.updatedAt();
+        entity.compositionRevision = publication.compositionRevision();
+        entity.customized = publication.customized();
         copyItems(publication, entity);
     }
 
@@ -397,6 +407,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         return new Publication(entity.id, entity.ownerUserId, entity.postId, entity.accountId, entity.network, entity.format,
                 entity.status, entity.scheduledAt, entity.approvedAt, entity.publishedAt, entity.externalId,
                 entity.permalink, entity.failureReason, entity.aiGenerated, entity.madeForKids, entity.estimatedCostUsd,
-                items, entity.version, entity.createdAt, entity.updatedAt);
+                items, entity.version, entity.createdAt, entity.updatedAt, entity.compositionRevision,
+                entity.customized);
     }
 }

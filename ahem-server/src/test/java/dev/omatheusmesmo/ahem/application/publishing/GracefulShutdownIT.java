@@ -1,8 +1,11 @@
 package dev.omatheusmesmo.ahem.application.publishing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.ServerSocket;
 import java.net.URI;
@@ -43,22 +46,34 @@ class GracefulShutdownIT {
         UUID pubId = UUID.randomUUID();
         Instant now = Instant.now().minusSeconds(5);
 
+        Path logs = Files.createDirectories(Path.of("target", "graceful-shutdown-it"));
+        Path firstLog = logs.resolve("first-server-" + pubId + ".log");
+        Path restartedLog = logs.resolve("restarted-server-" + pubId + ".log");
+
         int firstPort = freePort();
         int firstManagementPort = freePort();
-        Process firstProcess = startServerProcess(firstPort, firstManagementPort, jdbcUrl, dbUser, dbPass);
+        Process firstProcess = startServerProcess(firstPort, firstManagementPort, jdbcUrl, dbUser, dbPass, firstLog);
         try {
             waitForReadiness(firstProcess, firstManagementPort);
 
-            try (Connection db = database()) {
-                insertInProgressPublicationWithExpiredLease(db, accountId, pubId, now);
-            }
+            try (Connection db = database(); Connection stepLock = database()) {
+                insertInProgressPublicationLeasedByTheTest(db, accountId, pubId, now);
+                lockUploadStep(stepLock, pubId);
+                endTestLease(db, pubId);
+                String holder = waitForLeaseHolder(db, pubId, Duration.ofSeconds(15));
+                assertNotNull(holder, "The first server never claimed the publication");
 
-            firstProcess.destroy();
-            assertTrue(firstProcess.waitFor(15, TimeUnit.SECONDS), "First server process did not exit on SIGTERM");
+                firstProcess.destroy();
+                assertTrue(firstProcess.waitFor(15, TimeUnit.SECONDS),
+                        "First server process did not exit on SIGTERM");
+                assertNull(leaseHolder(db, pubId), "SIGTERM left the lease held");
+                stepLock.rollback();
+            }
 
             int secondPort = freePort();
             int secondManagementPort = freePort();
-            Process restarted = startServerProcess(secondPort, secondManagementPort, jdbcUrl, dbUser, dbPass);
+            Process restarted = startServerProcess(secondPort, secondManagementPort, jdbcUrl, dbUser, dbPass,
+                    restartedLog);
             try {
                 waitForReadiness(restarted, secondManagementPort);
                 String status = waitForStatus(pubId, "PUBLISHED", Duration.ofSeconds(15));
@@ -68,6 +83,10 @@ class GracefulShutdownIT {
                 restarted.waitFor(10, TimeUnit.SECONDS);
                 restarted.destroyForcibly();
             }
+        } catch (Exception | AssertionError failure) {
+            print(firstLog);
+            print(restartedLog);
+            throw failure;
         } finally {
             firstProcess.destroyForcibly();
             try (Connection db = database()) {
@@ -83,8 +102,53 @@ class GracefulShutdownIT {
         }
     }
 
-    private Process startServerProcess(int port, int managementPort, String jdbcUrl, String dbUser, String dbPass)
-            throws Exception {
+    private static void print(Path log) throws IOException {
+        if (Files.exists(log)) {
+            System.out.println("==== " + log);
+            System.out.println(Files.readString(log));
+        }
+    }
+
+    private static void lockUploadStep(Connection db, UUID pubId) throws Exception {
+        db.setAutoCommit(false);
+        try (PreparedStatement lock = db.prepareStatement(
+                "select id from publication_step where publication_id = ? and position = 1 for update")) {
+            lock.setObject(1, pubId);
+            lock.executeQuery().close();
+        }
+    }
+
+    private static void endTestLease(Connection db, UUID pubId) throws Exception {
+        try (PreparedStatement release = db
+                .prepareStatement("update publication set locked_until = null, locked_by = null where id = ?")) {
+            release.setObject(1, pubId);
+            release.executeUpdate();
+        }
+    }
+
+    private static String waitForLeaseHolder(Connection db, UUID pubId, Duration timeout) throws Exception {
+        Instant deadline = Instant.now().plus(timeout);
+        while (Instant.now().isBefore(deadline)) {
+            String holder = leaseHolder(db, pubId);
+            if (holder != null) {
+                return holder;
+            }
+            Thread.sleep(100);
+        }
+        return null;
+    }
+
+    private static String leaseHolder(Connection db, UUID pubId) throws Exception {
+        try (PreparedStatement query = db.prepareStatement("select locked_by from publication where id = ?")) {
+            query.setObject(1, pubId);
+            try (ResultSet rs = query.executeQuery()) {
+                return rs.next() ? rs.getString("locked_by") : null;
+            }
+        }
+    }
+
+    private Process startServerProcess(int port, int managementPort, String jdbcUrl, String dbUser, String dbPass,
+            Path log) throws Exception {
         Path mediaDir = Files.createTempDirectory("ahem-shutdown-it-media");
         Path kitsDir = Files.createTempDirectory("ahem-shutdown-it-kits");
         String nativePath = System.getProperty("native.image.path");
@@ -114,8 +178,8 @@ class GracefulShutdownIT {
         env.put("AHEM_SCHEDULER_LOOPBACK_PUBLISHER_ENABLED", "true");
         env.put("AHEM_SCHEDULER_POLL_INTERVAL", "1s");
         env.put("AHEM_RESILIENCE_SHUTDOWN_TIMEOUT", "PT5S");
-        builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-        builder.redirectError(ProcessBuilder.Redirect.DISCARD);
+        builder.redirectErrorStream(true);
+        builder.redirectOutput(log.toFile());
         return builder.start();
     }
 
@@ -164,8 +228,9 @@ class GracefulShutdownIT {
         return current;
     }
 
-    private void insertInProgressPublicationWithExpiredLease(Connection db, UUID accountId, UUID pubId, Instant now)
+    private void insertInProgressPublicationLeasedByTheTest(Connection db, UUID accountId, UUID pubId, Instant now)
             throws Exception {
+        db.setAutoCommit(false);
         try (PreparedStatement insertAccount = db.prepareStatement("""
                 insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
                 values (?, 'X', ?, ?, 'Shutdown IT', 'ACTIVE', ?, ?)
@@ -179,8 +244,8 @@ class GracefulShutdownIT {
         }
         try (PreparedStatement insertPub = db.prepareStatement("""
                 insert into publication (id, post_id, account_id, network, format, status, scheduled_at,
-                    approved_at, ai_generated, version, created_at, updated_at)
-                values (?, null, ?, 'X', 'X_THREAD', 'PUBLISHING', ?, ?, false, 0, ?, ?)
+                    approved_at, ai_generated, version, created_at, updated_at, locked_until, locked_by)
+                values (?, null, ?, 'X', 'X_THREAD', 'PUBLISHING', ?, ?, false, 0, ?, ?, ?, 'shutdown-it')
                 """)) {
             insertPub.setObject(1, pubId);
             insertPub.setObject(2, accountId);
@@ -188,6 +253,7 @@ class GracefulShutdownIT {
             insertPub.setTimestamp(4, Timestamp.from(now));
             insertPub.setTimestamp(5, Timestamp.from(now));
             insertPub.setTimestamp(6, Timestamp.from(now));
+            insertPub.setTimestamp(7, Timestamp.from(now.plus(Duration.ofHours(1))));
             insertPub.executeUpdate();
         }
         try (PreparedStatement insertItem = db.prepareStatement("""
@@ -228,6 +294,8 @@ class GracefulShutdownIT {
             step2.setTimestamp(3, Timestamp.from(now));
             step2.executeUpdate();
         }
+        db.commit();
+        db.setAutoCommit(true);
     }
 
     private static int freePort() throws Exception {

@@ -15,7 +15,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
-import dev.omatheusmesmo.ahem.application.security.AppUserService;
+import dev.omatheusmesmo.ahem.application.security.WebSessionService;
 import io.vertx.ext.web.RoutingContext;
 
 @RequestScoped
@@ -28,7 +28,7 @@ public class UiLogoutResource {
     private final AuditService audit;
     private final AuditActorResolver actorResolver;
     private final StepUpGuard stepUp;
-    private final AppUserService users;
+    private final WebSessionService sessions;
 
     UiLogoutResource(
             RoutingContext routingContext,
@@ -37,14 +37,14 @@ public class UiLogoutResource {
             AuditService audit,
             AuditActorResolver actorResolver,
             StepUpGuard stepUp,
-            AppUserService users) {
+            WebSessionService sessions) {
         this.routingContext = routingContext;
         this.csrf = csrf;
         this.codec = codec;
         this.audit = audit;
         this.actorResolver = actorResolver;
         this.stepUp = stepUp;
-        this.users = users;
+        this.sessions = sessions;
     }
 
     @POST
@@ -57,7 +57,7 @@ public class UiLogoutResource {
         audit.record(actor.actor(), actor.actorType(), "LOGOUT", actor.actor(), "SUCCESS", actor.clientAddress());
         WebSessionInfo session = stepUp.currentSession();
         if (session != null) {
-            users.revokeWebSessions(session.userId());
+            sessions.signOut(session.sessionId());
         }
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         return Response.seeOther(URI.create("/ui/login"))

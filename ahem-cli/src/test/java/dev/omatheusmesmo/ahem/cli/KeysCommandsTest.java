@@ -138,4 +138,27 @@ class KeysCommandsTest {
         assertEquals(1, revokeFail.exitCode());
         assertEquals(404, MAPPER.fromJson(revokeFail.getErrorOutput(), ErrorOutput.class).status());
     }
+
+    @Test
+    void listAndRevokeWebSessions(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/admin/sessions"))
+                .withQueryParam("page", equalTo("0"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("[{\"id\":\"" + KEY_ID + "\",\"userId\":\"" + KEY_ID + "\","
+                                + "\"username\":\"admin\",\"createdAt\":\"2026-12-20T10:00:00Z\","
+                                + "\"lastSeenAt\":\"2026-12-20T11:00:00Z\",\"signInAddress\":\"192.0.2.1\","
+                                + "\"lastSeenAddress\":\"192.0.2.2\",\"userAgent\":\"Firefox\"}]")));
+        wiremock.stubFor(delete(urlPathEqualTo("/api/v1/admin/sessions/" + KEY_ID))
+                .willReturn(aResponse().withStatus(204)));
+
+        LaunchResult list = launcher.launch("sessions", "list", "--server", server, "--api-key", "ahm_admin");
+        LaunchResult revoke = launcher.launch("sessions", "revoke", "--server", server, "--api-key", "ahm_admin",
+                "--totp", "000000", KEY_ID);
+
+        assertEquals(0, list.exitCode(), list::getErrorOutput);
+        assertTrue(list.getOutput().contains("192.0.2.2"), list.getOutput());
+        assertEquals(0, revoke.exitCode(), revoke::getErrorOutput);
+        wiremock.verify(1, deleteRequestedFor(urlPathEqualTo("/api/v1/admin/sessions/" + KEY_ID))
+                .withHeader("X-Ahem-Totp", equalTo("000000")));
+    }
 }

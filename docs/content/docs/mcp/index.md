@@ -103,6 +103,7 @@ For this, `AHEM_MCP_SERVER_URL` must be an address that the client and your brow
 
 | Tool | What it does |
 |---|---|
+| `whoami` | The user the credential belongs to, its roles and ceiling. Read only |
 | `list_accounts` | Accounts, token health and quota |
 | `list_series` | Series |
 | `list_publications` | Publications with filters |

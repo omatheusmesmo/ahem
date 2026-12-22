@@ -35,6 +35,7 @@ import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.PublicationMediaSeeds;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
@@ -118,9 +119,8 @@ class PublicMediaLinksTest {
 
     private static Connection database() throws SQLException {
         Properties credentials = new Properties();
-        credentials.setProperty("user", ConfigProvider.getConfig().getValue("quarkus.datasource.username", String.class));
-        credentials.setProperty("password",
-                ConfigProvider.getConfig().getValue("quarkus.datasource.password", String.class));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(ConfigProvider.getConfig().getValue("quarkus.datasource.jdbc.url", String.class),
                 credentials);
     }

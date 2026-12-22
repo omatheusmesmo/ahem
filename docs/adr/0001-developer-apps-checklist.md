@@ -37,6 +37,8 @@ Source: https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-c
 - [ ] Open question: check in the console whether media upload calls are billed.
 - [ ] Do not use OAuth 1.0a: disabled for new apps and scheduled to retire on 2027-03-31.
 
+**Added on 2026-12-22.** The refresh token lasts about six months and is single use. See [ADR 0008](0008-connecting-accounts.md).
+
 ## 2. LinkedIn
 
 ### App A: connect and post (required)
@@ -80,6 +82,8 @@ Sources: https://developers.facebook.com/docs/instagram-platform/overview and ht
 - [ ] Token facts: short-lived token 1 hour, long-lived token 60 days and refreshable before it expires.
 - [ ] Open question: whether the test Reel with `is_ai_generated=true` shows the Instagram AI label. Run once on a private test.
 
+**Added on 2026-12-22.** For your own account no login flow has to be implemented: "Se o app atender somente às suas contas profissionais do Instagram ou às contas que você gerencia, não será necessário implementar um fluxo de login." (If the app serves only your own or managed accounts, you do not need to implement a login flow.) Business login is still configured in the dashboard to get the app ID, secret and tokens (https://developers.facebook.com/docs/instagram-platform/overview, checked 2026-12-22, Confirmed). The App Dashboard generates a 60 day token next to the account ("Os tokens de acesso do Painel de Apps são de longa duração e são válidos por 60 dias.", https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/get-started, Confirmed), and the API refreshes a long-lived token with the token alone (https://developers.facebook.com/docs/instagram-platform/reference/refresh_access_token/, Confirmed for long-lived tokens in general). A public media URL is still required. Pasting that token into Ahem is planned in #275; until then use the redirect URI above. See [ADR 0008](0008-connecting-accounts.md).
+
 ## 4. Google Cloud (YouTube)
 
 Sources: https://support.google.com/cloud/answer/15549945, https://developers.google.com/identity/protocols/oauth2 and https://developers.google.com/youtube/v3/docs/videos/insert (checked 2026-12-17).
@@ -94,6 +98,8 @@ Sources: https://support.google.com/cloud/answer/15549945, https://developers.go
 - [ ] Request offline access so a refresh token is issued. Refresh tokens also stop working after 6 months of non use or on revocation.
 - [ ] Quota: `videos.insert` allows 100 uploads per day and 100 per minute per project by default; all other methods share 10,000 units per day. No audit is needed to upload public or unlisted videos (since 2026-11-02). The audit is only for requesting more quota.
 - [ ] Open question: confirm in a live test that a Brand Account channel can be authorized under Personal mode.
+
+**Added on 2026-12-22.** The Google device flow is not an option (it does not allow `youtube.upload`), and Google may delete an OAuth client that was inactive for six months. See [ADR 0008](0008-connecting-accounts.md).
 
 ## Summary of secrets to store
 

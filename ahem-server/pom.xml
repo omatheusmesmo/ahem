@@ -119,19 +119,16 @@
             <groupId>org.mvnpm.at.fontsource-variable</groupId>
             <artifactId>fraunces</artifactId>
             <version>${fraunces.version}</version>
-            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.mvnpm.at.fontsource-variable</groupId>
             <artifactId>atkinson-hyperlegible-next</artifactId>
             <version>${atkinson-hyperlegible-next.version}</version>
-            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.mvnpm.at.fontsource-variable</groupId>
             <artifactId>jetbrains-mono</artifactId>
             <version>${jetbrains-mono.version}</version>
-            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -181,6 +178,7 @@
                 <directory>src/main/resources</directory>
                 <excludes>
                     <exclude>META-INF/microprofile-config.properties</exclude>
+                    <exclude>META-INF/resources/ui/assets/fonts.css</exclude>
                 </excludes>
             </resource>
             <resource>
@@ -188,6 +186,7 @@
                 <filtering>true</filtering>
                 <includes>
                     <include>META-INF/microprofile-config.properties</include>
+                    <include>META-INF/resources/ui/assets/fonts.css</include>
                 </includes>
             </resource>
         </resources>

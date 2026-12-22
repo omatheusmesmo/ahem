@@ -18,6 +18,7 @@ import dev.omatheusmesmo.ahem.api.AccountResponse;
 import dev.omatheusmesmo.ahem.cli.BrowserLauncher;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
+import io.quarkus.arc.Arc;
 
 @CommandDefinition(name = "connect", description = "Open the authorization URL and wait for the new account")
 public class AccountsConnectCommand extends AhemCommand {
@@ -53,7 +54,7 @@ public class AccountsConnectCommand extends AhemCommand {
         pending.put("expiresAt", authorization.expiresAt() == null ? null : authorization.expiresAt().toString());
         System.err.println("Open this URL to authorize: " + url);
 
-        BrowserLauncher.open(url);
+        Arc.container().instance(BrowserLauncher.class).get().open(url);
         AccountResponse connected = waitForNewAccount(session, known, timeout);
         if (connected == null) {
             Map<String, Object> result = new LinkedHashMap<>(pending);

@@ -21,8 +21,10 @@ import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.application.kits.KitCompositionRefusedException;
 import dev.omatheusmesmo.ahem.application.media.InsufficientStorageException;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
@@ -114,7 +116,15 @@ public class UiKitImportResource {
             return UiSecurityResource.redirectToStepUp("/ui/import");
         }
         boolean ai = aiFlagged(importAi);
-        KitImportResponse response = views.run(currentActor.userId(), path, startDate, ai);
+        KitImportResponse response;
+        try {
+            response = views.run(currentActor.userId(), path, startDate, ai);
+        } catch (KitCompositionRefusedException refused) {
+            return UiWebFlash.redirect("/ui/import",
+                    refused.getMessage() + " Preview the folder to see the findings.");
+        } catch (DomainException refused) {
+            return UiWebFlash.redirect("/ui/import", refused.getMessage());
+        }
         return UiWebFlash.redirect(
                 "/ui/import",
                 "Import finished: created "

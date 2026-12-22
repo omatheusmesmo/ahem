@@ -60,6 +60,7 @@ public class MediaResource {
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     @RolesAllowed(Roles.EDITOR)
+    @DiskGuarded
     public RestResponse<MediaAssetResponse> upload(@RestForm("file") FileUpload file) throws IOException {
         if (file == null || file.uploadedFile() == null) {
             throw new BadRequestException("Missing multipart form field 'file'");

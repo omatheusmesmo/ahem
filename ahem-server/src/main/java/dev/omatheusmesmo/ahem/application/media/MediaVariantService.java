@@ -33,10 +33,12 @@ public class MediaVariantService {
     private final ImageTranscoder transcoder;
     private final MediaConfig config;
     private final MediaPurgeRepository cleanup;
+    private final DiskReserve reserve;
 
     public MediaVariantService(MediaAssetRepository assets, MediaVariantRepository variants, MediaStore store,
-            ImageTranscoder transcoder, MediaConfig config, MediaPurgeRepository cleanup) {
+            ImageTranscoder transcoder, MediaConfig config, MediaPurgeRepository cleanup, DiskReserve reserve) {
         this.cleanup = cleanup;
+        this.reserve = reserve;
         this.assets = assets;
         this.variants = variants;
         this.store = store;
@@ -45,15 +47,21 @@ public class MediaVariantService {
     }
 
     public Optional<MediaVariantContent> prepareInstagramJpeg(UUID ownerId, UUID assetId) {
-        return prepareInstagramJpeg(ownerId, assetId, INSTAGRAM_JPEG_VARIANT, false);
+        return prepareInstagramJpeg(ownerId, assetId, INSTAGRAM_JPEG_VARIANT, false, false);
     }
 
-    public Optional<MediaVariantContent> prepareInstagramReelCoverJpeg(UUID ownerId, UUID assetId) {
-        return prepareInstagramJpeg(ownerId, assetId, INSTAGRAM_REEL_COVER_JPEG_VARIANT, true);
+    /** Like {@link #prepareInstagramJpeg}, but never refused for disk space: stored media stays publishable. */
+    public Optional<MediaVariantContent> prepareInstagramJpegForPublishing(UUID ownerId, UUID assetId) {
+        return prepareInstagramJpeg(ownerId, assetId, INSTAGRAM_JPEG_VARIANT, false, true);
+    }
+
+    /** The cover of a reel, never refused for disk space: stored media stays publishable. */
+    public Optional<MediaVariantContent> prepareInstagramReelCoverJpegForPublishing(UUID ownerId, UUID assetId) {
+        return prepareInstagramJpeg(ownerId, assetId, INSTAGRAM_REEL_COVER_JPEG_VARIANT, true, true);
     }
 
     private Optional<MediaVariantContent> prepareInstagramJpeg(UUID ownerId, UUID assetId, String variantName,
-            boolean reelCover) {
+            boolean reelCover, boolean publishing) {
         Optional<MediaAsset> found = assets.findById(ownerId, assetId);
         if (found.isEmpty()) {
             return Optional.empty();
@@ -75,7 +83,7 @@ public class MediaVariantService {
         if (cached.isPresent()) {
             return cached;
         }
-        return transcode(asset, variantName, reelCover);
+        return transcode(asset, variantName, reelCover, publishing);
     }
 
     private Optional<MediaVariantContent> registerOriginalJpeg(MediaAsset asset, String variantName) {
@@ -104,7 +112,8 @@ public class MediaVariantService {
         return Optional.of(new MediaVariantContent("image/jpeg", variant.sha256(), actualSize, file.get()));
     }
 
-    private Optional<MediaVariantContent> transcode(MediaAsset asset, String variantName, boolean reelCover) {
+    private Optional<MediaVariantContent> transcode(MediaAsset asset, String variantName, boolean reelCover,
+            boolean publishing) {
         Optional<Path> source = store.resolve(asset.storagePath());
         if (source.isEmpty()) {
             return Optional.empty();
@@ -117,7 +126,7 @@ public class MediaVariantService {
             ImageTranscoder.TranscodedImage converted = transcoder.transcodePngToJpeg(source.get(), temporaryFile);
             long sizeBytes = Files.size(temporaryFile);
             validateJpeg(converted.width(), converted.height(), sizeBytes, reelCover);
-            MediaVariant variant = storeVariant(asset, variantName, temporaryFile);
+            MediaVariant variant = storeVariant(asset, variantName, temporaryFile, publishing);
             Path file = store.resolve(variant.storagePath())
                     .orElseThrow(() -> new IllegalStateException("Stored Instagram JPEG variant is missing"));
             return Optional.of(new MediaVariantContent("image/jpeg", variant.sha256(), variant.sizeBytes(), file));
@@ -133,18 +142,18 @@ public class MediaVariantService {
         }
     }
 
-    private MediaVariant storeVariant(MediaAsset asset, String variantName, Path temporaryFile) {
+    private MediaVariant storeVariant(MediaAsset asset, String variantName, Path temporaryFile, boolean publishing) {
         return QuarkusTransaction.joiningExisting().call(() -> {
             cleanup.holdFiles(asset.ownerId());
-            StoredMedia stored = storeFile(asset.ownerId(), temporaryFile);
+            StoredMedia stored = storeFile(asset.ownerId(), temporaryFile, publishing);
             return variants.save(asset.ownerId(), new MediaVariant(asset.id(), variantName, stored.sha256(),
                     stored.sizeBytes(), stored.storagePath()));
         });
     }
 
-    private StoredMedia storeFile(UUID ownerId, Path file) {
+    private StoredMedia storeFile(UUID ownerId, Path file, boolean publishing) {
         try (InputStream input = Files.newInputStream(file)) {
-            return store.store(ownerId, input);
+            return publishing ? store.store(ownerId, input, reserve.exempt()) : store.store(ownerId, input);
         } catch (IOException failure) {
             throw new UncheckedIOException("Failed to store the Instagram JPEG", failure);
         }

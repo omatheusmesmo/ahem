@@ -48,7 +48,17 @@ public class MediaService {
     @Transactional
     public UploadOutcome upload(UUID ownerId, InputStream content, String originalFilename) {
         cleanup.holdFiles(ownerId);
-        StoredMedia stored = store.store(ownerId, content);
+        return register(ownerId, store.store(ownerId, content), originalFilename);
+    }
+
+    /** Uploads under a claim on the disk reserve that already covers the file. */
+    @Transactional
+    public UploadOutcome upload(UUID ownerId, InputStream content, String originalFilename, DiskReserve.Claim claim) {
+        cleanup.holdFiles(ownerId);
+        return register(ownerId, store.store(ownerId, content, claim), originalFilename);
+    }
+
+    private UploadOutcome register(UUID ownerId, StoredMedia stored, String originalFilename) {
         Optional<MediaAsset> existing = assets.findBySha256(ownerId, stored.sha256());
         if (existing.isPresent()) {
             return new UploadOutcome(uploadedAgain(existing.get(), stored), false);

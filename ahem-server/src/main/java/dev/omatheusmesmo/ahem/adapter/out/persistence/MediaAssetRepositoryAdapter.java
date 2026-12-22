@@ -12,12 +12,13 @@ import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
+import dev.omatheusmesmo.ahem.application.port.MediaUsageRepository;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 
 @ApplicationScoped
-class MediaAssetRepositoryAdapter implements MediaAssetRepository {
+class MediaAssetRepositoryAdapter implements MediaAssetRepository, MediaUsageRepository {
 
     private final PanacheMediaAssetRepository assets;
 
@@ -146,6 +147,25 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
             return false;
         }
         return assets.deleteById(id);
+    }
+
+    @Override
+    @Transactional
+    public long storedBytesAcrossOwners() {
+        Object result = assets.getEntityManager().createNativeQuery("""
+                select cast(coalesce(sum(size_bytes), 0) as bigint)
+                from (
+                    select max(size_bytes) as size_bytes
+                    from (
+                        select storage_path, size_bytes from media_asset
+                        union all
+                        select storage_path, size_bytes from media_variant
+                    ) stored
+                    group by storage_path
+                ) files
+                """, Long.class)
+                .getSingleResult();
+        return ((Number) result).longValue();
     }
 
     private static MediaAsset toDomain(MediaAssetEntity entity) {

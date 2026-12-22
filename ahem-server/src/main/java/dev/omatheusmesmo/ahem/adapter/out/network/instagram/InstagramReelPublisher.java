@@ -347,7 +347,7 @@ public class InstagramReelPublisher implements PublisherPort {
     }
 
     private String publicCoverUrl(UUID ownerId, UUID assetId, UUID publicationId) {
-        if (variants.prepareInstagramReelCoverJpeg(ownerId, assetId).isEmpty()) {
+        if (variants.prepareInstagramReelCoverJpegForPublishing(ownerId, assetId).isEmpty()) {
             throw new DomainException("Instagram Reel cover asset could not be prepared");
         }
         return publicMediaLinks.issue(ownerId, assetId, publicationId, MEDIA_URL_TTL,

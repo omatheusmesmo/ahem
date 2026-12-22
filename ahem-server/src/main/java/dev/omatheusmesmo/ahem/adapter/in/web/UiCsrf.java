@@ -18,6 +18,11 @@ import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import io.vertx.core.http.Cookie;
 import io.vertx.ext.web.RoutingContext;
 
+/**
+ * CSRF check of the web UI. {@code quarkus-rest-csrf} cannot leave out paths, so it would also reject the form posts of
+ * the OAuth endpoints. Requested upstream in
+ * <a href="https://github.com/quarkusio/quarkus/issues/44625">quarkusio/quarkus#44625</a>.
+ */
 @ApplicationScoped
 public class UiCsrf {
 

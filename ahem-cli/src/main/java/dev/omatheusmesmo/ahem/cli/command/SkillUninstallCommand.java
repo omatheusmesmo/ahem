@@ -12,7 +12,7 @@ import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.skill.SkillInstaller.Removal;
 
 @CommandDefinition(name = "uninstall", description = "Remove only the files that skill install wrote")
-public class SkillUninstallCommand extends AhemCommand {
+public class SkillUninstallCommand extends LocalCommand {
 
     @Mixin
     GlobalOptions options;

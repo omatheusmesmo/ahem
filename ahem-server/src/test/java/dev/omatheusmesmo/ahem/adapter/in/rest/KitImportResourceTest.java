@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
@@ -154,6 +156,113 @@ class KitImportResourceTest {
                 .statusCode(200)
                 .body("skipped.size()", greaterThanOrEqualTo(1))
                 .body("updated", not(empty()));
+    }
+
+    @Test
+    void importsACompositionAsDraftsAndReportsTheSameFindingsDryOrNot() throws Exception {
+        UUID xAccount = UUID.randomUUID();
+        try (Connection db = database()) {
+            insertAccount(db, xAccount);
+        }
+        String editorKey = ApiKeys.secretWith("editor");
+        String tooLong = "composed-" + UUID.randomUUID().toString().substring(0, 8);
+        writeComposedKit(tooLong, xAccount, "a".repeat(300));
+
+        for (boolean dryRun : new boolean[] { true, false }) {
+            ApiKeys.withKey(editorKey)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("path", tooLong, "startDate", "2028-03-01", "dryRun", dryRun))
+                    .when().post("/api/v1/kits/import-path")
+                    .then()
+                    .statusCode(dryRun ? 200 : 422)
+                    .body(dryRun ? "compositionFindings.limit" : "findings.limit", hasItem(280))
+                    .body(dryRun ? "compositionFindings.found" : "findings.found", hasItem(300))
+                    .body(dryRun ? "compositionFindings.postKitFolder" : "findings.postKitFolder",
+                            hasItem("post-01-composed"));
+        }
+        ApiKeys.withKey(editorKey)
+                .when().get("/api/v1/series/" + tooLong + "/posts")
+                .then()
+                .statusCode(404);
+
+        String valid = "composed-" + UUID.randomUUID().toString().substring(0, 8);
+        writeComposedKit(valid, xAccount, "Short enough");
+        ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("path", valid, "startDate", "2028-03-01"))
+                .when().post("/api/v1/kits/import-path")
+                .then()
+                .statusCode(200)
+                .body("created.publicationKitFolder", hasItem("composition/x"))
+                .body("created.format", hasItem("X_THREAD"));
+        ApiKeys.withKey(editorKey)
+                .queryParam("series", valid)
+                .when().get("/api/v1/publications")
+                .then()
+                .statusCode(200)
+                .body("items.status", contains("DRAFT"))
+                .body("items.scheduledAt", contains("2028-03-01T12:30:00Z"));
+
+        ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("path", valid, "startDate", "2028-03-01"))
+                .when().post("/api/v1/kits/import-path")
+                .then()
+                .statusCode(200)
+                .body("created", empty())
+                .body("skipped.reason", contains("unchanged"));
+    }
+
+    @Test
+    void refusesARealImportWhoseCompositionCannotBeReadAndTakesItOnceFixed() throws Exception {
+        UUID xAccount = UUID.randomUUID();
+        try (Connection db = database()) {
+            insertAccount(db, xAccount);
+        }
+        String editorKey = ApiKeys.secretWith("editor");
+        String slug = "composed-" + UUID.randomUUID().toString().substring(0, 8);
+        Path series = writeComposedKit(slug, xAccount, "unused");
+        Path manifest = series.resolve("ahem.json");
+        Files.writeString(manifest, Files.readString(manifest)
+                .replace("\"text\": \"unused\"", "\"textFile\": \"post.md\""));
+
+        for (boolean dryRun : new boolean[] { true, false }) {
+            ApiKeys.withKey(editorKey)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("path", slug, "startDate", "2028-03-01", "dryRun", dryRun))
+                    .when().post("/api/v1/kits/import-path")
+                    .then()
+                    .statusCode(dryRun ? 200 : 422)
+                    .body(containsString("post-01-composed/post.md"));
+        }
+        ApiKeys.withKey(editorKey)
+                .when().get("/api/v1/series/" + slug + "/posts")
+                .then()
+                .statusCode(404);
+
+        Files.writeString(series.resolve("post-01-composed/post.md"), "Now it is here");
+        ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("path", slug, "startDate", "2028-03-01"))
+                .when().post("/api/v1/kits/import-path")
+                .then()
+                .statusCode(200)
+                .body("created.publicationKitFolder", hasItem("composition/x"));
+    }
+
+    private Path writeComposedKit(String slug, UUID xAccount, String text) throws Exception {
+        Path series = Path.of(ConfigProvider.getConfig().getValue("ahem.kits.root", String.class)).resolve(slug);
+        Files.createDirectories(series.resolve("post-01-composed"));
+        Files.writeString(series.resolve("ahem.json"), """
+                {
+                  "series": { "slug": "%s", "title": "Composed kit", "timezone": "UTC" },
+                  "posts": [ { "folder": "post-01-composed", "composition": {
+                    "text": "%s",
+                    "targets": [ { "network": "x", "account": "x-%s", "single": true, "at": "12:30" } ]
+                  } } ]
+                }
+                """.formatted(slug, text, xAccount));
+        return series;
     }
 
     @Test

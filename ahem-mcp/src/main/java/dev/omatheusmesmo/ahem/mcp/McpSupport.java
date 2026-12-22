@@ -33,6 +33,9 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationItemDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationMediaDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationStepDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationSummary;
+import io.quarkiverse.mcp.server.JsonRpcErrorCodes;
+import io.quarkiverse.mcp.server.McpException;
+import io.quarkiverse.mcp.server.TextContent;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -96,6 +99,25 @@ public class McpSupport {
     }
 
     /**
+     * The resource counterpart of {@link #execute}: a resource has no error result, so a failure
+     * becomes a JSON-RPC error carrying the same message.
+     */
+    <T> T read(Supplier<T> action) {
+        try {
+            return action.get();
+        } catch (IllegalArgumentException invalid) {
+            throw new McpException(invalid.getMessage(), JsonRpcErrorCodes.INVALID_REQUEST);
+        } catch (WebApplicationException failure) {
+            throw new McpException(proxy.credentials().redact(formatProblem(failure)),
+                    JsonRpcErrorCodes.INTERNAL_ERROR);
+        } catch (ProxyTokenException failure) {
+            throw new McpException(failure.getMessage(), JsonRpcErrorCodes.INTERNAL_ERROR);
+        } catch (ProcessingException failure) {
+            throw new McpException(describe(failure), JsonRpcErrorCodes.INTERNAL_ERROR);
+        }
+    }
+
+    /**
      * One call to the server. When a proxy refuses the token from the token command, the command runs
      * again and the call is repeated once: a refused request never reached the server.
      */
@@ -128,6 +150,24 @@ public class McpSupport {
             }
         }
         return null;
+    }
+
+    /** The payload as structured content, repeated as text for clients that read only that. */
+    ToolResponse structured(boolean error, Object payload) {
+        return new ToolResponse(error, List.of(new TextContent(toJson(payload))), payload, null);
+    }
+
+    /** The body of a problem that carries findings, or {@code null} when it is something else. */
+    <T> T refusal(WebApplicationException failure, Class<T> type) {
+        Response response = failure.getResponse();
+        if (response == null || response.getStatus() != 422 || !response.bufferEntity()) {
+            return null;
+        }
+        try {
+            return response.readEntity(type);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
     }
 
     ToolResponse ok(Object payload) {

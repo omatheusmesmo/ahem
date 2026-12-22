@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.domain.UserAccount;
+import dev.omatheusmesmo.ahem.password.PasswordPolicy;
 
 /**
  * The second factor step checks the binding again, because a pending challenge can be carried to another identity.

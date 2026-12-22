@@ -352,6 +352,9 @@ public class AppUserService {
         }
         AppUser user = found.get();
         Instant now = clock.instant();
+        if (refusedByProxyBinding(user, "totp", clientAddress, proxy)) {
+            return Optional.empty();
+        }
         if (!user.isActive() || !user.totpEnabled() || user.totpSecretEnc() == null || user.isLocked(now)) {
             audit.recordFor(user.id(), user.username(), "web",
                     user.isLocked(now) ? "LOGIN_LOCKED" : "LOGIN_TOTP_FAILED", signInTarget("totp", proxy), "DENIED",

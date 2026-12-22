@@ -17,4 +17,8 @@ fi
 AHEM_E2E_ADMIN_HASH=$(printf '%s\n' "$admin_pass" | "$cli_bin" admin hash-password --stdin)
 export AHEM_E2E_ADMIN_HASH
 export AHEM_E2E_HOOK="$repo_root/scripts/zap-stack-checks.sh"
+# The anonymous path check asks for more protected paths from one address than the production limit of
+# unauthorized answers allows, and must see the status of each path, not 429. Only this stack is relaxed.
+export AHEM_SECURITY_RATE_LIMIT_API_401_PER_MINUTE=1000
+export AHEM_SECURITY_RATE_LIMIT_API_401_INSTANCE_PER_MINUTE=1000
 exec "$repo_root/scripts/e2e-native.sh"

@@ -185,6 +185,11 @@ srv_env=(
 if [ -n "$admin_hash" ]; then
   srv_env+=(-e "AHEM_ADMIN_PASSWORD_HASH=$admin_hash")
 fi
+for name in AHEM_SECURITY_RATE_LIMIT_API_401_PER_MINUTE AHEM_SECURITY_RATE_LIMIT_API_401_INSTANCE_PER_MINUTE; do
+  if [ -n "${!name:-}" ]; then
+    srv_env+=(-e "$name")
+  fi
+done
 
 srv_cid=$(docker create --name "${project}-ahem" --network "$net_name" --network-alias ahem \
   --memory 512m \

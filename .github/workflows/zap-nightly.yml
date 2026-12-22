@@ -1,0 +1,61 @@
+name: ZAP Baseline
+
+# Passive scan of the running native stack and the anonymous path check. Not run on pull requests.
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: zap-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+
+jobs:
+  zap-baseline:
+    name: ZAP baseline and anonymous paths
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - id: m2
+        name: Restore the Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            m2-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build native server (with test clock control), CLI, and MCP
+        run: ./mvnw -B package -Dnative -DskipTests -Dahem.test.clock-control.enabled=true
+      - name: Build native E2E container image
+        run: docker build -f ahem-server/src/main/docker/Dockerfile.native-micro -t ahem:e2e-native ahem-server
+      - name: Start the stack, check the anonymous paths and run the ZAP baseline scans
+        env:
+          AHEM_E2E_IMAGE: ahem:e2e-native
+        run: scripts/zap-nightly.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: zap-baseline-reports
+          path: |
+            target/zap/*/report.html
+            target/zap/*/report.json
+            target/zap/*/zap.log
+          if-no-files-found: warn
+          retention-days: 7

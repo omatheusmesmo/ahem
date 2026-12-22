@@ -81,14 +81,15 @@
       "groupName": "GitHub Actions"
     },
     {
-      "description": "Scanner images pinned in the security workflow, one PR",
+      "description": "Scanner images pinned in the workflows, one PR",
       "matchDatasources": ["docker"],
       "matchPackageNames": [
         "ghcr.io/gitleaks/gitleaks",
         "rhysd/actionlint",
         "ghcr.io/zizmorcore/zizmor",
         "hadolint/hadolint",
-        "aquasec/trivy"
+        "aquasec/trivy",
+        "ghcr.io/zaproxy/zaproxy"
       ],
       "groupName": "security scanners"
     },

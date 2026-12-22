@@ -484,4 +484,11 @@ else
   log "Web UI check skipped: set AHEM_E2E_ADMIN_HASH to an Argon2id hash of the E2E admin password"
 fi
 
+if [ -n "${AHEM_E2E_HOOK:-}" ]; then
+  log "Running $AHEM_E2E_HOOK against the running stack"
+  AHEM_E2E_SERVER_CID="$srv_cid" AHEM_E2E_BASE_URL="$base_url" \
+    AHEM_E2E_ADMIN_USERNAME="$admin_user" AHEM_E2E_ADMIN_PASSWORD="$admin_pass" \
+    "$AHEM_E2E_HOOK"
+fi
+
 log "Native E2E scenario completed successfully"

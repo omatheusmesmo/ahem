@@ -1,0 +1,14 @@
+# Rules of the nightly ZAP baseline scan, read by zap-baseline.py (-c) and by scripts/zap-gate.sh.
+# Columns are separated by one tab each. Lines of two kinds are used to accept an alert:
+#
+#   <rule id>  IGNORE      (<rule name>)  <reason>   accepts the rule everywhere
+#   <rule id>  OUTOFSCOPE  <URL regex>               accepts the rule on matching URLs only; the
+#                                                    reason is a comment on the line above
+#
+# FAIL fails the scan for a rule whatever its risk. WARN and INFO change the log only. The job fails
+# on every other alert of medium risk or higher. Prefer OUTOFSCOPE over IGNORE, and add a line only
+# for an alert that a run reported or that the code makes certain.
+
+# The sign-in form has no CSRF token by design: there is no session yet, and UiOriginGuard refuses
+# cross-site posts under /ui/. See "Security rules" in AGENTS.md.
+10202	OUTOFSCOPE	^https?://[^/]+/ui/login(\?.*)?$

@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
@@ -30,6 +31,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 
 /** The duplicate check on an account whose recent media page is full (#168). */
+@AcrossOwners
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "instagram-graph")

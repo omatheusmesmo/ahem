@@ -54,6 +54,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationDispatcher;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
@@ -80,6 +81,7 @@ import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.http.ContentType;
 
+@AcrossOwners
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "google-oauth")
@@ -514,10 +516,10 @@ class YouTubePublisherTest {
     }
 
     private List<String> manualTaskKinds(UUID pubId) {
-        List<?> kinds = entityManager.createNativeQuery(
-                "select kind from manual_task where publication_id = :id")
+        List<?> kinds = QuarkusTransaction.requiringNew().call(() -> entityManager
+                .createNativeQuery("select kind from manual_task where publication_id = :id")
                 .setParameter("id", pubId)
-                .getResultList();
+                .getResultList());
         return kinds.stream().map(String.class::cast).toList();
     }
 

@@ -19,6 +19,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
@@ -44,12 +45,16 @@ public class AccountResource {
     private final AuditService audit;
     private final AuditActorResolver actorResolver;
 
+    private final CurrentActor currentActor;
+
     public AccountResource(
             OAuthService oauthService,
             AccountService accountService,
             StepUpGuard stepUp,
             AuditService audit,
-            AuditActorResolver actorResolver) {
+            AuditActorResolver actorResolver,
+            CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.oauthService = oauthService;
         this.accountService = accountService;
         this.stepUp = stepUp;
@@ -62,7 +67,7 @@ public class AccountResource {
     @RolesAllowed(Roles.INSTANCE_ADMIN)
     public AccountConnectResponse connect(@PathParam("network") String rawNetwork) {
         Network network = NetworkPathParser.parse(rawNetwork);
-        OAuthAuthorization authorization = oauthService.startConnect(network);
+        OAuthAuthorization authorization = oauthService.startConnect(currentActor.userId(), network, false);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED",
                 NetworkClientSettings.slug(network), "SUCCESS", actor.clientAddress());
@@ -74,7 +79,7 @@ public class AccountResource {
     public List<AccountResponse> list(
             @QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
-        return accountService.list(new PageRequest(page, size)).stream()
+        return accountService.list(currentActor.userId(), new PageRequest(page, size)).stream()
                 .map(AccountResource::toResponse)
                 .toList();
     }
@@ -85,7 +90,7 @@ public class AccountResource {
     public List<AccountHealthResponse> health(
             @QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
-        return accountService.health(new PageRequest(page, size)).stream()
+        return accountService.health(currentActor.userId(), new PageRequest(page, size)).stream()
                 .map(AccountResource::toHealthResponse)
                 .toList();
     }
@@ -94,7 +99,7 @@ public class AccountResource {
     @Path("/{id}")
     @RolesAllowed(Roles.READER)
     public AccountResponse get(@PathParam("id") UUID id) {
-        return accountService.findById(id)
+        return accountService.findById(currentActor.userId(), id)
                 .map(AccountResource::toResponse)
                 .orElseThrow(() -> new NotFoundException("There is no account " + id));
     }
@@ -106,7 +111,7 @@ public class AccountResource {
             @PathParam("id") UUID id,
             @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode) {
         stepUp.requireRestStepUp(totpCode);
-        if (!accountService.delete(id)) {
+        if (!accountService.delete(currentActor.userId(), id)) {
             throw new NotFoundException("There is no account " + id);
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();

@@ -66,12 +66,13 @@ public class AccountService {
     }
 
     @Transactional
-    public SocialAccount upsertConnectedAccount(Network network, OAuthIdentity identity, OAuthTokens tokens) {
+    public SocialAccount upsertConnectedAccount(UUID ownerId, Network network, OAuthIdentity identity,
+            OAuthTokens tokens) {
         Instant now = clock.instant();
-        SocialAccount saved = accounts.findByNetworkAndExternalId(network, identity.externalId())
+        SocialAccount saved = accounts.findByNetworkAndExternalId(ownerId, network, identity.externalId())
                 .map(existing -> existing.reconnected(identity.handle(), identity.displayName(), now)
                         .withGrantedScopes(tokens.grantedScopes(), now))
-                .orElseGet(() -> new SocialAccount(UUID.randomUUID(), network, identity.externalId(),
+                .orElseGet(() -> new SocialAccount(UUID.randomUUID(), ownerId, network, identity.externalId(),
                         identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now,
                         tokens.grantedScopes()));
         saved = accounts.save(saved);
@@ -90,7 +91,7 @@ public class AccountService {
         }
         if (tokens.grantedScopes() != null && !tokens.grantedScopes().isBlank()) {
             Instant now = clock.instant();
-            accounts.findById(accountId).ifPresent(
+            accounts.findByIdAcrossOwners(accountId).ifPresent(
                     account -> accounts.save(account.withGrantedScopes(tokens.grantedScopes(), now)));
         }
     }
@@ -98,28 +99,40 @@ public class AccountService {
     @Transactional
     public void markNeedsReauth(UUID accountId) {
         Instant now = clock.instant();
-        accounts.findById(accountId).ifPresent(account -> {
+        accounts.findByIdAcrossOwners(accountId).ifPresent(account -> {
             if (account.status() != AccountStatus.NEEDS_REAUTH) {
                 accounts.save(account.withStatus(AccountStatus.NEEDS_REAUTH, now));
             }
         });
     }
 
-    public List<SocialAccount> list(PageRequest page) {
-        return accounts.list(page);
+    public List<SocialAccount> list(UUID ownerId, PageRequest page) {
+        return accounts.list(ownerId, page);
     }
 
-    public Optional<SocialAccount> findById(UUID id) {
-        return accounts.findById(id);
+    public Optional<SocialAccount> findById(UUID ownerId, UUID id) {
+        return accounts.findById(ownerId, id);
     }
 
-    public boolean delete(UUID id) {
-        Optional<SocialAccount> found = accounts.findById(id);
+    /** For work that starts from a stored account id, such as publishing. */
+    public Optional<SocialAccount> findByIdAcrossOwners(UUID id) {
+        return accounts.findByIdAcrossOwners(id);
+    }
+
+    /**
+     * Disconnects an account of this user. The token is not revoked at the network while another user holds the
+     * same account, because a network may end every token of that account and app together.
+     */
+    public boolean delete(UUID ownerId, UUID id) {
+        Optional<SocialAccount> found = accounts.findById(ownerId, id);
         if (found.isEmpty()) {
             return false;
         }
-        revokeTokens(found.get());
-        return purgeAccount(id);
+        SocialAccount account = found.get();
+        if (!accounts.isConnectedByAnotherOwnerAcrossOwners(ownerId, account.network(), account.externalId())) {
+            revokeTokens(account);
+        }
+        return purgeAccount(ownerId, id);
     }
 
     private void revokeTokens(SocialAccount account) {
@@ -141,17 +154,26 @@ public class AccountService {
     }
 
     @Transactional
-    boolean purgeAccount(UUID id) {
+    boolean purgeAccount(UUID ownerId, UUID id) {
         metricSnapshots.deleteNonManualByAccountAcrossOwners(id);
         youtubeQuota.deleteByAccount(id);
         vault.delete(id);
-        return accounts.deleteById(id);
+        return accounts.deleteById(ownerId, id);
     }
 
     @Transactional
-    public List<AccountHealth> health(PageRequest page) {
+    public List<AccountHealth> health(UUID ownerId, PageRequest page) {
         Instant now = clock.instant();
-        return accounts.list(page).stream()
+        return accounts.list(ownerId, page).stream()
+                .map(account -> assessHealth(account, now))
+                .toList();
+    }
+
+    /** For the instance health group, which must not name anybody's account. */
+    @Transactional
+    public List<AccountHealth> healthAcrossOwners(PageRequest page) {
+        Instant now = clock.instant();
+        return accounts.listAcrossOwners(page).stream()
                 .map(account -> assessHealth(account, now))
                 .toList();
     }

@@ -55,7 +55,8 @@ class OwnerScopingMigrationTest {
 
         flyway(MigrationVersion.LATEST).migrate();
 
-        for (String table : List.of("series", "publication", "media_asset", "manual_task", "metric_snapshot")) {
+        for (String table : List.of("series", "publication", "media_asset", "manual_task", "metric_snapshot",
+                "social_account", "credential", "oauth_pending")) {
             assertEquals(List.of(admin.toString()), query("select distinct owner_user_id::text from " + table), table);
         }
     }
@@ -101,6 +102,36 @@ class OwnerScopingMigrationTest {
     }
 
     @Test
+    void oldCredentialsKeepTheirBindingAndTwoUsersMayConnectTheSameAccount() throws SQLException {
+        insertUser(admin, "owner", "INSTANCE_ADMIN", "now()");
+        insertUser(invited, "guest", "USER", "now()");
+        insertContent();
+        flyway(MigrationVersion.LATEST).migrate();
+
+        assertEquals(List.of("1"), query("select aad_version::text from credential"));
+        insertAccountOf(invited);
+        assertThrows(SQLException.class, () -> insertAccountOf(invited));
+        assertThrows(SQLException.class,
+                () -> execute("update credential set owner_user_id = '" + invited + "'"));
+    }
+
+    @Test
+    void accountsWithoutAnyUserGetAnAdministratorWithoutAPassword() throws SQLException {
+        execute("insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
+                + " values ('" + UUID.randomUUID() + "', 'X', 'ext', '@ext', 'ACTIVE', now(), now())");
+
+        flyway(MigrationVersion.LATEST).migrate();
+
+        assertEquals(query("select id::text from app_user"), query("select owner_user_id::text from social_account"));
+    }
+
+    private void insertAccountOf(UUID owner) throws SQLException {
+        execute("insert into social_account (id, owner_user_id, network, external_id, handle, status, created_at,"
+                + " updated_at) values ('" + UUID.randomUUID() + "', '" + owner
+                + "', 'X', 'ext', '@ext', 'ACTIVE', now(), now())");
+    }
+
+    @Test
     void anEmptyDatabaseStaysEmpty() throws SQLException {
         flyway(MigrationVersion.LATEST).migrate();
 
@@ -120,6 +151,11 @@ class OwnerScopingMigrationTest {
         UUID publication = UUID.randomUUID();
         execute("insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
                 + " values ('" + account + "', 'X', 'ext', '@ext', 'ACTIVE', now(), now())");
+        execute("insert into credential (id, account_id, kind, ciphertext, nonce, key_version, created_at,"
+                + " updated_at) values ('" + UUID.randomUUID() + "', '" + account
+                + "', 'ACCESS_TOKEN', '\\x00', '\\x00', 1, now(), now())");
+        execute("insert into oauth_pending (state, network, pkce_verifier, redirect_uri, created_at, expires_at)"
+                + " values ('" + UUID.randomUUID() + "', 'X', 'verifier', 'http://127.0.0.1/callback', now(), now())");
         execute("insert into series (id, slug, title) values ('" + series + "', 'shared', 'Series')");
         execute("insert into post (id, series_id, ordinal, slug, title) values ('" + post + "', '" + series
                 + "', 1, 'post', 'Post')");

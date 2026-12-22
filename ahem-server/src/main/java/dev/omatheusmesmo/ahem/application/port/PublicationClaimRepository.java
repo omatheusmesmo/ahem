@@ -8,7 +8,7 @@ public interface PublicationClaimRepository {
 
     /**
      * Atomically claims due publications using {@code FOR UPDATE SKIP LOCKED}, returning at most
-     * one publication per account up to {@code limit}.
+     * one publication per account of a network (whoever connected it) up to {@code limit}.
      */
     List<UUID> claimDuePublicationsAcrossOwners(Instant now, boolean includeScheduledWithoutApproval, String workerId,
             Instant leaseUntil, int limit);
@@ -17,5 +17,6 @@ public interface PublicationClaimRepository {
 
     void releaseLease(UUID publicationId);
 
+    /** What was published on the account of the network, counting every user who connected it. */
     long countPublishedOnAccountAcrossOwners(UUID accountId, Instant since);
 }

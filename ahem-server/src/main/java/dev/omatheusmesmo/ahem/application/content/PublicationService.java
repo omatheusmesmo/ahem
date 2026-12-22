@@ -74,7 +74,7 @@ public class PublicationService {
     @Transactional
     public PublicationDetail create(UUID ownerId, UUID postId, UUID accountId, PublicationFormat format, Instant scheduledAt,
             boolean aiGenerated, Boolean madeForKids, List<PublicationItem> items) {
-        validator.requireMatchingAccount(accountId, format);
+        validator.requireMatchingAccount(ownerId, accountId, format);
         validator.requirePostIfPresent(ownerId, postId);
         validator.requireFutureSchedule(scheduledAt);
         validator.validateContent(ownerId, format, items);

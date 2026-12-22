@@ -315,7 +315,7 @@ class WebStepUpTest {
     private Publication scheduled() {
         String slug = "web-step-up-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@step",
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@step",
                 "Step-up", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Step-up series",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));

@@ -82,9 +82,9 @@ class PublicationWebTest {
     void detailShowsXLengthAndLinkedInDocumentTitle() {
         String slug = "ui-detail-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-x-" + slug, "@x",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-x-" + slug, "@x",
                 "X", AccountStatus.ACTIVE, now, now)).id();
-        UUID liAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.LINKEDIN, "ext-li-" + slug,
+        UUID liAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.LINKEDIN, "ext-li-" + slug,
                 "@li", "LinkedIn", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "UI detail",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
@@ -118,7 +118,7 @@ class PublicationWebTest {
     void approveConfirmPageShowsAiDisclosure() {
         String slug = "ui-confirm-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@c",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@c",
                 "Confirm", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Confirm series",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
@@ -141,8 +141,10 @@ class PublicationWebTest {
     void youtubeConfirmPageShowsExactTermsNoticeAndMadeForKidsSetting() {
         String slug = "ui-yt-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID ytAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.YOUTUBE, "ext-" + slug, "@yt",
-                "YouTube", AccountStatus.ACTIVE, now, now)).id();
+        UUID ytAccount = accounts
+                .save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.YOUTUBE, "ext-" + slug, "@yt",
+                        "YouTube", AccountStatus.ACTIVE, now, now))
+                .id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "YT series",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
         Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "YT headline",
@@ -179,7 +181,7 @@ class PublicationWebTest {
     void approveConfirmationChangesStatusAndCalendarBlocksSecondSameDay() {
         String slug = "ui-approve-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@ap",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@ap",
                 "Approve", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Approve series",
                 ZoneId.of("America/Sao_Paulo")));
@@ -210,7 +212,7 @@ class PublicationWebTest {
     void linkedInPostShowsAndEditsTheAltTextOfEachImage() {
         String slug = "ui-li-post-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.LINKEDIN, "ext-" + slug,
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.LINKEDIN, "ext-" + slug,
                 "@li", "LinkedIn", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "UI post",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
@@ -312,7 +314,7 @@ class PublicationWebTest {
     }
 
     private void seedSeriesWithPost(String slug, Instant now) {
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@seed",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@seed",
                 "Seed", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "UI list",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));

@@ -134,7 +134,8 @@ public class LinkedInDocumentPublisher implements PublisherPort {
         if (step.externalRef() != null && step.state() != null) {
             return StepResult.Done.of(step.externalRef(), step.state());
         }
-        SocialAccount account = accounts.findById(context.publication().accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(context.publication().ownerId(), context.publication().accountId())
+                .orElseThrow();
         String version = linkedInConfig.apiVersion();
         String protocol = LinkedInApiResponseHandler.restliProtocolVersion();
         InitializeUploadRequest request = new InitializeUploadRequest(
@@ -187,7 +188,7 @@ public class LinkedInDocumentPublisher implements PublisherPort {
         }
         Publication publication = context.publication();
         PublicationItem item = soleItem(publication);
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         String commentary = LinkedInCommentaryEscaper.escape(item.text());
         String title = Objects.requireNonNullElse(item.title(), "").isBlank() ? "Document" : item.title();
         String version = linkedInConfig.apiVersion();

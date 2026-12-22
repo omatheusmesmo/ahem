@@ -56,7 +56,7 @@ class CalendarWebTest {
     void calendarListsSeededPublication() {
         String slug = "ui-cal-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@cal",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@cal",
                 "Cal", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Calendar seed",
                 ZoneId.of("America/Sao_Paulo")));

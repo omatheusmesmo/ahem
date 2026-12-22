@@ -49,7 +49,7 @@ class YouTubePublishingAuth {
     }
 
     private void refreshOnce(UUID accountId) {
-        OAuthProviderPort provider = providers.require(accounts.findById(accountId).orElseThrow().network());
+        OAuthProviderPort provider = providers.require(accounts.findByIdAcrossOwners(accountId).orElseThrow().network());
         Credential refresh = vault.read(accountId, CredentialKind.REFRESH_TOKEN)
                 .orElseThrow(() -> new IllegalStateException("Missing refresh token for account " + accountId));
         try {

@@ -180,7 +180,7 @@ class YouTubePublisherTest {
         assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.UPLOADS));
         assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.GENERAL));
 
-        AccountHealth health = accountService.health(PageRequest.first(100)).stream()
+        AccountHealth health = accountService.health(Owners.admin(), PageRequest.first(100)).stream()
                 .filter(row -> row.account().id().equals(accountId))
                 .findFirst()
                 .orElseThrow();
@@ -382,12 +382,12 @@ class YouTubePublisherTest {
                 .willReturn(aResponse().withStatus(200)));
 
         UUID deletedId = accountId;
-        assertTrue(accountService.delete(deletedId));
+        assertTrue(accountService.delete(Owners.admin(), deletedId));
         accountId = null;
 
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/revoke"))
                 .withRequestBody(containing("token=" + REFRESH)));
-        assertTrue(accounts.findById(deletedId).isEmpty());
+        assertTrue(accounts.findById(Owners.admin(), deletedId).isEmpty());
         assertTrue(vault.read(deletedId, CredentialKind.ACCESS_TOKEN).isEmpty());
         assertTrue(vault.read(deletedId, CredentialKind.REFRESH_TOKEN).isEmpty());
         assertEquals(0, quota.usageFor(deletedId, today, YouTubeQuotaBucket.UPLOADS));
@@ -513,7 +513,7 @@ class YouTubePublisherTest {
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.YOUTUBE, CHANNEL_ID + "-" + id, "@ahem", "Ahem",
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.YOUTUBE, CHANNEL_ID + "-" + id, "@ahem", "Ahem",
                 AccountStatus.ACTIVE, T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofHours(1)));
         vault.store(id, CredentialKind.REFRESH_TOKEN, Secret.of(REFRESH), null);

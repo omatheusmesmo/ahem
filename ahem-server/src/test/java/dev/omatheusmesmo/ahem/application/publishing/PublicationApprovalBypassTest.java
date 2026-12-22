@@ -94,7 +94,7 @@ class PublicationApprovalBypassTest {
 
     UUID insertAccount(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, network, "ext-" + id, "@test-" + id, "Test Account",
+        accounts.save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@test-" + id, "Test Account",
                 AccountStatus.ACTIVE, T0, T0));
         return id;
     }

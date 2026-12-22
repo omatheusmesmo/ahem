@@ -271,7 +271,7 @@ class ResilienceTest {
 
     private UUID insertAccount(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, network, "ext-" + id, "@res-" + id, "Resilience Account",
+        accounts.save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@res-" + id, "Resilience Account",
                 AccountStatus.ACTIVE, T0, T0));
         return id;
     }

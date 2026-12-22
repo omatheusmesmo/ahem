@@ -71,7 +71,7 @@ public class DashboardService {
         List<ScheduledRow> upcoming = publications.findNextScheduled(ownerId, now, UPCOMING_LIMIT).stream()
                 .map(this::toScheduledRow)
                 .toList();
-        List<AccountRow> attention = listAccountsNeedingAttention();
+        List<AccountRow> attention = listAccountsNeedingAttention(ownerId);
         List<CalendarErrorRow> calendarErrors = listCalendarErrors(ownerId);
         return new DashboardView(counts, upcoming, attention, calendarErrors);
     }
@@ -85,10 +85,10 @@ public class DashboardService {
         return new ScheduledRow(publication.id(), postTitle, publication.network(), when);
     }
 
-    private List<AccountRow> listAccountsNeedingAttention() {
+    private List<AccountRow> listAccountsNeedingAttention(UUID ownerId) {
         List<AccountRow> rows = new ArrayList<>();
         for (AccountStatus status : List.of(AccountStatus.NEEDS_REAUTH, AccountStatus.DISABLED)) {
-            for (SocialAccount account : accounts.listByStatus(status, PageRequest.first(ACCOUNT_LIMIT))) {
+            for (SocialAccount account : accounts.listByStatus(ownerId, status, PageRequest.first(ACCOUNT_LIMIT))) {
                 rows.add(new AccountRow(account.id(), account.network(), account.handle(), account.displayName(), status));
                 if (rows.size() >= ACCOUNT_LIMIT) {
                     return rows;

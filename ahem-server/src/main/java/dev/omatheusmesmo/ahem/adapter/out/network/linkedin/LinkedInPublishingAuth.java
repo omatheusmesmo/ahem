@@ -54,7 +54,7 @@ class LinkedInPublishingAuth {
     }
 
     private void refreshOnce(UUID accountId) {
-        OAuthProviderPort provider = providers.require(accounts.findById(accountId).orElseThrow().network());
+        OAuthProviderPort provider = providers.require(accounts.findByIdAcrossOwners(accountId).orElseThrow().network());
         Optional<Credential> refresh = vault.read(accountId, CredentialKind.REFRESH_TOKEN);
         if (refresh.isEmpty()) {
             accounts.markNeedsReauth(accountId);

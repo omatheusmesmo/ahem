@@ -172,7 +172,7 @@ public class KitImportService {
             Post post = resolvePost(ownerId, series, postDescriptor, plannedDate, now);
             for (KitPublicationDescriptor publicationDescriptor : postDescriptor.publications()) {
                 PublicationFormat format = PublicationFormat.valueOf(publicationDescriptor.format().name());
-                SocialAccount account = resolveAccount(format.network(), accountHandles);
+                SocialAccount account = resolveAccount(ownerId, format.network(), accountHandles);
                 Optional<KitImportLink> existingLink = kitLinks.find(
                         ownerId,
                         series.id(),
@@ -400,8 +400,11 @@ public class KitImportService {
         return Boolean.TRUE.equals(importDefault);
     }
 
-    private SocialAccount resolveAccount(Network network, Map<Network, String> accountHandles) {
-        List<SocialAccount> active = accounts.listActiveByNetwork(network);
+    private SocialAccount resolveAccount(UUID ownerId, Network network, Map<Network, String> accountHandles) {
+        List<SocialAccount> active = accounts.listActiveByNetwork(ownerId, network);
+        if (active.isEmpty()) {
+            throw new DomainException("No active " + network + " account is connected");
+        }
         if (active.size() == 1) {
             return active.getFirst();
         }

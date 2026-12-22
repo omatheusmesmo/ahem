@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public record SocialAccount(
         UUID id,
+        UUID ownerId,
         Network network,
         String externalId,
         String handle,
@@ -17,6 +18,7 @@ public record SocialAccount(
 
     public SocialAccount {
         Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(network, "network");
         Objects.requireNonNull(externalId, "externalId");
         Objects.requireNonNull(handle, "handle");
@@ -27,6 +29,7 @@ public record SocialAccount(
 
     public SocialAccount(
             UUID id,
+            UUID ownerId,
             Network network,
             String externalId,
             String handle,
@@ -34,21 +37,21 @@ public record SocialAccount(
             AccountStatus status,
             Instant createdAt,
             Instant updatedAt) {
-        this(id, network, externalId, handle, displayName, status, createdAt, updatedAt, null);
+        this(id, ownerId, network, externalId, handle, displayName, status, createdAt, updatedAt, null);
     }
 
     public SocialAccount reconnected(String newHandle, String newDisplayName, Instant now) {
-        return new SocialAccount(id, network, externalId, newHandle, newDisplayName, AccountStatus.ACTIVE, createdAt,
+        return new SocialAccount(id, ownerId, network, externalId, newHandle, newDisplayName, AccountStatus.ACTIVE, createdAt,
                 now, grantedScopes);
     }
 
     public SocialAccount withStatus(AccountStatus newStatus, Instant now) {
-        return new SocialAccount(id, network, externalId, handle, displayName, newStatus, createdAt, now,
+        return new SocialAccount(id, ownerId, network, externalId, handle, displayName, newStatus, createdAt, now,
                 grantedScopes);
     }
 
     public SocialAccount withGrantedScopes(String newScopes, Instant now) {
-        return new SocialAccount(id, network, externalId, handle, displayName, status, createdAt, now, newScopes);
+        return new SocialAccount(id, ownerId, network, externalId, handle, displayName, status, createdAt, now, newScopes);
     }
 
     public boolean hasScope(String scope) {

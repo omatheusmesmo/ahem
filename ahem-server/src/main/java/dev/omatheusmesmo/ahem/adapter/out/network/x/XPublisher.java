@@ -224,7 +224,7 @@ public class XPublisher implements PublisherPort {
                 .map(item -> item.position() == itemPosition)
                 .orElse(false);
         if (firstPost) {
-            SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+            SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
             String handle = account.handle().startsWith("@") ? account.handle().substring(1) : account.handle();
             String permalink = "https://x.com/" + handle + "/status/" + tweetId;
             return StepResult.Done.published(tweetId, null, tweetId, permalink);
@@ -234,7 +234,7 @@ public class XPublisher implements PublisherPort {
 
     private Optional<String> lookupExistingTweet(Publication publication, PublicationItem item,
             List<PublicationStep> steps) {
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         String replyTo = replyTarget(steps, item.position());
         return auth.call(publication.accountId(), authorization -> {
             UserTweetsResponse response = publishingApi.listUserTweets(authorization, account.externalId(), 20,

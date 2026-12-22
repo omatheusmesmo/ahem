@@ -1,6 +1,5 @@
 package dev.omatheusmesmo.ahem.adapter.in.health;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -16,8 +15,9 @@ import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import io.smallrye.health.api.HealthGroup;
 
 /**
- * Informational health group listing accounts in {@code NEEDS_REAUTH}, {@code EXPIRED}, or
- * {@code EXPIRING_SOON}. Always reports {@code UP} so it never fails readiness or container probes.
+ * Informational health group counting the accounts in {@code NEEDS_REAUTH}, {@code EXPIRED}, or
+ * {@code EXPIRING_SOON}. The path is anonymous, so it names no account. Always reports {@code UP} so it never
+ * fails readiness or container probes.
  */
 @HealthGroup("accounts")
 @ApplicationScoped
@@ -38,10 +38,9 @@ public class AccountHealthCheck implements HealthCheck {
         int needsReauth = 0;
         int expired = 0;
         int expiringSoon = 0;
-        List<String> flagged = new ArrayList<>();
 
         for (int page = 0; page < MAX_PAGES; page++) {
-            List<AccountHealth> batch = accountService.health(new PageRequest(page, PAGE_SIZE));
+            List<AccountHealth> batch = accountService.healthAcrossOwners(new PageRequest(page, PAGE_SIZE));
             if (batch.isEmpty()) {
                 break;
             }
@@ -57,7 +56,6 @@ public class AccountHealthCheck implements HealthCheck {
                     case HEALTHY -> {
                     }
                 }
-                flagged.add(formatEntry(health));
             }
             if (batch.size() < PAGE_SIZE) {
                 break;
@@ -68,21 +66,7 @@ public class AccountHealthCheck implements HealthCheck {
                 .withData("needsReauthCount", needsReauth)
                 .withData("expiredCount", expired)
                 .withData("expiringSoonCount", expiringSoon)
-                .withData("accounts", String.join(",", flagged))
                 .up();
         return response.build();
-    }
-
-    private static String formatEntry(AccountHealth health) {
-        StringBuilder entry = new StringBuilder();
-        entry.append(health.account().network().name())
-                .append(':')
-                .append(health.account().handle())
-                .append(':')
-                .append(health.healthStatus().name());
-        if (health.reauthRequiredBy() != null) {
-            entry.append('@').append(health.reauthRequiredBy());
-        }
-        return entry.toString();
     }
 }

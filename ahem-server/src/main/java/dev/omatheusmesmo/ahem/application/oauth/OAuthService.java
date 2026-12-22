@@ -5,13 +5,16 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
+import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
@@ -27,6 +30,7 @@ public class OAuthService {
     private final OAuthProviderIndex providers;
     private final OAuthPendingRepository pendingRepository;
     private final AccountService accountService;
+    private final AppUserRepository users;
     private final OAuthConfig config;
     private final Clock clock;
     private final SecureRandom random;
@@ -35,17 +39,24 @@ public class OAuthService {
             OAuthProviderIndex providers,
             OAuthPendingRepository pendingRepository,
             AccountService accountService,
+            AppUserRepository users,
             OAuthConfig config,
             Clock clock) {
         this.providers = providers;
         this.pendingRepository = pendingRepository;
         this.accountService = accountService;
+        this.users = users;
         this.config = config;
         this.clock = clock;
         this.random = new SecureRandom();
     }
 
-    public OAuthAuthorization startConnect(Network network) {
+    /**
+     * Starts a connection for {@code ownerId}. {@code webSession} says that the user is doing it in the web UI, so
+     * the callback has to arrive in a session of the same user.
+     */
+    public OAuthAuthorization startConnect(UUID ownerId, Network network, boolean webSession) {
+        Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(network, "network");
         OAuthProviderPort provider = requireConfiguredProvider(network);
         Instant now = clock.instant();
@@ -54,12 +65,35 @@ public class OAuthService {
         String verifier = Pkce.generateVerifier(random);
         String challenge = Pkce.codeChallenge(verifier);
         URI redirectUri = redirectUri(network);
-        pendingRepository.save(new OAuthPending(state, network, verifier, redirectUri, now, expiresAt));
+        pendingRepository.save(new OAuthPending(state, ownerId, webSession, network, verifier, redirectUri, now,
+                expiresAt));
         URI authorizationUri = provider.authorizationUri(state, challenge, redirectUri);
         return new OAuthAuthorization(authorizationUri, expiresAt);
     }
 
+    /**
+     * Whether the callback of {@code state} may only be finished by a signed-in user: the flow was started in the
+     * web UI, or its owner is not an instance administrator.
+     */
+    public boolean needsSignedInUser(String state) {
+        if (state == null || state.isBlank()) {
+            return false;
+        }
+        return pendingRepository.find(state).map(this::needsSignedInUser).orElse(false);
+    }
+
+    private boolean needsSignedInUser(OAuthPending pending) {
+        return pending.webSession()
+                || !users.findById(pending.ownerId()).map(AppUser::isInstanceAdmin).orElse(false);
+    }
+
+    /**
+     * Finishes a connection. The account goes to the user who started it, never to whoever opens the callback.
+     *
+     * @param signedInUserId the user of the request that opened the callback, or null for an anonymous one
+     */
     public SocialAccount completeCallback(
+            UUID signedInUserId,
             Network network,
             String code,
             String state,
@@ -71,6 +105,7 @@ public class OAuthService {
         }
         OAuthPending pending = pendingRepository.consume(state)
                 .orElseThrow(() -> new OAuthCallbackException("Unknown or already used OAuth state"));
+        requireSameUser(signedInUserId, pending);
         if (pending.network() != network) {
             throw new OAuthCallbackException("OAuth state does not belong to " + NetworkClientSettings.slug(network));
         }
@@ -87,7 +122,20 @@ public class OAuthService {
         OAuthProviderPort provider = requireConfiguredProvider(network);
         OAuthTokens tokens = exchangeCode(provider, network, code, pending);
         OAuthIdentity identity = fetchIdentity(provider, network, tokens);
-        return accountService.upsertConnectedAccount(network, identity, tokens);
+        return accountService.upsertConnectedAccount(pending.ownerId(), network, identity, tokens);
+    }
+
+    private void requireSameUser(UUID signedInUserId, OAuthPending pending) {
+        boolean refused = signedInUserId == null
+                ? needsSignedInUser(pending)
+                : !signedInUserId.equals(pending.ownerId());
+        if (refused) {
+            throw new OAuthCallbackException(
+                    "This connection was started by another user; sign in as that user and start it again");
+        }
+        if (!users.findById(pending.ownerId()).map(AppUser::isActive).orElse(false)) {
+            throw new OAuthCallbackException("The user who started this connection is disabled");
+        }
     }
 
     private OAuthTokens exchangeCode(

@@ -220,8 +220,8 @@ class MediaResourceTest {
             String status) throws SQLException {
         Timestamp now = Timestamp.from(Instant.now());
         try (PreparedStatement account = db.prepareStatement(
-                "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
-                        + " values (?, 'X', ?, ?, 'ACTIVE', ?, ?)")) {
+                "insert into social_account (owner_user_id, id, network, external_id, handle, status, created_at, updated_at)"
+                        + " values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'X', ?, ?, 'ACTIVE', ?, ?)")) {
             account.setObject(1, accountId);
             account.setString(2, "ext-" + accountId);
             account.setString(3, "@media-" + accountId);

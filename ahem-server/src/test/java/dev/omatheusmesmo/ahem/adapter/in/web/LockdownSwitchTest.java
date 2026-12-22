@@ -256,8 +256,10 @@ class LockdownSwitchTest {
     private UUID approvedPublication() {
         Instant now = clock.instant();
         String handle = "lockdown-" + UUID.randomUUID();
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, handle, "@lockdown", "Lockdown",
-                AccountStatus.ACTIVE, now, now)).id();
+        UUID account = accounts
+                .save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, handle, "@lockdown", "Lockdown",
+                        AccountStatus.ACTIVE, now, now))
+                .id();
         Publication draft = Publication.draft(UUID.randomUUID(), Owners.admin(), null, account, PublicationFormat.X_THREAD,
                 false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Lock down body")), now);

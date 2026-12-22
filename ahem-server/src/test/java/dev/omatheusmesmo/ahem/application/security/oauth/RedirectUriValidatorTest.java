@@ -16,7 +16,10 @@ class RedirectUriValidatorTest {
     @ValueSource(strings = {
             "https://app.example.com/oauth/callback",
             "http://127.0.0.1:8765/callback",
-            "http://[::1]:8765/callback"
+            "http://[::1]:8765/callback",
+            "http://localhost:8765/callback",
+            "http://LocalHost:8765/callback",
+            "http://localhost/callback"
     })
     void allowsHttpsAndLoopbackHttpUris(String uri) {
         assertTrue(RedirectUriValidator.isAllowedForRegistration(uri));
@@ -27,7 +30,13 @@ class RedirectUriValidatorTest {
     @ValueSource(strings = {
             "",
             "http://example.com/callback",
-            "http://localhost:8765/callback",
+            "http://localhost.:8765/callback",
+            "http://foo.localhost:8765/callback",
+            "http://localhost.example.com:8765/callback",
+            "http://127.0.0.1.example.com:8765/callback",
+            "http://user@localhost:8765/callback",
+            "http://localhost@example.com/callback",
+            "http://localhost:8765/callback#frag",
             "https://app.example.com/callback#frag",
             "https://user:pass@app.example.com/callback",
             "javascript:alert(1)"
@@ -45,6 +54,19 @@ class RedirectUriValidatorTest {
         assertFalse(RedirectUriValidator.matchesRegistered(registered, "http://127.0.0.1:41234/other"));
         assertFalse(RedirectUriValidator.matchesRegistered(registered, "http://[::1]:41234/callback"));
         assertFalse(RedirectUriValidator.matchesRegistered(registered, "https://127.0.0.1:41234/callback"));
+    }
+
+    @Test
+    void matchesLocalhostOnAnyPortButNeverAcrossLoopbackHosts() {
+        List<String> byName = List.of("http://localhost:8765/callback");
+        List<String> byLiteral = List.of("http://127.0.0.1:8765/callback");
+
+        assertTrue(RedirectUriValidator.matchesRegistered(byName, "http://localhost:41234/callback"));
+        assertFalse(RedirectUriValidator.matchesRegistered(byName, "http://localhost:41234/other"));
+        assertFalse(RedirectUriValidator.matchesRegistered(byName, "http://localhost.:41234/callback"));
+        assertFalse(RedirectUriValidator.matchesRegistered(byName, "http://127.0.0.1:41234/callback"));
+        assertFalse(RedirectUriValidator.matchesRegistered(byName, "http://[::1]:41234/callback"));
+        assertFalse(RedirectUriValidator.matchesRegistered(byLiteral, "http://localhost:41234/callback"));
     }
 
     @Test

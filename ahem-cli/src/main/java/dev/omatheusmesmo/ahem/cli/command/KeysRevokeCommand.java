@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Argument;
 import org.aesh.command.option.Mixin;
+import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
@@ -20,6 +21,9 @@ public class KeysRevokeCommand extends AhemCommand {
     @Argument(description = "API key id")
     String id;
 
+    @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
+    String totp;
+
     @Override
     protected GlobalOptions options() {
         return options;
@@ -28,7 +32,11 @@ public class KeysRevokeCommand extends AhemCommand {
     @Override
     protected void run(Session session) throws CliException {
         UUID keyId = KeysCommand.parseId(id);
-        session.api().callVoid(session.settings(), (api, authorization) -> api.revokeKey(authorization, keyId));
+        StepUp.send(totp, code -> {
+            session.api().callVoid(session.settings(),
+                    (api, authorization) -> api.revokeKey(authorization, code, keyId));
+            return null;
+        });
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("revoked", keyId.toString());
         fields.put("ok", true);

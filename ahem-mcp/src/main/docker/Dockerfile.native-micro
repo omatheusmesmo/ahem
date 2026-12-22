@@ -1,0 +1,24 @@
+####
+# Runs the standalone Ahem MCP server as a native executable on the Quarkus micro runtime image (UBI 10).
+# It expects a native executable that was already built:
+#
+#   ./mvnw package -Dnative -DskipTests -pl ahem-mcp -am
+#   docker build -f ahem-mcp/src/main/docker/Dockerfile.native-micro -t ahem-mcp:dev ahem-mcp
+#
+# The image holds no API key: every MCP client sends its own, and the server forwards it to Ahem.
+# The heap is capped by the default command. Override it by passing another -Xmx as the command.
+###
+FROM quay.io/quarkus/ubi10-quarkus-micro-image:2.0
+WORKDIR /work/
+# Program files belong to root and are read-only: the process, which runs as 1001, cannot rewrite what it executes.
+COPY --chown=root:root --chmod=0555 target/*-runner /work/application
+COPY --chown=root:root --chmod=0444 target/THIRD-PARTY.txt /work/THIRD-PARTY.txt
+COPY --chown=root:root --chmod=0555 src/main/docker/healthcheck.sh /work/healthcheck.sh
+
+EXPOSE 8081
+USER 1001
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=1s --retries=3 CMD ["/work/healthcheck.sh"]
+
+ENTRYPOINT ["./application", "-Dquarkus.http.host=0.0.0.0"]
+CMD ["-Xmx64m"]

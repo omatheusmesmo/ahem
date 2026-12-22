@@ -34,6 +34,9 @@ public class McpProxyClientFilter implements ClientRequestFilter, ClientResponse
     @Override
     @SuppressWarnings("unchecked")
     public void filter(ClientRequestContext request, ClientResponseContext response) {
+        if (response.getHeaders() == null) {
+            return;
+        }
         ProxyRefusal.detect(response.getStatus(), response.getHeaderString(HttpHeaders.CONTENT_TYPE),
                 response.getHeaderString(HttpHeaders.LOCATION), false)
                 .ifPresent(refusal -> {

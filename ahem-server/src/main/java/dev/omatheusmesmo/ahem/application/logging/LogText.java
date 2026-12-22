@@ -1,0 +1,65 @@
+package dev.omatheusmesmo.ahem.application.logging;
+
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * Makes text safe to log.
+ */
+public final class LogText {
+
+    private static final String MASK = "[redacted]";
+
+    private static final List<Redaction> REDACTIONS = List.of(
+            new Redaction("(?i)(/public/media/)[^/?\\s\"]++", "$1" + MASK),
+            new Redaction("\\b(ah(?:m|t|r|mi|code)_)[A-Za-z0-9_-]{8,}+", "$1" + MASK),
+            new Redaction("(?i)\\b(bearer\\s{1,3})[A-Za-z0-9._~+/=-]{16,}+", "$1" + MASK),
+            new Redaction("\\beyJ[A-Za-z0-9_-]{8,}+\\.[A-Za-z0-9_-]++(?:\\.[A-Za-z0-9_-]*+)?", MASK),
+            new Redaction("\\?[^\\s\"'<>=?]{1,100}+=[^\\s\"'<>]*+", "?" + MASK),
+            new Redaction("(://)[^/\\s:@]{1,200}+:[^/\\s@]{1,200}+@", "$1" + MASK + "@"),
+            new Redaction("(?i)((?:password|passwd|secret|access_?token|refresh_?token|id_?token|code_?verifier"
+                    + "|api_?key|signing-key|encryption-key)\"?\\s{0,3}[=:]\\s{0,3}\"?)[^\\s\"'&,;})\\]]++",
+                    "$1" + MASK));
+
+    private LogText() {
+    }
+
+    /**
+     * Replaces control characters and line separators, so that a value cannot start a line of its own.
+     */
+    public static String printable(String value) {
+        StringBuilder clean = new StringBuilder(value.length());
+        value.codePoints().forEach(point -> clean.appendCodePoint(isLineBreaking(point) ? '?' : point));
+        return clean.toString();
+    }
+
+    /**
+     * Masks what looks like a credential: Ahem keys and tokens, bearer values, JSON Web Tokens, public media tokens,
+     * query strings and the values of parameters named like a secret. It is a safety net. Code that logs still leaves
+     * secrets out in the first place.
+     */
+    public static String redact(String value) {
+        String safe = value;
+        for (Redaction redaction : REDACTIONS) {
+            safe = redaction.pattern().matcher(safe).replaceAll(redaction.replacement());
+        }
+        return safe;
+    }
+
+    public static String truncate(String value, int maxLength) {
+        return value.length() <= maxLength ? value : value.substring(0, maxLength) + "...";
+    }
+
+    private static boolean isLineBreaking(int point) {
+        int type = Character.getType(point);
+        return Character.isISOControl(point) || type == Character.LINE_SEPARATOR
+                || type == Character.PARAGRAPH_SEPARATOR || type == Character.FORMAT;
+    }
+
+    private record Redaction(Pattern pattern, String replacement) {
+
+        Redaction(String regex, String replacement) {
+            this(Pattern.compile(regex), replacement);
+        }
+    }
+}

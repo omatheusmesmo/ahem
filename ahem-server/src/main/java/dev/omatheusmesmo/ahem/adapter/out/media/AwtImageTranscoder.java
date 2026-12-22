@@ -24,6 +24,7 @@ import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableExcep
 import dev.omatheusmesmo.ahem.application.media.InstagramImagePolicy;
 import dev.omatheusmesmo.ahem.application.media.MediaConfig;
 import dev.omatheusmesmo.ahem.application.port.ImageTranscoder;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 
 @ApplicationScoped
 public class AwtImageTranscoder implements ImageTranscoder {
@@ -46,14 +47,23 @@ public class AwtImageTranscoder implements ImageTranscoder {
 
     @Override
     public TranscodedImage transcodePngToJpeg(Path png, Path jpeg) throws IOException {
+        return guarded(png, jpeg, InstagramImagePolicy.MAX_WIDTH);
+    }
+
+    @Override
+    public TranscodedImage transcodePngToJpegAtFullSize(Path png, Path jpeg) throws IOException {
+        return guarded(png, jpeg, Integer.MAX_VALUE);
+    }
+
+    private TranscodedImage guarded(Path png, Path jpeg, int subsampleWidth) throws IOException {
         try {
-            return transcode(png, jpeg);
+            return transcode(png, jpeg, subsampleWidth);
         } catch (LinkageError | ServiceConfigurationError failure) {
             throw new ImageTranscodingUnavailableException(failure);
         }
     }
 
-    private TranscodedImage transcode(Path png, Path jpeg) throws IOException {
+    private TranscodedImage transcode(Path png, Path jpeg, int subsampleWidth) throws IOException {
         try (ImageInputStream input = ImageIO.createImageInputStream(png.toFile())) {
             if (input == null) {
                 throw new IOException("PNG input could not be opened");
@@ -65,20 +75,9 @@ public class AwtImageTranscoder implements ImageTranscoder {
             ImageReader reader = readers.next();
             try {
                 reader.setInput(input, true, true);
-                int sourceWidth = reader.getWidth(0);
-                int sourceHeight = reader.getHeight(0);
-                if (sourceWidth <= 0 || sourceHeight <= 0) {
-                    throw new IOException("PNG dimensions are invalid");
-                }
-                int sample = Math.max(1, sourceWidth / InstagramImagePolicy.MAX_WIDTH);
-                var parameters = reader.getDefaultReadParam();
-                if (sample > 1) {
-                    parameters.setSourceSubsampling(sample, sample, 0, 0);
-                }
-                BufferedImage decoded = reader.read(0, parameters);
-                if (decoded == null) {
-                    throw new IOException("PNG image could not be decoded");
-                }
+                BufferedImage decoded = subsampleWidth == Integer.MAX_VALUE
+                        ? decodeOrRefuse(reader)
+                        : decode(reader, subsampleWidth);
                 try {
                     BufferedImage flattened = flatten(decoded);
                     try {
@@ -93,6 +92,32 @@ public class AwtImageTranscoder implements ImageTranscoder {
                 reader.dispose();
             }
         }
+    }
+
+    private static BufferedImage decodeOrRefuse(ImageReader reader) {
+        try {
+            return decode(reader, Integer.MAX_VALUE);
+        } catch (IOException | RuntimeException failure) {
+            throw new DomainException("The PNG image could not be decoded, export it again");
+        }
+    }
+
+    private static BufferedImage decode(ImageReader reader, int subsampleWidth) throws IOException {
+        int sourceWidth = reader.getWidth(0);
+        int sourceHeight = reader.getHeight(0);
+        if (sourceWidth <= 0 || sourceHeight <= 0) {
+            throw new IOException("PNG dimensions are invalid");
+        }
+        int sample = Math.max(1, sourceWidth / subsampleWidth);
+        var parameters = reader.getDefaultReadParam();
+        if (sample > 1) {
+            parameters.setSourceSubsampling(sample, sample, 0, 0);
+        }
+        BufferedImage decoded = reader.read(0, parameters);
+        if (decoded == null) {
+            throw new IOException("PNG image could not be decoded");
+        }
+        return decoded;
     }
 
     private BufferedImage flatten(BufferedImage source) {

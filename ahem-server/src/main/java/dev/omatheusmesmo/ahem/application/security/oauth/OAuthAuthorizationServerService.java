@@ -17,6 +17,7 @@ import dev.omatheusmesmo.ahem.application.port.OAuthAuthorizationCodeRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthClientRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthTokenRepository;
+import dev.omatheusmesmo.ahem.application.retention.RetentionConfig;
 import dev.omatheusmesmo.ahem.domain.OAuthAuthorizationCode;
 import dev.omatheusmesmo.ahem.domain.OAuthClient;
 import dev.omatheusmesmo.ahem.domain.OAuthGrant;
@@ -48,6 +49,7 @@ public class OAuthAuthorizationServerService {
     private final OAuthGrantRevoker revoker;
     private final OAuthConfig oauthConfig;
     private final OAuthServerConfig serverConfig;
+    private final RetentionConfig retentionConfig;
     private final Clock clock;
     private final SecureRandom random;
 
@@ -59,6 +61,7 @@ public class OAuthAuthorizationServerService {
             OAuthGrantRevoker revoker,
             OAuthConfig oauthConfig,
             OAuthServerConfig serverConfig,
+            RetentionConfig retentionConfig,
             Clock clock) {
         this.clients = clients;
         this.codes = codes;
@@ -67,6 +70,7 @@ public class OAuthAuthorizationServerService {
         this.revoker = revoker;
         this.oauthConfig = oauthConfig;
         this.serverConfig = serverConfig;
+        this.retentionConfig = retentionConfig;
         this.clock = clock;
         this.random = new SecureRandom();
     }
@@ -118,6 +122,13 @@ public class OAuthAuthorizationServerService {
                 throw new OAuthProtocolException(400, "invalid_redirect_uri",
                         "Redirect URIs must use HTTPS or RFC 8252 loopback HTTP without fragments");
             }
+        }
+        if (clients.lockAndCountWithoutGrant() >= retentionConfig.maxUnusedClients()) {
+            throw new OAuthProtocolException(429, "temporarily_unavailable",
+                    "This instance already holds the maximum number of registered clients that have no grant."
+                            + " They are removed " + retentionConfig.unusedClientAge().toHours()
+                            + " hours after registration: try again later, or raise"
+                            + " ahem.retention.max-unused-clients (AHEM_RETENTION_MAX_UNUSED_CLIENTS).");
         }
         OAuthClient client = new OAuthClient(OAuthTokenSecret.generateClientId(random), name, redirectUris, method,
                 clock.instant());

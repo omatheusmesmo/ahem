@@ -13,8 +13,9 @@ import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 
 /**
- * Append-only security audit log service. Uses {@code REQUIRES_NEW} so rejected attempts are
- * recorded even when an outer transaction rolls back.
+ * Append-only security audit log service. {@code record} uses {@code REQUIRES_NEW} so rejected
+ * attempts are recorded even when an outer transaction rolls back. Rows are removed only by the
+ * retention cleanup.
  */
 @ApplicationScoped
 public class AuditService {
@@ -36,6 +37,30 @@ public class AuditService {
 
     @Transactional(TxType.REQUIRES_NEW)
     public AuditEvent record(
+            String actor,
+            String actorType,
+            String action,
+            String target,
+            String outcome,
+            String clientAddress) {
+        return append(actor, actorType, action, target, outcome, clientAddress);
+    }
+
+    /**
+     * Records an event that must commit or roll back together with the change it describes.
+     */
+    @Transactional(TxType.MANDATORY)
+    public AuditEvent recordInCurrentTransaction(
+            String actor,
+            String actorType,
+            String action,
+            String target,
+            String outcome,
+            String clientAddress) {
+        return append(actor, actorType, action, target, outcome, clientAddress);
+    }
+
+    private AuditEvent append(
             String actor,
             String actorType,
             String action,

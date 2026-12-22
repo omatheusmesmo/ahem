@@ -13,7 +13,6 @@ import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
-import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
@@ -23,7 +22,7 @@ import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 /**
- * Refreshes expiring OAuth credentials and prunes expired pending authorization states.
+ * Refreshes expiring OAuth credentials.
  */
 @ApplicationScoped
 public class TokenRefreshService {
@@ -34,7 +33,6 @@ public class TokenRefreshService {
     private final SocialAccountRepository accounts;
     private final AccountService accountService;
     private final CredentialVault vault;
-    private final OAuthPendingRepository pendingRepository;
     private final Map<Network, OAuthProviderPort> providers;
     private final OAuthConfig config;
     private final Clock clock;
@@ -43,14 +41,12 @@ public class TokenRefreshService {
             SocialAccountRepository accounts,
             AccountService accountService,
             CredentialVault vault,
-            OAuthPendingRepository pendingRepository,
             OAuthProviderIndex providers,
             OAuthConfig config,
             Clock clock) {
         this.accounts = accounts;
         this.accountService = accountService;
         this.vault = vault;
-        this.pendingRepository = pendingRepository;
         this.providers = providers.all();
         this.config = config;
         this.clock = clock;
@@ -58,8 +54,6 @@ public class TokenRefreshService {
 
     public void refreshExpiringTokens() {
         Instant now = clock.instant();
-        pendingRepository.deleteExpired(now);
-
         int page = 0;
         List<SocialAccount> batch;
         do {

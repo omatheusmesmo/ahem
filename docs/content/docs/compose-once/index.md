@@ -40,6 +40,17 @@ The exit code is `0` on success and `5` when an `ERROR` finding blocked it, incl
 other codes are those of every command: `2` usage, `3` authentication or permission, `4` unreachable,
 `1` anything else.
 
+## MCP
+
+`preview_composition` and `compose_post` of the MCP server take the post as its UUID or as
+`<series>/<post>`, and optionally the whole composition. Without one they use the stored composition.
+
+- `preview_composition` writes nothing.
+- `compose_post` saves the composition and creates or updates drafts. It cannot approve, schedule or
+  publish, whatever `ahem.mcp.allow-approval` says. When a target has an error, the findings come back as
+  a tool error with structured content and nothing is applied, unless `onlyValid` is set. The composition
+  itself stays saved.
+
 ## REST API
 
 ### Save and preview

@@ -38,7 +38,7 @@ PostgreSQL sits on an internal Compose network with no route out, and only `ahem
 
 `deploy/compose.yaml` defines two named volumes:
 
-- `ahem-data` mounted at `/data`: holds content-addressed media under `/data/media` (`ab/cd/<sha256>`), temporary multipart uploads under `/data/media/.uploads`, and optional kit directories under `/data/kits`.
+- `ahem-data` mounted at `/data`: holds content-addressed media under `/data/media` (`<user id>/ab/cd/<sha256>`), temporary multipart uploads under `/data/media/.uploads`, and optional kit directories under `/data/kits`.
 - `ahem-postgres` mounted at `/var/lib/postgresql`: holds the PostgreSQL 18 data directory.
 
 On a single-board computer with small eMMC or SD storage, bind-mount `/data` (or configure Docker's data root) onto an SSD or NVMe drive. Large video uploads and multipart staging files are streamed from disk, so keeping `/data` off slow flash avoids wear and out-of-space failures.
@@ -276,7 +276,7 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `AHEM_MEDIA_ROOT` | `/data/media` | Content-addressed media root directory. |
+| `AHEM_MEDIA_ROOT` | `/data/media` | Content-addressed media root directory, one subdirectory per user. |
 | `AHEM_MEDIA_UPLOADS_DIR` | `/data/media/.uploads` | Temporary multipart and upload staging directory. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | `#RRGGBB` fill color used when flattening transparent PNGs to JPEG for Instagram. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality (0 to 1) for Instagram variants. |

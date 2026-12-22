@@ -64,6 +64,8 @@ The audit log says who approved: look for `PUBLICATION_APPROVED` (one publicatio
 
 ## Upgrading
 
+Media files move from `<media root>/ab/cd/<hash>` to `<media root>/<user id>/ab/cd/<hash>` on the first start. Each file is copied, the copy is checked against its hash, the database is updated and only then is the old file deleted, so a restart in the middle simply continues. The start takes as long as copying the library and needs free space for the largest file. A file that is missing or damaged is left where it is and logged as a warning. Public media links issued before the upgrade stop working. Instagram links live up to 25 hours, so let Instagram publications that are in `PUBLISHING` finish before you upgrade: one whose media Instagram still has to fetch fails and has to be retried.
+
 The content that exists when you upgrade goes to the administrator, including anything that invited users created before content had owners. Going back to an earlier version needs the backup: the older server cannot write to the new tables.
 
 Importing a kit from the server directory (`POST /api/v1/kits/import-path` and the Import page) is for the administrator. Other users upload their media and send the kit descriptor to `POST /api/v1/kits/import`.

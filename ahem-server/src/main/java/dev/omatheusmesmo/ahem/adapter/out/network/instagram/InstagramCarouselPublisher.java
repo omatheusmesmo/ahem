@@ -134,7 +134,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("Instagram carousel slide position is invalid");
         }
         UUID assetId = slides.get(action.slidePosition()).mediaAssetId();
-        String imageUrl = feed.publicImageUrl(assetId, publication.id());
+        String imageUrl = feed.publicImageUrl(publication.ownerId(), assetId, publication.id());
         MediaContainerResponse response = publication.aiGenerated()
                 ? graphApi.createAiCarouselChild(config.apiVersion(), igUserId, imageUrl, true, true,
                         accessToken.reveal())
@@ -148,7 +148,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
         if (slides.size() != 1) {
             return new StepResult.Fatal("An Instagram single-image post must contain exactly one image");
         }
-        String imageUrl = feed.publicImageUrl(slides.getFirst().mediaAssetId(), publication.id());
+        String imageUrl = feed.publicImageUrl(publication.ownerId(), slides.getFirst().mediaAssetId(), publication.id());
         String caption = publication.items().getFirst().text();
         MediaContainerResponse response = publication.aiGenerated()
                 ? graphApi.createAiSingleImage(config.apiVersion(), igUserId, imageUrl, caption, true,

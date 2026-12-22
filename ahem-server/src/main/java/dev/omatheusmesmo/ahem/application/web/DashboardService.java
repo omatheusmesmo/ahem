@@ -61,24 +61,24 @@ public class DashboardService {
     }
 
     @Transactional
-    public DashboardView snapshot() {
+    public DashboardView snapshot(UUID ownerId) {
         Instant now = clock.instant();
-        EnumMap<PublicationStatus, Long> rawCounts = publications.countByStatus();
+        EnumMap<PublicationStatus, Long> rawCounts = publications.countByStatus(ownerId);
         List<StatusCount> counts = new ArrayList<>();
         for (PublicationStatus status : PublicationStatus.values()) {
             counts.add(new StatusCount(status, rawCounts.getOrDefault(status, 0L)));
         }
-        List<ScheduledRow> upcoming = publications.findNextScheduled(now, UPCOMING_LIMIT).stream()
+        List<ScheduledRow> upcoming = publications.findNextScheduled(ownerId, now, UPCOMING_LIMIT).stream()
                 .map(this::toScheduledRow)
                 .toList();
         List<AccountRow> attention = listAccountsNeedingAttention();
-        List<CalendarErrorRow> calendarErrors = listCalendarErrors();
+        List<CalendarErrorRow> calendarErrors = listCalendarErrors(ownerId);
         return new DashboardView(counts, upcoming, attention, calendarErrors);
     }
 
     private ScheduledRow toScheduledRow(Publication publication) {
         String postTitle = Optional.ofNullable(publication.postId())
-                .flatMap(posts::findById)
+                .flatMap(postId -> posts.findById(publication.ownerId(), postId))
                 .map(post -> post.title())
                 .orElse("Publication " + publication.id());
         String when = publication.scheduledAt() == null ? "" : SCHEDULED_FORMAT.format(publication.scheduledAt());
@@ -98,10 +98,10 @@ public class DashboardService {
         return rows;
     }
 
-    private List<CalendarErrorRow> listCalendarErrors() {
+    private List<CalendarErrorRow> listCalendarErrors(UUID ownerId) {
         List<CalendarErrorRow> rows = new ArrayList<>();
-        for (Series series : seriesRepository.list(PageRequest.first(SERIES_SCAN_LIMIT))) {
-            for (CalendarFinding finding : calendarService.validate(series.slug(), null, null)) {
+        for (Series series : seriesRepository.list(ownerId, PageRequest.first(SERIES_SCAN_LIMIT))) {
+            for (CalendarFinding finding : calendarService.validate(ownerId, series.slug(), null, null)) {
                 if (finding.severity() != FindingSeverity.ERROR) {
                     continue;
                 }

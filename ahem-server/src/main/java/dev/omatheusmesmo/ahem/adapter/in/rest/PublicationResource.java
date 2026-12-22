@@ -28,6 +28,7 @@ import jakarta.ws.rs.core.MediaType;
 import org.jboss.resteasy.reactive.RestResponse;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
 import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
@@ -74,12 +75,15 @@ public class PublicationResource {
     private final AuditService audit;
     private final AuditActorResolver actorResolver;
 
+    private final CurrentActor currentActor;
+
     public PublicationResource(
             PublicationService publicationService,
             SecurityIdentity identity,
             StepUpGuard stepUp,
             AuditService audit,
-            AuditActorResolver actorResolver) {
+            AuditActorResolver actorResolver, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.publicationService = publicationService;
         this.identity = identity;
         this.stepUp = stepUp;
@@ -94,7 +98,8 @@ public class PublicationResource {
         PublicationFormat format = parseEnum(PublicationFormat.class, request.format(), "format");
         Instant scheduledAt = request.scheduledAt() == null ? null : request.scheduledAt().toInstant();
         List<PublicationItem> items = toDomainItems(request.items());
-        PublicationDetail detail = publicationService.create(request.postId(), request.accountId(), format,
+        PublicationDetail detail = publicationService.create(currentActor.userId(), request.postId(), request.accountId(),
+                format,
                 scheduledAt, request.effectiveAiGenerated(), request.madeForKids(), items);
         return withEtag(RestResponse.Status.CREATED, detail);
     }
@@ -120,7 +125,7 @@ public class PublicationResource {
 
         Filter filter = new Filter(status, network, accountId,
                 seriesSlug == null || seriesSlug.isBlank() ? null : seriesSlug, from, to);
-        SearchPage page = publicationService.search(filter, cursor, size);
+        SearchPage page = publicationService.search(currentActor.userId(), filter, cursor, size);
         Set<String> roles = identity.getRoles();
         List<PublicationResponse> responses = page.items().stream()
                 .map(pub -> toResponse(pub, List.of(), roles))
@@ -132,7 +137,7 @@ public class PublicationResource {
     @Path("/{id}")
     @RolesAllowed(Roles.READER)
     public RestResponse<PublicationResponse> get(@PathParam("id") UUID id) {
-        PublicationDetail detail = publicationService.getDetail(id);
+        PublicationDetail detail = publicationService.getDetail(currentActor.userId(), id);
         return withEtag(RestResponse.Status.OK, detail);
     }
 
@@ -147,7 +152,8 @@ public class PublicationResource {
         long expectedVersion = parseIfMatch(ifMatch);
         Instant scheduledAt = request.scheduledAt() == null ? null : request.scheduledAt().toInstant();
         List<PublicationItem> items = request.items() == null ? null : toDomainItems(request.items());
-        PublicationDetail detail = publicationService.update(id, expectedVersion, scheduledAt, request.aiGenerated(),
+        PublicationDetail detail = publicationService.update(currentActor.userId(), id, expectedVersion, scheduledAt,
+                request.aiGenerated(),
                 request.madeForKids(), items);
         return withEtag(RestResponse.Status.OK, detail);
     }
@@ -160,7 +166,8 @@ public class PublicationResource {
             @PathParam("id") UUID id,
             @Valid PublicationScheduleRequest request) {
         Instant explicit = request.scheduledAt() == null ? null : request.scheduledAt().toInstant();
-        PublicationDetail detail = publicationService.schedule(id, explicit, request.localDateTime(), request.zone());
+        PublicationDetail detail = publicationService.schedule(currentActor.userId(), id, explicit, request.localDateTime(),
+                request.zone());
         return withEtag(RestResponse.Status.OK, detail);
     }
 
@@ -170,7 +177,7 @@ public class PublicationResource {
     public RestResponse<PublicationResponse> approve(
             @PathParam("id") UUID id,
             @QueryParam("force") @DefaultValue("false") boolean force) {
-        PublicationDetail detail = publicationService.approve(id, force);
+        PublicationDetail detail = publicationService.approve(currentActor.userId(), id, force);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", id.toString(), "SUCCESS",
                 actor.clientAddress());
@@ -185,21 +192,21 @@ public class PublicationResource {
     @Path("/{id}/unapprove")
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<PublicationResponse> unapprove(@PathParam("id") UUID id) {
-        return withEtag(RestResponse.Status.OK, publicationService.unapprove(id));
+        return withEtag(RestResponse.Status.OK, publicationService.unapprove(currentActor.userId(), id));
     }
 
     @POST
     @Path("/{id}/cancel")
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<PublicationResponse> cancel(@PathParam("id") UUID id) {
-        return withEtag(RestResponse.Status.OK, publicationService.cancel(id));
+        return withEtag(RestResponse.Status.OK, publicationService.cancel(currentActor.userId(), id));
     }
 
     @POST
     @Path("/{id}/retry")
     @RolesAllowed(Roles.APPROVER)
     public RestResponse<PublicationResponse> retry(@PathParam("id") UUID id) {
-        PublicationDetail detail = publicationService.retry(id);
+        PublicationDetail detail = publicationService.retry(currentActor.userId(), id);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "PUBLICATION_RETRIED", id.toString(), "SUCCESS",
                 actor.clientAddress());
@@ -210,7 +217,7 @@ public class PublicationResource {
     @Path("/{id}/publish-now")
     @RolesAllowed(Roles.APPROVER)
     public RestResponse<PublicationResponse> publishNow(@PathParam("id") UUID id) {
-        PublicationDetail detail = publicationService.publishNow(id);
+        PublicationDetail detail = publicationService.publishNow(currentActor.userId(), id);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "PUBLICATION_PUBLISH_NOW", id.toString(), "SUCCESS",
                 actor.clientAddress());
@@ -230,7 +237,8 @@ public class PublicationResource {
         Instant from = request.from() == null ? null : request.from().toInstant();
         Instant to = request.to() == null ? null : request.to().toInstant();
         boolean force = Boolean.TRUE.equals(request.force());
-        BulkApproval approval = publicationService.bulkApprove(request.ids(), request.series(), from, to, force);
+        BulkApproval approval = publicationService.bulkApprove(currentActor.userId(), request.ids(), request.series(), from,
+                to, force);
         List<UUID> approved = approval.approved();
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",

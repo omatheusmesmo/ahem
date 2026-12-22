@@ -88,7 +88,7 @@ public class UiPublicationResource {
     @GET
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance detail(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
-        DetailPage page = views.detail(id, currentActor.roleNames());
+        DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
         TemplateInstance rendered = publication
                 .data("active", "publications")
                 .data("flash", blankToNull(flash))
@@ -101,7 +101,7 @@ public class UiPublicationResource {
     @Path("edit")
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance edit(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
-        DetailPage page = views.detail(id, currentActor.roleNames());
+        DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
         if (!page.canEdit()) {
             throw new WebApplicationException(
                     UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited."));
@@ -131,14 +131,14 @@ public class UiPublicationResource {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
-        DetailPage current = views.detail(id, currentActor.roleNames());
+        DetailPage current = views.detail(currentActor.userId(), id, currentActor.roleNames());
         if (!current.canEdit()) {
             return UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited.");
         }
         List<PublicationItem> items = mergeItems(current, form);
         Boolean ai = current.editableAi() ? aiFlagged(aiGenerated) : null;
         Boolean kids = current.youTube() ? parseMadeForKids(madeForKids) : null;
-        publications.update(id, version, null, ai, kids, items);
+        publications.update(currentActor.userId(), id, version, null, ai, kids, items);
         return UiWebFlash.redirect("/ui/publication?id=" + id, "Publication updated.");
     }
 
@@ -149,7 +149,7 @@ public class UiPublicationResource {
             @QueryParam("id") UUID id,
             @QueryParam("action") String action,
             @QueryParam("flash") String flash) {
-        DetailPage page = views.detail(id, currentActor.roleNames());
+        DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
         boolean calendarBlocked = flash != null && !flash.isBlank();
         TemplateInstance rendered = actionConfirm
                 .data("active", "publications")
@@ -186,7 +186,8 @@ public class UiPublicationResource {
             String target = id == null ? null : id.toString();
             switch (action) {
                 case "approve" -> {
-                    boolean due = publications.approvedImmediately(publications.approve(id, forced).publication());
+                    boolean due = publications
+                            .approvedImmediately(publications.approve(currentActor.userId(), id, forced).publication());
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
                             actor.clientAddress());
                     if (due) {
@@ -198,12 +199,12 @@ public class UiPublicationResource {
                     return stop(id, action);
                 }
                 case "retry" -> {
-                    publications.retry(id);
+                    publications.retry(currentActor.userId(), id);
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_RETRIED", target, "SUCCESS",
                             actor.clientAddress());
                 }
                 case "publish_now" -> {
-                    publications.publishNow(id);
+                    publications.publishNow(currentActor.userId(), id);
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_PUBLISH_NOW", target, "SUCCESS",
                             actor.clientAddress());
                 }
@@ -229,9 +230,9 @@ public class UiPublicationResource {
     private Response stop(UUID id, String action) {
         try {
             if ("cancel".equals(action)) {
-                publications.cancel(id);
+                publications.cancel(currentActor.userId(), id);
             } else {
-                publications.unapprove(id);
+                publications.unapprove(currentActor.userId(), id);
             }
         } catch (ConcurrentUpdateException | DomainException refused) {
             return UiWebFlash.redirect("/ui/publication?id=" + id, refused.getMessage());
@@ -251,12 +252,12 @@ public class UiPublicationResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         LocalDateTime slot = LocalDateTime.parse(localDateTime);
-        publications.schedule(id, null, slot, null);
+        publications.schedule(currentActor.userId(), id, null, slot, null);
         return UiWebFlash.redirect("/ui/publication?id=" + id, "Schedule updated.");
     }
 
     private List<PublicationItem> mergeItems(DetailPage current, MultivaluedMap<String, String> form) {
-        var loaded = publications.getDetail(current.id());
+        var loaded = publications.getDetail(currentActor.userId(), current.id());
         List<PublicationItem> items = new ArrayList<>();
         for (PublicationItem item : loaded.publication().items()) {
             String text = submittedValue(form, "text-" + item.position());

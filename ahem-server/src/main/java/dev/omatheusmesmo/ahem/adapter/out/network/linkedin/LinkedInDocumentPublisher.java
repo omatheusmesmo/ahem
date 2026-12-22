@@ -163,7 +163,7 @@ public class LinkedInDocumentPublisher implements PublisherPort {
             return StepResult.Done.of(initStep.externalRef());
         }
         PublicationItem item = soleItem(context.publication());
-        MediaAsset asset = solePdfAsset(item);
+        MediaAsset asset = solePdfAsset(context.publication().ownerId(), item);
         Path mediaFile = mediaStore.resolve(asset.storagePath()).orElseThrow(
                 () -> new IllegalStateException("Media file missing for asset " + asset.id()));
         File uploadFile = copyToUploads(mediaFile, asset);
@@ -230,12 +230,12 @@ public class LinkedInDocumentPublisher implements PublisherPort {
                 .orElseThrow(() -> new IllegalStateException("LinkedIn document post requires one item"));
     }
 
-    private MediaAsset solePdfAsset(PublicationItem item) {
+    private MediaAsset solePdfAsset(UUID ownerId, PublicationItem item) {
         PublicationItemMedia ref = item.media().stream()
                 .sorted(Comparator.comparingInt(PublicationItemMedia::position))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("LinkedIn document post requires one PDF"));
-        return mediaAssets.findById(ref.mediaAssetId())
+        return mediaAssets.findById(ownerId, ref.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + ref.mediaAssetId()));
     }
 

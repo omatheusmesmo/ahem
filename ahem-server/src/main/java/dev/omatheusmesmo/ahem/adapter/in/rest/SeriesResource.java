@@ -18,6 +18,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.api.PostCreateRequest;
 import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
@@ -36,7 +37,10 @@ public class SeriesResource {
     private final SeriesService seriesService;
     private final PostService postService;
 
-    public SeriesResource(SeriesService seriesService, PostService postService) {
+    private final CurrentActor currentActor;
+
+    public SeriesResource(SeriesService seriesService, PostService postService, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.seriesService = seriesService;
         this.postService = postService;
     }
@@ -45,7 +49,7 @@ public class SeriesResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<SeriesResponse> create(@Valid SeriesCreateRequest request) {
-        Series created = seriesService.create(request.slug(), request.title(), request.timezone());
+        Series created = seriesService.create(currentActor.userId(), request.slug(), request.title(), request.timezone());
         return RestResponse.status(RestResponse.Status.CREATED, toResponse(created));
     }
 
@@ -54,7 +58,7 @@ public class SeriesResource {
     public List<SeriesResponse> list(
             @QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
-        return seriesService.list(new PageRequest(page, size)).stream()
+        return seriesService.list(currentActor.userId(), new PageRequest(page, size)).stream()
                 .map(SeriesResource::toResponse)
                 .toList();
     }
@@ -63,7 +67,7 @@ public class SeriesResource {
     @Path("/{slug}")
     @RolesAllowed(Roles.READER)
     public SeriesResponse get(@PathParam("slug") String slug) {
-        return toResponse(seriesService.getBySlug(slug));
+        return toResponse(seriesService.getBySlug(currentActor.userId(), slug));
     }
 
     @POST
@@ -71,7 +75,7 @@ public class SeriesResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<PostResponse> createPost(@PathParam("slug") String slug, @Valid PostCreateRequest request) {
-        Post created = postService.create(slug, request.ordinal(), request.slug(), request.title(),
+        Post created = postService.create(currentActor.userId(), slug, request.ordinal(), request.slug(), request.title(),
                 request.plannedDate());
         return RestResponse.status(RestResponse.Status.CREATED, toResponse(created));
     }
@@ -83,7 +87,7 @@ public class SeriesResource {
             @PathParam("slug") String slug,
             @QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
-        return postService.listBySeries(slug, new PageRequest(page, size)).stream()
+        return postService.listBySeries(currentActor.userId(), slug, new PageRequest(page, size)).stream()
                 .map(SeriesResource::toResponse)
                 .toList();
     }

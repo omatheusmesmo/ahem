@@ -46,6 +46,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -70,7 +71,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
 
     @AfterEach
     void removeSyntheticAssets() {
-        syntheticAssets.forEach(mediaAssets::deleteById);
+        syntheticAssets.forEach(id -> mediaAssets.deleteById(Owners.admin(), id));
         syntheticAssets.clear();
     }
 
@@ -86,7 +87,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
         stubPermalink("image-media", "https://www.instagram.com/p/image-media/");
 
         assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
 
         LoggedRequest create = createRequests().getFirst();
         assertEquals("A red square", formValue(create, "alt_text"));
@@ -102,7 +103,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
         clock.advance(Duration.ofSeconds(5));
         assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals("image-media", published.externalId());
         assertEquals("https://www.instagram.com/p/image-media/", published.permalink());
@@ -124,7 +125,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
 
         assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
 
-        Publication failed = publications.findById(publicationId).orElseThrow();
+        Publication failed = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, failed.status());
         assertTrue(failed.failureReason().contains("Media download has failed"), failed.failureReason());
         assertTrue(failed.failureReason().contains("create a new publication"), failed.failureReason());
@@ -139,7 +140,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
 
         assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
 
-        Publication publication = publications.findById(publicationId).orElseThrow();
+        Publication publication = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, publication.status());
         assertTrue(publication.failureReason().contains("quota"), publication.failureReason());
         assertTrue(createRequests().isEmpty());
@@ -165,7 +166,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
         stubPermalink("retried-media", "https://www.instagram.com/p/retried-media/");
 
         assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
 
         clock.advance(Duration.ofSeconds(60));
         dispatcher.dispatchDue("instagram-image-test");
@@ -174,7 +175,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
         clock.advance(Duration.ofMinutes(10));
         assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals(2, createRequests().size());
     }
@@ -191,7 +192,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
         clock.advance(Duration.ofMinutes(11));
         dispatcher.dispatchDue("instagram-image-test");
 
-        Publication failed = publications.findById(publicationId).orElseThrow();
+        Publication failed = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, failed.status());
         assertTrue(failed.failureReason().contains("The aspect ratio is not supported"), failed.failureReason());
         assertTrue(failed.failureReason().contains("Submit an image with a valid aspect ratio."),
@@ -217,7 +218,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
 
         assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals(2, createRequests().size());
         assertEquals(1, manualTaskCount(publicationId));
@@ -285,14 +286,14 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
         List<PublicationItem> items = List.of(item("Caption", "Alt", image));
 
         DomainException refusal = assertThrows(DomainException.class,
-                () -> validator.validateContent(PublicationFormat.INSTAGRAM_CAROUSEL, items));
+                () -> validator.validateContent(Owners.admin(), PublicationFormat.INSTAGRAM_CAROUSEL, items));
 
         assertTrue(refusal.getMessage().contains("only supported for INSTAGRAM_IMAGE"), refusal.getMessage());
     }
 
     private StepResult resumePublish(String caption) {
         UUID publicationId = createImagePublication(caption, false, uploadImage(13), null);
-        Publication publication = publications.findById(publicationId).orElseThrow()
+        Publication publication = publications.findByIdAcrossOwners(publicationId).orElseThrow()
                 .transitionTo(PublicationStatus.PUBLISHING, T0);
         publications.save(publication);
         PublicationStep create = PublicationStep.pending(UUID.randomUUID(), publicationId, 0,
@@ -332,14 +333,14 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
     private UUID syntheticImage(String contentType, int width, int height, long sizeBytes) {
         UUID id = UUID.randomUUID();
         String sha256 = (id.toString() + UUID.randomUUID()).replace("-", "");
-        mediaAssets.save(new MediaAsset(id, sha256, "synthetic", contentType, sizeBytes, width, height, null,
+        mediaAssets.save(new MediaAsset(id, Owners.admin(), sha256, "synthetic", contentType, sizeBytes, width, height, null,
                 "synthetic/" + sha256, T0));
         syntheticAssets.add(id);
         return id;
     }
 
     private void assertAccepted(String caption, String altText, UUID... assets) {
-        assertDoesNotThrow(() -> validator.validateContent(PublicationFormat.INSTAGRAM_IMAGE,
+        assertDoesNotThrow(() -> validator.validateContent(Owners.admin(), PublicationFormat.INSTAGRAM_IMAGE,
                 List.of(item(caption, altText, assets))));
     }
 
@@ -347,7 +348,7 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
         List<PublicationItem> items = List.of(item(caption, altText, assets));
 
         DomainException refusal = assertThrows(DomainException.class,
-                () -> validator.validateContent(PublicationFormat.INSTAGRAM_IMAGE, items));
+                () -> validator.validateContent(Owners.admin(), PublicationFormat.INSTAGRAM_IMAGE, items));
 
         assertTrue(refusal.getMessage().contains(expected), refusal.getMessage());
     }

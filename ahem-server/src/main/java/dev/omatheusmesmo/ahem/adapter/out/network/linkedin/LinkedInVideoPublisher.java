@@ -163,7 +163,7 @@ public class LinkedInVideoPublisher implements PublisherPort {
             return StepResult.Done.of(step.externalRef(), step.state());
         }
         PublicationItem item = soleItem(context.publication());
-        MediaAsset asset = soleVideoAsset(item);
+        MediaAsset asset = soleVideoAsset(context.publication().ownerId(), item);
         Path mediaFile = mediaStore.resolve(asset.storagePath()).orElseThrow(
                 () -> new IllegalStateException("Media file missing for asset " + asset.id()));
         SocialAccount account = accounts.findById(context.publication().accountId()).orElseThrow();
@@ -204,7 +204,7 @@ public class LinkedInVideoPublisher implements PublisherPort {
             return new StepResult.Fatal("Upload part index out of range: " + partIndex.getAsInt());
         }
         LinkedInVideoSession.UploadInstruction instruction = session.instructions().get(partIndex.getAsInt());
-        MediaAsset asset = mediaAssets.findById(session.mediaAssetId())
+        MediaAsset asset = mediaAssets.findById(context.publication().ownerId(), session.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + session.mediaAssetId()));
         Path mediaFile = mediaStore.resolve(asset.storagePath()).orElseThrow(
                 () -> new IllegalStateException("Media file missing for asset " + asset.id()));
@@ -391,12 +391,12 @@ public class LinkedInVideoPublisher implements PublisherPort {
                 .orElseThrow(() -> new IllegalStateException("LinkedIn video post requires one item"));
     }
 
-    private MediaAsset soleVideoAsset(PublicationItem item) {
+    private MediaAsset soleVideoAsset(UUID ownerId, PublicationItem item) {
         PublicationItemMedia ref = item.media().stream()
                 .sorted(Comparator.comparingInt(PublicationItemMedia::position))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("LinkedIn video post requires one video"));
-        return mediaAssets.findById(ref.mediaAssetId())
+        return mediaAssets.findById(ownerId, ref.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + ref.mediaAssetId()));
     }
 }

@@ -27,21 +27,21 @@ public class SeriesService {
     }
 
     @Transactional
-    public Series create(String slug, String title, String rawTimezone) {
-        if (seriesRepository.findBySlug(slug).isPresent()) {
+    public Series create(UUID ownerId, String slug, String title, String rawTimezone) {
+        if (seriesRepository.findBySlug(ownerId, slug).isPresent()) {
             throw new DuplicateResourceException("Series already exists: " + slug);
         }
         ZoneId zone = parseZone(rawTimezone != null && !rawTimezone.isBlank() ? rawTimezone : DEFAULT_TIMEZONE);
-        Series created = new Series(UUID.randomUUID(), slug, title, zone);
+        Series created = new Series(UUID.randomUUID(), ownerId, slug, title, zone);
         return seriesRepository.save(created);
     }
 
-    public List<Series> list(PageRequest page) {
-        return seriesRepository.list(page);
+    public List<Series> list(UUID ownerId, PageRequest page) {
+        return seriesRepository.list(ownerId, page);
     }
 
-    public Series getBySlug(String slug) {
-        return seriesRepository.findBySlug(slug)
+    public Series getBySlug(UUID ownerId, String slug) {
+        return seriesRepository.findBySlug(ownerId, slug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + slug));
     }
 

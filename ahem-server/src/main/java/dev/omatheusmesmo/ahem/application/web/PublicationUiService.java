@@ -70,7 +70,7 @@ public class PublicationUiService {
     }
 
     @Transactional
-    public ListPage list(
+    public ListPage list(UUID ownerId,
             PublicationStatus status,
             Network network,
             String seriesSlug,
@@ -79,7 +79,7 @@ public class PublicationUiService {
             Set<String> roles) {
         Cursor cursor = parseCursor(cursorCreatedAt, cursorId);
         Filter filter = new Filter(status, network, null, blankToNull(seriesSlug), null, null);
-        SearchPage page = publications.search(filter, cursor, DEFAULT_PAGE_SIZE);
+        SearchPage page = publications.search(ownerId, filter, cursor, DEFAULT_PAGE_SIZE);
         List<Row> rows = page.items().stream().map(this::toRow).toList();
         String nextCreatedAt = page.nextCursor() == null ? null : page.nextCursor().createdAt().toString();
         String nextId = page.nextCursor() == null ? null : page.nextCursor().id().toString();
@@ -88,12 +88,13 @@ public class PublicationUiService {
     }
 
     @Transactional
-    public DetailPage detail(UUID id, Set<String> roles) {
-        PublicationDetail loaded = publications.getDetail(id);
+    public DetailPage detail(UUID ownerId, UUID id, Set<String> roles) {
+        PublicationDetail loaded = publications.getDetail(ownerId, id);
         Publication publication = loaded.publication();
         Context context = contextFor(publication);
         List<String> actions = AllowedActions.forCaller(publication.status(), roles);
-        List<ItemRow> items = publication.items().stream().map(item -> toItemRow(publication.format(), item)).toList();
+        List<ItemRow> items = publication.items().stream()
+                .map(item -> toItemRow(publication.ownerId(), publication.format(), item)).toList();
         List<StepRow> steps = loaded.steps().stream().map(PublicationUiService::toStep).toList();
         boolean editableAi = publication.status() == PublicationStatus.DRAFT
                 || publication.status() == PublicationStatus.SCHEDULED;
@@ -143,8 +144,8 @@ public class PublicationUiService {
     }
 
     @Transactional
-    public List<BulkRow> bulkRows(List<UUID> ids) {
-        return publicationRepository.findByIds(ids).stream().map(this::toBulkRow).toList();
+    public List<BulkRow> bulkRows(UUID ownerId, List<UUID> ids) {
+        return publicationRepository.findByIds(ownerId, ids).stream().map(this::toBulkRow).toList();
     }
 
     private BulkRow toBulkRow(Publication publication) {
@@ -168,20 +169,20 @@ public class PublicationUiService {
                 formatInstant(publication.scheduledAt(), context.zone()));
     }
 
-    private ItemRow toItemRow(PublicationFormat format, PublicationItem item) {
+    private ItemRow toItemRow(UUID ownerId, PublicationFormat format, PublicationItem item) {
         Integer xLength = format == PublicationFormat.X_THREAD ? XTextLength.length(item.text()) : null;
         Integer xMax = format == PublicationFormat.X_THREAD ? XTextLength.MAX_LENGTH : null;
         boolean single = item.media().size() == 1;
         List<MediaRow> media = item.media().stream()
-                .map(attachment -> toMedia(attachment, single ? item.altText() : null))
+                .map(attachment -> toMedia(ownerId, attachment, single ? item.altText() : null))
                 .toList();
         return new ItemRow(item.position(), item.title(), item.text(), item.altText(), xLength, xMax, media);
     }
 
-    private MediaRow toMedia(PublicationItemMedia attachment, String itemAltText) {
+    private MediaRow toMedia(UUID ownerId, PublicationItemMedia attachment, String itemAltText) {
         String editAltText = attachment.altText() != null ? attachment.altText() : itemAltText;
         String url = "/ui/media/" + attachment.mediaAssetId() + "/content";
-        return media.findById(attachment.mediaAssetId())
+        return media.findById(ownerId, attachment.mediaAssetId())
                 .map(asset -> mediaRow(attachment, editAltText, url, asset))
                 .orElseGet(() -> new MediaRow(
                         attachment.mediaAssetId(),
@@ -230,10 +231,10 @@ public class PublicationUiService {
         String seriesSlug = "";
         ZoneId zone = ZoneId.of(Series.DEFAULT_TIMEZONE);
         if (publication.postId() != null) {
-            Optional<Post> post = posts.findById(publication.postId());
+            Optional<Post> post = posts.findById(publication.ownerId(), publication.postId());
             if (post.isPresent()) {
                 postTitle = post.get().title();
-                Optional<Series> series = seriesRepository.findById(post.get().seriesId());
+                Optional<Series> series = seriesRepository.findById(publication.ownerId(), post.get().seriesId());
                 if (series.isPresent()) {
                     seriesSlug = series.get().slug();
                     zone = series.get().timezone();

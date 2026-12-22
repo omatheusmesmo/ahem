@@ -203,7 +203,7 @@ class SeriesAgendaResourceTest {
 
     private static void insertSeries(Connection db, UUID id, String slug, String title, String tz) throws Exception {
         try (PreparedStatement stmt = db.prepareStatement(
-                "insert into series (id, slug, title, timezone) values (?, ?, ?, ?)")) {
+                "insert into series (owner_user_id, id, slug, title, timezone) values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?)")) {
             stmt.setObject(1, id);
             stmt.setString(2, slug);
             stmt.setString(3, title);
@@ -243,11 +243,12 @@ class SeriesAgendaResourceTest {
 
     private static void insertPublication(Connection db, UUID id, UUID postId, UUID accountId, String network,
             String format, String status, Instant scheduledAt, String permalink, Instant now) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into publication (id, post_id, account_id, network, format, status, scheduled_at,
-                    published_at, permalink, ai_generated, version, created_at, updated_at)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, false, 0, ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into publication (owner_user_id, id, post_id, account_id, network, format, status, scheduled_at,
+                            published_at, permalink, ai_generated, version, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, false, 0, ?, ?)
+                        """)) {
             stmt.setObject(1, id);
             stmt.setObject(2, postId);
             stmt.setObject(3, accountId);
@@ -265,10 +266,11 @@ class SeriesAgendaResourceTest {
 
     private static void insertTask(Connection db, UUID id, UUID publicationId, String kind, String title,
             String instructions, String link, String status, Instant createdAt, Instant completedAt) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into manual_task (id, publication_id, kind, title, instructions, link, status, created_at, completed_at)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into manual_task (owner_user_id, id, publication_id, kind, title, instructions, link, status, created_at, completed_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """)) {
             stmt.setObject(1, id);
             stmt.setObject(2, publicationId);
             stmt.setString(3, kind);

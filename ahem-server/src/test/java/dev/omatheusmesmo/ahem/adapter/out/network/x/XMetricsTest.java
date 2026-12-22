@@ -46,6 +46,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -290,7 +291,7 @@ class XMetricsTest {
         UUID pubId = UUID.randomUUID();
         List<PublicationItem> items = List.of(
                 new PublicationItem(UUID.randomUUID(), 0, null, "Thread lead"));
-        Publication pub = Publication.draft(pubId, null, accountId, PublicationFormat.X_THREAD, false, items,
+        Publication pub = Publication.draft(pubId, Owners.admin(), null, accountId, PublicationFormat.X_THREAD, false, items,
                 publishedAt.minusSeconds(60))
                 .scheduledFor(publishedAt, publishedAt.minusSeconds(60))
                 .transitionTo(PublicationStatus.SCHEDULED, publishedAt.minusSeconds(30))

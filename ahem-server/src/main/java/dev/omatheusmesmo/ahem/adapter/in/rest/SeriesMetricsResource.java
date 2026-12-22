@@ -11,6 +11,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsCsv;
@@ -22,7 +23,10 @@ public class SeriesMetricsResource {
 
     private final MetricsService metricsService;
 
-    public SeriesMetricsResource(MetricsService metricsService) {
+    private final CurrentActor currentActor;
+
+    public SeriesMetricsResource(MetricsService metricsService, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.metricsService = metricsService;
     }
 
@@ -31,7 +35,7 @@ public class SeriesMetricsResource {
     @Produces(MediaType.APPLICATION_JSON)
     @RolesAllowed(Roles.READER)
     public RestResponse<SeriesMetricsResponse> metrics(@PathParam("slug") String slug) {
-        return RestResponse.ok(metricsService.seriesMetrics(slug));
+        return RestResponse.ok(metricsService.seriesMetrics(currentActor.userId(), slug));
     }
 
     @GET
@@ -39,7 +43,7 @@ public class SeriesMetricsResource {
     @Produces("text/csv;charset=UTF-8")
     @RolesAllowed(Roles.READER)
     public RestResponse<String> csv(@PathParam("slug") String slug) {
-        String body = metricsService.seriesMetricsCsv(slug);
+        String body = metricsService.seriesMetricsCsv(currentActor.userId(), slug);
         return RestResponse.ResponseBuilder.ok(body)
                 .header("Content-Disposition", "attachment; filename=\"" + slug + "-metrics.csv\"")
                 .header("X-Ahem-Derived-Metrics", MetricsCsv.DERIVED_METRICS_DISCLOSURE)
@@ -53,6 +57,6 @@ public class SeriesMetricsResource {
     public RestResponse<MetricsComparisonResponse> compare(
             @PathParam("slug") String slug,
             @QueryParam("by") @DefaultValue("linkedin_format") String by) {
-        return RestResponse.ok(metricsService.compare(slug, by));
+        return RestResponse.ok(metricsService.compare(currentActor.userId(), slug, by));
     }
 }

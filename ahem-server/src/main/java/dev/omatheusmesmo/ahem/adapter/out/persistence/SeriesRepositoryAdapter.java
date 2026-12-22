@@ -30,6 +30,9 @@ class SeriesRepositoryAdapter implements SeriesRepository {
         if (entity == null) {
             entity = new SeriesEntity();
             entity.id = series.id();
+            entity.ownerUserId = series.ownerId();
+        } else if (!entity.ownerUserId.equals(series.ownerId())) {
+            throw new IllegalStateException("Series " + series.id() + " belongs to another user");
         }
         entity.slug = series.slug();
         entity.title = series.title();
@@ -40,24 +43,26 @@ class SeriesRepositoryAdapter implements SeriesRepository {
 
     @Override
     @Transactional
-    public Optional<Series> findById(UUID id) {
-        return seriesRepository.findByIdOptional(id).map(SeriesRepositoryAdapter::toDomain);
+    public Optional<Series> findById(UUID ownerId, UUID id) {
+        return seriesRepository.find("id = ?1 and ownerUserId = ?2", id, ownerId).firstResultOptional()
+                .map(SeriesRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional
-    public Optional<Series> findBySlug(String slug) {
-        return seriesRepository.find("slug", slug).firstResultOptional().map(SeriesRepositoryAdapter::toDomain);
+    public Optional<Series> findBySlug(UUID ownerId, String slug) {
+        return seriesRepository.find("ownerUserId = ?1 and slug = ?2", ownerId, slug).firstResultOptional()
+                .map(SeriesRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional
-    public List<Series> list(PageRequest page) {
-        return seriesRepository.findAll(Sort.by("slug")).page(Page.of(page.page(), page.size())).stream()
+    public List<Series> list(UUID ownerId, PageRequest page) {
+        return seriesRepository.find("ownerUserId", Sort.by("slug"), ownerId).page(Page.of(page.page(), page.size())).stream()
                 .map(SeriesRepositoryAdapter::toDomain).toList();
     }
 
     private static Series toDomain(SeriesEntity entity) {
-        return new Series(entity.id, entity.slug, entity.title, ZoneId.of(entity.timezone));
+        return new Series(entity.id, entity.ownerUserId, entity.slug, entity.title, ZoneId.of(entity.timezone));
     }
 }

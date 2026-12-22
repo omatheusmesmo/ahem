@@ -63,6 +63,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -136,7 +137,7 @@ class LinkedInPostPublisherTest {
     void tearDown() {
         clock.reset();
         resilience.resetCircuitBreaker(Network.LINKEDIN);
-        syntheticAssets.forEach(mediaAssets::deleteById);
+        syntheticAssets.forEach(id -> mediaAssets.deleteById(Owners.admin(), id));
         syntheticAssets.clear();
         deleteAccountData(accountId);
     }
@@ -216,7 +217,7 @@ class LinkedInPostPublisherTest {
         Publication published = publication(pubId);
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals(List.of("upload-image:0", "upload-image:1", "upload-image:2", "create-post"),
-                steps.findByPublication(pubId).stream().map(PublicationStep::action).toList());
+                steps.findByPublication(Owners.admin(), pubId).stream().map(PublicationStep::action).toList());
         wiremock.verify(3, putRequestedFor(urlPathMatching("/upload/img-.*")));
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/rest/posts"))
                 .withRequestBody(matchingJsonPath("$.content.multiImage.images[0].id", equalTo(imageUrn("img-1"))))
@@ -389,12 +390,12 @@ class LinkedInPostPublisherTest {
         assertRefused("set altText on each media",
                 item("Text", "Alt", List.of(media(image, 0, null), media(image, 1, null))));
         assertRefused("set altText on each media", item("Text", "Alt", List.of(media(image, 0, "Alt"))));
-        DomainException twoItems = assertThrows(DomainException.class, () -> validator.validateContent(
+        DomainException twoItems = assertThrows(DomainException.class, () -> validator.validateContent(Owners.admin(),
                 PublicationFormat.LINKEDIN_POST,
                 List.of(item("One", null, List.of()),
                         new PublicationItem(UUID.randomUUID(), 1, null, "Two"))));
         assertTrue(twoItems.getMessage().contains("exactly one item"), twoItems.getMessage());
-        DomainException otherFormat = assertThrows(DomainException.class, () -> validator.validateContent(
+        DomainException otherFormat = assertThrows(DomainException.class, () -> validator.validateContent(Owners.admin(),
                 PublicationFormat.INSTAGRAM_IMAGE,
                 List.of(item("Caption", null, List.of(media(image, 0, "Alt"))))));
         assertTrue(otherFormat.getMessage().contains("only supported for LINKEDIN_POST"),
@@ -402,7 +403,7 @@ class LinkedInPostPublisherTest {
     }
 
     private void validate(PublicationItem item) {
-        validator.validateContent(PublicationFormat.LINKEDIN_POST, List.of(item));
+        validator.validateContent(Owners.admin(), PublicationFormat.LINKEDIN_POST, List.of(item));
     }
 
     private void assertRefused(String expected, PublicationItem item) {
@@ -421,7 +422,7 @@ class LinkedInPostPublisherTest {
     private UUID synthetic(String contentType, int width, int height, long sizeBytes) {
         UUID id = UUID.randomUUID();
         String sha256 = (id.toString() + UUID.randomUUID()).replace("-", "");
-        mediaAssets.save(new MediaAsset(id, sha256, "synthetic", contentType, sizeBytes, width, height, null,
+        mediaAssets.save(new MediaAsset(id, Owners.admin(), sha256, "synthetic", contentType, sizeBytes, width, height, null,
                 "synthetic/" + sha256, T0));
         syntheticAssets.add(id);
         return id;
@@ -432,13 +433,13 @@ class LinkedInPostPublisherTest {
     }
 
     private UUID upload(byte[] bytes) {
-        return mediaService.upload(new ByteArrayInputStream(bytes), "post.png").asset().id();
+        return mediaService.upload(Owners.admin(), new ByteArrayInputStream(bytes), "post.png").asset().id();
     }
 
     private UUID insertPost(String text, String altText, List<PublicationItemMedia> media) {
         UUID pubId = UUID.randomUUID();
         Publication approved = Publication
-                .draft(pubId, null, accountId, PublicationFormat.LINKEDIN_POST, false,
+                .draft(pubId, Owners.admin(), null, accountId, PublicationFormat.LINKEDIN_POST, false,
                         List.of(item(text, altText, media)), T0)
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)
@@ -453,11 +454,11 @@ class LinkedInPostPublisherTest {
     }
 
     private Publication publication(UUID pubId) {
-        return publications.findById(pubId).orElseThrow();
+        return publications.findByIdAcrossOwners(pubId).orElseThrow();
     }
 
     private PublicationStep step(UUID pubId, String action) {
-        return steps.findByPublication(pubId).stream()
+        return steps.findByPublication(Owners.admin(), pubId).stream()
                 .filter(step -> action.equals(step.action()))
                 .findFirst()
                 .orElseThrow();

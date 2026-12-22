@@ -52,6 +52,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -203,7 +204,7 @@ class PublishingGracePeriodTest {
 
         assertEquals(1, dueAlerts(id));
         clock.advance(Duration.ofSeconds(30));
-        assertFalse(claims.claimDuePublications(clock.instant(), false, WORKER, clock.instant(), 100).contains(id));
+        assertFalse(claims.claimDuePublicationsAcrossOwners(clock.instant(), false, WORKER, clock.instant(), 100).contains(id));
         clock.advance(JUST_INSIDE.minusSeconds(30));
         assertNotSent();
         clock.advance(Duration.ofSeconds(1));
@@ -285,7 +286,7 @@ class PublishingGracePeriodTest {
     void aCancellationReadBeforeTheRunCannotOverwriteIt() {
         UUID id = save(scheduled(T0.plusSeconds(3600)));
         act(id, "publish-now");
-        Publication readBeforeTheRun = publications.findById(id).orElseThrow();
+        Publication readBeforeTheRun = publications.findById(Owners.admin(), id).orElseThrow();
         clock.advance(GRACE);
         assertSent(id);
 
@@ -301,11 +302,11 @@ class PublishingGracePeriodTest {
         act(id, "publish-now");
         clock.advance(Duration.ofSeconds(30));
 
-        String window = views.detail(id, Set.of("approver")).cancelWindow();
+        String window = views.detail(Owners.admin(), id, Set.of("approver")).cancelWindow();
         assertEquals("Goes out in 1 min 30 s, at 07:02:00 (America/Sao_Paulo).", window);
 
         clock.advance(GRACE);
-        assertNull(views.detail(id, Set.of("approver")).cancelWindow());
+        assertNull(views.detail(Owners.admin(), id, Set.of("approver")).cancelWindow());
     }
 
     private void act(UUID id, String operation) {
@@ -315,7 +316,7 @@ class PublishingGracePeriodTest {
     }
 
     private void claim(UUID id, Instant now) {
-        assertTrue(claims.claimDuePublications(now, false, WORKER, now.plusSeconds(600), 100).contains(id));
+        assertTrue(claims.claimDuePublicationsAcrossOwners(now, false, WORKER, now.plusSeconds(600), 100).contains(id));
     }
 
     private void assertNotSent() {
@@ -339,7 +340,7 @@ class PublishingGracePeriodTest {
     }
 
     private Publication scheduled(Instant slot) {
-        return Publication.draft(UUID.randomUUID(), null, accountId, PublicationFormat.X_THREAD, false,
+        return Publication.draft(UUID.randomUUID(), Owners.admin(), null, accountId, PublicationFormat.X_THREAD, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Grace period")), T0)
                 .scheduledFor(slot, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0);
@@ -350,7 +351,7 @@ class PublishingGracePeriodTest {
     }
 
     private PublicationStatus status(UUID id) {
-        return publications.findById(id).orElseThrow().status();
+        return publications.findById(Owners.admin(), id).orElseThrow().status();
     }
 
     private Object lockedBy(UUID id) {

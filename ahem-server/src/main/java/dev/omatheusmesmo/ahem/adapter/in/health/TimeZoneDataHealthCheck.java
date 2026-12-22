@@ -33,7 +33,7 @@ public class TimeZoneDataHealthCheck implements HealthCheck {
         HealthCheckResponseBuilder response = HealthCheckResponse.named(NAME).withData("zone",
                 Series.DEFAULT_TIMEZONE);
         try {
-            Series series = new Series(new UUID(0, 0), "health", "health", ZoneId.of(Series.DEFAULT_TIMEZONE));
+            Series series = new Series(new UUID(0, 0), new UUID(0, 0), "health", "health", ZoneId.of(Series.DEFAULT_TIMEZONE));
             Instant converted = series.instantAt(KNOWN_SLOT);
             return response.withData("slot", KNOWN_SLOT.toString()).withData("instant", converted.toString())
                     .status(KNOWN_INSTANT.equals(converted)).build();

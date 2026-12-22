@@ -27,20 +27,21 @@ public class PostService {
     }
 
     @Transactional
-    public Post create(String seriesSlug, int ordinal, String slug, String title, LocalDate plannedDate) {
-        Series series = seriesRepository.findBySlug(seriesSlug)
+    public Post create(UUID ownerId, String seriesSlug, int ordinal, String slug, String title, LocalDate plannedDate) {
+        Series series = seriesRepository.findBySlug(ownerId, seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
-        if (postRepository.findBySeriesAndOrdinal(series.id(), ordinal).isPresent()) {
+        if (postRepository.findBySeriesAndOrdinal(ownerId, series.id(), ordinal).isPresent()) {
             throw new DuplicateResourceException(
                     "Post ordinal " + ordinal + " already exists in series " + seriesSlug);
         }
         Post post = new Post(UUID.randomUUID(), series.id(), ordinal, slug, title, plannedDate);
-        return postRepository.save(post);
+        series.requireOwnedBy(ownerId);
+        return postRepository.save(ownerId, post);
     }
 
-    public List<Post> listBySeries(String seriesSlug, PageRequest page) {
-        Series series = seriesRepository.findBySlug(seriesSlug)
+    public List<Post> listBySeries(UUID ownerId, String seriesSlug, PageRequest page) {
+        Series series = seriesRepository.findBySlug(ownerId, seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
-        return postRepository.findBySeries(series.id(), page);
+        return postRepository.findBySeries(ownerId, series.id(), page);
     }
 }

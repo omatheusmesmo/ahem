@@ -83,7 +83,7 @@ public class MetricsCollectionJob {
         int saved = 0;
         for (int checkpointHours : checkpointsHours()) {
             Instant cutoff = now.minus(Duration.ofHours(checkpointHours));
-            List<Publication> due = publications.findPublishedDueForCheckpoint(
+            List<Publication> due = publications.findPublishedDueForCheckpointAcrossOwners(
                     checkpointHours, cutoff, config.batchSize());
             for (Publication publication : due) {
                 RetryKey key = new RetryKey(publication.id(), checkpointHours);
@@ -107,7 +107,7 @@ public class MetricsCollectionJob {
         CollectOutcome outcome = invokePort(publication);
         return switch (outcome) {
             case CollectOutcome.Saved saved -> {
-                MetricSnapshot stored = snapshots.save(new MetricSnapshot(
+                MetricSnapshot stored = snapshots.save(publication.ownerId(), new MetricSnapshot(
                         UUID.randomUUID(),
                         publication.id(),
                         now,
@@ -145,7 +145,7 @@ public class MetricsCollectionJob {
         CollectOutcome outcome = invokePort(publication);
         return switch (outcome) {
             case CollectOutcome.Saved saved -> {
-                snapshots.save(new MetricSnapshot(
+                snapshots.save(publication.ownerId(), new MetricSnapshot(
                         UUID.randomUUID(),
                         publication.id(),
                         now,
@@ -223,16 +223,16 @@ public class MetricsCollectionJob {
             return;
         }
         if (source == MetricSource.API) {
-            manualTasks.closeOpenLinkedInMetrics(publication.id());
+            manualTasks.closeOpenLinkedInMetrics(publication.ownerId(), publication.id());
             return;
         }
-        if (source == MetricSource.UNAVAILABLE && openOnUnavailable && !hasManualSnapshot(publication.id())) {
-            manualTasks.openLinkedInMetrics(publication.id(), publication.permalink());
+        if (source == MetricSource.UNAVAILABLE && openOnUnavailable && !hasManualSnapshot(publication)) {
+            manualTasks.openLinkedInMetrics(publication.ownerId(), publication.id(), publication.permalink());
         }
     }
 
-    private boolean hasManualSnapshot(UUID publicationId) {
-        return snapshots.findByPublication(publicationId).stream()
+    private boolean hasManualSnapshot(Publication publication) {
+        return snapshots.findByPublication(publication.ownerId(), publication.id()).stream()
                 .anyMatch(snapshot -> snapshot.source() == MetricSource.MANUAL);
     }
 

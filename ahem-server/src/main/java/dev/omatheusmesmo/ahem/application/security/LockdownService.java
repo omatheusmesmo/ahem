@@ -131,7 +131,7 @@ public class LockdownService {
         }
         Instant now = clock.instant();
         lockdowns.save(current.lifted(now, actor));
-        int held = publications.holdDue(now, HELD_REASON);
+        int held = publications.holdDueAcrossOwners(now, HELD_REASON);
         audit.recordInCurrentTransaction(actor, "web", LIFTED, TARGET + " (publications held: " + held + ")",
                 "SUCCESS", clientAddress);
         return held;

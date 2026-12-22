@@ -19,6 +19,7 @@ import java.util.UUID;
  */
 public record Publication(
         UUID id,
+        UUID ownerId,
         UUID postId,
         UUID accountId,
         Network network,
@@ -40,6 +41,7 @@ public record Publication(
 
     public Publication {
         Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(accountId, "accountId");
         Objects.requireNonNull(network, "network");
         Objects.requireNonNull(format, "format");
@@ -60,6 +62,7 @@ public record Publication(
 
     public Publication(
             UUID id,
+            UUID ownerId,
             UUID postId,
             UUID accountId,
             Network network,
@@ -77,13 +80,13 @@ public record Publication(
             Long version,
             Instant createdAt,
             Instant updatedAt) {
-        this(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt, externalId,
+        this(id, ownerId, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt, externalId,
                 permalink, failureReason, aiGenerated, null, estimatedCostUsd, items, version, createdAt, updatedAt);
     }
 
-    public static Publication draft(UUID id, UUID postId, UUID accountId, PublicationFormat format,
+    public static Publication draft(UUID id, UUID ownerId, UUID postId, UUID accountId, PublicationFormat format,
             boolean aiGenerated, List<PublicationItem> items, Instant now) {
-        return new Publication(id, postId, accountId, format.network(), format, PublicationStatus.DRAFT, null, null,
+        return new Publication(id, ownerId, postId, accountId, format.network(), format, PublicationStatus.DRAFT, null, null,
                 null, null, null, null, aiGenerated, null, null, items, null, now, now);
     }
 
@@ -107,19 +110,19 @@ public record Publication(
         };
         Instant published = target == PublicationStatus.PUBLISHED ? now : publishedAt;
         String failure = target == PublicationStatus.APPROVED ? null : failureReason;
-        return new Publication(id, postId, accountId, network, format, target, scheduledAt, approved, published,
+        return new Publication(id, ownerId, postId, accountId, network, format, target, scheduledAt, approved, published,
                 externalId, permalink, failure, aiGenerated, madeForKids, estimatedCostUsd, items, version, createdAt,
                 now);
     }
 
     public Publication withEstimatedCost(BigDecimal cost, Instant now) {
-        return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
                 externalId, permalink, failureReason, aiGenerated, madeForKids, cost, items, version, createdAt, now);
     }
 
     public Publication withItems(List<PublicationItem> updatedItems, Instant now) {
         requireEditable("Items");
-        return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
                 externalId, permalink, failureReason, aiGenerated, madeForKids, estimatedCostUsd, updatedItems, version,
                 createdAt, now);
     }
@@ -129,7 +132,7 @@ public record Publication(
             case DRAFT -> scheduledFor(now, now).transitionTo(PublicationStatus.SCHEDULED, now)
                     .transitionTo(PublicationStatus.APPROVED, now);
             case SCHEDULED -> scheduledFor(now, now).transitionTo(PublicationStatus.APPROVED, now);
-            case APPROVED -> new Publication(id, postId, accountId, network, format, PublicationStatus.APPROVED, now,
+            case APPROVED -> new Publication(id, ownerId, postId, accountId, network, format, PublicationStatus.APPROVED, now,
                     now, publishedAt, externalId, permalink, failureReason,
                     aiGenerated, madeForKids, estimatedCostUsd, items, version, createdAt, now);
             default -> throw new IllegalStatusTransitionException(status, PublicationStatus.APPROVED);
@@ -176,14 +179,14 @@ public record Publication(
      */
     public Publication heldByLockdown(String reason, Instant now) {
         Publication moved = transitionTo(PublicationStatus.SCHEDULED, now);
-        return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, null, publishedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, moved.status, scheduledAt, null, publishedAt,
                 externalId, permalink, reason, aiGenerated, madeForKids, estimatedCostUsd, items, version, createdAt,
                 now);
     }
 
     public Publication retry(Instant now) {
         Publication approved = transitionTo(PublicationStatus.APPROVED, now);
-        return new Publication(approved.id(), approved.postId(), approved.accountId(), approved.network(),
+        return new Publication(approved.id(), approved.ownerId(), approved.postId(), approved.accountId(), approved.network(),
                 approved.format(), approved.status(), now, approved.approvedAt(), approved.publishedAt(),
                 approved.externalId(), approved.permalink(), approved.failureReason(), approved.aiGenerated(),
                 approved.madeForKids(), approved.estimatedCostUsd(), approved.items(), approved.version(),
@@ -192,48 +195,48 @@ public record Publication(
 
     public Publication scheduledFor(Instant slot, Instant now) {
         requireEditable("The scheduled time");
-        return new Publication(id, postId, accountId, network, format, status, slot, approvedAt, publishedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, status, slot, approvedAt, publishedAt,
                 externalId, permalink, null, aiGenerated, madeForKids, estimatedCostUsd, items, version,
                 createdAt, now);
     }
 
     public Publication withAiGenerated(boolean value, Instant now) {
         requireEditable("The AI disclosure flag");
-        return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
                 externalId, permalink, failureReason, value, madeForKids, estimatedCostUsd, items, version, createdAt,
                 now);
     }
 
     public Publication withMadeForKids(Boolean value, Instant now) {
         requireEditable("The Made for Kids designation");
-        return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
                 externalId, permalink, failureReason, aiGenerated, value, estimatedCostUsd, items, version, createdAt,
                 now);
     }
 
     public Publication published(String networkId, String link, Instant now) {
         Publication moved = transitionTo(PublicationStatus.PUBLISHED, now);
-        return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
                 moved.publishedAt, networkId != null ? networkId : externalId, link != null ? link : permalink,
                 failureReason, aiGenerated, madeForKids, estimatedCostUsd, items, version, createdAt, now);
     }
 
     public Publication recordPublishedRef(String networkId, String link, Instant now) {
-        return new Publication(id, postId, accountId, network, format, status, scheduledAt, approvedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, status, scheduledAt, approvedAt,
                 publishedAt, networkId != null ? networkId : externalId, link != null ? link : permalink,
                 failureReason, aiGenerated, madeForKids, estimatedCostUsd, items, version, createdAt, now);
     }
 
     public Publication failed(String reason, Instant now) {
         Publication moved = transitionTo(PublicationStatus.FAILED, now);
-        return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
                 publishedAt, externalId, permalink, reason, aiGenerated, madeForKids, estimatedCostUsd, items, version,
                 createdAt, now);
     }
 
     public Publication needsAttention(String reason, Instant now) {
         Publication moved = transitionTo(PublicationStatus.NEEDS_ATTENTION, now);
-        return new Publication(id, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
+        return new Publication(id, ownerId, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,
                 publishedAt, externalId, permalink, reason, aiGenerated, madeForKids, estimatedCostUsd, items, version,
                 createdAt, now);
     }

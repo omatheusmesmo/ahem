@@ -41,6 +41,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
@@ -78,10 +79,10 @@ class UiTasksAndMetricsTest {
         ZoneId sp = ZoneId.of("America/Sao_Paulo");
 
         UUID liAccount = saveAccount(Network.LINKEDIN, slug, now);
-        Series series = seriesRepository.save(new Series(UUID.randomUUID(), slug, "Tasks series", sp));
-        Post post1 = posts.save(new Post(UUID.randomUUID(), series.id(), 1, "p1", "LinkedIn Deck",
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Tasks series", sp));
+        Post post1 = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "LinkedIn Deck",
                 LocalDate.of(2027, 8, 10)));
-        Post post2 = posts.save(new Post(UUID.randomUUID(), series.id(), 2, "p2", "LinkedIn Video",
+        Post post2 = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 2, "p2", "LinkedIn Video",
                 LocalDate.of(2027, 8, 11)));
 
         Instant day1 = ZonedDateTime.of(2027, 8, 10, 9, 0, 0, 0, sp).toInstant();
@@ -92,10 +93,10 @@ class UiTasksAndMetricsTest {
         Publication pub2 = savePublished(post2.id(), liAccount, PublicationFormat.LINKEDIN_VIDEO, day2,
                 "https://linkedin.test/posts/2", now);
 
-        ManualTask linkedInTask = manualTasks.openLinkedInMetrics(pub1.id(), "https://linkedin.test/posts/1");
-        ManualTask completeTask = manualTasks.open(pub2.id(), "CHECK_COMMENTS", "Review comments",
+        ManualTask linkedInTask = manualTasks.openLinkedInMetrics(Owners.admin(), pub1.id(), "https://linkedin.test/posts/1");
+        ManualTask completeTask = manualTasks.open(Owners.admin(), pub2.id(), "CHECK_COMMENTS", "Review comments",
                 "Reply to reader questions", "https://linkedin.test/posts/2");
-        ManualTask dismissTask = manualTasks.open(pub2.id(), "OPTIONAL_TASK", "Optional share",
+        ManualTask dismissTask = manualTasks.open(Owners.admin(), pub2.id(), "OPTIONAL_TASK", "Optional share",
                 "Share in newsletter", null);
 
         String session = login();
@@ -124,7 +125,7 @@ class UiTasksAndMetricsTest {
                 .then()
                 .statusCode(303);
         assertEquals(ManualTaskStatus.DONE,
-                manualTaskRepository.findById(completeTask.id()).orElseThrow().status());
+                manualTaskRepository.findById(Owners.admin(), completeTask.id()).orElseThrow().status());
 
         given().cookie(SESSION_COOKIE, session)
                 .redirects().follow(false)
@@ -134,7 +135,7 @@ class UiTasksAndMetricsTest {
                 .then()
                 .statusCode(303);
         assertEquals(ManualTaskStatus.DISMISSED,
-                manualTaskRepository.findById(dismissTask.id()).orElseThrow().status());
+                manualTaskRepository.findById(Owners.admin(), dismissTask.id()).orElseThrow().status());
 
         given().cookie(SESSION_COOKIE, session)
                 .redirects().follow(false)
@@ -154,8 +155,8 @@ class UiTasksAndMetricsTest {
                 .statusCode(303);
 
         assertEquals(ManualTaskStatus.DONE,
-                manualTaskRepository.findById(linkedInTask.id()).orElseThrow().status());
-        List<MetricSnapshot> saved = snapshots.findByPublication(pub1.id());
+                manualTaskRepository.findById(Owners.admin(), linkedInTask.id()).orElseThrow().status());
+        List<MetricSnapshot> saved = snapshots.findByPublication(Owners.admin(), pub1.id());
         assertFalse(saved.isEmpty());
         MetricSnapshot manual = saved.stream().filter(s -> s.source() == MetricSource.MANUAL).findFirst().orElseThrow();
         assertEquals(1500L, manual.values().impressions());
@@ -169,13 +170,13 @@ class UiTasksAndMetricsTest {
         ZoneId sp = ZoneId.of("America/Sao_Paulo");
 
         UUID xAccount = saveAccount(Network.X, slug, now);
-        Series series = seriesRepository.save(new Series(UUID.randomUUID(), slug, "Agenda UI Series", sp));
-        Post post = posts.save(new Post(UUID.randomUUID(), series.id(), 1, "p1", "Agenda Headline",
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Agenda UI Series", sp));
+        Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Agenda Headline",
                 LocalDate.of(2027, 9, 5)));
         Instant slot = ZonedDateTime.of(2027, 9, 5, 11, 30, 0, 0, sp).toInstant();
         Publication pub = savePublished(post.id(), xAccount, PublicationFormat.X_THREAD, slot,
                 "https://x.test/agenda/1", now);
-        manualTasks.open(pub.id(), "AGENDA_TASK", "Pin thread", "Pin to profile", "https://x.test/agenda/1");
+        manualTasks.open(Owners.admin(), pub.id(), "AGENDA_TASK", "Pin thread", "Pin to profile", "https://x.test/agenda/1");
 
         String session = login();
 
@@ -213,12 +214,13 @@ class UiTasksAndMetricsTest {
         ZoneId sp = ZoneId.of("America/Sao_Paulo");
 
         UUID liAccount = saveAccount(Network.LINKEDIN, unequalSlug, now);
-        Series unequalSeries = seriesRepository.save(new Series(UUID.randomUUID(), unequalSlug, "Unequal Series", sp));
-        Post p1 = posts.save(new Post(UUID.randomUUID(), unequalSeries.id(), 1, "p1", "Doc One",
+        Series unequalSeries = seriesRepository
+                .save(new Series(UUID.randomUUID(), Owners.admin(), unequalSlug, "Unequal Series", sp));
+        Post p1 = posts.save(Owners.admin(), new Post(UUID.randomUUID(), unequalSeries.id(), 1, "p1", "Doc One",
                 LocalDate.of(2026, 10, 1)));
-        Post p2 = posts.save(new Post(UUID.randomUUID(), unequalSeries.id(), 2, "p2", "Video One",
+        Post p2 = posts.save(Owners.admin(), new Post(UUID.randomUUID(), unequalSeries.id(), 2, "p2", "Video One",
                 LocalDate.of(2026, 10, 2)));
-        Post p3 = posts.save(new Post(UUID.randomUUID(), unequalSeries.id(), 3, "p3", "Video Two",
+        Post p3 = posts.save(Owners.admin(), new Post(UUID.randomUUID(), unequalSeries.id(), 3, "p3", "Video Two",
                 LocalDate.of(2026, 10, 3)));
 
         Instant t1 = ZonedDateTime.of(2026, 10, 1, 9, 0, 0, 0, sp).toInstant();
@@ -232,13 +234,13 @@ class UiTasksAndMetricsTest {
         Publication pub3 = savePublished(p3.id(), liAccount, PublicationFormat.LINKEDIN_VIDEO, t3,
                 "https://linkedin.test/m/3", now);
 
-        snapshots.save(new MetricSnapshot(UUID.randomUUID(), pub1.id(), t1.plusSeconds(48 * 3600L), 48,
+        snapshots.save(Owners.admin(), new MetricSnapshot(UUID.randomUUID(), pub1.id(), t1.plusSeconds(48 * 3600L), 48,
                 new MetricValues(1000L, 50L, 5L, 2L, 20L, null, null, null, null, null),
                 MetricSource.MANUAL, "manual seed"));
-        snapshots.save(new MetricSnapshot(UUID.randomUUID(), pub2.id(), t2.plusSeconds(48 * 3600L), 48,
+        snapshots.save(Owners.admin(), new MetricSnapshot(UUID.randomUUID(), pub2.id(), t2.plusSeconds(48 * 3600L), 48,
                 new MetricValues(2000L, 80L, 8L, 4L, 40L, null, null, null, null, null),
                 MetricSource.API, null));
-        snapshots.save(new MetricSnapshot(UUID.randomUUID(), pub3.id(), t3.plusSeconds(48 * 3600L), 48,
+        snapshots.save(Owners.admin(), new MetricSnapshot(UUID.randomUUID(), pub3.id(), t3.plusSeconds(48 * 3600L), 48,
                 new MetricValues(1500L, 60L, 6L, 3L, 30L, null, null, null, null, null),
                 MetricSource.API, null));
 
@@ -305,10 +307,11 @@ class UiTasksAndMetricsTest {
         assertTrue(csv.contains("1250"));
 
         String equalSlug = "ui-metrics-e-" + UUID.randomUUID().toString().substring(0, 8);
-        Series equalSeries = seriesRepository.save(new Series(UUID.randomUUID(), equalSlug, "Equal Series", sp));
-        Post ep1 = posts.save(new Post(UUID.randomUUID(), equalSeries.id(), 1, "ep1", "Equal Doc",
+        Series equalSeries = seriesRepository
+                .save(new Series(UUID.randomUUID(), Owners.admin(), equalSlug, "Equal Series", sp));
+        Post ep1 = posts.save(Owners.admin(), new Post(UUID.randomUUID(), equalSeries.id(), 1, "ep1", "Equal Doc",
                 LocalDate.of(2027, 10, 10)));
-        Post ep2 = posts.save(new Post(UUID.randomUUID(), equalSeries.id(), 2, "ep2", "Equal Video",
+        Post ep2 = posts.save(Owners.admin(), new Post(UUID.randomUUID(), equalSeries.id(), 2, "ep2", "Equal Video",
                 LocalDate.of(2027, 10, 11)));
         Instant et1 = ZonedDateTime.of(2027, 10, 10, 9, 0, 0, 0, sp).toInstant();
         Instant et2 = ZonedDateTime.of(2027, 10, 11, 9, 0, 0, 0, sp).toInstant();
@@ -316,10 +319,10 @@ class UiTasksAndMetricsTest {
                 "https://linkedin.test/e/1", now);
         Publication epub2 = savePublished(ep2.id(), liAccount, PublicationFormat.LINKEDIN_VIDEO, et2,
                 "https://linkedin.test/e/2", now);
-        snapshots.save(new MetricSnapshot(UUID.randomUUID(), epub1.id(), et1.plusSeconds(48 * 3600L), 48,
+        snapshots.save(Owners.admin(), new MetricSnapshot(UUID.randomUUID(), epub1.id(), et1.plusSeconds(48 * 3600L), 48,
                 new MetricValues(1000L, 40L, 4L, 2L, 15L, null, null, null, null, null),
                 MetricSource.API, null));
-        snapshots.save(new MetricSnapshot(UUID.randomUUID(), epub2.id(), et2.plusSeconds(48 * 3600L), 48,
+        snapshots.save(Owners.admin(), new MetricSnapshot(UUID.randomUUID(), epub2.id(), et2.plusSeconds(48 * 3600L), 48,
                 new MetricValues(1000L, 50L, 5L, 3L, 20L, null, null, null, null, null),
                 MetricSource.API, null));
 
@@ -340,7 +343,7 @@ class UiTasksAndMetricsTest {
 
     private Publication savePublished(UUID postId, UUID accountId, PublicationFormat format, Instant publishedAt,
             String permalink, Instant now) {
-        Publication draft = Publication.draft(UUID.randomUUID(), postId, accountId, format, false,
+        Publication draft = Publication.draft(UUID.randomUUID(), Owners.admin(), postId, accountId, format, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Body")), now)
                 .scheduledFor(publishedAt, now)
                 .transitionTo(PublicationStatus.SCHEDULED, now)

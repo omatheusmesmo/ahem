@@ -54,10 +54,10 @@ public class TasksUiService {
     }
 
     @Transactional
-    public Page build(String seriesSlug) {
-        List<Series> allSeries = seriesService.list(PageRequest.first(100));
+    public Page build(UUID ownerId, String seriesSlug) {
+        List<Series> allSeries = seriesService.list(ownerId, PageRequest.first(100));
         String normalizedSeries = seriesSlug == null || seriesSlug.isBlank() ? null : seriesSlug.strip();
-        List<ManualTask> openTasks = manualTasks.list(ManualTaskStatus.OPEN, normalizedSeries,
+        List<ManualTask> openTasks = manualTasks.list(ownerId, ManualTaskStatus.OPEN, normalizedSeries,
                 PageRequest.first(MAX_TASKS));
 
         Map<UUID, Optional<Publication>> pubCache = new HashMap<>();
@@ -67,14 +67,14 @@ public class TasksUiService {
         Map<LocalDate, List<TaskItem>> grouped = new TreeMap<>();
         for (ManualTask task : openTasks) {
             Publication pub = pubCache
-                    .computeIfAbsent(task.publicationId(), publications::findById)
+                    .computeIfAbsent(task.publicationId(), id -> publications.findById(ownerId, id))
                     .orElse(null);
             Post post = pub == null || pub.postId() == null
                     ? null
-                    : postCache.computeIfAbsent(pub.postId(), posts::findById).orElse(null);
+                    : postCache.computeIfAbsent(pub.postId(), id -> posts.findById(ownerId, id)).orElse(null);
             Series series = post == null
                     ? null
-                    : seriesCache.computeIfAbsent(post.seriesId(), seriesRepository::findById).orElse(null);
+                    : seriesCache.computeIfAbsent(post.seriesId(), id -> seriesRepository.findById(ownerId, id)).orElse(null);
 
             ZoneId zone = series != null ? series.timezone() : ZoneOffset.UTC;
             Instant referenceTime = referenceInstant(pub, task);

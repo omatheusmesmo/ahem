@@ -18,6 +18,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
@@ -32,7 +33,10 @@ public class ManualTaskResource {
 
     private final ManualTasks manualTasks;
 
-    public ManualTaskResource(ManualTasks manualTasks) {
+    private final CurrentActor currentActor;
+
+    public ManualTaskResource(ManualTasks manualTasks, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.manualTasks = manualTasks;
     }
 
@@ -45,7 +49,7 @@ public class ManualTaskResource {
             @QueryParam("size") @DefaultValue("50") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
         ManualTaskStatus status = parseStatus(rawStatus);
         String series = seriesSlug == null || seriesSlug.isBlank() ? null : seriesSlug.strip();
-        return manualTasks.list(status, series, new PageRequest(page, size)).stream()
+        return manualTasks.list(currentActor.userId(), status, series, new PageRequest(page, size)).stream()
                 .map(ManualTaskResource::toResponse)
                 .toList();
     }
@@ -54,14 +58,14 @@ public class ManualTaskResource {
     @Path("/{id}/complete")
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<ManualTaskResponse> complete(@PathParam("id") UUID id) {
-        return RestResponse.ok(toResponse(manualTasks.complete(id)));
+        return RestResponse.ok(toResponse(manualTasks.complete(currentActor.userId(), id)));
     }
 
     @POST
     @Path("/{id}/dismiss")
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<ManualTaskResponse> dismiss(@PathParam("id") UUID id) {
-        return RestResponse.ok(toResponse(manualTasks.dismiss(id)));
+        return RestResponse.ok(toResponse(manualTasks.dismiss(currentActor.userId(), id)));
     }
 
     static ManualTaskResponse toResponse(ManualTask task) {

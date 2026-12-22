@@ -32,6 +32,7 @@ import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.PasswordResult;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
+import dev.omatheusmesmo.ahem.application.security.WebSessionService;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
@@ -55,6 +56,7 @@ public class UiLoginResource {
     private final RoutingContext routingContext;
     private final RateLimitService limits;
     private final RateLimitResponseWriter writer;
+    private final WebSessionService sessions;
 
     @Inject
     UiLoginResource(
@@ -66,7 +68,9 @@ public class UiLoginResource {
             Clock clock,
             RoutingContext routingContext,
             RateLimitService limits,
-            RateLimitResponseWriter writer) {
+            RateLimitResponseWriter writer,
+            WebSessionService sessions) {
+        this.sessions = sessions;
         this.login = login;
         this.loginTotp = loginTotp;
         this.users = users;
@@ -191,6 +195,9 @@ public class UiLoginResource {
                 now,
                 lastTotpVerifiedAt,
                 totpEnrolled);
+        sessions.open(info.sessionId(), user, lastTotpVerifiedAt,
+                ClientAddressResolver.resolve(routingContext.request()),
+                routingContext.request().getHeader("User-Agent"));
         String encoded = codec.encodeSession(info);
         int maxAge = (int) Math.max(60L, config.session().absoluteTimeout().toSeconds());
         return Response.status(Response.Status.FOUND)

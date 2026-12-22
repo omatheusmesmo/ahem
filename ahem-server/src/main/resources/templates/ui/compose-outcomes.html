@@ -1,0 +1,6 @@
+<h3>{heading} ({outcomes.size})</h3>
+<ul class="ui-list">
+  {#for outcome in outcomes}
+  <li>{outcome.account}{#if outcome.reason}: {outcome.reason}{/if}{#if outcome.publicationId} · <a href="/ui/publication?id={outcome.publicationId}">Open publication {outcome.publicationId}</a>{/if}</li>
+  {/for}
+</ul>

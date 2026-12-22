@@ -53,3 +53,10 @@ ahem pub approve <publication-id>
 ```
 
 The server publishes it at the scheduled time. To bring a whole series from folders on disk, see [Kit format](/docs/kit-format/).
+
+## Use Ahem from an agent
+
+An agent can prepare and schedule publications, and you approve them. There are two ways to connect one, and both work with an `editor` key:
+
+- **CLI:** [install `ahem`](/docs/cli/), then run `ahem skill install` to give the agent its instructions.
+- **MCP:** [run `ahem-mcp`](/docs/mcp/) and add it to your MCP client.

@@ -76,7 +76,7 @@ location / {
 
 ## Which address to trust
 
-Quarkus honours forwarded headers only from a peer listed in `QUARKUS_HTTP_PROXY_TRUSTED_PROXIES`. A proxy on the host reaches the container through the Docker bridge gateway, typically an address such as `172.18.0.1`, not `127.0.0.1`. Find it with:
+Quarkus honours forwarded headers only from a peer listed in `QUARKUS_HTTP_PROXY_TRUSTED_PROXIES`. A proxy on the host reaches the container through the Docker bridge gateway, `172.30.251.1` with the default `AHEM_EGRESS_SUBNET`, not `127.0.0.1`. Check it with:
 
 ```shell
 docker network inspect ahem_default -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}'

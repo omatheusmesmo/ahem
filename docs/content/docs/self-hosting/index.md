@@ -32,6 +32,8 @@ docker buildx build --platform linux/arm64 -t ahem:dev-arm64 --load .
 
 A native executable sizes its heap from the host memory it sees unless told otherwise, so `AHEM_MAX_HEAP` is passed explicitly as the container command (`-Xmx256m`).
 
+PostgreSQL sits on an internal Compose network with no route out, and only `ahem` can open connections to the outside. To also keep the server away from your home network, add the firewall rules in [Network isolation](/docs/self-hosting/network-isolation/), which also lists every outbound destination. If you run an earlier stack, read [Upgrading an existing stack](/docs/self-hosting/network-isolation/#upgrading-an-existing-stack).
+
 ### Storage and volumes
 
 `deploy/compose.yaml` defines two named volumes:
@@ -215,6 +217,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_IMAGE` | `ahem:dev` | Container image tag in Compose. |
 | `AHEM_HTTP_BIND` | `127.0.0.1` | Host interface binding in Compose. |
 | `AHEM_HTTP_PORT` | `8080` | Host port mapping in Compose. |
+| `AHEM_EGRESS_SUBNET` | `172.30.251.0/28` | Subnet of the Compose network with a way out. The [firewall rules](/docs/self-hosting/network-isolation/#block-the-home-network) name it. |
 | `AHEM_MAX_HEAP` | `256m` | Native heap limit passed as `-Xmx${AHEM_MAX_HEAP}`. |
 | `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED` | `true` | Allows public `POST /oauth/register`. When `false` the endpoint returns an OAuth error and the metadata document omits `registration_endpoint`. |
 

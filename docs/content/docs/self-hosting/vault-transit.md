@@ -109,7 +109,7 @@ To migrate back from `vault-transit` to `config`, reverse the steps: set `AHEM_V
 
 ## Docker Compose example with OpenBao
 
-Add an OpenBao service alongside `deploy/compose.yaml` (using an overlay file such as `deploy/compose.openbao.yaml`):
+Add an OpenBao service alongside `deploy/compose.yaml` (using an overlay file such as `deploy/compose.openbao.yaml`). A service without a `networks` entry joins the `default` network, where `ahem` reaches it and PostgreSQL does not. For a Vault or OpenBao server elsewhere on your LAN, add an exception to the [firewall rules](/docs/self-hosting/network-isolation/#block-the-home-network):
 
 ```yaml
 services:

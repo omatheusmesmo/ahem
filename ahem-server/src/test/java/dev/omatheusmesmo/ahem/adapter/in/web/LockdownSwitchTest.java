@@ -8,6 +8,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -160,6 +161,25 @@ class LockdownSwitchTest {
         lift();
         assertThrows(OAuthProtocolException.class,
                 () -> oauthServer.exchangeAuthorizationCode(pendingCode, REDIRECT_URI, clientId, VERIFIER));
+    }
+
+    @Test
+    void noApiKeyIsCreatedFromTheBrowserDuringALockDown() {
+        lockdown.enter(false, null, "admin", "web", "127.0.0.1");
+        String session = signIn();
+        String name = "during-lockdown-" + UUID.randomUUID();
+
+        given().redirects().follow(false)
+                .cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", csrfFrom(session, "/ui/access"))
+                .formParam("name", name)
+                .formParam("role", "reader")
+                .when().post("/ui/access/keys/create")
+                .then().statusCode(303);
+
+        ApiKeys.asAdmin().when().get("/api/v1/api-keys?size=100")
+                .then().statusCode(200)
+                .body("name", not(hasItem(name)));
     }
 
     @Test

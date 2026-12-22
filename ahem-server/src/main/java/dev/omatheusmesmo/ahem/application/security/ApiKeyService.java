@@ -34,7 +34,10 @@ public class ApiKeyService {
 
     private final AppUserRepository users;
 
-    public ApiKeyService(ApiKeyRepository apiKeys, AppUserRepository users, Clock clock) {
+    private final LockdownService lockdown;
+
+    public ApiKeyService(ApiKeyRepository apiKeys, AppUserRepository users, LockdownService lockdown, Clock clock) {
+        this.lockdown = lockdown;
         this.users = users;
         this.apiKeys = apiKeys;
         this.clock = clock;
@@ -56,6 +59,20 @@ public class ApiKeyService {
                 .orElseThrow(() -> new DomainException("This account cannot create API keys"));
         String secret = ApiKeySecret.generate(random);
         return new CreatedApiKey(apiKeys.save(newKey(ownerUserId, name, roles, secret, expiresAt)), secret);
+    }
+
+    /**
+     * Creates a key for a person signed in to the web UI. A lock down refuses it, like any other new authorization
+     * asked for with a session.
+     *
+     * @throws LockdownActiveException while locked down
+     */
+    @Transactional
+    public CreatedApiKey createUnlessLockedDown(UUID ownerUserId, String name, Set<Role> roles, Instant expiresAt) {
+        if (!lockdown.tryAllowNewGrant()) {
+            throw new LockdownActiveException();
+        }
+        return create(ownerUserId, name, roles, expiresAt);
     }
 
     /**
@@ -111,7 +128,7 @@ public class ApiKeyService {
 
     /**
      * Creates an admin key for the user when no active administrator has an active one, which happens when a lock
-     * down revoked every key from the web UI. Nothing else could create one again.
+     * down revoked every key from the web UI, so that the CLI and REST work again without a visit to the web UI.
      */
     @Transactional
     public Optional<CreatedApiKey> createIfNoActiveAdmin(UUID ownerUserId, String name) {

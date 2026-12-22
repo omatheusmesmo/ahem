@@ -245,4 +245,19 @@ class AhemCliIT {
             wiremock.stop();
         }
     }
+
+    @Test
+    void skillInstallsFromTheBinaryIntoATemporaryDirectory(QuarkusMainLauncher launcher, @TempDir Path dir)
+            throws IOException {
+        LaunchResult installed = launcher.launch("skill", "install", "--dir", dir.toString());
+        LaunchResult again = launcher.launch("skill", "install", "--dir", dir.toString());
+
+        assertEquals(0, installed.exitCode(), installed::getErrorOutput);
+        assertEquals(0, again.exitCode(), again::getErrorOutput);
+        assertTrue(again.getOutput().contains("unchanged"), again::getOutput);
+        assertTrue(Files.readString(dir.resolve("ahem/SKILL.md")).contains("name: ahem"));
+        for (String reference : List.of("cli.md", "mcp.md", "kit.md")) {
+            assertTrue(Files.size(dir.resolve("ahem/references").resolve(reference)) > 0, reference);
+        }
+    }
 }

@@ -82,6 +82,12 @@ public class PublicationEntity extends PanacheEntityBase {
     @Column(name = "locked_by", length = 128)
     public String lockedBy;
 
+    @Column(name = "composition_revision")
+    public Long compositionRevision;
+
+    @Column(nullable = false)
+    public boolean customized;
+
     @Version
     @Column(nullable = false)
     public long version;

@@ -1,0 +1,10 @@
+<details class="compose-library">
+  <summary>Add files (page {library.shownPage})</summary>
+  {#if library.files.size == 0}
+  <p class="ui-muted">No uploaded files on this page.</p>
+  {#else}
+  {#for file in library.files}
+  <label class="compose-check"><input type="checkbox" name="addMedia-{scope}" value="{file.id}"> {file.name} ({file.contentType})</label>
+  {/for}
+  {/if}
+</details>

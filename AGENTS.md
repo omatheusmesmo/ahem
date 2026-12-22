@@ -23,6 +23,7 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 - Run the native end-to-end suite against a native server container built with `-Dahem.test.clock-control.enabled=true`, native CLI/MCP binaries, PostgreSQL 18, and WireMock: `scripts/e2e-native.sh`. The build-time property `ahem.test.clock-control.enabled` defaults to `false` so `/api/v1/test/clock/*` is compiled out of production builds.
 - Hash an admin password without a server or an API key: `ahem admin hash-password` (asks twice without echo, or reads one line with `--stdin`; `--min-length` may raise the 20-character minimum, never lower it).
 - Formatting: `formatter-maven-plugin` and `impsort-maven-plugin` run on `process-sources`. Locally they rewrite sources. When the `CI` environment variable is set they only validate and fail the build on unformatted sources. Run `./mvnw process-sources` before committing; never edit formatting by hand to satisfy the check.
+- Workflows restore the local Maven repository with `actions/cache/restore` and a `restore-keys` prefix, so a POM change still starts from the previous repository, and only the runs on `main` of `ci.yml` and `docs.yml` save it. Never use the `cache` input of `actions/setup-java`: its key has no fallback, and a build that starts from an empty repository can be refused by Maven Central with 429. `release-perform.yml` and the dependency submission job build without a cache on purpose.
 
 ## Tooling
 

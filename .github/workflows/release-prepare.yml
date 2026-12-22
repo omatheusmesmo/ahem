@@ -82,7 +82,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      - id: m2
+        name: Restore the Maven repository
+        if: steps.version.outputs.skip == 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            m2-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Configure git
         if: steps.version.outputs.skip == 'false'

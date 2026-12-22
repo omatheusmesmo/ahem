@@ -26,7 +26,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      - id: m2
+        name: Restore the Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Build native server (with test clock control), CLI, and MCP
         run: ./mvnw -B package -Dnative -DskipTests -Dahem.test.clock-control.enabled=true
       - name: Build native E2E container image

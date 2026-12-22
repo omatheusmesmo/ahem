@@ -47,6 +47,7 @@
 # api policy (API key only): every REST surface asks for a key, including the test clock that this
 # build compiles in, and unknown paths under /api/.
 401	GET	/api/v1/info
+401	GET	/api/v1/rules
 401	GET	/api/v1/publications
 401	POST-JSON	/api/v1/publications
 401	GET	/api/v1/series

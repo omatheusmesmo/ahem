@@ -17,6 +17,8 @@ import java.util.stream.Collectors;
 
 public final class CalendarValidator {
 
+    public static final int MAX_PUBLICATIONS_PER_NETWORK_PER_DAY = 1;
+
     private CalendarValidator() {
     }
 
@@ -97,7 +99,7 @@ public final class CalendarValidator {
         for (var dayEntry : byDay.entrySet()) {
             for (var networkEntry : dayEntry.getValue().entrySet()) {
                 List<UUID> ids = networkEntry.getValue();
-                if (ids.size() > 1) {
+                if (ids.size() > MAX_PUBLICATIONS_PER_NETWORK_PER_DAY) {
                     findings.add(new CalendarFinding(
                             CalendarRule.MAX_PER_NETWORK_PER_DAY,
                             FindingSeverity.ERROR,

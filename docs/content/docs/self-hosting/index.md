@@ -11,7 +11,7 @@ If you plan to connect Instagram, or you need OAuth callbacks reachable from out
 
 - Docker with Docker Compose (or Podman Compose).
 - PostgreSQL 18 (provided by `deploy/compose.yaml`, no separate install needed).
-- `openssl` for generating random secrets, and `argon2` for generating the web UI Argon2id password hash.
+- `openssl` for generating random secrets, and the `ahem` CLI (release archive for your host) for generating the web UI password hash with `ahem admin hash-password`.
 - Outbound HTTPS access to the social network APIs you enable.
 - An HTTPS origin (reverse proxy or outbound tunnel such as Cloudflare Tunnel) exposing only `/oauth/callback/` and `/public/media/` when connecting external accounts or publishing to Instagram.
 
@@ -70,11 +70,19 @@ openssl rand -base64 32
 openssl rand -base64 32
 ```
 
-Generate the Argon2id hash (256-bit output, OWASP / post-quantum baseline) for the single web UI user (`AHEM_ADMIN_USERNAME`, default `admin`):
+Generate the Argon2id hash (256-bit output, OWASP / post-quantum baseline) for the single web UI user (`AHEM_ADMIN_USERNAME`, default `admin`). The `ahem` CLI runs on the host without a server or an API key:
 
 ```shell
-printf '%s' 'your-password' | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -l 32 -e
+ahem admin hash-password --username admin
 ```
+
+It asks for the password twice without echo and prints the hash. The password must have at least 20 characters and at most 128, and it must not be the user name. Those are the server's rules: the server refuses to start with `AHEM_SECURITY_PASSWORD_MIN_LENGTH` below 20. From a script, pipe the password in with `--stdin` (one line, read from a file or a password manager, never typed on the command line where it stays in the shell history):
+
+```shell
+ahem admin hash-password --stdin --username admin < password.txt
+```
+
+Add `--min-length` to require more than 20 characters. The command never prints the password and it never writes files.
 
 Keep single quotes around `AHEM_ADMIN_PASSWORD_HASH` in `deploy/.env` because Argon2id PHC hashes contain `$` characters:
 
@@ -192,7 +200,8 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `POSTGRES_PASSWORD` | required | PostgreSQL password. |
 | `AHEM_BOOTSTRAP_API_KEY` | empty | Registered as `admin` only when no API key exists yet. Must start with `ahm_`. |
 | `AHEM_ADMIN_USERNAME` | `admin` | Web UI username. |
-| `AHEM_ADMIN_PASSWORD_HASH` | empty | Argon2id PHC hash (`$argon2id$v=19$...`, 16-byte+ salt, 32-byte+ output), wrapped in single quotes in `.env`. |
+| `AHEM_ADMIN_PASSWORD_HASH` | empty | Argon2id PHC hash (`$argon2id$v=19$...`, 16-byte+ salt, 32-byte+ output), made with `ahem admin hash-password` and wrapped in single quotes in `.env`. A hash cannot be checked for length: replace a hash of a password shorter than 20 characters. |
+| `AHEM_SECURITY_PASSWORD_MIN_LENGTH` | `20` | Minimum length of a new password, from 20 to 128. The server refuses to start below 20. |
 | `AHEM_SESSION_ENCRYPTION_KEY` | required | Passed to `QUARKUS_HTTP_AUTH_SESSION_ENCRYPTION_KEY` by Compose. Must be at least 32 characters, or the server refuses to start. Rotating it signs everyone out. |
 | `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` | `5` | Failures that trigger a lock or a throttle (see [Login lockout](#login-lockout)). |
 | `AHEM_SECURITY_LOCKOUT_DURATION` | `PT15M` | ISO-8601 length of a lock or a throttle. An expired one starts a new window. |

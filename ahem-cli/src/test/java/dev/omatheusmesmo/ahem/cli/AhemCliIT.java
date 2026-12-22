@@ -123,4 +123,22 @@ class AhemCliIT {
             wiremock.stop();
         }
     }
+
+    @Test
+    void hashPasswordWithoutATerminalAsksForStdinAndPrintsNothing(QuarkusMainLauncher launcher) {
+        LaunchResult result = launcher.launch("admin", "hash-password");
+
+        assertEquals(2, result.exitCode());
+        assertEquals("", result.getOutput());
+        assertTrue(result.getErrorOutput().contains("--stdin"), result::getErrorOutput);
+    }
+
+    @Test
+    void hashPasswordRefusesAMinimumBelowTwentyBeforeReadingStandardInput(QuarkusMainLauncher launcher) {
+        LaunchResult result = launcher.launch("admin", "hash-password", "--stdin", "--min-length", "12");
+
+        assertEquals(2, result.exitCode());
+        assertEquals("", result.getOutput());
+        assertTrue(result.getErrorOutput().contains("--min-length"), result::getErrorOutput);
+    }
 }

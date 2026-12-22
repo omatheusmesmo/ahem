@@ -21,6 +21,7 @@
     <modules>
         <module>ahem-api</module>
         <module>ahem-kit</module>
+        <module>ahem-password</module>
         <module>ahem-vault-spi</module>
         <module>ahem-server</module>
         <module>ahem-cli</module>
@@ -82,6 +83,11 @@
             <dependency>
                 <groupId>dev.omatheusmesmo</groupId>
                 <artifactId>ahem-kit</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.omatheusmesmo</groupId>
+                <artifactId>ahem-password</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

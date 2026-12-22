@@ -101,6 +101,7 @@ final class MetricsChartSvg {
             case "thread" -> "#6B4E71";
             case "reel" -> "#C13584";
             case "image" -> "#C97B0E";
+            case "post" -> "#3F7D3A";
             case "short" -> "#B4233F";
             case "long" -> "#2E7D6F";
             default -> "#5B4F60";

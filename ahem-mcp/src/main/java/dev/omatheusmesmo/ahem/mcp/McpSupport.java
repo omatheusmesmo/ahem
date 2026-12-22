@@ -301,7 +301,7 @@ public class McpSupport {
                         item.text(),
                         (item.media() == null ? List.<PublicationMediaResponse> of() : item.media()).stream()
                                 .sorted(Comparator.comparingInt(PublicationMediaResponse::position))
-                                .map(m -> new PublicationMediaDetail(m.mediaAssetId(), m.position(), m.role()))
+                                .map(m -> new PublicationMediaDetail(m.mediaAssetId(), m.position(), m.role(), m.altText()))
                                 .toList(),
                         item.altText()))
                 .toList();

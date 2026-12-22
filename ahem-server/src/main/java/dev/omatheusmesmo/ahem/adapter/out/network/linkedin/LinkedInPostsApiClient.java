@@ -14,6 +14,8 @@ import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
 import dev.omatheusmesmo.ahem.adapter.out.network.OutboundRequestLoggingFilter;
+import io.hyperfoil.tools.jjq.mapper.JqInclude;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
 
 @RegisterRestClient(configKey = "linkedin-api")
 @RegisterProvider(OutboundRequestLoggingFilter.class)
@@ -30,6 +32,8 @@ public interface LinkedInPostsApiClient {
             @HeaderParam("X-Restli-Protocol-Version") String restliProtocolVersion,
             CreatePostRequest body);
 
+    @JqMapped
+    @JqInclude(JqInclude.Include.NON_NULL)
     record CreatePostRequest(
             String author,
             String commentary,
@@ -40,15 +44,37 @@ public interface LinkedInPostsApiClient {
             Content content) {
     }
 
+    @JqMapped
     record Distribution(
             String feedDistribution,
             List<String> targetEntities,
             List<String> thirdPartyDistributionChannels) {
     }
 
-    record Content(MediaContent media) {
+    @JqMapped
+    @JqInclude(JqInclude.Include.NON_NULL)
+    record Content(MediaContent media, MultiImageContent multiImage) {
+
+        Content(MediaContent media) {
+            this(media, null);
+        }
     }
 
-    record MediaContent(String title, String id) {
+    @JqMapped
+    @JqInclude(JqInclude.Include.NON_NULL)
+    record MediaContent(String title, String id, String altText) {
+
+        MediaContent(String title, String id) {
+            this(title, id, null);
+        }
+    }
+
+    @JqMapped
+    record MultiImageContent(List<ImageContent> images) {
+    }
+
+    @JqMapped
+    @JqInclude(JqInclude.Include.NON_NULL)
+    record ImageContent(String id, String altText) {
     }
 }

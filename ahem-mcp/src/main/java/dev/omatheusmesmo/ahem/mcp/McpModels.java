@@ -31,7 +31,7 @@ public final class McpModels {
             @Size(max = 255) String title,
             @NotNull String text,
             List<@Valid MediaInput> media,
-            @Size(max = 1000) String altText) {
+            String altText) {
 
         public ItemInput {
             media = media == null ? List.of() : List.copyOf(media);

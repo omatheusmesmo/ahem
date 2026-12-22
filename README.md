@@ -86,7 +86,7 @@ CI enforces these budgets on `ubuntu-24.04-arm` (`aarch64`) on every code change
 | Measure | CI Budget (`ubuntu-24.04-arm`, `aarch64`) | Target hardware note |
 | --- | --- | --- |
 | Native container image (`ahem-server`) | <= 320 MiB | UBI 10 micro + native executable + AWT/FreeType libs |
-| Startup time to management `/q/health/ready` | <= 10 s | Includes Flyway migrations and bootstrap |
+| Process start to first ready answer of management `/q/health/ready` | <= 10 s | Includes Flyway migrations and bootstrap, not container creation |
 | Idle resident memory (`ahem-server`, VmRSS) | <= 256 MiB | Container cap: 512 MiB (`-Xmx256m`) |
 | Stack resident memory (`ahem-server` + PostgreSQL 18, including 300 MiB upload) | <= 1024 MiB | Upload temp files cleaned automatically |
 

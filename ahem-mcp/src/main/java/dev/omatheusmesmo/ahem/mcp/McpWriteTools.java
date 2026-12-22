@@ -51,6 +51,8 @@ import io.quarkiverse.mcp.server.ToolResponse;
 @ApplicationScoped
 public class McpWriteTools {
 
+    private static final String INSTANCE_ADMIN = "INSTANCE_ADMIN";
+
     private final AhemServerClient serverClient;
     private final McpSupport support;
 
@@ -59,11 +61,16 @@ public class McpWriteTools {
         this.support = support;
     }
 
-    @Tool(name = "scan_kit", description = "Scan a content kit folder locally with KitScanner and report its parsed series, posts, publications, and validation problems without modifying the database. Publishing requires human approval.", annotations = @Tool.Annotations(readOnlyHint = true))
+    @Tool(name = "scan_kit", description = "Scan a content kit folder locally with KitScanner and report its parsed series, posts, publications, and validation problems without modifying the database. Publishing requires human approval. Only the instance administrator may read the host's directories.", annotations = @Tool.Annotations(readOnlyHint = true))
     public ToolResponse scanKit(
             @ToolArg(description = "Local filesystem path to the kit directory.") String path) {
         return support.execute(() -> {
             String kitPath = support.requireNonBlank(path, "path");
+            String auth = support.authorizationHeader();
+            if (!INSTANCE_ADMIN.equals(support.call(() -> serverClient.me(auth)).instanceRole())) {
+                return ToolResponse.error("scan_kit reads directories of the MCP server's host and is for the instance "
+                        + "administrator. Scan with `ahem kit scan` on your own computer.");
+            }
             try {
                 KitScanResult result = KitScanner.scan(Path.of(kitPath));
                 return support.ok(toScanSummary(kitPath, result.descriptor(), result.problems()));

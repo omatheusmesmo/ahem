@@ -1,0 +1,81 @@
+# CLI commands
+
+Every command takes `--server`, `--output` (`json` or `table`), `--pretty`, `--no-color` and `--verbose`. Do not pass `--api-key`: the key would end up in the process list and the shell history.
+
+Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable.
+
+## Connection
+
+```shell
+ahem version
+ahem info
+ahem config show
+ahem config get server
+ahem auth check
+```
+
+## Accounts and series
+
+```shell
+ahem accounts list --page 0 --size 50
+ahem accounts health
+ahem accounts get <account-id>
+ahem series list --page 0 --size 50
+ahem series get <slug>
+```
+
+## Kits and media
+
+```shell
+ahem kit scan <directory>
+ahem kit import <directory> --start 2027-01-11
+ahem kit import <directory> --start 2027-01-11 --ai-generated
+ahem media upload <file>
+ahem media list --page 0 --size 50
+ahem media get <media-id>
+```
+
+`ahem kit import --dry-run` sends the folder path to the server, so it works only when the server can read that folder under its kits root. Without it, the CLI uploads the files and works against a remote server. Importing the same kit again updates drafts and scheduled publications and leaves approved or published ones alone.
+
+## Publications
+
+```shell
+ahem pub list --series <slug> --status DRAFT --size 50
+ahem pub list --network linkedin --from 2027-01-01 --to 2027-01-31
+ahem pub get <publication-id>
+ahem pub create --account <account-id> --format X_THREAD --text-file post.txt
+ahem pub create --account <account-id> --format INSTAGRAM_IMAGE --text-file caption.txt --media image.jpg --alt-text-file alt.txt
+ahem pub schedule <publication-id> --at 2027-01-11T09:00 --zone America/Sao_Paulo
+ahem pub set <publication-id> --ai-generated true
+ahem pub cancel <publication-id>
+ahem pub unapprove <publication-id>
+```
+
+Formats are `X_THREAD`, `LINKEDIN_DOCUMENT`, `LINKEDIN_VIDEO`, `INSTAGRAM_CAROUSEL`, `INSTAGRAM_REEL`, `INSTAGRAM_IMAGE`, `YOUTUBE_SHORT` and `YOUTUBE_VIDEO`. `--title-file` gives the title that LinkedIn documents and YouTube need. The CLI cannot edit the text of an existing publication: cancel it and create a new one, with the human's agreement. Cancel or unapprove only when the human asks.
+
+## Calendar, agenda and tasks
+
+```shell
+ahem calendar apply-default-slots <slug> --start 2027-01-11
+ahem calendar validate <slug>
+ahem calendar show <slug> --from 2027-01-11 --to 2027-01-17
+ahem agenda <slug> --markdown --lang en
+ahem tasks list --status OPEN --series <slug>
+```
+
+Close a task with `ahem tasks done` or `ahem tasks dismiss` only after the human says it was handled.
+
+## Metrics
+
+```shell
+ahem metrics show <slug>
+ahem metrics csv <slug>
+ahem metrics collect <publication-id>
+ahem metrics set <publication-id> --impressions 100 --note "from the network's own page"
+```
+
+Record manual metrics only with numbers the human gave you.
+
+## Commands that need the human
+
+`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem auth set` and `ahem auth login` are for the human to run.

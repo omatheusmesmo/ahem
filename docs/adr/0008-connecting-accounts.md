@@ -60,9 +60,11 @@ This is the decided flow. The web UI setup and the pasted token are not built ye
 
 ## Live tests still owed
 
+Done on 2026-12-22: LinkedIn accepted a callback on a Tailscale HTTPS name (`https://<machine>.<tailnet>.ts.net/oauth/callback/linkedin`), which resolves only inside the tailnet, and an account was connected through it with a self-serve app (Sign In with LinkedIn using OpenID Connect and Share on LinkedIn). The instance was reachable only over the tailnet. No post was published in that test.
+
 | Test | Networks | Issue |
 |---|---|---|
-| Is a callback host that resolves only inside a private network accepted? `ts.net` is on the public suffix list, which is what the written Google rule asks for, but no console test was made | X, LinkedIn, Meta (and Google console) | #276 |
+| Is a callback host that resolves only inside a private network accepted? `ts.net` is on the public suffix list, which is what the written Google rule asks for, but no console test was made | X, Meta (and Google console) | #276 |
 | Does the LinkedIn portal token generator offer `w_member_social` to a self-serve app? If it does, the pasted token path is added for LinkedIn in a follow-up | LinkedIn | #275 |
 | With an App Dashboard token: publish one image and refresh the token once | Instagram | #275 |
 

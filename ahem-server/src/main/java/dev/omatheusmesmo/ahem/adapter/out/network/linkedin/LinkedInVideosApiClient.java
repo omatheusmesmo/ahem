@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.out.network.linkedin;
 import java.util.List;
 
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.Encoded;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
@@ -51,7 +52,7 @@ public interface LinkedInVideosApiClient {
             @HeaderParam("Authorization") String authorization,
             @HeaderParam("LinkedIn-Version") String linkedInVersion,
             @HeaderParam("X-Restli-Protocol-Version") String restliProtocolVersion,
-            @PathParam("encodedUrn") String encodedUrn);
+            @Encoded @PathParam("encodedUrn") String encodedUrn);
 
     record InitializeVideoUploadRequest(InitializeVideoUploadInner initializeUploadRequest) {
     }

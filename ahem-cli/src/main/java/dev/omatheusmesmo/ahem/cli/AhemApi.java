@@ -252,6 +252,7 @@ public interface AhemApi extends IdentityApi {
     @Path("/api-keys")
     @Consumes(MediaType.APPLICATION_JSON)
     ApiKeyCreatedResponse createKey(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
             ApiKeyCreateRequest request);
 
     @GET
@@ -263,7 +264,8 @@ public interface AhemApi extends IdentityApi {
 
     @DELETE
     @Path("/api-keys/{id}")
-    void revokeKey(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+    void revokeKey(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, @PathParam("id") UUID id);
 
     @GET
     @Path("/publications/{id}/metrics")

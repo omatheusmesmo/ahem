@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -113,12 +114,14 @@ class ComposeCommandsTest {
 
         assertEquals(0, result.exitCode(), result::getErrorOutput);
         wiremock.verify(0, putRequestedFor(urlPathMatching(".*")));
-        wiremock.verify(postRequestedFor(urlPathEqualTo(COMPOSITION + "/preview")).withRequestBody(equalToJson(
-                "{\"body\":\"Hello, \\\"world\\\"\\nsecond line\",\"targets\":["
-                        + "{\"accountId\":\"" + X_ID + "\",\"scheduledAt\":\"2030-01-02T10:00-03:00\","
-                        + "\"single\":true,\"override\":{\"text\":\"@quarkusio, hi; a|b\"}},"
-                        + "{\"accountId\":\"" + LINKEDIN_ID + "\",\"scheduledAt\":\"2030-01-02T10:00-03:00\"}]}",
-                true, true)));
+        wiremock.verify(postRequestedFor(urlPathEqualTo(COMPOSITION + "/preview"))
+                .withHeader("Accept", containing("application/json"))
+                .withRequestBody(equalToJson(
+                        "{\"body\":\"Hello, \\\"world\\\"\\nsecond line\",\"targets\":["
+                                + "{\"accountId\":\"" + X_ID + "\",\"scheduledAt\":\"2030-01-02T10:00-03:00\","
+                                + "\"single\":true,\"override\":{\"text\":\"@quarkusio, hi; a|b\"}},"
+                                + "{\"accountId\":\"" + LINKEDIN_ID + "\",\"scheduledAt\":\"2030-01-02T10:00-03:00\"}]}",
+                        true, true)));
     }
 
     @Test

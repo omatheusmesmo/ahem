@@ -4,6 +4,6 @@ import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.TestProfile;
 
 @QuarkusIntegrationTest
-@TestProfile(UiSettingsStepUpTestProfile.class)
+@TestProfile(UiSettingsStepUpIntegrationTestProfile.class)
 class UiSettingsStepUpIT extends UiSettingsStepUpTest {
 }

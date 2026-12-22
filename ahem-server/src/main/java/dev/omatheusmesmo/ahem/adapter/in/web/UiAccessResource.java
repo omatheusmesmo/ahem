@@ -30,6 +30,7 @@ import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
 import dev.omatheusmesmo.ahem.application.security.CreatedApiKey;
+import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
@@ -47,7 +48,7 @@ import io.vertx.ext.web.RoutingContext;
 public class UiAccessResource {
 
     private static final int DEFAULT_PAGE_SIZE = 50;
-    private static final String PAGE = "/ui/access";
+    private static final String ACCESS_PAGE = "/ui/access";
     private static final int MAX_NAME_LENGTH = 128;
     private static final Pattern EXPIRY_DAYS = Pattern.compile("[1-9]\\d{0,3}");
 
@@ -111,7 +112,7 @@ public class UiAccessResource {
                 .data("keys", keys)
                 .data("keyRoles", grantableRoles().stream().map(Role::roleName).toList())
                 .data("stepUpFresh", stepUp.isWebStepUpFresh())
-                .data("stepUpUrl", UiSecurityResource.stepUpUrl(PAGE));
+                .data("stepUpUrl", UiSecurityResource.stepUpUrl(ACCESS_PAGE));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -123,12 +124,12 @@ public class UiAccessResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         if (!stepUp.isWebStepUpFresh()) {
-            return UiSecurityResource.redirectToStepUp(PAGE);
+            return UiSecurityResource.redirectToStepUp(ACCESS_PAGE);
         }
         if (id == null || !oauthServer.revokeGrant(currentActor.userId(), id, "web_ui_revoked")) {
             throw new NotFoundException("There is no such OAuth grant");
         }
-        return UiWebFlash.redirect(PAGE, "OAuth grant revoked.");
+        return UiWebFlash.redirect(ACCESS_PAGE, "OAuth grant revoked.");
     }
 
     @POST
@@ -139,13 +140,13 @@ public class UiAccessResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         if (!stepUp.isWebStepUpFresh()) {
-            return UiSecurityResource.redirectToStepUp(PAGE);
+            return UiSecurityResource.redirectToStepUp(ACCESS_PAGE);
         }
         if (id == null || !apiKeys.revoke(currentActor.userId(), id)) {
             throw new NotFoundException("There is no such API key");
         }
         record("API_KEY_REVOKED", id);
-        return UiWebFlash.redirect(PAGE, "API key revoked.");
+        return UiWebFlash.redirect(ACCESS_PAGE, "API key revoked.");
     }
 
     @POST
@@ -164,15 +165,21 @@ public class UiAccessResource {
         String days = expiresInDays == null ? "" : expiresInDays.strip();
         if (name == null || name.isBlank() || name.strip().length() > MAX_NAME_LENGTH || role == null
                 || !(days.isEmpty() || EXPIRY_DAYS.matcher(days).matches())) {
-            return UiWebFlash.redirect(PAGE, "Give the key a name, a role you hold and, if you want it to expire,"
+            return UiWebFlash.redirect(ACCESS_PAGE, "Give the key a name, a role you hold and, if you want it to expire,"
                     + " a number of days from 1 to 9999.");
         }
         boolean sensitive = !currentActor.ownerIsInstanceAdmin() || role == Role.APPROVER || role == Role.ADMIN;
         if (sensitive && !stepUp.isWebStepUpFresh()) {
-            return UiSecurityResource.redirectToStepUp(PAGE);
+            return UiSecurityResource.redirectToStepUp(ACCESS_PAGE);
         }
         Instant expiresAt = days.isEmpty() ? null : clock.instant().plus(Duration.ofDays(Integer.parseInt(days)));
-        CreatedApiKey created = apiKeys.create(currentActor.userId(), name.strip(), EnumSet.of(role), expiresAt);
+        CreatedApiKey created;
+        try {
+            created = apiKeys.createUnlessLockedDown(currentActor.userId(), name.strip(), EnumSet.of(role),
+                    expiresAt);
+        } catch (LockdownActiveException refused) {
+            return UiWebFlash.redirect(ACCESS_PAGE, refused.getMessage());
+        }
         record("API_KEY_CREATED", created.apiKey().id());
         TemplateInstance rendered = createdTemplate
                 .data("active", "access")

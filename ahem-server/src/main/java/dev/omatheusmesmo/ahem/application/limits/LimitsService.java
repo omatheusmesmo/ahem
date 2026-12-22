@@ -73,7 +73,7 @@ public class LimitsService {
 
     @Transactional(TxType.MANDATORY)
     public void requireRoomForMedia(UUID ownerId, long addedBytes) {
-        repository.lockOwner(ownerId);
+        lock(ownerId);
         long limit = limitsOf(ownerId).mediaBytes();
         long used = repository.mediaBytes(ownerId);
         if (addedBytes > limit - used) {
@@ -85,7 +85,7 @@ public class LimitsService {
 
     @Transactional(TxType.MANDATORY)
     public void requireRoomForAccount(UUID ownerId) {
-        repository.lockOwner(ownerId);
+        lock(ownerId);
         requireFreeAccountSlot(ownerId);
     }
 
@@ -115,7 +115,7 @@ public class LimitsService {
         if (previous != null && counts(previous) && startOfDay(previous.scheduledAt()).equals(day)) {
             return;
         }
-        repository.lockOwner(next.ownerId());
+        lock(next.ownerId());
         int limit = limitsOf(next.ownerId()).publicationsPerDay();
         if (repository.publicationsBetween(next.ownerId(), day, day.plusSeconds(86_400), next.id()) >= limit) {
             throw new LimitExceededException(LimitExceededException.CONFLICT,
@@ -123,6 +123,12 @@ public class LimitsService {
                             + LocalDate.ofInstant(day, ZoneOffset.UTC)
                             + " (UTC) is full. Pick another day, cancel one, or ask the administrator for a higher"
                             + " limit.");
+        }
+    }
+
+    private void lock(UUID ownerId) {
+        if (!repository.lockOwner(ownerId)) {
+            throw new DomainException("This user is being deleted");
         }
     }
 

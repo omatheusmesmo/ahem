@@ -40,4 +40,7 @@ public interface MediaStore {
     Optional<Path> resolveVariant(String storagePath, String variant);
 
     void delete(String storagePath);
+
+    /** Removes the directory of the owner with everything in it. Links are removed, never followed. */
+    void deleteOwnerDirectory(UUID ownerId);
 }

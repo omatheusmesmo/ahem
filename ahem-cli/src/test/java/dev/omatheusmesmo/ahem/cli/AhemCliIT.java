@@ -92,7 +92,10 @@ class AhemCliIT {
         wiremock.start();
         try {
             String server = "http://localhost:" + wiremock.port();
-            wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import-path"))
+            wiremock.stubFor(get(urlPathEqualTo("/api/v1/media"))
+                    .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                            .withBody("{\"id\":\"00000000-0000-0000-0000-000000000001\",\"sha256\":\"00\"}")));
+            wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import"))
                     .willReturn(aResponse().withHeader("Content-Type", "application/json")
                             .withBody("{\"created\":[],\"updated\":[],\"skipped\":[],"
                                     + "\"scanProblems\":[],\"calendarFindings\":[]}")));
@@ -113,7 +116,7 @@ class AhemCliIT {
 
             assertEquals(0, dryRun.exitCode(), dryRun::getErrorOutput);
             assertTrue(MAPPER.fromJson(dryRun.getOutput(), KitResult.class).created().isEmpty());
-            wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/kits/import-path")));
+            wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/kits/import")));
 
             assertEquals(0, list.exitCode(), list::getErrorOutput);
             PubPage page = MAPPER.fromJson(list.getOutput(), PubPage.class);

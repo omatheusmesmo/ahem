@@ -22,7 +22,6 @@ import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.KitCompositionRequest;
 import dev.omatheusmesmo.ahem.api.KitCompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
-import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -41,6 +40,7 @@ import dev.omatheusmesmo.ahem.kit.KitDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitItemDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitMediaRef;
 import dev.omatheusmesmo.ahem.kit.KitPostDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitProblem;
 import dev.omatheusmesmo.ahem.kit.KitPublicationDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitScanResult;
 import dev.omatheusmesmo.ahem.kit.KitSeriesDescriptor;
@@ -57,7 +57,7 @@ public class KitImportCommand extends AhemCommand {
     @Option(name = "start", description = "Start date of the import (yyyy-MM-dd)")
     String start;
 
-    @Option(name = "dry-run", hasValue = false, description = "Let the server validate the kit without importing")
+    @Option(name = "dry-run", hasValue = false, description = "Let the server check the kit without importing; uploads the media it lacks")
     boolean dryRun;
 
     @Option(name = "ai-generated", hasValue = false, description = "Mark every imported element as AI generated")
@@ -70,26 +70,20 @@ public class KitImportCommand extends AhemCommand {
 
     @Override
     protected void run(Session session) throws CliException {
-        Path given = Path.of(requireDirectory());
-        Path root = given.toAbsolutePath().normalize();
+        Path root = Path.of(requireDirectory()).toAbsolutePath().normalize();
         LocalDate startDate = start == null || start.isBlank() ? null : parseDate(start);
 
-        KitScanResult scan = dryRun ? null : LocalKit.scanForImport(root);
-        if (dryRun) {
-            KitImportResponse response = session.api().call(session.settings(), (api, auth) -> api.importPath(
-                    auth,
-                    new KitImportPathRequest(given.toString(), startDate, true, aiGenerated),
-                    true));
-            printResponse(session, response);
-            failOnErrorFindings(response);
-            return;
-        }
+        KitScanResult scan = LocalKit.scanForImport(root);
         KitDescriptor descriptor = scan.descriptor();
         KitDescriptorRequest request = toRequest(descriptor, aiGenerated);
 
         Map<String, Path> files = mediaFiles(root, descriptor);
         Set<String> known = knownHashes(session, files.keySet());
         int uploaded = 0;
+        if (dryRun && !known.containsAll(files.keySet())) {
+            System.err.println("Dry run: uploading the media the server lacks, so that it can check the kit."
+                    + " Nothing else is saved.");
+        }
         for (Map.Entry<String, Path> entry : files.entrySet()) {
             if (known.contains(entry.getKey())) {
                 continue;
@@ -105,13 +99,26 @@ public class KitImportCommand extends AhemCommand {
         KitImportResponse response;
         try {
             response = session.api().call(session.settings(), (api, auth) -> api.importKit(auth,
-                    new KitImportRequest(request, startDate, false, aiGenerated)));
+                    new KitImportRequest(request, startDate, dryRun, aiGenerated)));
         } catch (CompositionBlockedException blocked) {
-            printResponse(session, new KitImportResponse(List.of(), List.of(), List.of(), List.of(), List.of(),
-                    blocked.findings()));
+            printResponse(session, withScanProblems(new KitImportResponse(List.of(), List.of(), List.of(), List.of(),
+                    List.of(), blocked.findings()), scan.problems()));
             throw blocked;
         }
-        printResponse(session, response);
+        printResponse(session, withScanProblems(response, scan.problems()));
+        if (dryRun) {
+            failOnErrorFindings(response);
+        }
+    }
+
+    private static KitImportResponse withScanProblems(KitImportResponse response, List<KitProblem> local) {
+        List<KitScanProblemResponse> problems = Stream.concat(
+                local.stream().map(problem -> new KitScanProblemResponse(problem.kind().name(), problem.path(),
+                        problem.message())),
+                response.scanProblems().stream())
+                .toList();
+        return new KitImportResponse(response.created(), response.updated(), response.skipped(), problems,
+                response.calendarFindings(), response.compositionFindings());
     }
 
     private static void failOnErrorFindings(KitImportResponse response) throws CliException {

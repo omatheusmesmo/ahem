@@ -25,22 +25,22 @@ class RulesCommandsTest {
 
     private static final JqMapper MAPPER = JqMapper.create();
     private static final String RULES = """
-            {"calendar":{"minLeadTime":"PT42M","maxPublicationsPerNetworkPerDay":1,\\
-            "defaultSlots":[{"network":"X","localTime":"07:45"}],\\
-            "rules":[{"rule":"FORMAT_MIX","severity":"OFF"}]},\\
-            "networks":[{"network":"X","dailyPublishingCapPerAccount":7,"formats":[\\
-            {"format":"X_THREAD","singleItem":false,\\
-            "text":{"maxCharacters":280,"urlWeight":23,"titleRequired":false,"maxTitleCharacters":null,\\
-            "maxHashtags":null,"maxMentions":null,"maxAltTextCharacters":null},\\
-            "media":{"maxAttachments":4,"maxAttachmentsPerItem":4,"maxSizeBytes":1024,"maxJpegSizeBytes":null,\\
-            "contentTypes":["image/png"],"minAspectRatio":null,"maxAspectRatio":null,"minImageWidth":null,\\
-            "maxVideoWidth":null,"minDurationMs":null,"maxDurationMs":null,"videoCodecs":[],"audioCodecs":[],\\
-            "minFrameRate":null,"maxFrameRate":null,"maxAudioSampleRate":null,"audioChannels":[],\\
-            "maxThumbnailBytes":null,"maxThumbnailPixels":null}}]},\\
-            {"network":"LINKEDIN","dailyPublishingCapPerAccount":5,"formats":[\\
-            {"format":"LINKEDIN_POST","singleItem":true,\\
-            "text":{"maxCharacters":3000,"titleRequired":false,"maxAltTextCharacters":1000},\\
-            "media":{"maxAttachments":20,"maxSizeBytes":5000000,"contentTypes":["image/jpeg","image/png"],\\
+            {"calendar":{"minLeadTime":"PT42M","maxPublicationsPerNetworkPerDay":1,\
+            "defaultSlots":[{"network":"X","localTime":"07:45"}],\
+            "rules":[{"rule":"FORMAT_MIX","severity":"OFF"}]},\
+            "networks":[{"network":"X","dailyPublishingCapPerAccount":7,"formats":[\
+            {"format":"X_THREAD","singleItem":false,\
+            "text":{"maxCharacters":280,"urlWeight":23,"titleRequired":false,"maxTitleCharacters":null,\
+            "maxHashtags":null,"maxMentions":null,"maxAltTextCharacters":null},\
+            "media":{"maxAttachments":4,"maxAttachmentsPerItem":4,"maxSizeBytes":1024,"maxJpegSizeBytes":null,\
+            "contentTypes":["image/png"],"minAspectRatio":null,"maxAspectRatio":null,"minImageWidth":null,\
+            "maxVideoWidth":null,"minDurationMs":null,"maxDurationMs":null,"videoCodecs":[],"audioCodecs":[],\
+            "minFrameRate":null,"maxFrameRate":null,"maxAudioSampleRate":null,"audioChannels":[],\
+            "maxThumbnailBytes":null,"maxThumbnailPixels":null}}]},\
+            {"network":"LINKEDIN","dailyPublishingCapPerAccount":5,"formats":[\
+            {"format":"LINKEDIN_POST","singleItem":true,\
+            "text":{"maxCharacters":3000,"titleRequired":false,"maxAltTextCharacters":1000},\
+            "media":{"maxAttachments":20,"maxSizeBytes":5000000,"contentTypes":["image/jpeg","image/png"],\
             "videoCodecs":[],"audioCodecs":[],"audioChannels":[],"maxImagePixels":36152319}}]}]}
             """;
 

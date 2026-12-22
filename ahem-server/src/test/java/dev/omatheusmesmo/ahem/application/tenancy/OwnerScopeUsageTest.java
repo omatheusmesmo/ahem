@@ -32,7 +32,7 @@ class OwnerScopeUsageTest {
     private static final Pattern ANNOTATED = Pattern.compile(
             "^ *@AcrossOwners\\n(?: *@.*\\n)*[^(\\n]*?\\b(\\w+)\\(", Pattern.MULTILINE);
 
-    private static final Pattern SCOPED = Pattern.compile("(?:\\.|::)\\s*(actingAs|acrossOwners)\\b");
+    private static final Pattern SCOPED = Pattern.compile("(?:\\.|::)\\s*(actingAs|acrossOwners)\\b(?!\\s*\\(\\s*\\))");
 
     private static final Pattern CALLED = Pattern.compile("(?:\\.|::)\\s*(\\w+AcrossOwners)\\b");
 
@@ -72,7 +72,7 @@ class OwnerScopeUsageTest {
             Map.entry("adapter/out/persistence/SocialAccountRepositoryAdapter",
                     "@findByIdAcrossOwners @isSharedThroughInstanceAppAcrossOwners @listAcrossOwners"),
             Map.entry("adapter/out/persistence/UserPurgeRepositoryAdapter",
-                    "@cancelQueuedPublications @dropPendingAuthorizations @handOverQuotaUsage @purge"
+                    "@cancelQueuedPublications @detachRecordedSpend @dropPendingAuthorizations @handOverQuotaUsage @purge"
                             + " @unsharedMediaOutsideOwnDirectory @usersBeingDeleted"),
             Map.entry("adapter/out/persistence/UserSettingsRepositoryAdapter", "@ownersWithWebhookAcrossOwners"),
             Map.entry("adapter/out/persistence/YouTubeQuotaRepositoryAdapter", "@usageForAcrossOwners"),

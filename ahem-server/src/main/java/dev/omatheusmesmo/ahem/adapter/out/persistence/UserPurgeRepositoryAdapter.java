@@ -83,6 +83,7 @@ class UserPurgeRepositoryAdapter implements UserPurgeRepository {
                 .findFirst();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public void detachRecordedSpend(UUID userId) {

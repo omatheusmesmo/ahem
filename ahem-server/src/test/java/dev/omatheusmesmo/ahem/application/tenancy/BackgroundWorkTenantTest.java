@@ -113,7 +113,8 @@ class BackgroundWorkTenantTest {
     }
 
     @Test
-    void theAccountHealthCheckCountsTheAccountsOfEveryUser() {
+    void theAccountHealthCheckCountsTheAccountsOfEveryUser() throws SQLException {
+        execute("delete from credential where owner_user_id in ('" + first.user() + "', '" + second.user() + "')");
         Set<UUID> seen = new HashSet<>();
         for (int page = 0;; page++) {
             List<AccountHealth> batch = accounts.healthAcrossOwners(new PageRequest(page, PageRequest.MAX_SIZE));

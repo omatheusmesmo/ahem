@@ -166,6 +166,7 @@ class McpServerTest {
                                 .map(McpAssured.ToolInfo::name)
                                 .collect(Collectors.toSet());
                         assertTrue(names.containsAll(Set.of(
+                                "whoami",
                                 "list_accounts",
                                 "list_series",
                                 "get_calendar",
@@ -268,6 +269,8 @@ class McpServerTest {
                         String msg = firstText(response);
                         assertTrue(msg.contains("403"), msg);
                         assertTrue(msg.contains("Forbidden"), msg);
+                        assertTrue(msg.contains("Role editor required"), msg);
+                        assertTrue(msg.contains("/api/v1/publications/" + PUB_ID + "/cancel"), msg);
                         assertFalse(msg.contains("Exception"), msg);
                     })
                     .toolsCall("create_publication", Map.of(

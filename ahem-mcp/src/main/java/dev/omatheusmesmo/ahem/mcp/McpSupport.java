@@ -370,6 +370,9 @@ public class McpSupport {
                             .collect(Collectors.joining("; "));
                     out.append(" (").append(violations).append(")");
                 }
+                if (problem.instance() != null && !problem.instance().isBlank()) {
+                    out.append(" [").append(problem.instance()).append(']');
+                }
                 return out.toString();
             }
         } catch (RuntimeException ignored) {

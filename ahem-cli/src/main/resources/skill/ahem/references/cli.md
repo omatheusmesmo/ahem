@@ -48,13 +48,15 @@ ahem pub list --network linkedin --from 2027-01-01 --to 2027-01-31
 ahem pub get <publication-id>
 ahem pub create --account <account-id> --format X_THREAD --text-file post.txt
 ahem pub create --account <account-id> --format INSTAGRAM_IMAGE --text-file caption.txt --media image.jpg --alt-text-file alt.txt
+ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt
+ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt --media one.png,two.png --alt-text-file one.txt,two.txt
 ahem pub schedule <publication-id> --at 2027-01-11T09:00 --zone America/Sao_Paulo
 ahem pub set <publication-id> --ai-generated true
 ahem pub cancel <publication-id>
 ahem pub unapprove <publication-id>
 ```
 
-Formats are `X_THREAD`, `LINKEDIN_DOCUMENT`, `LINKEDIN_VIDEO`, `INSTAGRAM_CAROUSEL`, `INSTAGRAM_REEL`, `INSTAGRAM_IMAGE`, `YOUTUBE_SHORT` and `YOUTUBE_VIDEO`. `--title-file` gives the title that LinkedIn documents and YouTube need. The CLI cannot edit the text of an existing publication: cancel it and create a new one, with the human's agreement. Cancel or unapprove only when the human asks.
+Formats are `X_THREAD`, `LINKEDIN_DOCUMENT`, `LINKEDIN_VIDEO`, `LINKEDIN_POST`, `INSTAGRAM_CAROUSEL`, `INSTAGRAM_REEL`, `INSTAGRAM_IMAGE`, `YOUTUBE_SHORT` and `YOUTUBE_VIDEO`. `--title-file` gives the title that LinkedIn documents and YouTube need. `LINKEDIN_POST` takes a text and no image, one, or 2 to 20 PNG or JPEG images. `--alt-text-file` is for `INSTAGRAM_IMAGE` and `LINKEDIN_POST` only: one file for a single image, or one for each `--media` file of a LinkedIn post, in order. The CLI cannot edit the text of an existing publication: cancel it and create a new one, with the human's agreement. Cancel or unapprove only when the human asks.
 
 ## Calendar, agenda and tasks
 

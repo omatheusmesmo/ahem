@@ -24,7 +24,7 @@ Publications created or changed through these tools are never approved by doing 
 |---|---|
 | `scan_kit` | Read a kit folder on the machine that runs the MCP server |
 | `import_kit` | Import a kit under the server's kits root. Run with `dryRun` first |
-| `create_publication` | New draft or scheduled publication. Media is referenced by asset id |
+| `create_publication` | New draft or scheduled publication. Media is referenced by asset id. A `LINKEDIN_POST` image takes its `altText` on the media entry |
 | `update_publication` | Change a draft or scheduled publication. Pass the current version |
 | `schedule_publication` | Set the date and time |
 | `apply_calendar` | Give default slots to the unscheduled drafts of a series |

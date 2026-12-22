@@ -68,7 +68,7 @@ An agent should hold an `editor` key. Ask for nothing higher. A key never carrie
 
 1. Look first. List accounts, series and existing publications. Never assume the instance is empty.
 2. Create content: import a kit, or create drafts one by one.
-3. Attach media. Alt text is supported for Instagram single images only.
+3. Attach media. Alt text is supported for Instagram single images and LinkedIn image posts only.
 4. Schedule, then validate the calendar. Fix every ERROR finding and report every WARNING.
 5. Show the preview: full text, media, account, local date and time, and the AI-generated flag.
 6. Ask for approval and stop.

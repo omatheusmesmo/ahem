@@ -19,6 +19,7 @@ launch-week/
 |---|---|---|
 | `linkedin-carousel` | `post.txt`, `document-title.txt`, `carousel.pdf` | |
 | `linkedin-video` | `post.txt`, `video.mp4` | |
+| `linkedin-post` | `post.txt` | one `image.png`, `image.jpg` or `image.jpeg` with `alt.txt`, or numbered `image-1.png`, `image-2.jpg` and so on with `alt-1.txt`, `alt-2.txt` |
 | `instagram-carousel` | `caption.txt`, `slide-01.png` and following, numbered without gaps (PNG or JPEG) | |
 | `instagram-reel` | `caption.txt`, `reel.mp4` | |
 | `instagram-image` | `caption.txt`, one `image.png`, `image.jpg` or `image.jpeg` | `alt.txt` |

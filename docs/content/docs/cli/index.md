@@ -100,6 +100,17 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem mcp config` | Print MCP client configuration (`--client`, `--url`) |
 | `ahem completion` | Shell completion script for bash or zsh |
 
+## LinkedIn text and image posts
+
+`ahem pub create --format LINKEDIN_POST` takes a text and no image, one image or several. Give one `--alt-text-file` for each `--media` file, in the same order, or a single one for a single image:
+
+```shell
+ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt \
+  --media one.png,two.png --alt-text-file one.txt,two.txt
+```
+
+The limits are on the [LinkedIn](/docs/networks/linkedin/#text-and-image-posts) page.
+
 ## Users and roles
 
 A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key, and the CLI does not send one: they use the REST API with the `X-Ahem-Totp` header.

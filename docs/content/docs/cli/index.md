@@ -95,13 +95,24 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem metrics collect` | Collect metrics of a publication now |
 | `ahem metrics set` | Record metrics by hand |
 | `ahem keys list` | Your API keys (`--page`, `--size`) |
-| `ahem keys create` | New key (`--name`, `--roles`, `--expires-at`) |
-| `ahem keys revoke` | Revoke a key |
+| `ahem keys create` | New key (`--name`, `--roles`, `--expires-at`, `--totp`) |
+| `ahem keys revoke` | Revoke a key (`--totp`) |
 | `ahem audit` | Security audit events |
 | `ahem lockdown` | Pause publishing and revoke sessions and grants (`--revoke-keys`, `--status`) |
 | `ahem sessions list` | List the active web sessions (administrators, `--user-id`) |
 | `ahem sessions revoke <session-id>` | Sign one web session out (`--totp`) |
 | `ahem admin hash-password` | Hash an admin password, without a server (`--stdin`, `--min-length`, `--username`) |
+| `ahem admin users list` | Users of the instance (`--page`, `--size`) |
+| `ahem admin users disable` | Disable a user (`--totp`) |
+| `ahem admin users enable` | Enable a user again (`--totp`) |
+| `ahem admin invitations create` | Invite a person (`--email`, `--role`, `--totp`) |
+| `ahem admin invitations list` | Invitations and their state (`--page`, `--size`) |
+| `ahem admin invitations revoke` | Revoke a pending invitation (`--totp`) |
+| `ahem me network-apps list` | Your developer apps |
+| `ahem me network-apps set` | Store a developer app (`--client-id`, `--client-secret-file`, `--totp`) |
+| `ahem me network-apps remove` | Remove a developer app (`--totp`) |
+| `ahem me settings show` | Your X budget and whether a webhook is set |
+| `ahem me settings set` | Change them (`--x-monthly-budget`, `--no-x-budget`, `--webhook-url-file`, `--webhook-secret-file`, `--remove-webhook`, `--totp`) |
 | `ahem skill install` | Install the agent skill (`--target`, `--scope`, `--dir`, `--force`) |
 | `ahem skill show` | Print the skill (`--file`) |
 | `ahem skill path` | Where it is installed |
@@ -122,7 +133,7 @@ The limits are on the [LinkedIn](/docs/networks/linkedin/#text-and-image-posts) 
 
 ## Users and roles
 
-A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key, and the CLI does not send one: they use the REST API with the `X-Ahem-Totp` header.
+A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Creating or revoking a key asks for a TOTP code when the server demands one: type it at the prompt or pass `--totp`. Instance administrators and each user's own apps and settings have their own commands: see [Users, network apps and settings](/docs/cli/administration/).
 
 ## Lock down
 

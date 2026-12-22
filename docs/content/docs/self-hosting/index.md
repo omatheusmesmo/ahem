@@ -177,6 +177,8 @@ Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/cal
 
 The web UI at `/ui/` requires a TOTP second factor (`AHEM_SECURITY_TOTP_REQUIRED=true`, the default). The admin enrols an authenticator app at first sign-in and receives 10 single-use recovery codes.
 
+Codes use SHA-256, so the authenticator app has to support it. An app that ignores the setting shows codes that Ahem refuses while you enrol, and the second factor is not activated. A second factor enrolled in a version that used SHA-1 stops working after the upgrade: sign in with a recovery code and replace the authenticator in `/ui/security` (which asks for another recovery code), or reset it in the database as the [README](https://github.com/omatheusmesmo/ahem#readme) describes.
+
 A TOTP code can be phished in real time by a fake sign-in page. Passkeys are not supported yet; [ADR 0007](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0007-passkeys-webauthn.md) records the decision on how they will be added.
 
 Step-up is a fresh TOTP verification for sensitive actions in the web UI. A verification stays fresh for `AHEM_SECURITY_STEP_UP_MAX_AGE` (ISO-8601, default `PT15M`). When an action needs a fresh verification and there is none, the browser goes to `/ui/security/step-up` and, after a valid code, returns to the confirmation page of that action (for a kit import, to the import form, where the import is started again; for an account connection, to the connect request itself). One verification covers every action inside the window. A user without a second factor enrolled is not asked.
@@ -290,6 +292,7 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | `AHEM_MEDIA_UPLOADS_DIR` | `/data/media/.uploads` | Temporary multipart and upload staging directory. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | `#RRGGBB` fill color used when flattening transparent PNGs to JPEG for Instagram. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality (0 to 1) for Instagram variants. |
+| `AHEM_MEDIA_MIN_FREE_SPACE` | `5G` | Free space kept on the media volume. An upload, kit import or generated variant that would leave less gets `507 Insufficient Storage`. An upload of known size needs room for twice its size while the temporary file and the stored copy exist. Publishing stored media keeps working and readiness does not fail. `0` turns it off. The instance administrator sees total, free and media bytes on the Storage page and at `GET /api/v1/admin/storage`, and gets the `STORAGE_LOW` [security alert](/docs/self-hosting/security-alerts/) below twice this value. |
 | `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports, which only the instance administrator can run (not passed through Compose by default; add to `deploy/compose.yaml` if overriding). |
 
 ### Publishing engine, caps, and calendar

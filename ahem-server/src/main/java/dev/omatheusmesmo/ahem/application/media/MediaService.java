@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.CompositionRepository;
@@ -40,7 +41,16 @@ public class MediaService {
 
     @Transactional
     public UploadOutcome upload(UUID ownerId, InputStream content, String originalFilename) {
-        StoredMedia stored = store.store(ownerId, content);
+        return register(ownerId, store.store(ownerId, content), originalFilename);
+    }
+
+    /** Uploads under a claim on the disk reserve that already covers the file. */
+    @Transactional
+    public UploadOutcome upload(UUID ownerId, InputStream content, String originalFilename, DiskReserve.Claim claim) {
+        return register(ownerId, store.store(ownerId, content, claim), originalFilename);
+    }
+
+    private UploadOutcome register(UUID ownerId, StoredMedia stored, String originalFilename) {
         Optional<MediaAsset> existing = assets.findBySha256(ownerId, stored.sha256());
         if (existing.isPresent()) {
             return new UploadOutcome(existing.get(), false);
@@ -72,6 +82,15 @@ public class MediaService {
                 probe.audioSampleRate(),
                 probe.audioChannels());
         return new UploadOutcome(assets.save(created), true);
+    }
+
+    /**
+     * Commits the asset on its own, so that a file a caller generated keeps its row when the caller's
+     * transaction rolls back: it stays visible, deletable and reused by the next identical upload.
+     */
+    @Transactional(TxType.REQUIRES_NEW)
+    public UploadOutcome uploadIndependently(UUID ownerId, InputStream content, String originalFilename) {
+        return upload(ownerId, content, originalFilename);
     }
 
     public List<MediaAsset> list(UUID ownerId, PageRequest page) {

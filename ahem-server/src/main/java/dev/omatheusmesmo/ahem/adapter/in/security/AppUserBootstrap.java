@@ -1,14 +1,16 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
+import jakarta.interceptor.Interceptor;
 
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import io.quarkus.runtime.StartupEvent;
 
 /**
- * Seeds the initial admin user into {@code app_user} on first startup when the table is empty.
- * Once seeded, {@code ahem.admin.*} configuration values are ignored for authentication.
+ * Makes sure the bootstrap administrator exists before anything that needs an owner, such as the bootstrap API
+ * key. Once it has a password, {@code ahem.admin.*} is ignored for authentication.
  */
 @ApplicationScoped
 public class AppUserBootstrap {
@@ -21,10 +23,8 @@ public class AppUserBootstrap {
         this.users = users;
     }
 
-    void onStart(@Observes StartupEvent started) {
-        config.passwordHash()
-                .map(String::strip)
-                .filter(hash -> !hash.isEmpty())
-                .ifPresent(hash -> users.seedIfEmpty(config.username(), hash));
+    void onStart(@Observes @Priority(Interceptor.Priority.APPLICATION - 100) StartupEvent started) {
+        users.ensureBootstrapAdmin(config.username(), config.passwordHash().orElse(null),
+                config.email().orElse(null));
     }
 }

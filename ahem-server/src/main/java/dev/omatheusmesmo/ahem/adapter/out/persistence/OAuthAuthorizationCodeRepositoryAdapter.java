@@ -25,6 +25,7 @@ class OAuthAuthorizationCodeRepositoryAdapter implements OAuthAuthorizationCodeR
     public OAuthAuthorizationCode save(OAuthAuthorizationCode code) {
         OAuthAuthorizationCodeEntity entity = new OAuthAuthorizationCodeEntity();
         entity.id = code.id();
+        entity.ownerUserId = code.ownerUserId();
         entity.codeHash = code.codeHash();
         entity.clientId = code.clientId();
         entity.redirectUri = code.redirectUri();
@@ -58,8 +59,14 @@ class OAuthAuthorizationCodeRepositoryAdapter implements OAuthAuthorizationCodeR
         codes.update("consumedAt = ?1 where consumedAt is null", consumedAt);
     }
 
+    @Override
+    @Transactional
+    public int consumeAllForOwner(UUID ownerUserId, Instant consumedAt) {
+        return codes.update("consumedAt = ?1 where consumedAt is null and ownerUserId = ?2", consumedAt, ownerUserId);
+    }
+
     private static OAuthAuthorizationCode toDomain(OAuthAuthorizationCodeEntity entity) {
-        return new OAuthAuthorizationCode(entity.id, entity.codeHash, entity.clientId, entity.redirectUri,
+        return new OAuthAuthorizationCode(entity.id, entity.ownerUserId, entity.codeHash, entity.clientId, entity.redirectUri,
                 entity.codeChallenge, entity.codeChallengeMethod, entity.resource, Role.valueOf(entity.role),
                 entity.createdAt, entity.expiresAt, entity.consumedAt);
     }

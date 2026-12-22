@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -34,11 +35,18 @@ class ApiKeyServiceTest {
     @Inject
     ApiKeyRepository repository;
 
+    @Inject
+    AppUserService users;
+
+    private UUID owner() {
+        return users.bootstrapAdmin().orElseThrow().id();
+    }
+
     @Test
     void onlyTheHashOfAKeyIsStored() {
-        CreatedApiKey created = apiKeys.create("ci", EnumSet.of(Role.EDITOR));
+        CreatedApiKey created = apiKeys.create(owner(), "ci", EnumSet.of(Role.EDITOR));
 
-        ApiKey stored = repository.findById(created.apiKey().id()).orElseThrow();
+        ApiKey stored = repository.findByIdAndOwner(created.apiKey().id(), owner()).orElseThrow();
 
         assertEquals(ApiKeySecret.hash(created.secret()), stored.keyHash());
         assertEquals(created.secret().substring(0, 12), stored.prefix());
@@ -48,9 +56,9 @@ class ApiKeyServiceTest {
 
     @Test
     void keyGrantsItsRolesAndTheOnesTheyInclude() {
-        CreatedApiKey created = apiKeys.create("approver", EnumSet.of(Role.APPROVER));
+        CreatedApiKey created = apiKeys.create(owner(), "approver", EnumSet.of(Role.APPROVER));
 
-        ApiKey authenticated = apiKeys.authenticate(created.secret()).orElseThrow();
+        ApiKey authenticated = apiKeys.authenticate(created.secret()).orElseThrow().key();
 
         assertEquals(Set.of(Role.APPROVER), authenticated.roles());
         assertEquals(EnumSet.of(Role.READER, Role.EDITOR, Role.APPROVER), authenticated.grantedRoles());

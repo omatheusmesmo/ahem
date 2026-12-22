@@ -62,4 +62,22 @@ public class AppUserEntity extends PanacheEntityBase {
 
     @Column(name = "updated_at", nullable = false)
     public Instant updatedAt;
+
+    @Column(name = "display_name", length = 255)
+    public String displayName;
+
+    @Column(length = 320)
+    public String email;
+
+    @Column(name = "instance_role", nullable = false, length = 32)
+    public String instanceRole;
+
+    @Column(name = "role_ceiling", nullable = false, length = 32)
+    public String roleCeiling;
+
+    @Column(nullable = false, length = 32)
+    public String status;
+
+    @Column(name = "disabled_at")
+    public Instant disabledAt;
 }

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Enrol authenticator · \\ahem</title>
+  <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/fraunces/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/atkinson-hyperlegible-next/wght.css">
+  <link rel="stylesheet" href="/_static/@fontsource-variable/jetbrains-mono/wght.css">
+  <link rel="stylesheet" href="/ui/assets/ahem.css">
+</head>
+<body class="ui-auth">
+  <main class="auth-card">
+    <h1 class="brand"><img src="/ui/assets/ahem-mark.svg" alt=""><span><span class="bell">\\a</span>hem</span></h1>
+    <p class="tagline">Scan this QR code with your authenticator app, or enter the Base32 secret manually.</p>
+    <div class="qr-box">{qrSvg.raw}</div>
+    <p>Manual key: <code class="totp-secret">{base32Secret}</code></p>
+    {#if showError}
+    <p class="ui-alert" role="alert">That code did not match. Check your device clock and try again.</p>
+    {/if}
+    <form method="post" action="/ui/invitation/confirm">
+      <input type="hidden" name="token" value="{token}">
+      <label>
+        <span>6-digit verification code</span>
+        <input name="code" autocomplete="one-time-code" inputmode="numeric" required>
+      </label>
+      <button type="submit">Create my account</button>
+    </form>
+  </main>
+</body>
+</html>

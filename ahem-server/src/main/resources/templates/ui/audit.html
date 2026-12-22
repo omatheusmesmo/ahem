@@ -20,7 +20,7 @@
       {#for event in events}
       <tr>
         <td><code>{event.at}</code></td>
-        <td>{event.actor}</td>
+        <td>{event.actor}{#if event.owner} <span class="ui-muted">(user {event.owner})</span>{/if}</td>
         <td><code>{event.actorType}</code></td>
         <td><code>{event.action}</code></td>
         <td><code>{event.target}</code></td>

@@ -20,7 +20,7 @@ import dev.omatheusmesmo.ahem.domain.Roles;
 
 @Path("/api/v1/admin/audit")
 @Produces(MediaType.APPLICATION_JSON)
-@RolesAllowed(Roles.ADMIN)
+@RolesAllowed(Roles.INSTANCE_ADMIN)
 public class AuditResource {
 
     private final AuditService audit;
@@ -47,6 +47,7 @@ public class AuditResource {
                 event.action(),
                 event.target(),
                 event.outcome(),
-                event.clientAddress());
+                event.clientAddress(),
+                event.actorUserId());
     }
 }

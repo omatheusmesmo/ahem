@@ -1,13 +1,11 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Optional;
-import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -74,14 +72,6 @@ class AdminUserTest {
         assertDoesNotThrow(() -> adminWith(Optional.empty()).onStart(null));
     }
 
-    @Test
-    void adminHoldsEveryRole() {
-        AdminUser admin = adminWith(Optional.of(ARGON2_CLI_VECTOR));
-
-        assertEquals(Set.of("reader", "editor", "approver", "admin"), admin.identity().getRoles());
-        assertEquals("matheus", admin.identity().getPrincipal().getName());
-    }
-
     private AdminUser adminWith(Optional<String> passwordHash) {
         return new AdminUser(new AdminConfig() {
             @Override
@@ -92,6 +82,11 @@ class AdminUserTest {
             @Override
             public Optional<String> passwordHash() {
                 return passwordHash;
+            }
+
+            @Override
+            public Optional<String> email() {
+                return Optional.empty();
             }
         }, hasher);
     }

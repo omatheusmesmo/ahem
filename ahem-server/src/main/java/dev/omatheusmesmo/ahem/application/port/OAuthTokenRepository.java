@@ -17,4 +17,11 @@ public interface OAuthTokenRepository {
     void revokeAllForGrant(UUID grantId, Instant revokedAt);
 
     void revokeAll(Instant revokedAt);
+
+    /**
+     * Revokes the access and refresh tokens of every grant of the user.
+     *
+     * @return how many tokens were revoked
+     */
+    int revokeAllForOwner(UUID ownerUserId, Instant revokedAt);
 }

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -69,6 +70,9 @@ class ResilienceTest {
 
     @Inject
     NetworkResilience resilience;
+
+    @Inject
+    PublicationClaimRepository claimRepository;
 
     @Inject
     PublicationRepository publications;
@@ -251,6 +255,18 @@ class ResilienceTest {
     }
 
     @Test
+    void releasingForOneWorkerKeepsTheLeaseAnotherWorkerHolds() {
+        UUID pubId = insertApproved(accountId, T0);
+        claimRepository.renewLease(pubId, "worker-holder", T0.plusSeconds(60));
+
+        claimRepository.releaseLease(pubId, "worker-stale");
+        assertEquals("worker-holder", leaseHolder(pubId));
+
+        claimRepository.releaseLease(pubId, "worker-holder");
+        assertNull(leaseHolder(pubId));
+    }
+
+    @Test
     void retryAfterParserHandlesSecondsHttpDateIsoEpochAndInstagramUsage() {
         Clock fixed = Clock.fixed(T0, ZoneOffset.UTC);
         assertEquals(Duration.ofSeconds(45), RetryAfterParser.parseRetryAfter("45", fixed));
@@ -266,6 +282,13 @@ class ResilienceTest {
                 """;
         assertEquals(Duration.ofMinutes(12), RetryAfterParser.parseInstagramBusinessUseCaseDelay(usage));
         assertEquals(Duration.ofMinutes(12), RetryAfterParser.max(Duration.ofSeconds(30), Duration.ofMinutes(12)));
+    }
+
+    private Object leaseHolder(UUID pubId) {
+        return QuarkusTransaction.requiringNew().call(() -> entityManager
+                .createNativeQuery("select locked_by from publication where id = :id")
+                .setParameter("id", pubId)
+                .getSingleResult());
     }
 
     private UUID insertAccount(Network network) {

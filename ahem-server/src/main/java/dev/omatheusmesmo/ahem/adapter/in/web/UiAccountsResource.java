@@ -112,9 +112,7 @@ public class UiAccountsResource {
     @Path("disconnect")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response disconnect(@FormParam("id") UUID id, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/accounts/disconnect-confirm?id=" + id);
         }

@@ -123,9 +123,7 @@ public class UiAdminUsersResource {
             @FormParam("email") String email,
             @FormParam("role") String role,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(PAGE);
         }
@@ -176,9 +174,7 @@ public class UiAdminUsersResource {
     }
 
     private Response act(String token, String done, Action action) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(PAGE);
         }

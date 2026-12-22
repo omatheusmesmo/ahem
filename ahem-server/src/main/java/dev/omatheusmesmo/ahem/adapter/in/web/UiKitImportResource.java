@@ -12,7 +12,6 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -78,10 +77,7 @@ public class UiKitImportResource {
             @FormParam("importAi") String importAi,
             @FormParam("csrf-token") String token) {
         requireKitDirectoryAccess();
-        if (!csrf.valid(routingContext, token)) {
-            throw new WebApplicationException(
-                    UiWebFlash.redirect("/ui/error?message=Invalid%20request", null));
-        }
+        csrf.require(routingContext, token);
         boolean ai = aiFlagged(importAi);
         KitImportResponse response = views.dryRun(currentActor.userId(), path, startDate, ai);
         TemplateInstance rendered = kitResult
@@ -104,9 +100,7 @@ public class UiKitImportResource {
             @FormParam("importAi") String importAi,
             @FormParam("csrf-token") String token) {
         requireKitDirectoryAccess();
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/import");
         }

@@ -95,9 +95,7 @@ public class UiLockdownResource {
     public Response enter(
             @FormParam("revokeApiKeys") String revokeApiKeys,
             @FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, csrfToken);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         lockdown.enter("true".equals(revokeApiKeys), null, actor.actor(), actor.actorType(), actor.clientAddress());
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
@@ -111,9 +109,7 @@ public class UiLockdownResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.TEXT_HTML)
     public Response leave(@FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, csrfToken);
         Lockdown state = lockdown.current();
         if (!state.active()) {
             return UiWebFlash.redirect(PAGE, "There is no lock down to lift.");

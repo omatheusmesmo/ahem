@@ -25,6 +25,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter;
@@ -192,7 +193,11 @@ public class UiInvitationResource {
     }
 
     private Response unusablePage() {
-        return Response.status(Response.Status.NOT_FOUND).type(MediaType.TEXT_HTML).entity(unusable.instance()).build();
+        String errorId = ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, "Not Found", 404,
+                "Unusable invitation", InvitationService.ACCEPT_PATH, null).errorId();
+        return Response.status(Response.Status.NOT_FOUND).type(MediaType.TEXT_HTML)
+                .entity(unusable.data("errorId", errorId))
+                .build();
     }
 
     private Response busyResponse() {

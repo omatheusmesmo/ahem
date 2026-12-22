@@ -126,9 +126,7 @@ public class UiPublicationResource {
             @FormParam("madeForKids") String madeForKids,
             @FormParam("csrf-token") String token,
             MultivaluedMap<String, String> form) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         DetailPage current = views.detail(currentActor.userId(), id, currentActor.roleNames());
         if (!current.canEdit()) {
             return UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited.");
@@ -168,9 +166,7 @@ public class UiPublicationResource {
             @FormParam("action") String action,
             @FormParam("force") String force,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (requiresApprover(action) && !currentActor.roles().contains(Role.APPROVER)) {
             throw new ForbiddenException();
         }
@@ -227,9 +223,7 @@ public class UiPublicationResource {
             @FormParam("id") UUID id,
             @FormParam("localDateTime") String localDateTime,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         LocalDateTime slot = LocalDateTime.parse(localDateTime);
         publications.schedule(currentActor.userId(), id, null, slot, null);
         return UiWebFlash.redirect("/ui/publication?id=" + id, "Schedule updated.");

@@ -100,9 +100,7 @@ public class UiAccessResource {
     @Path("grants/revoke")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response revokeGrant(@FormParam("id") UUID id, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         boolean found = id != null && oauthServer.revokeGrant(currentActor.userId(), id, "web_ui_revoked");
         return UiWebFlash.redirect("/ui/access", found ? "OAuth grant revoked." : "Grant not found.");
     }
@@ -111,9 +109,7 @@ public class UiAccessResource {
     @Path("keys/revoke")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response revokeKey(@FormParam("id") UUID id, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         boolean found = id != null && apiKeys.revoke(currentActor.userId(), id);
         if (found) {
             AuditActorResolver.ActorInfo actor = actorResolver.current();

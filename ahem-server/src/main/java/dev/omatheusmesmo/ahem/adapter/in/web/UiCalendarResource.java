@@ -89,9 +89,7 @@ public class UiCalendarResource {
             @FormParam("month") String month,
             @FormParam("localDateTime") String localDateTime,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         String slug = series == null ? "" : series;
         YearMonth yearMonth;
         try {

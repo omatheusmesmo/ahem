@@ -1,4 +1,17 @@
-{#include ui/layout title='Error' active=''}
-<p class="ui-alert" role="alert">{message}</p>
-<p><a href="/ui/dashboard">Return to dashboard</a></p>
-{/include}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{page.title} · \\ahem</title>
+  <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/ui/assets/fonts.css">
+  <link rel="stylesheet" href="/ui/assets/ahem.css">
+</head>
+<body class="ui-auth">
+  <main class="auth-card">
+    <h1 class="brand"><img src="/ui/assets/ahem-mark.svg" alt=""><span><span class="bell">\\a</span>hem</span></h1>
+    {#include ui/error-body page=page /}
+  </main>
+</body>
+</html>

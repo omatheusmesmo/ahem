@@ -122,7 +122,7 @@ public class ProbeResource {
             case STEP_UP_REQUIRED -> new StepUpRequiredException("Send a fresh code");
             case UNSUPPORTED_MEDIA_FILE -> new UnsupportedMediaTypeException("Only PNG files are accepted");
             case VAULT_KEY_MISSING -> new UnknownVaultKeyException(7);
-            case INVALID_REQUEST, PROXY_ASSERTION_REFUSED, PROXY_ASSERTION_UNAVAILABLE ->
+            case CSRF_TOKEN_INVALID, INVALID_REQUEST, PROXY_ASSERTION_REFUSED, PROXY_ASSERTION_UNAVAILABLE ->
                 throw new NotFoundException("Not raised by an exception mapper of its own");
         };
     }

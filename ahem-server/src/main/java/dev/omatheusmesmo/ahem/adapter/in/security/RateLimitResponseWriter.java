@@ -54,7 +54,10 @@ public class RateLimitResponseWriter {
      * The same page with a message chosen by the caller, for a refusal whose wording is part of its contract.
      */
     public String uiMessagePage(String message, long retryAfterSeconds) {
+        String errorId = ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, TITLE, 429, message, null, null)
+                .errorId();
         return page.data("message", message)
+                .data("errorId", errorId)
                 .data("retryAfterSeconds", retryAfterSeconds(retryAfterSeconds))
                 .render();
     }

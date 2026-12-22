@@ -91,9 +91,7 @@ public class UiMetricsResource {
             @FormParam("series") String series,
             @FormParam("groupBy") String groupBy,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         try {
             metricsService.collectNow(currentActor.userId(), publicationId);
             return UiWebFlash.redirect(metricsUrl(series, groupBy), "Metrics collected.");
@@ -124,9 +122,7 @@ public class UiMetricsResource {
             @FormParam("avgWatchSeconds") String avgWatchSeconds,
             @FormParam("note") String note,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         try {
             ParsedManualMetrics parsed = ManualMetricFormParser.parse(
                     impressions, likes, comments, reposts, saves,

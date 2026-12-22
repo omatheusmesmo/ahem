@@ -28,12 +28,15 @@ docker compose logs ahem | grep 9b1d0c6e-0000-4000-8000-000000000000
 
 A record that belongs to another user answers exactly like one that does not exist.
 
+In the web UI the same failures are HTML pages with the status, what happened, what to do next and the `errorId`. `/ui/error?code=` accepts only `csrf`, `not-found`, `invalid-input`, `conflict` and `step-up-required`.
+
 ## Types of Ahem
 
 | Type | Status | Title | When it happens | What to do |
 |------|--------|-------|-----------------|------------|
 | `urn:ahem:problem:calendar-rule-violated` | 409 | Calendar rule violated | The schedule breaks a calendar rule that is set to `ERROR`. | Choose another time, or change the rule. |
 | `urn:ahem:problem:concurrent-update` | 409 | Changed by someone else | The record changed since you read it. | Read it again and repeat the change. |
+| `urn:ahem:problem:csrf-token-invalid` | 403 | Form out of date | A web UI form came without the token of the current session. | Reload the page and send the form again. |
 | `urn:ahem:problem:duplicate-resource` | 409 | Already exists | Something with that name or key is already there. | Use another value, or change the existing record. |
 | `urn:ahem:problem:illegal-status-transition` | 409 | Status change not allowed | The publication cannot move from its status to the one asked for. | Read its status and allowed actions first. |
 | `urn:ahem:problem:invalid-request` | 400 | Invalid request | A field breaks a validation rule. | Fix the fields listed in `violations`. |

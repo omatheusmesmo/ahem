@@ -70,4 +70,6 @@ Importing a kit from the server directory (`POST /api/v1/kits/import-path` and t
 
 The migration gives every existing API key, OAuth grant and authorization code to the administrator. A server that had API keys but no admin password gets an administrator without a password; set `AHEM_ADMIN_PASSWORD_HASH` and restart to sign in. `AHEM_ADMIN_EMAIL` stores an e-mail address for the administrator.
 
+Server-side web sessions sign every web user out once on upgrade: see [Web sessions](/docs/self-hosting/#web-sessions).
+
 Back up the database before upgrading.

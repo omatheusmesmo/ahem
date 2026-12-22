@@ -5,7 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -46,7 +46,8 @@ public class PublicationDispatcher {
     private final String defaultWorkerId;
     private final AtomicBoolean shuttingDown = new AtomicBoolean(false);
     private final AtomicInteger activePublications = new AtomicInteger(0);
-    private final Set<UUID> activePublicationIds = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger dispatchesInProgress = new AtomicInteger(0);
+    private final Map<UUID, String> heldLeases = new ConcurrentHashMap<>();
 
     public PublicationDispatcher(PublicationClaimRepository claimRepository, PublicationStepExecutor executor,
             SchedulerConfig schedulerConfig, ApprovalConfig approvalConfig, ResilienceConfig resilienceConfig,
@@ -100,6 +101,15 @@ public class PublicationDispatcher {
     }
 
     public int dispatchDue(String workerId) {
+        dispatchesInProgress.incrementAndGet();
+        try {
+            return claimAndRun(workerId);
+        } finally {
+            dispatchesInProgress.decrementAndGet();
+        }
+    }
+
+    private int claimAndRun(String workerId) {
         if (shuttingDown.get()) {
             return 0;
         }
@@ -109,6 +119,11 @@ public class PublicationDispatcher {
         List<UUID> claimed = claimRepository.claimDuePublicationsAcrossOwners(now, includeScheduledWithoutApproval, workerId,
                 leaseUntil, schedulerConfig.batchSize());
         if (claimed.isEmpty()) {
+            return 0;
+        }
+        claimed.forEach(publicationId -> heldLeases.put(publicationId, workerId));
+        if (shuttingDown.get()) {
+            claimed.forEach(publicationId -> releaseHeldLease(publicationId, workerId));
             return 0;
         }
         if (claimed.size() == 1) {
@@ -146,7 +161,6 @@ public class PublicationDispatcher {
 
     private void runOne(UUID publicationId, String workerId) {
         activePublications.incrementAndGet();
-        activePublicationIds.add(publicationId);
         try {
             executor.execute(publicationId, workerId, shuttingDown::get);
         } catch (Error crash) {
@@ -155,14 +169,14 @@ public class PublicationDispatcher {
         } catch (RuntimeException failure) {
             LOG.warnf(failure, "Failed processing publication %s", publicationId);
         } finally {
-            activePublicationIds.remove(publicationId);
+            heldLeases.remove(publicationId, workerId);
             activePublications.decrementAndGet();
         }
     }
 
     private void awaitDrain(Duration timeout) {
         long deadlineNanos = System.nanoTime() + Math.max(0L, timeout.toNanos());
-        while (activePublications.get() > 0 && System.nanoTime() < deadlineNanos) {
+        while (dispatchesInProgress.get() > 0 && System.nanoTime() < deadlineNanos) {
             try {
                 Thread.sleep(50L);
             } catch (InterruptedException interrupted) {
@@ -173,15 +187,17 @@ public class PublicationDispatcher {
     }
 
     private void releaseRemainingLeases() {
-        List<UUID> remaining = List.copyOf(activePublicationIds);
-        for (UUID publicationId : remaining) {
-            try {
-                claimRepository.releaseLease(publicationId);
-                LOG.infof("Released lease for publication %s during graceful shutdown", publicationId);
-            } catch (RuntimeException failure) {
-                LOG.warnf("Failed releasing lease for publication %s during shutdown: %s", publicationId,
-                        failure.getMessage());
-            }
+        Map.copyOf(heldLeases).forEach(this::releaseHeldLease);
+    }
+
+    private void releaseHeldLease(UUID publicationId, String workerId) {
+        try {
+            claimRepository.releaseLease(publicationId, workerId);
+            heldLeases.remove(publicationId, workerId);
+            LOG.infof("Released lease for publication %s during graceful shutdown", publicationId);
+        } catch (RuntimeException failure) {
+            LOG.warnf("Failed releasing lease for publication %s during shutdown: %s", publicationId,
+                    failure.getMessage());
         }
     }
 

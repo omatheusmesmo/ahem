@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.nio.file.Path;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.core.HttpHeaders;
 
 import org.jboss.resteasy.reactive.server.ServerRequestFilter;
 import org.jboss.resteasy.reactive.server.core.ResteasyReactiveRequestContext;
@@ -35,11 +36,23 @@ class UploadReserveFilter {
     @ServerRequestFilter
     @DiskGuarded
     void claimSpace(ResteasyReactiveContainerRequestContext request) {
-        DiskReserve.Claim claim = reserve.claim(Path.of(config.uploadsDir()), Math.max(request.getLength(), 0),
+        DiskReserve.Claim claim = reserve.claim(Path.of(config.uploadsDir()), declaredLength(request),
                 COPIES_DURING_UPLOAD);
         ResteasyReactiveRequestContext context = (ResteasyReactiveRequestContext) request.getServerRequestContext();
         context.registerCompletionCallback(failure -> claim.close());
         request.setEntityStream(new ClaimingInputStream(request.getEntityStream(), claim));
+    }
+
+    private static long declaredLength(ResteasyReactiveContainerRequestContext request) {
+        String header = request.getHeaderString(HttpHeaders.CONTENT_LENGTH);
+        if (header == null) {
+            return 0;
+        }
+        try {
+            return Math.max(Long.parseLong(header.strip()), 0);
+        } catch (NumberFormatException malformed) {
+            return 0;
+        }
     }
 
     /** Claims what it reads and counts it as written when the reader asks for more. */

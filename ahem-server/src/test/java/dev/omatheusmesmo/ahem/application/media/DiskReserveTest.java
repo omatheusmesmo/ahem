@@ -100,6 +100,17 @@ class DiskReserveTest {
     }
 
     @Test
+    void aClosedClaimCannotGrowAgain() {
+        DiskReserve reserve = new DiskReserve(directory -> RESERVE + FILE, RESERVE);
+        DiskReserve.Claim claim = reserve.claim(root, 0);
+        claim.close();
+
+        assertThrows(IllegalStateException.class, () -> claim.ensure(1));
+
+        assertEquals(0, reserve.claimedBytes());
+    }
+
+    @Test
     void aReserveOfZeroRefusesNothing() {
         DiskReserve reserve = new DiskReserve(directory -> 0, 0);
 

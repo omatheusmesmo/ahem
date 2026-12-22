@@ -91,14 +91,22 @@ public class DiskReserve {
 
         private final Path directory;
         private long remaining;
+        private boolean closed;
 
         private Claim(Path directory, long bytes) {
             this.directory = directory;
             this.remaining = bytes;
         }
 
-        /** Makes sure that this many bytes are claimed before they are written. */
+        /**
+         * Makes sure that this many bytes are claimed before they are written.
+         *
+         * @throws IllegalStateException when the claim was closed, which stops a writer whose request is over
+         */
         public synchronized void ensure(long bytes) {
+            if (closed) {
+                throw new IllegalStateException("The claim on the disk reserve is closed");
+            }
             if (directory != null && bytes > remaining) {
                 remaining += grow(directory, bytes - remaining);
             }
@@ -115,6 +123,7 @@ public class DiskReserve {
         public synchronized void close() {
             release(remaining);
             remaining = 0;
+            closed = true;
         }
     }
 }

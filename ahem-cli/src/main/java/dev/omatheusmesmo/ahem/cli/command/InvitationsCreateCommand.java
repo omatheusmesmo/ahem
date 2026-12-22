@@ -5,7 +5,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.aesh.command.CommandDefinition;
-import org.aesh.command.option.Mixin;
 import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.api.InvitationCreateRequest;
@@ -14,26 +13,15 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
 @CommandDefinition(name = "create", generateHelp = true, description = "Invite a person; the link is shown only once")
-public class InvitationsCreateCommand extends AhemCommand {
+public class InvitationsCreateCommand extends SteppedUpCommand {
 
     private static final Set<String> ROLES = Set.of("reader", "editor", "approver");
-
-    @Mixin
-    GlobalOptions options;
 
     @Option(name = "email", description = "Email address of the invited person", required = true)
     String email;
 
     @Option(name = "role", description = "Role ceiling of the new account: reader, editor or approver", required = true)
     String role;
-
-    @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
-    String totp;
-
-    @Override
-    protected GlobalOptions options() {
-        return options;
-    }
 
     @Override
     protected void run(Session session) throws CliException {

@@ -86,6 +86,10 @@ jobs:
             docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" "$HADOLINT_IMAGE" < "$file"
             echo "::endgroup::"
           done
+      - name: Check that both images are assembled and probed by the same files
+        run: |
+          cmp ahem-server/src/main/docker/assemble-rootfs.sh ahem-mcp/src/main/docker/assemble-rootfs.sh
+          cmp ahem-server/src/main/docker/healthcheck.c ahem-mcp/src/main/docker/healthcheck.c
       - name: Check Dockerfiles and compose files for misconfiguration with Trivy
         run: |
           docker run --rm -v "$PWD:/repo:ro" "$TRIVY_IMAGE" \

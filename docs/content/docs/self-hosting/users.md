@@ -9,7 +9,7 @@ One Ahem instance can have several users. There is no public sign-up and Ahem se
 
 The daily publishing limit and the YouTube quota belong to the account at the network, so they are shared by users who connected the same one. The X budget is still one for the instance. A failure message may mention the spend of the whole instance. The instance webhook reports only the administrator's publications.
 
-Disconnecting an account deletes its tokens and the metrics read from the network. Publications that used it stay in your history, without the handle of the account.
+Disconnecting an account deletes its tokens and the metrics read from the network. Publications that used it stay in your history, without the handle of the account. On LinkedIn they also lose their URN and permalink, as LinkedIn requires. The daily limit and the YouTube quota already used still count if you connect the account again.
 
 ## Developer apps
 
@@ -89,5 +89,7 @@ The content that exists when you upgrade goes to the administrator, including an
 Importing a kit from the server directory (`POST /api/v1/kits/import-path` and the Import page) is for the administrator. Other users upload their media and send the kit descriptor to `POST /api/v1/kits/import`.
 
 The migration gives every existing API key, OAuth grant and authorization code to the administrator. A server that had API keys but no admin password gets an administrator without a password; set `AHEM_ADMIN_PASSWORD_HASH` and restart to sign in. `AHEM_ADMIN_EMAIL` stores an e-mail address for the administrator.
+
+Server-side web sessions sign every web user out once on upgrade: see [Web sessions](/docs/self-hosting/#web-sessions).
 
 Back up the database before upgrading.

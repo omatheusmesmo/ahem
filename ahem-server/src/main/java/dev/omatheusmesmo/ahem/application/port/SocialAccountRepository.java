@@ -33,4 +33,11 @@ public interface SocialAccountRepository {
 
     /** Whether another user connected the same account of the network through the app of the instance. */
     boolean isSharedThroughInstanceAppAcrossOwners(UUID ownerId, Network network, String externalId);
+
+    /**
+     * Locks the account for the rest of the transaction, so that nothing is stored for it while it is disconnected.
+     *
+     * @return false when the account is disconnected or does not exist
+     */
+    boolean lockConnected(UUID id);
 }

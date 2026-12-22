@@ -29,7 +29,7 @@ docker compose -f deploy/compose.yaml up -d
 Verify readiness and version metadata:
 
 ```shell
-docker compose -f deploy/compose.yaml exec ahem /work/healthcheck.sh && echo ready
+docker compose -f deploy/compose.yaml exec ahem /work/healthcheck && echo ready
 curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://127.0.0.1:8080/api/v1/info
 ```
 
@@ -56,7 +56,8 @@ By default the server uses `POSTGRES_USER` for everything. Set `AHEM_DB_RUNTIME_
 1. Back up the database, media volume and `deploy/.env` (see below).
 2. Update `AHEM_IMAGE` in `deploy/.env` to the new release tag.
 3. Coming from a stack without the `backend` network, run `docker compose -f deploy/compose.yaml down` once (without `-v`, which deletes the data).
-4. Pull and restart:
+4. Coming from an image with a shell, take the new `compose.yaml` and read [the upgrade steps of the Hardening page](../docs/content/docs/self-hosting/hardening.md#upgrade-an-existing-installation).
+5. Pull and restart:
 
 ```shell
 docker compose -f deploy/compose.yaml pull

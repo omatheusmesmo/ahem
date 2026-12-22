@@ -29,7 +29,9 @@ class CredentialRepositoryAdapter implements CredentialRepository {
     @Override
     @Transactional
     public Optional<UUID> ownerOfAccount(UUID accountId) {
-        return accounts.findByIdOptional(accountId).map(account -> account.ownerUserId);
+        return accounts.findByIdOptional(accountId)
+                .filter(account -> account.disconnectedAt == null)
+                .map(account -> account.ownerUserId);
     }
 
     @Override

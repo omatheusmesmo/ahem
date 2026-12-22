@@ -19,6 +19,6 @@ public class ProxyForwardingTestProfile implements QuarkusTestProfile {
                 "quarkus.http.proxy.x-forwarded-for-index", "1",
                 "ahem.security.rate-limit.login-per-minute", "2",
                 "ahem.security.rate-limit.oauth-callback-per-minute", "2",
-                "ahem.oauth-server.registration-rate-limit-per-minute", "2");
+                "ahem.security.rate-limit.oauth-register-per-minute", "2");
     }
 }

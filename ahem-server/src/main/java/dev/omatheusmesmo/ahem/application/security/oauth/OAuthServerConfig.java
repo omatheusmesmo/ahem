@@ -17,9 +17,6 @@ public interface OAuthServerConfig {
     @WithDefault("P30D")
     Duration refreshTokenTtl();
 
-    @WithDefault("30")
-    int registrationRateLimitPerMinute();
-
     @WithDefault("true")
     boolean registrationEnabled();
 }

@@ -79,6 +79,24 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
 
     @Override
     public Optional<ServedPublicMedia> open(String token, String clientAddress) {
+        Optional<Resolved> resolved = resolve(token);
+        if (resolved.isEmpty()) {
+            return Optional.empty();
+        }
+        Resolved found = resolved.get();
+        String address = clientAddress == null || clientAddress.isBlank() ? "unknown" : clientAddress;
+        LOG.infof("Public media access asset=%s client=%s", found.claims().assetId(), address);
+        return Optional.of(new ServedPublicMedia(found.file(), found.contentType(), found.sizeBytes()));
+    }
+
+    @Override
+    public boolean isValid(String token) {
+        return PublicMediaToken.verify(signingKey, token)
+                .filter(claims -> clock.instant().isBefore(claims.expiresAt()))
+                .isPresent();
+    }
+
+    private Optional<Resolved> resolve(String token) {
         Optional<Claims> verified = PublicMediaToken.verify(signingKey, token);
         if (verified.isEmpty()) {
             return Optional.empty();
@@ -119,9 +137,10 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         } catch (IOException failure) {
             throw new UncheckedIOException("Failed to read public media", failure);
         }
-        String address = clientAddress == null || clientAddress.isBlank() ? "unknown" : clientAddress;
-        LOG.infof("Public media access asset=%s client=%s", claims.assetId(), address);
-        return Optional.of(new ServedPublicMedia(file.get(), contentType(asset.get(), claims.variant()), sizeBytes));
+        return Optional.of(new Resolved(claims, file.get(), contentType(asset.get(), claims.variant()), sizeBytes));
+    }
+
+    private record Resolved(Claims claims, java.nio.file.Path file, String contentType, long sizeBytes) {
     }
 
     static String normalizeVariant(String variant) {

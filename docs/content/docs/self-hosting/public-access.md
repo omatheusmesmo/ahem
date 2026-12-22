@@ -93,3 +93,40 @@ docker network inspect ahem_default -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}
 The subnet covers every container on that network, so keep only containers you trust there. Docker assigns a container its address, and that address can change when the container is recreated. The subnet stays fixed while the network exists.
 
 Ahem refuses to start when `QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING` is `true` and `QUARKUS_HTTP_PROXY_TRUSTED_PROXIES` is empty. Without that list Quarkus trusts every peer to set `X-Forwarded-For`, so any client could choose the address that the rate limits and the audit log record. The startup error names the setting and does not print any secret.
+
+## Rate limits
+
+Ahem limits the surfaces that anonymous visitors and credential checks can reach. Each limit counts per key (usually the client address), and each surface has an instance-wide backstop that caps everyone together, so rotating addresses does not bypass it. An IPv6 address counts by its /64 prefix, so one host cannot multiply its quota inside its own prefix. Health checks are never limited.
+
+| Surface | Requests covered | Limit per key | Key | Instance backstop |
+|---|---|---|---|---|
+| Web sign-in | `POST /ui/j_security_check`, `POST /ui/login/totp` | 5 per minute | client address | 50 per minute |
+| Anonymous sign-in pages | `GET /ui/login`, `GET /ui/session-expired` | 30 per minute | client address | none |
+| Token endpoint | `POST /oauth/token` | 10 per minute | client address | 100 per minute |
+| Token revocation | `POST /oauth/revoke` | 10 per minute | client address | 100 per minute |
+| Client registration | `POST /oauth/register` | 3 per minute | client address | 30 per minute and 50 per day |
+| OAuth callback | `GET /oauth/callback/*` | 10 per minute | client address | 100 per minute |
+| OAuth metadata | `GET /.well-known/oauth-authorization-server` | 30 per minute | client address | none |
+| Invalid public media links | `GET` and `HEAD /public/media/*` with a token that does not verify | 20 per minute | client address | 200 per minute |
+| Unauthenticated API traffic | 401 responses on `/api/*`, `/mcp/*` and `/q/openapi` | 10 per minute | client address | 100 per minute |
+| Authenticated API traffic | `/api/*` with a valid API key or OAuth grant | 300 per minute | API key or OAuth grant | 3000 per minute |
+| TOTP confirmation | `POST /ui/security/totp/confirm` | 5 per minute | signed-in user | none |
+| Password checks | Sign-in while the hashing queue is full | 4 queued checks | none | refused with `Retry-After: 5` |
+
+A refused request gets `429` with a `Retry-After` header. API and OAuth paths answer with an `application/problem+json` document (RFC 9457) that has `type`, `title`, `status`, `detail` and `instance`. The `detail` names the surface that refused the request and says when to retry. `/ui/*` pages render a sign-in style page with the same explanation. Sign-in failures never say whether an account exists. Each refusal is written to the audit log as `RATE_LIMITED`, at most once per surface and client address in each `ahem.security.rate-limit.audit-window` (default `PT5M`). The whole instance writes at most `ahem.security.rate-limit.audit-instance-per-window` such rows per window (default `100`); past that, one summary row per window names the cap, so a flood cannot grow the audit table.
+
+Every limit is set with an environment variable named after its key, for example `AHEM_SECURITY_RATE_LIMIT_LOGIN_PER_MINUTE`. `deploy/.env.example` lists them all with the defaults. The store that keeps the counters is bounded by `QUARKUS_RATE_LIMITER_MAX_SIZE` (default `2048` entries). When it is full, the least used per-key counters are evicted first. The instance backstops are kept outside that store, so rotating addresses cannot reset them.
+
+The proxy and edge can shed floods before they reach the JVM. Ahem's own limits count the address that Ahem sees, so an edge limit is an extra layer, not a replacement. Behind a `cloudflared` tunnel, Ahem sees the connector and not the visitor, so add a rate limiting rule at Cloudflare for the public paths instead. On a reverse proxy on the host, nginx can cap the public media path per address:
+
+```nginx
+limit_req_zone $binary_remote_addr zone=ahem_public:10m rate=30r/m;
+
+location /public/media/ {
+    limit_req zone=ahem_public burst=20 nodelay;
+    limit_req_status 429;
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```

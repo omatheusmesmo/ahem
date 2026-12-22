@@ -6,8 +6,8 @@ import io.quarkus.test.junit.QuarkusTestProfile;
 
 /**
  * Trusts the loopback peer as a proxy that appends the real client address, so each request names its own address in
- * the rightmost X-Forwarded-For position. The login rate limit keeps its default, so the lockout throttle is what refuses
- * the scenario.
+ * the rightmost X-Forwarded-For position. The login rate limits keep the relaxed values of
+ * {@code SecurityTestResource}, so the lockout throttle is what refuses the scenario.
  */
 public class LoginLockoutTestProfile implements QuarkusTestProfile {
 

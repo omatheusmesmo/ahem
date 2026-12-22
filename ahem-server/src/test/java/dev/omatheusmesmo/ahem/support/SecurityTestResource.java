@@ -7,16 +7,24 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.Argon2idPasswordHasher;
+import dev.omatheusmesmo.ahem.adapter.in.security.RelaxedRateLimits;
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
 
 /**
  * Gives the application under test, also the packaged one of the integration tests, a bootstrap API
- * key, an admin password, vault keys and a temporary media directory. All are made up for the tests
- * and open nothing else.
+ * key, an admin password, vault keys, a temporary media directory and the relaxed rate limits. All are made up
+ * for the tests and open nothing else.
+ * <p>
+ * The values of this resource are the lowest-priority overrides, so a {@code QuarkusTestProfile} that sets the
+ * same key wins. In unit tests the profile is a configuration source with the {@code TEST_PROFILE} ordinal
+ * (Integer.MAX_VALUE - 500), above the {@code STARTUP_OVERRIDE} ordinal (Integer.MAX_VALUE - 1000) that carries
+ * this resource. In integration tests both maps go to the packaged application as system properties, and the
+ * profile entries are put last, so they replace the resource entries.
  */
 public class SecurityTestResource implements QuarkusTestResourceLifecycleManager {
 
@@ -44,7 +52,8 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
         } catch (IOException failure) {
             throw new UncheckedIOException("Failed to create test media directory", failure);
         }
-        return Map.ofEntries(
+        Map<String, String> properties = new HashMap<>(RelaxedRateLimits.overrides());
+        properties.putAll(Map.ofEntries(
                 Map.entry("ahem.bootstrap.api-key", ADMIN_KEY),
                 Map.entry("ahem.admin.password-hash", new Argon2idPasswordHasher().hash(ADMIN_PASSWORD.toCharArray(),
                         TEST_ARGON2_MEMORY_KB, TEST_ARGON2_ITERATIONS, TEST_ARGON2_PARALLELISM)),
@@ -56,7 +65,8 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
                 Map.entry("ahem.media.root", mediaRoot.toString()),
                 Map.entry("ahem.media.uploads-dir", mediaRoot.resolve(".uploads").toString()),
                 Map.entry("ahem.kits.root", kitsRoot.toString()),
-                Map.entry("ahem.public-media.signing-key", PUBLIC_MEDIA_SIGNING_KEY));
+                Map.entry("ahem.public-media.signing-key", PUBLIC_MEDIA_SIGNING_KEY)));
+        return properties;
     }
 
     @Override

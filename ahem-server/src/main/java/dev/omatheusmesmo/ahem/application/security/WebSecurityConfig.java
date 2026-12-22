@@ -4,6 +4,7 @@ import java.time.Duration;
 
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
+import io.smallrye.config.WithName;
 
 @ConfigMapping(prefix = "ahem.security")
 public interface WebSecurityConfig {
@@ -46,14 +47,102 @@ public interface WebSecurityConfig {
         Duration baseDelay();
     }
 
+    /**
+     * Every key under {@code ahem.security.rate-limit}. The values feed the {@code quarkus.rate-limiter.buckets}
+     * entries in {@code application.properties} through {@code ${...}} references, so the defaults here are the
+     * documented defaults of the self-hosting page. Each key is named explicitly, so that SmallRye accepts it
+     * under this mapped prefix.
+     */
     interface RateLimit {
 
-        @WithDefault("20")
+        @WithDefault("4")
+        int anonymousHashWaiters();
+
+        @WithName("login-per-minute")
+        @WithDefault("5")
         int loginPerMinute();
 
+        @WithName("login-instance-per-minute")
+        @WithDefault("50")
+        int loginInstancePerMinute();
+
+        @WithName("ui-anonymous-per-minute")
         @WithDefault("30")
+        int uiAnonymousPerMinute();
+
+        @WithName("oauth-token-per-minute")
+        @WithDefault("10")
+        int oauthTokenPerMinute();
+
+        @WithName("oauth-token-instance-per-minute")
+        @WithDefault("100")
+        int oauthTokenInstancePerMinute();
+
+        @WithName("oauth-revoke-per-minute")
+        @WithDefault("10")
+        int oauthRevokePerMinute();
+
+        @WithName("oauth-revoke-instance-per-minute")
+        @WithDefault("100")
+        int oauthRevokeInstancePerMinute();
+
+        @WithName("oauth-register-per-minute")
+        @WithDefault("3")
+        int oauthRegisterPerMinute();
+
+        @WithName("oauth-register-instance-per-minute")
+        @WithDefault("30")
+        int oauthRegisterInstancePerMinute();
+
+        @WithName("oauth-register-per-day")
+        @WithDefault("50")
+        int oauthRegisterPerDay();
+
+        @WithName("oauth-callback-per-minute")
+        @WithDefault("10")
         int oauthCallbackPerMinute();
 
+        @WithName("oauth-callback-instance-per-minute")
+        @WithDefault("100")
+        int oauthCallbackInstancePerMinute();
+
+        @WithName("oauth-metadata-per-minute")
+        @WithDefault("30")
+        int oauthMetadataPerMinute();
+
+        @WithName("public-media-invalid-per-minute")
+        @WithDefault("20")
+        int publicMediaInvalidPerMinute();
+
+        @WithName("public-media-invalid-instance-per-minute")
+        @WithDefault("200")
+        int publicMediaInvalidInstancePerMinute();
+
+        @WithName("api-401-per-minute")
+        @WithDefault("10")
+        int api401PerMinute();
+
+        @WithName("api-401-instance-per-minute")
+        @WithDefault("100")
+        int api401InstancePerMinute();
+
+        @WithName("api-authenticated-per-minute")
+        @WithDefault("300")
+        int apiAuthenticatedPerMinute();
+
+        @WithName("api-authenticated-instance-per-minute")
+        @WithDefault("3000")
+        int apiAuthenticatedInstancePerMinute();
+
+        @WithName("audit-window")
+        @WithDefault("PT5M")
+        Duration auditWindow();
+
+        @WithName("audit-instance-per-window")
+        @WithDefault("100")
+        int auditInstancePerWindow();
+
+        @WithName("totp-confirm-per-minute")
         @WithDefault("5")
         int totpConfirmPerMinute();
     }

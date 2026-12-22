@@ -21,13 +21,15 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
+import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter;
+import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitService;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingChallenge;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
-import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.PasswordResult;
-import dev.omatheusmesmo.ahem.application.security.ClientRateLimiter;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import io.quarkus.qute.Location;
@@ -41,16 +43,17 @@ import io.vertx.ext.web.RoutingContext;
 public class UiLoginResource {
 
     private static final Duration CHALLENGE_TTL = Duration.ofMinutes(5);
+    private static final long BUSY_RETRY_AFTER_SECONDS = 5L;
 
     private final Template login;
     private final Template loginTotp;
     private final AppUserService users;
     private final WebSessionCodec codec;
-    private final ClientRateLimiter rateLimiter;
     private final WebSecurityConfig config;
-    private final AuditService audit;
     private final Clock clock;
     private final RoutingContext routingContext;
+    private final RateLimitService limits;
+    private final RateLimitResponseWriter writer;
 
     @Inject
     UiLoginResource(
@@ -58,20 +61,20 @@ public class UiLoginResource {
             @Location("ui/login-totp.html") Template loginTotp,
             AppUserService users,
             WebSessionCodec codec,
-            ClientRateLimiter rateLimiter,
             WebSecurityConfig config,
-            AuditService audit,
             Clock clock,
-            RoutingContext routingContext) {
+            RoutingContext routingContext,
+            RateLimitService limits,
+            RateLimitResponseWriter writer) {
         this.login = login;
         this.loginTotp = loginTotp;
         this.users = users;
         this.codec = codec;
-        this.rateLimiter = rateLimiter;
         this.config = config;
-        this.audit = audit;
         this.clock = clock;
         this.routingContext = routingContext;
+        this.limits = limits;
+        this.writer = writer;
     }
 
     @GET
@@ -95,18 +98,12 @@ public class UiLoginResource {
             @FormParam("j_password") String password) {
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
-        if (!rateLimiter.tryAcquire("login", clientAddress, config.rateLimit().loginPerMinute())) {
-            audit.record("anonymous", "web", "RATE_LIMITED", "/ui/j_security_check", "DENIED", clientAddress);
-            return Response.status(429)
-                    .header("Retry-After", "60")
-                    .type(MediaType.TEXT_PLAIN)
-                    .entity("Too many login attempts. Try again later.")
-                    .build();
-        }
         char[] passwordChars = password == null ? new char[0] : password.toCharArray();
         PasswordResult result;
         try {
             result = users.verifyPassword(username, passwordChars, clientAddress);
+        } catch (PasswordHashBusyException busy) {
+            return busyResponse(clientAddress);
         } finally {
             Arrays.fill(passwordChars, '\0');
         }
@@ -131,6 +128,15 @@ public class UiLoginResource {
         };
     }
 
+    private Response busyResponse(String clientAddress) {
+        limits.auditRefusal(RateLimitBuckets.PASSWORD_HASH, "web", clientAddress);
+        return Response.status(Response.Status.TOO_MANY_REQUESTS)
+                .header("Retry-After", BUSY_RETRY_AFTER_SECONDS)
+                .type(MediaType.TEXT_HTML)
+                .entity(writer.uiPage(RateLimitBuckets.PASSWORD_HASH, BUSY_RETRY_AFTER_SECONDS))
+                .build();
+    }
+
     @GET
     @Path("/login/totp")
     @Produces(MediaType.TEXT_HTML)
@@ -147,14 +153,6 @@ public class UiLoginResource {
     public Response verifyTotp(@FormParam("code") String code) {
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
-        if (!rateLimiter.tryAcquire("login", clientAddress, config.rateLimit().loginPerMinute())) {
-            audit.record("anonymous", "web", "RATE_LIMITED", "/ui/login/totp", "DENIED", clientAddress);
-            return Response.status(429)
-                    .header("Retry-After", "60")
-                    .type(MediaType.TEXT_PLAIN)
-                    .entity("Too many login attempts. Try again later.")
-                    .build();
-        }
         Optional<PendingChallenge> challengeOpt = validChallenge();
         if (challengeOpt.isEmpty()) {
             return Response.status(Response.Status.FOUND)

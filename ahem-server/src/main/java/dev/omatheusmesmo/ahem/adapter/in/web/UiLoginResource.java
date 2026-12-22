@@ -21,6 +21,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.ProxyAssertionFilter;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitService;
@@ -31,6 +32,7 @@ import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.PasswordResult;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
+import dev.omatheusmesmo.ahem.application.security.WebSessionService;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
@@ -54,6 +56,7 @@ public class UiLoginResource {
     private final RoutingContext routingContext;
     private final RateLimitService limits;
     private final RateLimitResponseWriter writer;
+    private final WebSessionService sessions;
 
     @Inject
     UiLoginResource(
@@ -65,7 +68,9 @@ public class UiLoginResource {
             Clock clock,
             RoutingContext routingContext,
             RateLimitService limits,
-            RateLimitResponseWriter writer) {
+            RateLimitResponseWriter writer,
+            WebSessionService sessions) {
+        this.sessions = sessions;
         this.login = login;
         this.loginTotp = loginTotp;
         this.users = users;
@@ -103,7 +108,8 @@ public class UiLoginResource {
         char[] passwordChars = password == null ? new char[0] : password.toCharArray();
         PasswordResult result;
         try {
-            result = users.verifyPassword(username, passwordChars, clientAddress);
+            result = users.verifyPassword(username, passwordChars, clientAddress,
+                    ProxyAssertionFilter.identity(routingContext));
         } catch (PasswordHashBusyException busy) {
             return busyResponse(clientAddress);
         } finally {
@@ -163,7 +169,8 @@ public class UiLoginResource {
                     .build();
         }
         PendingChallenge challenge = challengeOpt.get();
-        Optional<AppUser> verified = users.verifySecondFactor(challenge.userId(), code, clientAddress);
+        Optional<AppUser> verified = users.verifySecondFactor(challenge.userId(), code, clientAddress,
+                ProxyAssertionFilter.identity(routingContext));
         if (verified.isEmpty()) {
             return Response.status(Response.Status.FOUND)
                     .location(URI.create("/ui/login/totp?error=1"))
@@ -188,6 +195,9 @@ public class UiLoginResource {
                 now,
                 lastTotpVerifiedAt,
                 totpEnrolled);
+        sessions.open(info.sessionId(), user, lastTotpVerifiedAt,
+                ClientAddressResolver.resolve(routingContext.request()),
+                routingContext.request().getHeader("User-Agent"));
         String encoded = codec.encodeSession(info);
         int maxAge = (int) Math.max(60L, config.session().absoluteTimeout().toSeconds());
         return Response.status(Response.Status.FOUND)

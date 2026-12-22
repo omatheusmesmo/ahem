@@ -150,6 +150,21 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
 
     @Override
     @Transactional
+    public void releaseLease(UUID publicationId, String workerId) {
+        entityManager.createNativeQuery("""
+                update publication
+                set locked_until = null,
+                    locked_by = null
+                where id = :id
+                  and locked_by = :workerId
+                """)
+                .setParameter("id", publicationId)
+                .setParameter("workerId", workerId)
+                .executeUpdate();
+    }
+
+    @Override
+    @Transactional
     public long countPublishedOnAccountAcrossOwners(UUID accountId, Instant since) {
         Object count = entityManager.createNativeQuery("""
                 select count(*)

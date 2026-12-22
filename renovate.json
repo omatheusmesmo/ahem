@@ -68,11 +68,13 @@
       "enabled": false
     },
     {
-      "description": "Mandrel builder and micro runtime images change together in the Dockerfiles and application.properties",
-      "matchPackageNames": [
-        "quay.io/quarkus/ubi10-quarkus-mandrel-builder-image",
-        "quay.io/quarkus/ubi10-quarkus-micro-image"
-      ],
+      "description": "The aesh-processor annotation processor path is kept equal to the Quarkus BOM version by hand",
+      "matchPackageNames": ["org.aesh:aesh-processor"],
+      "enabled": false
+    },
+    {
+      "description": "The Mandrel builder image changes together in the Dockerfiles and application.properties",
+      "matchPackageNames": ["quay.io/quarkus/ubi10-quarkus-mandrel-builder-image"],
       "groupName": "Quarkus native images"
     },
     {

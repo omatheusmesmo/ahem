@@ -3,7 +3,7 @@ package dev.omatheusmesmo.ahem.cli;
 public class CliException extends Exception {
 
     public static final int FAILURE = 1;
-    public static final int USAGE = 2;
+    public static final int USAGE_ERROR = 2;
     public static final int AUTHENTICATION = 3;
     public static final int UNREACHABLE = 4;
 
@@ -27,7 +27,7 @@ public class CliException extends Exception {
     }
 
     public static CliException usage(String detail) {
-        return new CliException(USAGE, 0, "Usage error", detail);
+        return new CliException(USAGE_ERROR, 0, "Usage error", detail);
     }
 
     public String instance() {

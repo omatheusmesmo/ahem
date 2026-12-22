@@ -16,6 +16,7 @@ import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Mixin;
 import org.aesh.command.option.Option;
 
+import dev.omatheusmesmo.ahem.cli.BrowserLauncher;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.OAuthClient;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.ClientRegistrationResponse;
@@ -81,7 +82,7 @@ public class AuthLoginCommand extends AhemCommand {
                         requestedRole);
                 System.err.println("Opening browser to sign in. If it does not open, visit:");
                 System.err.println(authorizationUrl);
-                tryOpenBrowser(authorizationUrl);
+                BrowserLauncher.open(authorizationUrl);
                 callback = loopback.await(LOGIN_TIMEOUT_SECONDS);
             }
         }
@@ -169,22 +170,6 @@ public class AuthLoginCommand extends AhemCommand {
         if (callback.state() == null) {
             throw new CliException(CliException.AUTHENTICATION, 401,
                     "Authorization failed", "Missing state parameter in callback");
-        }
-    }
-
-    private static void tryOpenBrowser(String url) {
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        ProcessBuilder builder;
-        if (os.contains("mac")) {
-            builder = new ProcessBuilder("open", url);
-        } else if (os.contains("win")) {
-            builder = new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url);
-        } else {
-            builder = new ProcessBuilder("xdg-open", url);
-        }
-        try {
-            builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-        } catch (IOException ignored) {
         }
     }
 }

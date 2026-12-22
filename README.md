@@ -94,7 +94,7 @@ CI enforces these budgets on `ubuntu-24.04-arm` (`aarch64`) on every code change
 To measure the published `linux/arm64` image directly on an Orange Pi 5 (requires only `docker`, `curl`, and POSIX `sh`):
 
 ```shell
-scripts/footprint.sh ghcr.io/omatheusmesmo/ahem:1.0.0
+scripts/footprint.sh ghcr.io/omatheusmesmo/ahem:dev
 ```
 
 Set `AHEM_FOOTPRINT_UPLOAD_TEST=true` to include the 300 MiB streaming upload peak RSS and temporary file cleanup check, or set `AHEM_JVM_IMAGE=<image>` to add a side-by-side JVM comparison table.

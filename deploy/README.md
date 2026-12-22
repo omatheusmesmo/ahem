@@ -10,7 +10,7 @@ cp deploy/.env.example deploy/.env
 docker compose -f deploy/compose.yaml up -d
 ```
 
-By default, `deploy/compose.yaml` pulls the published multi-arch image (`ghcr.io/omatheusmesmo/ahem:1.0.0`). Set `AHEM_IMAGE` in `deploy/.env` to pin another release tag, track the rolling `dev` image published on every push to `main` (`ghcr.io/omatheusmesmo/ahem:dev`, which never updates `latest`), or run a locally built image.
+No release exists yet. Until `0.1.0` is published, `deploy/compose.yaml` pulls the multi-arch `dev` image (`ghcr.io/omatheusmesmo/ahem:dev`), rebuilt on every push to `main`; `docker compose pull` updates it. Set `AHEM_IMAGE` in `deploy/.env` to pin a release tag once there is one, or to run a locally built image.
 
 Releases follow the Quarkus-style prepare/perform workflow (without JReleaser):
 
@@ -115,7 +115,7 @@ curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/inst
 To install a specific version or directory:
 
 ```shell
-AHEM_VERSION=1.0.0 INSTALL_DIR=/usr/local/bin bash deploy/install-cli.sh
+AHEM_VERSION=dev INSTALL_DIR=/usr/local/bin bash deploy/install-cli.sh
 ```
 
 To install the development build of `main` (the rolling `dev` pre-release):

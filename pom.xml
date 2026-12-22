@@ -4,7 +4,7 @@
 
     <groupId>dev.omatheusmesmo</groupId>
     <artifactId>ahem-parent</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Ahem</name>

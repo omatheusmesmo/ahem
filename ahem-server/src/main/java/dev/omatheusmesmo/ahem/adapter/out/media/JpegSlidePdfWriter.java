@@ -14,17 +14,18 @@ import java.util.List;
 import java.util.Locale;
 import java.util.StringJoiner;
 
+import jakarta.inject.Singleton;
+
+import dev.omatheusmesmo.ahem.application.port.SlideDocumentWriter;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 
 /**
  * Writes a PDF with one page per JPEG slide, copying each file unchanged as a {@code DCTDecode} image.
  * Nothing is decoded: memory use is one copy buffer plus a few numbers per slide, whatever the size of
  * the images. The output carries no date or identifier, so the same slides give the same bytes.
- *
- * <p>
- * Prototype of issue #155, not used by any publisher or interface.
  */
-public final class JpegSlidePdfWriter {
+@Singleton
+public final class JpegSlidePdfWriter implements SlideDocumentWriter {
 
     static final int BUFFER_BYTES = 64 * 1024;
 
@@ -37,6 +38,11 @@ public final class JpegSlidePdfWriter {
             '%', (byte) 0xE2, (byte) 0xE3, (byte) 0xCF, (byte) 0xD3, '\n'
     };
 
+    @Override
+    public void check(Path jpeg, int slide) throws IOException {
+        JpegHeader.read(jpeg, slide);
+    }
+
     /**
      * Writes the document and flushes, but does not close, the output. Every slide is checked before
      * the first byte is written.
@@ -44,6 +50,7 @@ public final class JpegSlidePdfWriter {
      * @return the number of bytes written
      * @throws DomainException when there is no slide or a slide cannot be embedded unchanged
      */
+    @Override
     public long write(List<Path> slides, OutputStream output) throws IOException {
         if (slides.isEmpty()) {
             throw new DomainException("A document needs at least one slide");

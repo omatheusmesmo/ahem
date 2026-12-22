@@ -1,0 +1,53 @@
+package dev.omatheusmesmo.ahem.application.content;
+
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import dev.omatheusmesmo.ahem.domain.MediaConstraintPolicy;
+import dev.omatheusmesmo.ahem.domain.MediaConstraints;
+import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+
+/**
+ * The text and media limits of each format, as {@link PublicationValidator} enforces them.
+ * {@code null} means the format has no such limit.
+ *
+ * @param maxMediaPerItem media attachments of one item; {@link MediaConstraints#maxItems()} bounds the
+ *        whole publication
+ */
+public record FormatLimits(PublicationFormat format, TextUnit textUnit, int maxText, boolean titleRequired,
+        Integer maxTitle, Integer maxHashtags, Integer maxMentions, Integer maxMediaPerItem, MediaConstraints media) {
+
+    private static final int LINKEDIN_MAX_TEXT = 3000;
+    private static final int INSTAGRAM_MAX_MENTIONS = 20;
+    private static final int YOUTUBE_MAX_TITLE = 100;
+    private static final int YOUTUBE_MAX_DESCRIPTION = 5000;
+
+    private static final Map<PublicationFormat, FormatLimits> LIMITS = Stream.of(PublicationFormat.values())
+            .collect(Collectors.toUnmodifiableMap(Function.identity(), FormatLimits::limitsOf));
+
+    public static FormatLimits of(PublicationFormat format) {
+        return LIMITS.get(format);
+    }
+
+    private static FormatLimits limitsOf(PublicationFormat format) {
+        MediaConstraints media = MediaConstraintPolicy.forFormat(format);
+        return switch (format) {
+            case X_THREAD -> new FormatLimits(format, TextUnit.X_WEIGHTED, XTextLength.MAX_LENGTH, false, null, null,
+                    null, media.maxItems(), media);
+            case LINKEDIN_DOCUMENT -> new FormatLimits(format, TextUnit.UTF16_UNITS, LINKEDIN_MAX_TEXT, true, null,
+                    null, null, null, media);
+            case LINKEDIN_POST -> new FormatLimits(format, TextUnit.UTF16_UNITS, LINKEDIN_MAX_TEXT, false, null, null,
+                    null, null, media);
+            case LINKEDIN_VIDEO -> new FormatLimits(format, TextUnit.CODE_POINTS, LINKEDIN_MAX_TEXT, false, null, null,
+                    null, null, media);
+            case INSTAGRAM_CAROUSEL, INSTAGRAM_REEL -> new FormatLimits(format, TextUnit.CODE_POINTS,
+                    media.maxCaptionCharacters(), false, null, media.maxHashtags(), null, null, media);
+            case INSTAGRAM_IMAGE -> new FormatLimits(format, TextUnit.CODE_POINTS, media.maxCaptionCharacters(), false,
+                    null, media.maxHashtags(), INSTAGRAM_MAX_MENTIONS, null, media);
+            case YOUTUBE_SHORT, YOUTUBE_VIDEO -> new FormatLimits(format, TextUnit.CODE_POINTS,
+                    YOUTUBE_MAX_DESCRIPTION, true, YOUTUBE_MAX_TITLE, null, null, null, media);
+        };
+    }
+}

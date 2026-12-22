@@ -36,14 +36,20 @@ import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.client.CompositionApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @RegisterProvider(value = McpProxyClientFilter.class, priority = Priorities.USER + 100)
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
-public interface AhemServerClient {
+public interface AhemServerClient extends CompositionApi {
+
+    @GET
+    @Path("/rules")
+    PublishingRulesResponse publishingRules(@HeaderParam("Authorization") String authorization);
 
     @GET
     @Path("/accounts/health")

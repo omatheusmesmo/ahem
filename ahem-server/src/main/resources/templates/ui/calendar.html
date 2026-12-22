@@ -24,6 +24,72 @@
 </form>
 <p class="ui-muted">Times shown in {page.zoneId}</p>
 
+<nav class="cal-months" aria-label="Months">
+  <a class="cal-month-link" href="{page.previousLink}" rel="prev">Previous month</a>
+  <a class="cal-month-link" href="{page.todayLink}">Today</a>
+  <a class="cal-month-link" href="{page.nextLink}" rel="next">Next month</a>
+</nav>
+{#if page.empty}
+<p class="ui-muted">No publications this month.</p>
+{/if}
+<table class="cal-grid" role="table">
+  <caption>{page.monthTitle}</caption>
+  <thead role="rowgroup">
+    <tr role="row">
+      <th role="columnheader" scope="col"><abbr title="Monday">Mon</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Tuesday">Tue</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Wednesday">Wed</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Thursday">Thu</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Friday">Fri</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Saturday">Sat</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Sunday">Sun</abbr></th>
+    </tr>
+  </thead>
+  <tbody role="rowgroup">
+    {#for week in page.weeks}
+    <tr role="row" class="cal-week{#if week.quiet} cal-week-quiet{/if}">
+      {#for day in week.days}
+      {#if day.inMonth}
+      <td role="cell" class="cal-day{#if day.today} cal-today{/if}{#if day.error} cal-error-day{/if}{#if !day.busy} cal-day-quiet{/if}">
+        <time class="cal-date" datetime="{day.date}"{#if day.today} aria-current="date"{/if}><span class="cal-day-number">{day.number}</span><span class="cal-day-name">{day.name}</span></time>
+        {#if day.today}<span class="cal-mark">Today</span>{/if}
+        {#if day.error}<span class="cal-mark severity-ERROR">Calendar error</span>{/if}
+        {#if !day.events.isEmpty()}
+        <ul class="cal-events">
+          {#for event in day.events}
+          <li class="cal-event cal-{event.network} status-{event.status}">
+            <a href="/ui/publications/{event.id}">{event.time} {event.title}</a>
+            <span class="cal-meta">{event.network} · {event.status}</span>
+            {#if event.movable}
+            {#let f=form.row(event.id)}
+            <details class="cal-move"{#if f.failed} open{/if}>
+              <summary aria-label="Move {event.title} on {event.network}">Move</summary>
+              <form method="post" action="/ui/calendar/reschedule" class="cal-move-form">
+                <input type="hidden" name="csrf-token" value="{csrfToken}">
+                <input type="hidden" name="id" value="{event.id}">
+                <input type="hidden" name="series" value="{page.seriesSlug}">
+                <input type="hidden" name="month" value="{page.month}">
+                <label>New time <input type="datetime-local" name="localDateTime" value="{f.value('localDateTime', event.scheduledAt)}" required {f.attributes('localDateTime').raw}></label>
+                {#fieldError form=f name='localDateTime' /}
+                <button type="submit">Move</button>
+              </form>
+            </details>
+            {/let}
+            {/if}
+          </li>
+          {/for}
+        </ul>
+        {/if}
+      </td>
+      {#else}
+      <td role="cell" class="cal-outside"></td>
+      {/if}
+      {/for}
+    </tr>
+    {/for}
+  </tbody>
+</table>
+
 {#if canCompose && posts.posts.size > 0}
 <h2 id="posts">Posts</h2>
 <ul class="ui-list">
@@ -50,23 +116,4 @@
 </ul>
 {/if}
 
-<h2>Events</h2>
-{#for event in page.events}
-<article class="ui-panel cal-event cal-{event.network} status-{event.status} {#if page.errorDay(event.day)}cal-error-day{/if}">
-  <p><strong>{event.day}</strong> · {event.title} · {event.network} · {event.status}</p>
-  {#if event.movable}
-  <form method="post" action="/ui/calendar/reschedule">
-    <input type="hidden" name="csrf-token" value="{csrfToken}">
-    <input type="hidden" name="id" value="{event.id}">
-    <input type="hidden" name="series" value="{page.seriesSlug}">
-    <input type="hidden" name="month" value="{page.month}">
-    {#let f=form.row(event.id)}
-    <label>New time <input type="datetime-local" name="localDateTime" value="{f.value('localDateTime', event.scheduledAt)}" required {f.attributes('localDateTime').raw}></label>
-    {#fieldError form=f name='localDateTime' /}
-    {/let}
-    <button type="submit">Move</button>
-  </form>
-  {/if}
-</article>
-{/for}
 {/include}

@@ -20,6 +20,7 @@ import jakarta.ws.rs.core.Response;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.application.kits.KitCompositionRefusedException;
 import dev.omatheusmesmo.ahem.application.media.InsufficientStorageException;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
 import dev.omatheusmesmo.ahem.domain.DomainException;
@@ -132,6 +133,9 @@ public class UiKitImportResource {
             response = views.run(currentActor.userId(), path, Objects.toString(startDate, ""), ai);
         } catch (DateTimeException unreadable) {
             return refusedImport(path, startDate, importAi, "startDate", "Enter the series start date.");
+        } catch (KitCompositionRefusedException refused) {
+            return refusedImport(path, startDate, importAi, "path",
+                    refused.getMessage() + " Preview the folder to see the findings.");
         } catch (DomainException refused) {
             return refusedImport(path, startDate, importAi, "path", refused.getMessage());
         } catch (InsufficientStorageException full) {

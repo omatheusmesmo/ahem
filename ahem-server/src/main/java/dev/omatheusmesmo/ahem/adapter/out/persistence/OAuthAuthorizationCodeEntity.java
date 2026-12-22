@@ -17,6 +17,9 @@ public class OAuthAuthorizationCodeEntity extends PanacheEntityBase {
     @Id
     public UUID id;
 
+    @Column(name = "owner_user_id", nullable = false)
+    public UUID ownerUserId;
+
     @Column(name = "code_hash", nullable = false, length = 64)
     public String codeHash;
 

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Optional;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -35,12 +36,14 @@ import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolment;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolmentConfirmation;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.vertx.core.http.Cookie;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @RequestScoped
 @Path("/ui/security")
 public class UiSecurityResource {

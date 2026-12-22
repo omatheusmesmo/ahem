@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.Path;
@@ -19,7 +20,9 @@ import org.jboss.resteasy.reactive.RestResponse;
 
 import dev.omatheusmesmo.ahem.application.media.MediaContent;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
+import dev.omatheusmesmo.ahem.domain.Roles;
 
+@RolesAllowed(Roles.READER)
 @Path("/ui/media")
 public class UiMediaResource {
 

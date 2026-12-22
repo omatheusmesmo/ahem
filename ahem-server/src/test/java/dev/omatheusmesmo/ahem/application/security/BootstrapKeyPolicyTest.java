@@ -51,7 +51,8 @@ class BootstrapKeyPolicyTest {
     }
 
     private static ApiKey key(String name, Instant expiresAt, Instant revokedAt) {
-        return new ApiKey(UUID.randomUUID(), name, "hash-" + name, "ahm_" + name, Set.of(Role.ADMIN), NOW.minusSeconds(3600),
+        return new ApiKey(UUID.randomUUID(), UUID.randomUUID(), name, "hash-" + name, "ahm_" + name, Set.of(Role.ADMIN),
+                NOW.minusSeconds(3600),
                 null, expiresAt, revokedAt);
     }
 }

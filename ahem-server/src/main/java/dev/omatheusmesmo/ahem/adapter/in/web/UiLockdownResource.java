@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import java.net.URI;
 import java.util.Optional;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -25,11 +26,13 @@ import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
 import dev.omatheusmesmo.ahem.application.security.CreatedApiKey;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.INSTANCE_ADMIN)
 @RequestScoped
 @Path("/ui/security/lockdown")
 public class UiLockdownResource {
@@ -132,7 +135,7 @@ public class UiLockdownResource {
         WebSessionInfo session = stepUp.currentSession();
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         int held = lockdown.lift(session.userId(), session.sessionVersion(), actor.actor(), actor.clientAddress());
-        Optional<CreatedApiKey> recovery = apiKeys.createIfNoActiveAdmin(RECOVERY_KEY_NAME);
+        Optional<CreatedApiKey> recovery = apiKeys.createIfNoActiveAdmin(session.userId(), RECOVERY_KEY_NAME);
         recovery.ifPresent(created -> audit.record(actor.actor(), actor.actorType(), "API_KEY_CREATED",
                 created.apiKey().id().toString(), "SUCCESS", actor.clientAddress()));
         TemplateInstance rendered = liftedTemplate

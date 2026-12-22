@@ -54,6 +54,8 @@ public class TotpEnrolmentFilter {
                 || path.equals("/ui/j_security_check")
                 || path.equals("/ui/error")
                 || path.equals("/ui/session-expired")
+                || path.equals("/ui/invitation")
+                || path.equals("/ui/invitation/confirm")
                 || path.startsWith("/ui/assets/");
     }
 

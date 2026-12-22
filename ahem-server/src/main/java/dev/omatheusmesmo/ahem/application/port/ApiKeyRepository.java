@@ -12,14 +12,20 @@ public interface ApiKeyRepository {
 
     ApiKey save(ApiKey apiKey);
 
-    Optional<ApiKey> findById(UUID id);
+    Optional<ApiKey> findByIdAndOwner(UUID id, UUID ownerUserId);
 
     Optional<ApiKey> findByKeyHash(String keyHash);
 
     /**
-     * Keys ordered from the newest to the oldest, revoked ones included.
+     * The keys of one user, ordered from the newest to the oldest, revoked ones included.
      */
-    List<ApiKey> findAll(PageRequest page);
+    List<ApiKey> findByOwner(UUID ownerUserId, PageRequest page);
+
+    /**
+     * The keys of every user. Only for instance-wide checks that run without a request owner, such as the
+     * bootstrap key warning; never to answer a request about one user.
+     */
+    List<ApiKey> findAllOfEveryOwner(PageRequest page);
 
     boolean isEmpty();
 
@@ -35,4 +41,11 @@ public interface ApiKeyRepository {
      * @return how many keys were revoked
      */
     int revokeAllExcept(UUID keep, Instant revokedAt);
+
+    /**
+     * Revokes every key of one user that is not revoked yet.
+     *
+     * @return how many keys were revoked
+     */
+    int revokeAllForOwner(UUID ownerUserId, Instant revokedAt);
 }

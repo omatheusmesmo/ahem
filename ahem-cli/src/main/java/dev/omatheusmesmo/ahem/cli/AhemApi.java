@@ -19,6 +19,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 import org.jboss.resteasy.reactive.RestForm;
+import org.jboss.resteasy.reactive.RestResponse;
 
 import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
@@ -371,6 +372,13 @@ public interface AhemApi extends IdentityApi {
     @POST
     @Path("/admin/users/{id}/disable")
     UserResponse disableUser(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            @PathParam("id") UUID id);
+
+    @DELETE
+    @Path("/admin/users/{id}")
+    RestResponse<Void> deleteUser(
             @HeaderParam("Authorization") String authorization,
             @HeaderParam("X-Ahem-Totp") String totp,
             @PathParam("id") UUID id);

@@ -196,7 +196,7 @@ class XMetricsTest {
         assertEquals(14L, values.linkClicks());
         assertEquals(640L, values.videoViews());
 
-        BigDecimal spent = readCosts.sumCostUsd(T0.minus(Duration.ofDays(1)), T0.plus(Duration.ofDays(1)));
+        BigDecimal spent = readCosts.sumCostUsd(Owners.admin(), T0.minus(Duration.ofDays(1)), T0.plus(Duration.ofDays(1)));
         assertEquals(new BigDecimal("0.015000"), spent);
     }
 

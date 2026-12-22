@@ -67,7 +67,7 @@ public class AccountResource {
     @RolesAllowed(Roles.INSTANCE_ADMIN)
     public AccountConnectResponse connect(@PathParam("network") String rawNetwork) {
         Network network = NetworkPathParser.parse(rawNetwork);
-        OAuthAuthorization authorization = oauthService.startConnect(currentActor.userId(), network, false);
+        OAuthAuthorization authorization = oauthService.startConnect(currentActor.userId(), network);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED",
                 NetworkClientSettings.slug(network), "SUCCESS", actor.clientAddress());

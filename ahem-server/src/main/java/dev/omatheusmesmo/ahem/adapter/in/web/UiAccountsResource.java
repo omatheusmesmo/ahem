@@ -105,7 +105,7 @@ public class UiAccountsResource {
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/accounts/connect/" + network.name());
         }
-        OAuthAuthorization authorization = oauth.startConnect(currentActor.userId(), network, true);
+        OAuthAuthorization authorization = oauth.startConnect(currentActor.userId(), network);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED", rawNetwork, "SUCCESS",
                 actor.clientAddress());

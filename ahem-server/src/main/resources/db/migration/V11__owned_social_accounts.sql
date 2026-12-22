@@ -7,7 +7,6 @@ where not exists (select 1 from app_user)
 
 alter table social_account add column owner_user_id uuid references app_user (id);
 alter table oauth_pending add column owner_user_id uuid references app_user (id) on delete cascade;
-alter table oauth_pending add column web_session boolean not null default false;
 alter table credential add column owner_user_id uuid;
 alter table credential add column aad_version integer not null default 1;
 

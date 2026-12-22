@@ -213,7 +213,7 @@ class OAuthConnectFlowTest {
     void expiredStateIsRejectedWithProblem() {
         String state = "expired-" + UUID.randomUUID();
         Instant past = Instant.now().minusSeconds(120);
-        pendingRepository.save(new OAuthPending(state, Owners.admin(), false, Network.X, "verifier-1",
+        pendingRepository.save(new OAuthPending(state, Owners.admin(), Network.X, "verifier-1",
                 URI.create("http://localhost:8080/oauth/callback/x"), past.minusSeconds(600), past));
 
         given()
@@ -351,18 +351,27 @@ class OAuthConnectFlowTest {
     }
 
     @Test
-    void aFlowOfTheWebUiIsContinuedOnThisSiteAndRefusedWithoutItsSession() {
-        String state = "web-state-" + UUID.randomUUID();
-        pendingRepository.save(new OAuthPending(state, Owners.admin(), true, Network.X, "verifier-1",
+    void aCallbackFromAnotherSiteIsContinuedOnThisSite() {
+        String state = "cross-state-" + UUID.randomUUID();
+        pendingRepository.save(new OAuthPending(state, Owners.admin(), Network.X, "verifier-1",
                 URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
                 Instant.now().plusSeconds(600)));
 
-        given().queryParam("code", "a\"b<c>").queryParam("state", state).redirects().follow(false)
+        given().header("Sec-Fetch-Site", "cross-site").queryParam("code", "a\"b<c>").queryParam("state", state)
+                .redirects().follow(false)
                 .when().get("/oauth/callback/x")
                 .then().statusCode(200)
                 .body(containsString("http-equiv=\"refresh\""))
                 .body(containsString("?continued=1&amp;code=a%22b%3Cc%3E&amp;state=" + state))
                 .body(not(containsString("<c>")));
+    }
+
+    @Test
+    void theFlowOfAnotherRoleThanAdministratorNeverFinishesAnonymously() {
+        String state = "anonymous-state-" + UUID.randomUUID();
+        pendingRepository.save(new OAuthPending(state, TestUsers.create("approver").id(), Network.X, "verifier-1",
+                URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
+                Instant.now().plusSeconds(600)));
 
         given().queryParam("code", "c1").queryParam("state", state).queryParam("continued", "1")
                 .redirects().follow(false)
@@ -376,13 +385,13 @@ class OAuthConnectFlowTest {
         stubSuccessfulExchange("access-own", "refresh-own", externalId, "@own", "Own");
         TestUser user = TestUsers.create("approver");
         String state = "user-state-" + UUID.randomUUID();
-        pendingRepository.save(new OAuthPending(state, user.id(), false, Network.X, "verifier-1",
+        pendingRepository.save(new OAuthPending(state, user.id(), Network.X, "verifier-1",
                 URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
                 Instant.now().plusSeconds(600)));
 
         given().queryParam("code", "c1").queryParam("state", state).redirects().follow(false)
                 .when().get("/oauth/callback/x")
-                .then().statusCode(200);
+                .then().statusCode(200).body(containsString("continued=1"));
         given().cookie(TestUsers.SESSION_COOKIE, user.signIn())
                 .queryParam("code", "c1").queryParam("state", state).queryParam("continued", "1")
                 .redirects().follow(false)

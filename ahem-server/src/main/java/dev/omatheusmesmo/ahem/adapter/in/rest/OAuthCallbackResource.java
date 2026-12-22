@@ -56,7 +56,7 @@ public class OAuthCallbackResource {
             @QueryParam("error_description") String errorDescription,
             @QueryParam(CONTINUED) String continued) {
         UUID signedInUserId = currentActor.signedInUserId().orElse(null);
-        if (signedInUserId == null && continued == null && oauthService.needsSignedInUser(state)) {
+        if (signedInUserId == null && continued == null && oauthService.shouldContinueOnThisSite(state, fromAnotherSite())) {
             return continueOnThisSite();
         }
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
@@ -69,6 +69,10 @@ public class OAuthCallbackResource {
                 .seeOther(URI.create(
                         "/ui/accounts?flash=" + URLEncoder.encode(flash, StandardCharsets.UTF_8)))
                 .build();
+    }
+
+    private boolean fromAnotherSite() {
+        return "cross-site".equals(routingContext.request().getHeader("Sec-Fetch-Site"));
     }
 
     /**

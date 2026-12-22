@@ -51,11 +51,7 @@ public class OAuthService {
         this.random = new SecureRandom();
     }
 
-    /**
-     * Starts a connection for {@code ownerId}. {@code webSession} says that the user is doing it in the web UI, so
-     * the callback has to arrive in a session of the same user.
-     */
-    public OAuthAuthorization startConnect(UUID ownerId, Network network, boolean webSession) {
+    public OAuthAuthorization startConnect(UUID ownerId, Network network) {
         Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(network, "network");
         OAuthProviderPort provider = requireConfiguredProvider(network);
@@ -65,26 +61,33 @@ public class OAuthService {
         String verifier = Pkce.generateVerifier(random);
         String challenge = Pkce.codeChallenge(verifier);
         URI redirectUri = redirectUri(network);
-        pendingRepository.save(new OAuthPending(state, ownerId, webSession, network, verifier, redirectUri, now,
+        pendingRepository.save(new OAuthPending(state, ownerId, network, verifier, redirectUri, now,
                 expiresAt));
         URI authorizationUri = provider.authorizationUri(state, challenge, redirectUri);
         return new OAuthAuthorization(authorizationUri, expiresAt);
     }
 
     /**
-     * Whether the callback of {@code state} may only be finished by a signed-in user: the flow was started in the
-     * web UI, or its owner is not an instance administrator.
+     * Whether an anonymous callback of {@code state} should be asked for again by a page of this site, so that the
+     * browser sends the session cookie along.
+     *
+     * @param fromAnotherSite whether the browser said that the request came from another site
      */
-    public boolean needsSignedInUser(String state) {
+    public boolean shouldContinueOnThisSite(String state, boolean fromAnotherSite) {
         if (state == null || state.isBlank()) {
             return false;
         }
-        return pendingRepository.find(state).map(this::needsSignedInUser).orElse(false);
+        return pendingRepository.find(state)
+                .map(pending -> fromAnotherSite || needsSignedInUser(pending))
+                .orElse(false);
     }
 
+    /**
+     * Only an instance administrator may finish a connection without a session: whoever else starts one could
+     * send the link to somebody and receive that person's account.
+     */
     private boolean needsSignedInUser(OAuthPending pending) {
-        return pending.webSession()
-                || !users.findById(pending.ownerId()).map(AppUser::isInstanceAdmin).orElse(false);
+        return !users.findById(pending.ownerId()).map(AppUser::isInstanceAdmin).orElse(false);
     }
 
     /**

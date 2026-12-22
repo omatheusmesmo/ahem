@@ -42,7 +42,6 @@ import dev.omatheusmesmo.ahem.support.FakePublisher.SimulatedCrashError;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.StatusChangeRecorder;
-import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -316,7 +315,7 @@ class PublicationEngineTest {
 
     @Test
     void thePublicationOfOneUserNeverGoesToTheAccountOfAnother() {
-        UUID foreign = insertAccount(TestUsers.create("approver").id(), Network.X, "ext-" + UUID.randomUUID());
+        UUID foreign = insertAccount(insertUser(), Network.X, "ext-" + UUID.randomUUID());
         try {
             UUID pubId = insertApproved(foreign, Network.X, PublicationFormat.X_THREAD, T0);
 
@@ -333,7 +332,7 @@ class PublicationEngineTest {
 
     @Test
     void twoUsersOfTheSameChannelShareItsDailyCap() {
-        UUID other = TestUsers.create("approver").id();
+        UUID other = insertUser();
         UUID twin = insertAccount(other, Network.X, "ext-" + createdAccountId);
         try {
             for (int i = 0; i < 3; i++) {
@@ -405,6 +404,20 @@ class PublicationEngineTest {
         } finally {
             deleteAccountData(igAccountId);
         }
+    }
+
+    private UUID insertUser() {
+        UUID id = UUID.randomUUID();
+        QuarkusTransaction.requiringNew().run(() -> entityManager
+                .createNativeQuery("""
+                        insert into app_user (id, username, password_hash, totp_enabled, session_version,
+                            failed_attempts, created_at, updated_at, instance_role, role_ceiling, status)
+                        values (:id, :username, '!', false, 1, 0, now(), now(), 'USER', 'APPROVER', 'ACTIVE')
+                        """)
+                .setParameter("id", id)
+                .setParameter("username", "engine-" + id)
+                .executeUpdate());
+        return id;
     }
 
     UUID insertAccount(Network network) {

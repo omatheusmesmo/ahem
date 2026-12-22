@@ -24,7 +24,6 @@ class OAuthPendingRepositoryAdapter implements OAuthPendingRepository {
         OAuthPendingEntity entity = new OAuthPendingEntity();
         entity.state = authorization.state();
         entity.ownerUserId = authorization.ownerId();
-        entity.webSession = authorization.webSession();
         entity.network = authorization.network();
         entity.pkceVerifier = authorization.pkceVerifier();
         entity.redirectUri = authorization.redirectUri().toString();
@@ -53,7 +52,7 @@ class OAuthPendingRepositoryAdapter implements OAuthPendingRepository {
     }
 
     private static OAuthPending toDomain(OAuthPendingEntity entity) {
-        return new OAuthPending(entity.state, entity.ownerUserId, entity.webSession, entity.network, entity.pkceVerifier,
+        return new OAuthPending(entity.state, entity.ownerUserId, entity.network, entity.pkceVerifier,
                 URI.create(entity.redirectUri), entity.createdAt, entity.expiresAt);
     }
 }

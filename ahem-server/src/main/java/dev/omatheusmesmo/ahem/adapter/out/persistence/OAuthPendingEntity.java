@@ -23,10 +23,6 @@ public class OAuthPendingEntity extends PanacheEntityBase {
 
     @Column(name = "owner_user_id", nullable = false)
     public UUID ownerUserId;
-
-    @Column(name = "web_session", nullable = false)
-    public boolean webSession;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     public Network network;

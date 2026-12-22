@@ -167,7 +167,7 @@ Finally, clear `AHEM_BOOTSTRAP_API_KEY=` in `deploy/.env`. Until you do, the ser
 Ahem separates authentication mechanisms by path:
 
 - `/oauth/callback/*`, `/public/media/*`, and the `/ui/login` page are reachable without credentials. Health (`/q/health/*`) is not on the public port at all: it is served on the management interface, which is never published.
-- `/api/*`, `/mcp/*`, and `/q/openapi` accept only an API key (`Authorization: Bearer ahm_...`).
+- `/api/*` and `/q/openapi` accept only an API key (`Authorization: Bearer ahm_...`). The server has no `/mcp`: that path belongs to the separate [MCP server](#run-the-mcp-server), which takes the same keys.
 - `/ui/*` accepts only the form session cookie (`ahem-session`).
 - Everything else is denied by default.
 

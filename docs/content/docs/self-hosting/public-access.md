@@ -12,7 +12,7 @@ The server itself stays on loopback (`AHEM_HTTP_BIND=127.0.0.1`). A reverse prox
 - `/public/media/` for the signed files
 - `/oauth/callback/` for the OAuth redirect
 
-`/api`, `/mcp` and `/ui` stay private. Do not put the whole origin on the internet.
+`/api` and `/ui` stay private, and so does the separate MCP server (`/mcp`). Do not put the whole origin on the internet.
 
 `AHEM_PUBLIC_BASE_URL` is the https origin of that tunnel, with no trailing path unless Ahem is mounted there. Instagram is enabled with `AHEM_NETWORKS_INSTAGRAM_ENABLED=true`. If that flag is on and the base URL is not https, the process logs a warning and the readiness check `Public media gateway` repeats it. Readiness stays up so you can still sign in and fix the URL.
 
@@ -170,7 +170,7 @@ The server refuses to start when verification is on and a required value is miss
 
 ### Which paths
 
-With the default, `/ui/*` (static files included) and `/oauth/authorize` need an assertion. Add `/api/*` or `/mcp/*` only when an Access application covers them, and add that application's AUD tag. A client on those paths then needs a proxy credential as described in [CLI and MCP clients behind a proxy](#cli-and-mcp-clients-behind-a-proxy). `/oauth/callback/*` and `/public/media/*` bypass Access, so never list them.
+With the default, `/ui/*` (static files included) and `/oauth/authorize` need an assertion. Add `/api/*` only when an Access application covers them, and add that application's AUD tag. A client on those paths then needs a proxy credential as described in [CLI and MCP clients behind a proxy](#cli-and-mcp-clients-behind-a-proxy). `/oauth/callback/*` and `/public/media/*` bypass Access, so never list them.
 
 Every request to a listed path needs the header, also one that comes from the machine itself. After you turn this on, `http://127.0.0.1:8080/ui/` no longer works: use the public address.
 

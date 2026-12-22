@@ -34,7 +34,7 @@ ahem auth check
 
 ## Output and exit codes
 
-The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable.
+The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable, 5 a composition blocked by an `ERROR` finding.
 
 ## Commands
 
@@ -66,6 +66,8 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem series get` | One series |
 | `ahem kit scan` | Read a kit folder without changing anything |
 | `ahem kit import` | Import a kit (`--start`, `--dry-run`, `--ai-generated`) |
+| `ahem post compose` | [Compose once](/docs/compose-once/#command-line) and get one draft per account (`--title`, `--text`, `--text-file`, `--media`, `--to`, `--override`, `--schedule`, `--ai-generated`, `--file`, `--dry-run`, `--apply`, `--only-valid`) |
+| `ahem post composition get` | The stored composition of a post |
 | `ahem pub list` | Publications (`--status`, `--network`, `--series`, `--from`, `--to`, `--cursor`, `--size`) |
 | `ahem pub get` | One publication |
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |

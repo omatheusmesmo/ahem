@@ -2,7 +2,7 @@
 
 Every command takes `--server`, `--output` (`json` or `table`), `--pretty`, `--no-color` and `--verbose`. Do not pass `--api-key`: the key would end up in the process list and the shell history.
 
-Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable.
+Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable, 5 a composition blocked by an `ERROR` finding.
 
 ## Connection
 
@@ -39,6 +39,16 @@ ahem media get <media-id>
 ```
 
 `ahem kit import --dry-run` sends the folder path to the server, so it works only when the server can read that folder under its kits root. Without it, the CLI uploads the files and works against a remote server. Importing the same kit again updates drafts and scheduled publications and leaves approved or published ones alone.
+
+## Compose once
+
+```shell
+ahem post compose <series>/<post> --text-file post.md --media cover.png --to x --to linkedin --dry-run
+ahem post compose <series>/<post> --apply
+ahem post composition get <series>/<post>
+```
+
+`--dry-run` only previews. Without it the composition is saved and previewed, and `--apply` also creates or updates one draft per account. Nothing is scheduled, approved or published. Without content flags the stored composition is used; with any, `--text` or `--text-file` and `--to` are required and replace it. `--override <network>.<field>=<value or @file>` varies one account. `--only-valid` goes with `--apply`.
 
 ## Publications
 

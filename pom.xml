@@ -47,6 +47,8 @@
         <javaparser-core.version>3.28.2</javaparser-core.version>
         <quarkus-wiremock.version>2.0.0</quarkus-wiremock.version>
         <quarkus-bucket4j.version>4.0.0</quarkus-bucket4j.version>
+        <!-- Annotation processor path of ahem-cli only. Keep equal to the org.aesh:aesh version
+             quarkus-bom manages: the generated code runs against that runtime. -->
         <aesh.version>3.19.3</aesh.version>
         <jjq.version>0.3.0</jjq.version>
         <cyclonedx-plugin.version>2.9.3</cyclonedx-plugin.version>

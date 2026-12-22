@@ -80,6 +80,7 @@ Ports and adapters inside `ahem-server`. Packages under `dev.omatheusmesmo.ahem`
 - `adapter.out.persistence`: Hibernate ORM and database access.
 - `adapter.out.network.<network>`: one package per social network.
 - `adapter.out.media`: media handling.
+- `adapter.out.proxyassertion`: download of the signing keys of an identity-aware proxy.
 
 The `domain` and `application` packages never import adapter packages. Adapters depend inward, never on each other.
 
@@ -124,6 +125,7 @@ Every dependency choice must work in a native executable.
 
 - Nothing is reachable anonymously except `/oauth/callback/*`, `/public/media/*` and the sign-in page. Health (`/q/health/*`) is served only on the management interface (`quarkus.management.*`, its own port, bound to loopback by default, never published by a compose file and never routed by a reverse proxy or a tunnel); the application listener answers it like any unknown path. The path policy is in `application.properties` (`quarkus.http.auth.permission.*`) and ends with a deny for everything else: a new public path is added there on purpose, never by accident.
 - `/api/*`, `/mcp/*` and `/q/openapi` take only an API key (`Authorization: Bearer ahm_...`, mechanism `api-key`). `/ui/*` takes only the form session. Neither opens the other.
+- With `ahem.security.proxy-assertion.enabled` (off by default), a request to a path in `ahem.security.proxy-assertion.paths` needs a valid signed assertion (`Cf-Access-Jwt-Assertion`). `ProxyAssertionFilter` refuses it before any rate limit budget or credential. Verification is JDK only: RS256 from a fixed list, issuer, audience, expiry and start time, keys cached with a size bound and fetched off the event loop with one fetch at a time and a minimum interval. It fails closed while no key was ever fetched. The assertion is never logged and never replaces Ahem's own authentication. Which identity may sign in as a user is the `ProxyIdentityBinding` port; a new sign-in path calls it and records the identity in the audit target.
 - Roles are `reader`, `editor`, `approver` and `admin`, each including the ones before it (`Role.implied()`). Every REST resource method declares its role with `@RolesAllowed` and a constant from `Roles`. Approving, publishing now and retrying need `approver`: default agent keys are at most `editor`, and MCP approval (`#15`) is opt-in (`ahem.mcp.allow-approval=false` by default) and requires an `approver` key plus explicit two-step human confirmation.
 - An API key is stored as its SHA-256 only. The secret exists in `CreatedApiKey` and in the creation response, nowhere else: never log it, never put it in an exception message, never return it again.
 - Every error response is `application/problem+json` (RFC 9457) through the `quarkus-http-problem` extension, always with `type`, `title`, `status` and `instance`. A new domain or application exception gets a mapper next to the existing ones in `adapter.in.rest` (extend `ExceptionMapperBase`). Unexpected exceptions become a bare 500: nothing from the exception reaches the client.

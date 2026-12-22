@@ -5,3 +5,4 @@ post,network,format,posted_at_brt,linkedin_format,impressions,likes,comments,rep
 02,instagram,reel,<TIMESTAMP>,video,2400,140,19,12,48,,,,2400,,20.00,Instagram views are mapped to impressions (Meta replaced impressions with views).
 02,linkedin,video,<TIMESTAMP>,video,800,52,8,6,16,,,,540,,20.00,e2e manual
 02,youtube,short,<TIMESTAMP>,video,,210,15,,,,,,3100,,,Impressions are not exposed by the YouTube Data API for a single video. Scope yt-analytics.readonly was not granted; returned basic statistics only.
+03,linkedin,post,<TIMESTAMP>,post,500,30,4,2,10,,,,,,20.00,e2e manual

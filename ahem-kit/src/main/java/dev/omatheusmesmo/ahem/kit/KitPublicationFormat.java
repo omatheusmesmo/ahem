@@ -4,6 +4,7 @@ public enum KitPublicationFormat {
     X_THREAD,
     LINKEDIN_DOCUMENT,
     LINKEDIN_VIDEO,
+    LINKEDIN_POST,
     INSTAGRAM_CAROUSEL,
     INSTAGRAM_REEL,
     INSTAGRAM_IMAGE,

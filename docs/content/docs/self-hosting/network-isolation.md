@@ -37,7 +37,7 @@ These are the connections the server container opens. Everything uses HTTPS on p
 | X enabled | `api.x.com` | Token exchange, posting, media upload, metrics |
 | LinkedIn enabled | `www.linkedin.com` | Token exchange |
 | LinkedIn enabled | `api.linkedin.com` | Posting, profile, analytics |
-| LinkedIn enabled | The host in the upload URL that LinkedIn returns (allow `*.linkedin.com`) | Document and video upload |
+| LinkedIn enabled | The host in the upload URL that LinkedIn returns (allow `*.linkedin.com`) | Image, document and video upload |
 | Instagram enabled | `api.instagram.com`, `graph.instagram.com` | Token exchange, publishing, insights |
 | YouTube enabled | `oauth2.googleapis.com` | Token exchange and revocation |
 | YouTube enabled | `youtube.googleapis.com` | Publishing and metrics |

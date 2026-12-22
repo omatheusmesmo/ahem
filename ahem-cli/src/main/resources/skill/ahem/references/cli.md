@@ -1,0 +1,93 @@
+# CLI commands
+
+Every command takes `--server`, `--output` (`json` or `table`), `--pretty`, `--no-color` and `--verbose`. Do not pass `--api-key`: the key would end up in the process list and the shell history.
+
+Commands that call the server also take `--profile`, which selects a named profile (a server and a reference to an API key), as does the `AHEM_PROFILE` environment variable. Use the profile the human named and do not switch to another one.
+
+Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable.
+
+## Connection
+
+```shell
+ahem version
+ahem info
+ahem config show
+ahem config get server
+ahem auth check
+ahem whoami
+ahem config profile list
+ahem lockdown --status
+```
+
+`ahem whoami` shows the user the credential belongs to and its roles.
+
+`ahem lockdown --status` only reads. It works with any role on the administrator's keys and answers 403 to other users.
+
+## Accounts and series
+
+```shell
+ahem accounts list --page 0 --size 50
+ahem accounts health
+ahem accounts get <account-id>
+ahem series list --page 0 --size 50
+ahem series get <slug>
+```
+
+## Kits and media
+
+```shell
+ahem kit scan <directory>
+ahem kit import <directory> --start 2027-01-11
+ahem kit import <directory> --start 2027-01-11 --ai-generated
+ahem media upload <file>
+ahem media list --page 0 --size 50
+ahem media get <media-id>
+```
+
+`ahem kit import --dry-run` sends the folder path to the server, so it works only when the server can read that folder under its kits root. Without it, the CLI uploads the files and works against a remote server. Importing the same kit again updates drafts and scheduled publications and leaves approved or published ones alone.
+
+## Publications
+
+```shell
+ahem pub list --series <slug> --status DRAFT --size 50
+ahem pub list --network linkedin --from 2027-01-01 --to 2027-01-31
+ahem pub get <publication-id>
+ahem pub create --account <account-id> --format X_THREAD --text-file post.txt
+ahem pub create --account <account-id> --format INSTAGRAM_IMAGE --text-file caption.txt --media image.jpg --alt-text-file alt.txt
+ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt
+ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt --media one.png,two.png --alt-text-file one.txt,two.txt
+ahem pub schedule <publication-id> --at 2027-01-11T09:00 --zone America/Sao_Paulo
+ahem pub set <publication-id> --ai-generated true
+ahem pub cancel <publication-id>
+ahem pub unapprove <publication-id>
+```
+
+Formats are `X_THREAD`, `LINKEDIN_DOCUMENT`, `LINKEDIN_VIDEO`, `LINKEDIN_POST`, `INSTAGRAM_CAROUSEL`, `INSTAGRAM_REEL`, `INSTAGRAM_IMAGE`, `YOUTUBE_SHORT` and `YOUTUBE_VIDEO`. `--title-file` gives the title that LinkedIn documents and YouTube need. `LINKEDIN_POST` takes a text and no image, one, or 2 to 20 PNG or JPEG images. `--alt-text-file` is for `INSTAGRAM_IMAGE` and `LINKEDIN_POST` only: one file for a single image, or one for each `--media` file of a LinkedIn post, in order. The CLI cannot edit the text of an existing publication: cancel it and create a new one, with the human's agreement. Cancel or unapprove only when the human asks.
+
+## Calendar, agenda and tasks
+
+```shell
+ahem calendar apply-default-slots <slug> --start 2027-01-11
+ahem calendar validate <slug>
+ahem calendar show <slug> --from 2027-01-11 --to 2027-01-17
+ahem rules
+ahem agenda <slug> --markdown --lang en
+ahem tasks list --status OPEN --series <slug>
+```
+
+Close a task with `ahem tasks done` or `ahem tasks dismiss` only after the human says it was handled.
+
+## Metrics
+
+```shell
+ahem metrics show <slug>
+ahem metrics csv <slug>
+ahem metrics collect <publication-id>
+ahem metrics set <publication-id> --impressions 100 --note "from the network's own page"
+```
+
+Record manual metrics only with numbers the human gave you.
+
+## Commands that need the human
+
+`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem sessions revoke`, `ahem lockdown`, `ahem auth set`, `ahem auth login`, `ahem config profile set` and `ahem config profile remove` are for the human to run.

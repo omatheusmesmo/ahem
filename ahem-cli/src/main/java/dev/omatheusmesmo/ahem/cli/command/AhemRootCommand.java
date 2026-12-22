@@ -6,8 +6,8 @@ import org.aesh.command.CommandDefinition;
         VersionCommand.class, InfoCommand.class, WhoamiCommand.class, AuthCommand.class, ConfigCommand.class,
         AccountsCommand.class,
         MediaCommand.class, SeriesCommand.class, PubCommand.class, CalendarCommand.class, TasksCommand.class,
-        AgendaCommand.class, MetricsCommand.class, KitCommand.class, KeysCommand.class, AuditCommand.class,
-        SessionsCommand.class,
-        AdminCommand.class, MeCommand.class, LockdownCommand.class, CompletionCommand.class })
+        AgendaCommand.class, RulesCommand.class, MetricsCommand.class, KitCommand.class, KeysCommand.class,
+        AuditCommand.class, SessionsCommand.class, AdminCommand.class, MeCommand.class, LockdownCommand.class,
+        SkillCommand.class, McpCommand.class, CompletionCommand.class })
 public class AhemRootCommand extends GroupCommand {
 }

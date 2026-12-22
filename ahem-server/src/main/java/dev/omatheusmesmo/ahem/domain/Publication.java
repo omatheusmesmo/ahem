@@ -137,11 +137,13 @@ public record Publication(
     }
 
     /**
-     * Whether the approval in force was given when the slot was already due, so that the publication goes out at
-     * once: publish now, retry and a late approval. Publishing now counts as approving again.
+     * Whether the approval in force sends the publication without leaving a cancel window of its own: publish now,
+     * retry, an approval after the slot, and one given less than the grace period before it. Publishing now counts
+     * as approving again. With no grace period only an approval at or after the slot counts.
      */
-    public boolean approvedWhenDue() {
-        return approvedAt != null && scheduledAt != null && !approvedAt.isBefore(scheduledAt);
+    public boolean approvedImmediately(Duration gracePeriod) {
+        return approvedAt != null && scheduledAt != null
+                && (!approvedAt.isBefore(scheduledAt) || approvedAt.plus(gracePeriod).isAfter(scheduledAt));
     }
 
     /**
@@ -149,20 +151,24 @@ public record Publication(
      * window applies.
      */
     public Optional<Instant> heldUntil(Duration gracePeriod) {
-        if (status != PublicationStatus.APPROVED || gracePeriod.isZero() || !approvedWhenDue()) {
+        if (status != PublicationStatus.APPROVED || gracePeriod.isZero() || !approvedImmediately(gracePeriod)) {
             return Optional.empty();
         }
         return Optional.of(approvedAt.plus(gracePeriod));
     }
 
     /**
-     * Whether taking the approval back now would send the publication instead of stopping it: where no approval is
-     * required, a scheduled publication whose slot has passed goes out at once, without the cancel window.
+     * Whether taking the approval back now would not stop the publication: where no approval is required, a scheduled
+     * publication goes out at its slot, so unapproving one that is due, or still inside its cancel window, would end
+     * the window instead.
      */
     public boolean unapprovalWouldSend(boolean approvalRequired, Duration gracePeriod, Instant now) {
         boolean sentWithoutApproval = !approvalRequired && network != Network.LINKEDIN && network != Network.INSTAGRAM;
-        return sentWithoutApproval && !gracePeriod.isZero() && status == PublicationStatus.APPROVED
-                && scheduledAt != null && !scheduledAt.isAfter(now);
+        if (!sentWithoutApproval || gracePeriod.isZero() || status != PublicationStatus.APPROVED
+                || scheduledAt == null) {
+            return false;
+        }
+        return !scheduledAt.isAfter(now) || heldUntil(gracePeriod).filter(now::isBefore).isPresent();
     }
 
     /**

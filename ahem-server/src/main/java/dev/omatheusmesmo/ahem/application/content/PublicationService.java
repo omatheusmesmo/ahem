@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.content;
 
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -185,8 +186,8 @@ public class PublicationService {
         Publication current = requirePublication(id);
         Instant now = clock.instant();
         if (current.unapprovalWouldSend(approval.required(), publishing.gracePeriod(), now)) {
-            throw new DomainException("This publication is due and needs no approval, so unapproving it would "
-                    + "publish it at once. Cancel it instead.");
+            throw new DomainException("This publication needs no approval, so unapproving it would not stop it. "
+                    + "Cancel it instead.");
         }
         Publication saved = publications.save(current.transitionTo(PublicationStatus.SCHEDULED, now));
         return new PublicationDetail(saved, steps.findByPublication(id));
@@ -234,7 +235,7 @@ public class PublicationService {
                 calendar.assertApprovable(current, force);
                 approved.add(publications.save(current.transitionTo(PublicationStatus.APPROVED, now)));
             }
-            return BulkApproval.of(approved);
+            return BulkApproval.of(approved, publishing.gracePeriod());
         }
         seriesRepository.findBySlug(seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
@@ -245,7 +246,7 @@ public class PublicationService {
         for (Publication candidate : candidates) {
             approved.add(publications.save(candidate.transitionTo(PublicationStatus.APPROVED, now)));
         }
-        return BulkApproval.of(approved);
+        return BulkApproval.of(approved, publishing.gracePeriod());
     }
 
     private Publication requirePublication(UUID id) {
@@ -300,13 +301,23 @@ public class PublicationService {
     }
 
     /**
-     * The result of a bulk approval. {@code due} lists the approved publications whose slot had already passed.
+     * Whether the approval of this publication was an immediate one, which is what the due alert reports.
+     */
+    public boolean approvedImmediately(Publication publication) {
+        return publication.approvedImmediately(publishing.gracePeriod());
+    }
+
+    /**
+     * The result of a bulk approval. {@code due} lists the approved publications that were approved immediately.
      */
     public record BulkApproval(List<UUID> approved, List<UUID> due) {
 
-        static BulkApproval of(List<Publication> publications) {
+        static BulkApproval of(List<Publication> publications, Duration gracePeriod) {
             return new BulkApproval(publications.stream().map(Publication::id).toList(),
-                    publications.stream().filter(Publication::approvedWhenDue).map(Publication::id).toList());
+                    publications.stream()
+                            .filter(publication -> publication.approvedImmediately(gracePeriod))
+                            .map(Publication::id)
+                            .toList());
         }
     }
 

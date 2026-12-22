@@ -186,7 +186,7 @@ public class UiPublicationResource {
             String target = id == null ? null : id.toString();
             switch (action) {
                 case "approve" -> {
-                    boolean due = publications.approve(id, forced).publication().approvedWhenDue();
+                    boolean due = publications.approvedImmediately(publications.approve(id, forced).publication());
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
                             actor.clientAddress());
                     if (due) {

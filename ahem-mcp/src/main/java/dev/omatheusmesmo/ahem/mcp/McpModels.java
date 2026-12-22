@@ -15,6 +15,9 @@ import jakarta.validation.constraints.Size;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import dev.omatheusmesmo.ahem.api.CompositionFindingResponse;
+import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
+
 public final class McpModels {
 
     private McpModels() {
@@ -37,6 +40,38 @@ public final class McpModels {
         public ItemInput {
             media = media == null ? List.of() : List.copyOf(media);
         }
+    }
+
+    public record CompositionInput(
+            String title,
+            String body,
+            Boolean aiGenerated,
+            List<String> media,
+            List<CompositionTargetInput> targets) {
+    }
+
+    public record CompositionTargetInput(
+            @NotBlank String accountId,
+            String format,
+            String scheduledAt,
+            Boolean single,
+            Boolean madeForKids,
+            CompositionOverrideInput override) {
+    }
+
+    public record CompositionOverrideInput(
+            String title,
+            String text,
+            List<String> media,
+            List<ItemInput> items) {
+    }
+
+    /** The findings that kept a composition from being applied, as the server answers them. */
+    public record CompositionRefusal(
+            String title,
+            String detail,
+            List<CompositionOutcomeResponse> refused,
+            List<CompositionFindingResponse> findings) {
     }
 
     public record AccountSummary(

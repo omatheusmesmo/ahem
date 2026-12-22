@@ -9,6 +9,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Priorities;
@@ -26,11 +27,17 @@ import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsResponse;
 import dev.omatheusmesmo.ahem.api.AuditEventResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
+import dev.omatheusmesmo.ahem.api.CompositionApplyRequest;
+import dev.omatheusmesmo.ahem.api.CompositionApplyResponse;
+import dev.omatheusmesmo.ahem.api.CompositionPreviewResponse;
+import dev.omatheusmesmo.ahem.api.CompositionRequest;
+import dev.omatheusmesmo.ahem.api.CompositionResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
+import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
@@ -88,6 +95,44 @@ public interface AhemServerClient {
             @HeaderParam("Authorization") String authorization,
             @PathParam("slug") String slug,
             ApplyDefaultSlotsRequest request);
+
+    @GET
+    @Path("/series/{slug}/posts")
+    List<PostResponse> listPosts(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @GET
+    @Path("/posts/{id}/composition")
+    CompositionResponse getComposition(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id);
+
+    @PUT
+    @Path("/posts/{id}/composition")
+    @Consumes(MediaType.APPLICATION_JSON)
+    CompositionResponse saveComposition(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id,
+            CompositionRequest request);
+
+    @POST
+    @Path("/posts/{id}/composition/preview")
+    @Consumes(MediaType.APPLICATION_JSON)
+    CompositionPreviewResponse previewComposition(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id,
+            CompositionRequest request);
+
+    @POST
+    @Path("/posts/{id}/composition/apply")
+    @Consumes(MediaType.APPLICATION_JSON)
+    CompositionApplyResponse applyComposition(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id,
+            CompositionApplyRequest request);
 
     @GET
     @Path("/publications")

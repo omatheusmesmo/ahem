@@ -202,7 +202,7 @@ public class McpWriteTools {
         });
     }
 
-    private static List<PublicationItemRequest> toItemRequests(List<ItemInput> items) {
+    static List<PublicationItemRequest> toItemRequests(List<ItemInput> items) {
         List<PublicationItemRequest> out = new ArrayList<>();
         for (ItemInput item : items) {
             List<PublicationMediaRequest> media = new ArrayList<>();

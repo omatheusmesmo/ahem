@@ -18,6 +18,11 @@
 #   AHEM_FOOTPRINT_UPLOAD_TEST Set to "true" to run the 300 MB streaming upload test
 #   AHEM_FOOTPRINT_UPLOAD_MB   Upload test size in MiB (default: 300)
 #   AHEM_FOOTPRINT_E2E_CMD     Optional command to run against the live stack
+#   AHEM_FOOTPRINT_ANONYMOUS_PATHS
+#                              Set to "true" to run scripts/check-anonymous-paths.sh against the live
+#                              stack after the measurements (needs bash and a repository checkout). The
+#                              list needs more unauthorized answers from one address than the
+#                              production rate limit allows, so raise AHEM_SECURITY_RATE_LIMIT_API_401_*
 #   AHEM_FOOTPRINT_REPORT      Optional path to write the Markdown report
 #   AHEM_BUDGET_IMAGE_MIB      Fail if native container image exceeds this MiB
 #   AHEM_BUDGET_STARTUP_MS     Fail if process start to first ready answer exceeds this ms
@@ -767,6 +772,12 @@ fi
 if [ "$upload_test" = "true" ] && [ "$upload_cleanup_fmt" != "clean (0 leftover temp files)" ]; then
   echo "UPLOAD CLEANUP FAILED: $upload_cleanup_fmt" >&2
   budget_failed=1
+fi
+
+if [ "${AHEM_FOOTPRINT_ANONYMOUS_PATHS:-false}" = "true" ]; then
+  if ! "$(dirname -- "$0")/check-anonymous-paths.sh" "http://127.0.0.1:$port"; then
+    budget_failed=1
+  fi
 fi
 
 exit "$budget_failed"

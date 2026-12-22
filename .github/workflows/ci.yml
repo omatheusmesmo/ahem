@@ -151,7 +151,7 @@ jobs:
             ~/.m2/repository
             ~/.m2/wrapper
           key: ${{ steps.m2.outputs.cache-primary-key }}
-      - name: Measure the footprint and enforce budgets
+      - name: Measure the footprint, enforce budgets and check the anonymous paths
         env:
           AHEM_FOOTPRINT_REPORT: target/footprint-report.md
           AHEM_FOOTPRINT_UPLOAD_TEST: 'true'
@@ -159,6 +159,9 @@ jobs:
           AHEM_BUDGET_STARTUP_MS: '10000'
           AHEM_BUDGET_RSS_MIB: '256'
           AHEM_BUDGET_STACK_RSS_MIB: '1024'
+          AHEM_FOOTPRINT_ANONYMOUS_PATHS: 'true'
+          AHEM_SECURITY_RATE_LIMIT_API_401_PER_MINUTE: '1000'
+          AHEM_SECURITY_RATE_LIMIT_API_401_INSTANCE_PER_MINUTE: '1000'
         run: scripts/footprint.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

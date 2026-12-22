@@ -11,7 +11,7 @@ import io.smallrye.config.WithDefault;
 @ConfigMapping(prefix = "ahem.limits")
 public interface LimitsConfig {
 
-    @WithDefault("20G")
+    @WithDefault("5G")
     MemorySize mediaBytes();
 
     @WithDefault("200G")

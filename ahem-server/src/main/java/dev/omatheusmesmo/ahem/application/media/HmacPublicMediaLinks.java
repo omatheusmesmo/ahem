@@ -56,12 +56,12 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
     }
 
     @Override
-    public IssuedPublicLink issue(UUID assetId, UUID publicationId, Duration ttl) {
-        return issue(assetId, publicationId, ttl, null);
+    public IssuedPublicLink issue(UUID ownerId, UUID assetId, UUID publicationId, Duration ttl) {
+        return issue(ownerId, assetId, publicationId, ttl, null);
     }
 
     @Override
-    public IssuedPublicLink issue(UUID assetId, UUID publicationId, Duration ttl, String variant) {
+    public IssuedPublicLink issue(UUID ownerId, UUID assetId, UUID publicationId, Duration ttl, String variant) {
         if (assetId == null || publicationId == null) {
             throw new IllegalArgumentException("A public media link needs an asset and a publication");
         }
@@ -70,7 +70,7 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         if (effective == null || effective.isZero() || effective.isNegative()) {
             throw new IllegalArgumentException("Public media TTL must be positive");
         }
-        MediaAsset asset = assets.findById(assetId)
+        MediaAsset asset = assets.findById(ownerId, assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + assetId));
         Instant expiresAt = clock.instant().plus(effective);
         String token = PublicMediaToken.sign(signingKey, assetId, publicationId, expiresAt, normalizedVariant);
@@ -105,7 +105,7 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         if (!clock.instant().isBefore(claims.expiresAt())) {
             return Optional.empty();
         }
-        Optional<Publication> publication = publications.findById(claims.publicationId());
+        Optional<Publication> publication = publications.findByIdAcrossOwners(claims.publicationId());
         if (publication.isEmpty() || publication.get().status() != PublicationStatus.PUBLISHING) {
             return Optional.empty();
         }
@@ -115,7 +115,7 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         if (!referenced) {
             return Optional.empty();
         }
-        Optional<MediaAsset> asset = assets.findById(claims.assetId());
+        Optional<MediaAsset> asset = assets.findById(publication.get().ownerId(), claims.assetId());
         if (asset.isEmpty()) {
             return Optional.empty();
         }
@@ -123,7 +123,8 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         if (claims.variant() == null) {
             file = store.resolve(asset.get().storagePath());
         } else {
-            Optional<MediaVariant> variant = variants.findByAssetIdAndName(claims.assetId(), claims.variant());
+            Optional<MediaVariant> variant = variants.findByAssetIdAndName(asset.get().ownerId(), claims.assetId(),
+                    claims.variant());
             file = variant.isPresent()
                     ? store.resolve(variant.get().storagePath())
                     : store.resolveVariant(asset.get().storagePath(), claims.variant());

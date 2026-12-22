@@ -202,9 +202,9 @@ class XAndYouTubeMetricsIT {
         Timestamp now = Timestamp.from(Instant.now());
         try (Connection db = database()) {
             try (PreparedStatement insertPub = db.prepareStatement(
-                    "insert into publication (id, account_id, network, format, status, published_at, external_id, "
+                    "insert into publication (owner_user_id, id, account_id, network, format, status, published_at, external_id, "
                             + "permalink, ai_generated, version, created_at, updated_at) "
-                            + "values (?, ?, ?, ?, 'PUBLISHED', ?, ?, ?, false, 0, ?, ?)")) {
+                            + "values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, 'PUBLISHED', ?, ?, ?, false, 0, ?, ?)")) {
                 insertPub.setObject(1, pubId);
                 insertPub.setObject(2, accountId);
                 insertPub.setString(3, network);

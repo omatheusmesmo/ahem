@@ -11,13 +11,16 @@ public interface MediaAssetRepository {
 
     MediaAsset save(MediaAsset asset);
 
-    List<MediaAsset> list(PageRequest page);
+    List<MediaAsset> list(UUID ownerId, PageRequest page);
 
-    Optional<MediaAsset> findById(UUID id);
+    Optional<MediaAsset> findById(UUID ownerId, UUID id);
 
-    Optional<MediaAsset> findBySha256(String sha256);
+    Optional<MediaAsset> findBySha256(UUID ownerId, String sha256);
 
-    boolean isReferencedByNonTerminalPublication(UUID mediaAssetId);
+    /** Whether any user still has a row for these bytes: a stored file may be shared and must then stay. */
+    boolean existsBySha256AcrossOwners(String sha256);
 
-    boolean deleteById(UUID id);
+    boolean isReferencedByNonTerminalPublication(UUID ownerId, UUID mediaAssetId);
+
+    boolean deleteById(UUID ownerId, UUID id);
 }

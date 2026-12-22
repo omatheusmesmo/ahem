@@ -52,6 +52,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -169,7 +170,7 @@ class LockdownPublishingTest {
     @Test
     void aPublicationClaimedBeforeTheLockDownIsNotSent() {
         UUID due = approved("Claimed", T0);
-        claims.claimDuePublications(T0, false, "lockdown-test", T0.plusSeconds(60), 100);
+        claims.claimDuePublicationsAcrossOwners(T0, false, "lockdown-test", T0.plusSeconds(60), 100);
 
         lockDownOverRest();
         executor.execute(due, "lockdown-test");
@@ -189,7 +190,7 @@ class LockdownPublishingTest {
 
         dispatcher.dispatchDue("lockdown-test");
         wiremock.verify(0, anyRequestedFor(anyUrl()));
-        Publication held = publications.findById(due).orElseThrow();
+        Publication held = publications.findByIdAcrossOwners(due).orElseThrow();
         assertEquals(PublicationStatus.SCHEDULED, held.status());
         assertNull(held.approvedAt());
         assertEquals(LockdownService.HELD_REASON, held.failureReason());
@@ -200,8 +201,8 @@ class LockdownPublishingTest {
         assertEquals(PublicationStatus.SCHEDULED, status(due));
         wiremock.verify(1, postRequestedFor(urlPathEqualTo(TWEETS)));
 
-        publicationService.schedule(due, clock.instant().plusSeconds(60), null, null);
-        publicationService.approve(due, true);
+        publicationService.schedule(Owners.admin(), due, clock.instant().plusSeconds(60), null, null);
+        publicationService.approve(Owners.admin(), due, true);
         clock.advance(Duration.ofSeconds(90));
         dispatcher.dispatchDue("lockdown-test");
 
@@ -222,7 +223,7 @@ class LockdownPublishingTest {
         dispatcher.dispatchDue("lockdown-test");
 
         wiremock.verify(0, anyRequestedFor(anyUrl()));
-        Publication held = publications.findById(interrupted).orElseThrow();
+        Publication held = publications.findByIdAcrossOwners(interrupted).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, held.status());
         assertEquals(LockdownService.INTERRUPTED_REASON, held.failureReason());
     }
@@ -251,7 +252,7 @@ class LockdownPublishingTest {
     }
 
     private Publication draft(String text, Instant slot) {
-        return Publication.draft(UUID.randomUUID(), null, accountId, PublicationFormat.X_THREAD, false,
+        return Publication.draft(UUID.randomUUID(), Owners.admin(), null, accountId, PublicationFormat.X_THREAD, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, text)), T0)
                 .scheduledFor(slot, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0);
@@ -266,7 +267,7 @@ class LockdownPublishingTest {
     }
 
     private PublicationStatus status(UUID id) {
-        return publications.findById(id).orElseThrow().status();
+        return publications.findByIdAcrossOwners(id).orElseThrow().status();
     }
 
     private UUID seedAccount() {

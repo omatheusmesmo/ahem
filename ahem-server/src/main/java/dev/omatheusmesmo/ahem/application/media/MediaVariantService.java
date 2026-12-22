@@ -39,16 +39,17 @@ public class MediaVariantService {
         this.config = config;
     }
 
-    public Optional<MediaVariantContent> prepareInstagramJpeg(UUID assetId) {
-        return prepareInstagramJpeg(assetId, INSTAGRAM_JPEG_VARIANT, false);
+    public Optional<MediaVariantContent> prepareInstagramJpeg(UUID ownerId, UUID assetId) {
+        return prepareInstagramJpeg(ownerId, assetId, INSTAGRAM_JPEG_VARIANT, false);
     }
 
-    public Optional<MediaVariantContent> prepareInstagramReelCoverJpeg(UUID assetId) {
-        return prepareInstagramJpeg(assetId, INSTAGRAM_REEL_COVER_JPEG_VARIANT, true);
+    public Optional<MediaVariantContent> prepareInstagramReelCoverJpeg(UUID ownerId, UUID assetId) {
+        return prepareInstagramJpeg(ownerId, assetId, INSTAGRAM_REEL_COVER_JPEG_VARIANT, true);
     }
 
-    private Optional<MediaVariantContent> prepareInstagramJpeg(UUID assetId, String variantName, boolean reelCover) {
-        Optional<MediaAsset> found = assets.findById(assetId);
+    private Optional<MediaVariantContent> prepareInstagramJpeg(UUID ownerId, UUID assetId, String variantName,
+            boolean reelCover) {
+        Optional<MediaAsset> found = assets.findById(ownerId, assetId);
         if (found.isEmpty()) {
             return Optional.empty();
         }
@@ -74,20 +75,20 @@ public class MediaVariantService {
         if (file.isEmpty()) {
             return Optional.empty();
         }
-        MediaVariant variant = variants.save(new MediaVariant(asset.id(), variantName, asset.sha256(),
+        MediaVariant variant = variants.save(asset.ownerId(), new MediaVariant(asset.id(), variantName, asset.sha256(),
                 asset.sizeBytes(), asset.storagePath()));
         return Optional.of(new MediaVariantContent("image/jpeg", variant.sha256(), variant.sizeBytes(), file.get()));
     }
 
     private Optional<MediaVariantContent> resolveCached(MediaAsset asset, String variantName, boolean reelCover) {
-        Optional<MediaVariant> existing = variants.findByAssetIdAndName(asset.id(), variantName);
+        Optional<MediaVariant> existing = variants.findByAssetIdAndName(asset.ownerId(), asset.id(), variantName);
         if (existing.isEmpty()) {
             return Optional.empty();
         }
         MediaVariant variant = existing.get();
         Optional<Path> file = store.resolve(variant.storagePath());
         if (file.isEmpty()) {
-            variants.deleteByAssetIdAndName(asset.id(), variantName);
+            variants.deleteByAssetIdAndName(asset.ownerId(), asset.id(), variantName);
             return Optional.empty();
         }
         long actualSize = size(file.get());
@@ -112,7 +113,7 @@ public class MediaVariantService {
             try (InputStream input = Files.newInputStream(temporaryFile)) {
                 stored = store.store(input);
             }
-            MediaVariant variant = variants.save(new MediaVariant(asset.id(), variantName,
+            MediaVariant variant = variants.save(asset.ownerId(), new MediaVariant(asset.id(), variantName,
                     stored.sha256(), stored.sizeBytes(), stored.storagePath()));
             Path file = store.resolve(variant.storagePath())
                     .orElseThrow(() -> new IllegalStateException("Stored Instagram JPEG variant is missing"));

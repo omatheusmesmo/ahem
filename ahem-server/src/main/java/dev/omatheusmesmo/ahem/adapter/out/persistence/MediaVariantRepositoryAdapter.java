@@ -21,7 +21,10 @@ class MediaVariantRepositoryAdapter implements MediaVariantRepository {
 
     @Override
     @Transactional
-    public MediaVariant save(MediaVariant variant) {
+    public MediaVariant save(UUID ownerId, MediaVariant variant) {
+        if (!ownsAsset(ownerId, variant.assetId())) {
+            throw new IllegalStateException("Media asset " + variant.assetId() + " belongs to another user");
+        }
         MediaVariantEntityId id = new MediaVariantEntityId(variant.assetId(), variant.name());
         MediaVariantEntity entity = variants.findById(id);
         if (entity == null) {
@@ -37,14 +40,20 @@ class MediaVariantRepositoryAdapter implements MediaVariantRepository {
 
     @Override
     @Transactional
-    public Optional<MediaVariant> findByAssetIdAndName(UUID assetId, String name) {
+    public Optional<MediaVariant> findByAssetIdAndName(UUID ownerId, UUID assetId, String name) {
+        if (!ownsAsset(ownerId, assetId)) {
+            return Optional.empty();
+        }
         return variants.findByIdOptional(new MediaVariantEntityId(assetId, name))
                 .map(MediaVariantRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional
-    public List<MediaVariant> findByAssetId(UUID assetId) {
+    public List<MediaVariant> findByAssetId(UUID ownerId, UUID assetId) {
+        if (!ownsAsset(ownerId, assetId)) {
+            return List.of();
+        }
         return variants.find("id.assetId", assetId).list().stream()
                 .map(MediaVariantRepositoryAdapter::toDomain)
                 .toList();
@@ -52,21 +61,32 @@ class MediaVariantRepositoryAdapter implements MediaVariantRepository {
 
     @Override
     @Transactional
-    public Optional<MediaVariant> findBySha256(String sha256) {
-        return variants.find("sha256", sha256).firstResultOptional()
-                .map(MediaVariantRepositoryAdapter::toDomain);
+    public boolean existsBySha256AcrossOwners(String sha256) {
+        return variants.count("sha256", sha256) > 0;
     }
 
     @Override
     @Transactional
-    public boolean deleteByAssetIdAndName(UUID assetId, String name) {
-        return variants.delete("id.assetId = ?1 and id.variantName = ?2", assetId, name) > 0;
+    public boolean deleteByAssetIdAndName(UUID ownerId, UUID assetId, String name) {
+        return ownsAsset(ownerId, assetId)
+                && variants.delete("id.assetId = ?1 and id.variantName = ?2", assetId, name) > 0;
     }
 
     @Override
     @Transactional
-    public void deleteByAssetId(UUID assetId) {
-        variants.delete("id.assetId", assetId);
+    public void deleteByAssetId(UUID ownerId, UUID assetId) {
+        if (ownsAsset(ownerId, assetId)) {
+            variants.delete("id.assetId", assetId);
+        }
+    }
+
+    private boolean ownsAsset(UUID ownerId, UUID assetId) {
+        return variants.getEntityManager()
+                .createQuery("select count(a) from MediaAssetEntity a where a.id = :id and a.ownerUserId = :owner",
+                        Long.class)
+                .setParameter("id", assetId)
+                .setParameter("owner", ownerId)
+                .getSingleResult() > 0;
     }
 
     private static MediaVariant toDomain(MediaVariantEntity entity) {

@@ -68,7 +68,7 @@ public class XBudgetGuard {
         YearMonth month = YearMonth.from(now.atZone(ZoneOffset.UTC));
         Instant monthStart = month.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
         Instant monthEnd = month.plusMonths(1).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        BigDecimal publicationSpend = publications.sumEstimatedCostUsdForNetworkMonth(
+        BigDecimal publicationSpend = publications.sumEstimatedCostUsdForNetworkMonthAcrossOwners(
                 Network.X, monthStart, monthEnd, excludePublicationId);
         BigDecimal readSpend = readCosts.sumCostUsd(monthStart, monthEnd);
         return publicationSpend.add(readSpend);

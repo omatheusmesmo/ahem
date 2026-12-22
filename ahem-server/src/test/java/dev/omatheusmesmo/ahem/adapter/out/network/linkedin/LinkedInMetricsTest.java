@@ -54,6 +54,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -143,12 +144,12 @@ class LinkedInMetricsTest {
         assertEquals(1, collectionJob.collectDue());
         wiremock.verify(0, anyRequestedFor(anyUrl()));
 
-        List<MetricSnapshot> stored = snapshots.findByPublication(pub.id());
+        List<MetricSnapshot> stored = snapshots.findByPublication(Owners.admin(), pub.id());
         assertEquals(1, stored.size());
         assertEquals(MetricSource.UNAVAILABLE, stored.getFirst().source());
         assertEquals(LinkedInMetrics.PERMISSION_NOT_GRANTED, stored.getFirst().note());
 
-        ManualTask task = manualTasks.findByPublicationAndKind(pub.id(), ManualTasks.LINKEDIN_METRICS_KIND)
+        ManualTask task = manualTasks.findByPublicationAndKind(Owners.admin(), pub.id(), ManualTasks.LINKEDIN_METRICS_KIND)
                 .orElseThrow();
         assertEquals(ManualTaskStatus.OPEN, task.status());
         assertEquals(ManualTasks.LINKEDIN_METRICS_TITLE, task.title());
@@ -253,21 +254,21 @@ class LinkedInMetricsTest {
 
         assertEquals(1, collectionJob.collectDue());
 
-        List<MetricSnapshot> stored = snapshots.findByPublication(pub.id());
+        List<MetricSnapshot> stored = snapshots.findByPublication(Owners.admin(), pub.id());
         assertEquals(1, stored.size());
         assertEquals(MetricSource.UNAVAILABLE, stored.getFirst().source());
         assertTrue(stored.getFirst().note().contains("HTTP 403"));
 
-        ManualTask opened = manualTasks.findByPublicationAndKind(pub.id(), ManualTasks.LINKEDIN_METRICS_KIND)
+        ManualTask opened = manualTasks.findByPublicationAndKind(Owners.admin(), pub.id(), ManualTasks.LINKEDIN_METRICS_KIND)
                 .orElseThrow();
         assertEquals(ManualTaskStatus.OPEN, opened.status());
         assertEquals(permalink, opened.link());
 
-        metricsService.saveManual(pub.id(), 48,
+        metricsService.saveManual(Owners.admin(), pub.id(), 48,
                 new MetricValues(1100L, 40L, 6L, 3L, 15L, 20L, 5L, 4L, null, null),
                 "Copied from LinkedIn post analytics");
 
-        ManualTask closed = manualTasks.findByPublicationAndKind(pub.id(), ManualTasks.LINKEDIN_METRICS_KIND)
+        ManualTask closed = manualTasks.findByPublicationAndKind(Owners.admin(), pub.id(), ManualTasks.LINKEDIN_METRICS_KIND)
                 .orElseThrow();
         assertEquals(ManualTaskStatus.DONE, closed.status());
         assertNotNull(closed.completedAt());
@@ -280,19 +281,19 @@ class LinkedInMetricsTest {
         Publication pub = seedLinkedInPost(accountId, shareUrn, "https://www.linkedin.com/feed/update/" + shareUrn,
                 PublicationFormat.LINKEDIN_DOCUMENT, T0.minus(Duration.ofHours(48)));
 
-        snapshots.save(new MetricSnapshot(
+        snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(), pub.id(), T0, 48,
                 new MetricValues(900L, 20L, 3L, 2L, 8L, 10L, 4L, 5L, null, null),
                 MetricSource.API, null));
-        snapshots.save(new MetricSnapshot(
+        snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(), pub.id(), T0.plusSeconds(60), 48,
                 new MetricValues(950L, 22L, 4L, 2L, 9L, 11L, 4L, 5L, null, null),
                 MetricSource.MANUAL, "entered manually"));
 
-        int purged = snapshots.deleteNonManualByAccount(accountId);
+        int purged = snapshots.deleteNonManualByAccountAcrossOwners(accountId);
         assertEquals(1, purged);
 
-        List<MetricSnapshot> remaining = snapshots.findByPublication(pub.id());
+        List<MetricSnapshot> remaining = snapshots.findByPublication(Owners.admin(), pub.id());
         assertEquals(1, remaining.size());
         assertEquals(MetricSource.MANUAL, remaining.getFirst().source());
         assertEquals(950L, remaining.getFirst().values().impressions());
@@ -338,7 +339,7 @@ class LinkedInMetricsTest {
     private Publication seedLinkedInPost(UUID accId, String postUrn, String permalink, PublicationFormat format,
             Instant publishedAt) {
         UUID pubId = UUID.randomUUID();
-        Publication pub = Publication.draft(pubId, null, accId, format, false,
+        Publication pub = Publication.draft(pubId, Owners.admin(), null, accId, format, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Carousel", "Body")),
                 publishedAt.minusSeconds(60))
                 .scheduledFor(publishedAt, publishedAt.minusSeconds(60))

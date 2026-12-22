@@ -16,6 +16,7 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
@@ -23,6 +24,7 @@ import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
+import io.quarkus.security.ForbiddenException;
 import io.vertx.ext.web.RoutingContext;
 
 @RolesAllowed(Roles.EDITOR)
@@ -36,6 +38,8 @@ public class UiKitImportResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
+    private final CurrentActor currentActor;
+
     @Inject
     UiKitImportResource(
             @Location("ui/import.html") Template kitImport,
@@ -43,7 +47,8 @@ public class UiKitImportResource {
             KitImportUiService views,
             StepUpGuard stepUp,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.kitImport = kitImport;
         this.kitResult = kitResult;
         this.views = views;
@@ -55,6 +60,7 @@ public class UiKitImportResource {
     @GET
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance form(@QueryParam("flash") String flash) throws IOException {
+        requireKitDirectoryAccess();
         TemplateInstance rendered = kitImport
                 .data("active", "import")
                 .data("flash", blankToNull(flash))
@@ -71,12 +77,13 @@ public class UiKitImportResource {
             @FormParam("startDate") String startDate,
             @FormParam("importAi") String importAi,
             @FormParam("csrf-token") String token) {
+        requireKitDirectoryAccess();
         if (!csrf.valid(routingContext, token)) {
             throw new WebApplicationException(
                     UiWebFlash.redirect("/ui/error?message=Invalid%20request", null));
         }
         boolean ai = aiFlagged(importAi);
-        KitImportResponse response = views.dryRun(path, startDate, ai);
+        KitImportResponse response = views.dryRun(currentActor.userId(), path, startDate, ai);
         TemplateInstance rendered = kitResult
                 .data("active", "import")
                 .data("dryRun", true)
@@ -96,6 +103,7 @@ public class UiKitImportResource {
             @FormParam("startDate") String startDate,
             @FormParam("importAi") String importAi,
             @FormParam("csrf-token") String token) {
+        requireKitDirectoryAccess();
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
@@ -103,13 +111,19 @@ public class UiKitImportResource {
             return UiSecurityResource.redirectToStepUp("/ui/import");
         }
         boolean ai = aiFlagged(importAi);
-        KitImportResponse response = views.run(path, startDate, ai);
+        KitImportResponse response = views.run(currentActor.userId(), path, startDate, ai);
         return UiWebFlash.redirect(
                 "/ui/import",
                 "Import finished: created "
                         + response.created().size()
                         + ", updated "
                         + response.updated().size());
+    }
+
+    private void requireKitDirectoryAccess() {
+        if (!currentActor.ownerIsInstanceAdmin()) {
+            throw new ForbiddenException("The server kit directory is for the instance administrator");
+        }
     }
 
     private static boolean aiFlagged(String value) {

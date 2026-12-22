@@ -142,7 +142,7 @@ public class AccountService {
 
     @Transactional
     boolean purgeAccount(UUID id) {
-        metricSnapshots.deleteNonManualByAccount(id);
+        metricSnapshots.deleteNonManualByAccountAcrossOwners(id);
         youtubeQuota.deleteByAccount(id);
         vault.delete(id);
         return accounts.deleteById(id);

@@ -29,7 +29,10 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
         if (entity == null) {
             entity = new MediaAssetEntity();
             entity.id = asset.id();
+            entity.ownerUserId = asset.ownerId();
             entity.createdAt = asset.createdAt();
+        } else if (!entity.ownerUserId.equals(asset.ownerId())) {
+            throw new IllegalStateException("Media asset " + asset.id() + " belongs to another user");
         }
         entity.sha256 = asset.sha256();
         entity.originalFilename = asset.originalFilename();
@@ -52,8 +55,9 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
 
     @Override
     @Transactional
-    public List<MediaAsset> list(PageRequest page) {
-        return assets.findAll(Sort.by("createdAt", Sort.Direction.Descending)).page(Page.of(page.page(), page.size()))
+    public List<MediaAsset> list(UUID ownerId, PageRequest page) {
+        return assets.find("ownerUserId", Sort.by("createdAt", Sort.Direction.Descending), ownerId)
+                .page(Page.of(page.page(), page.size()))
                 .stream()
                 .map(MediaAssetRepositoryAdapter::toDomain)
                 .toList();
@@ -61,19 +65,27 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
 
     @Override
     @Transactional
-    public Optional<MediaAsset> findById(UUID id) {
-        return assets.findByIdOptional(id).map(MediaAssetRepositoryAdapter::toDomain);
+    public Optional<MediaAsset> findById(UUID ownerId, UUID id) {
+        return assets.find("id = ?1 and ownerUserId = ?2", id, ownerId).firstResultOptional()
+                .map(MediaAssetRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional
-    public Optional<MediaAsset> findBySha256(String sha256) {
-        return assets.find("sha256", sha256).firstResultOptional().map(MediaAssetRepositoryAdapter::toDomain);
+    public Optional<MediaAsset> findBySha256(UUID ownerId, String sha256) {
+        return assets.find("ownerUserId = ?1 and sha256 = ?2", ownerId, sha256).firstResultOptional()
+                .map(MediaAssetRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional
-    public boolean isReferencedByNonTerminalPublication(UUID mediaAssetId) {
+    public boolean existsBySha256AcrossOwners(String sha256) {
+        return assets.count("sha256", sha256) > 0;
+    }
+
+    @Override
+    @Transactional
+    public boolean isReferencedByNonTerminalPublication(UUID ownerId, UUID mediaAssetId) {
         Object result = assets.getEntityManager().createNativeQuery("""
                 select exists (
                     select 1
@@ -81,23 +93,29 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
                     join publication_item pi on pi.id = pim.item_id
                     join publication p on p.id = pi.publication_id
                     where pim.media_asset_id = :assetId
+                      and p.owner_user_id = :ownerId
                       and p.status not in ('PUBLISHED', 'CANCELLED')
                 )
                 """)
                 .setParameter("assetId", mediaAssetId)
+                .setParameter("ownerId", ownerId)
                 .getSingleResult();
         return Boolean.TRUE.equals(result);
     }
 
     @Override
     @Transactional
-    public boolean deleteById(UUID id) {
+    public boolean deleteById(UUID ownerId, UUID id) {
+        if (assets.count("id = ?1 and ownerUserId = ?2", id, ownerId) == 0) {
+            return false;
+        }
         return assets.deleteById(id);
     }
 
     private static MediaAsset toDomain(MediaAssetEntity entity) {
         return new MediaAsset(
                 entity.id,
+                entity.ownerUserId,
                 entity.sha256,
                 entity.originalFilename,
                 entity.contentType,

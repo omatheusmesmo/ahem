@@ -61,8 +61,8 @@ public class PublicationValidator {
         return account;
     }
 
-    public void requirePostIfPresent(UUID postId) {
-        if (postId != null && posts.findById(postId).isEmpty()) {
+    public void requirePostIfPresent(UUID ownerId, UUID postId) {
+        if (postId != null && posts.findById(ownerId, postId).isEmpty()) {
             throw new ResourceNotFoundException("There is no post " + postId);
         }
     }
@@ -73,7 +73,7 @@ public class PublicationValidator {
         }
     }
 
-    public void validateContent(PublicationFormat format, List<PublicationItem> items) {
+    public void validateContent(UUID ownerId, PublicationFormat format, List<PublicationItem> items) {
         if (items == null || items.isEmpty()) {
             throw new DomainException("A publication needs at least one item");
         }
@@ -85,17 +85,20 @@ public class PublicationValidator {
         constraints.validateItemCount(totalMedia);
         requireAltTextSupport(format, items);
 
-        List<MediaAsset> primaryAssets = new ArrayListAssets().resolveAndValidate(items, constraints, format);
+        List<MediaAsset> primaryAssets = new ArrayListAssets().resolveAndValidate(ownerId, items, constraints, format);
         switch (format) {
             case X_THREAD -> validateXThread(items);
             case LINKEDIN_DOCUMENT -> validateLinkedInDocument(items, primaryAssets);
-            case LINKEDIN_VIDEO -> validateVideoFormat("LINKEDIN_VIDEO", items, LINKEDIN_MAX_TEXT, false, primaryAssets);
+            case LINKEDIN_VIDEO ->
+                validateVideoFormat(ownerId, "LINKEDIN_VIDEO", items, LINKEDIN_MAX_TEXT, false, primaryAssets);
             case LINKEDIN_POST -> validateLinkedInPost(items, primaryAssets);
             case INSTAGRAM_CAROUSEL -> validateInstagramCarousel(items, primaryAssets, constraints);
-            case INSTAGRAM_REEL -> validateInstagramReel(items, primaryAssets, constraints);
+            case INSTAGRAM_REEL -> validateInstagramReel(ownerId, items, primaryAssets, constraints);
             case INSTAGRAM_IMAGE -> validateInstagramImage(items, primaryAssets, constraints);
-            case YOUTUBE_SHORT -> validateVideoFormat("YOUTUBE_SHORT", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
-            case YOUTUBE_VIDEO -> validateVideoFormat("YOUTUBE_VIDEO", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
+            case YOUTUBE_SHORT ->
+                validateVideoFormat(ownerId, "YOUTUBE_SHORT", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
+            case YOUTUBE_VIDEO ->
+                validateVideoFormat(ownerId, "YOUTUBE_VIDEO", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
         }
     }
 
@@ -221,7 +224,7 @@ public class PublicationValidator {
         }
     }
 
-    private void validateInstagramReel(List<PublicationItem> items, List<MediaAsset> primaryAssets,
+    private void validateInstagramReel(UUID ownerId, List<PublicationItem> items, List<MediaAsset> primaryAssets,
             MediaConstraints constraints) {
         PublicationItem item = requireSingleItem("INSTAGRAM_REEL", items);
         constraints.validateCaption(item.text());
@@ -230,7 +233,7 @@ public class PublicationValidator {
         }
         for (PublicationItemMedia attachment : item.media()) {
             if (attachment.role() == MediaRole.THUMBNAIL) {
-                MediaAsset cover = mediaAssets.findById(attachment.mediaAssetId())
+                MediaAsset cover = mediaAssets.findById(ownerId, attachment.mediaAssetId())
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "There is no media asset " + attachment.mediaAssetId()));
                 if (!"image/png".equals(cover.contentType()) && !"image/jpeg".equals(cover.contentType())) {
@@ -244,7 +247,7 @@ public class PublicationValidator {
         }
     }
 
-    private void validateVideoFormat(String label, List<PublicationItem> items, int maxText, boolean requireTitle,
+    private void validateVideoFormat(UUID ownerId, String label, List<PublicationItem> items, int maxText, boolean requireTitle,
             List<MediaAsset> primaryAssets) {
         PublicationItem item = requireSingleItem(label, items);
         if (requireTitle) {
@@ -264,7 +267,7 @@ public class PublicationValidator {
         if (requireTitle) {
             for (PublicationItemMedia attachment : item.media()) {
                 if (attachment.role() == MediaRole.THUMBNAIL) {
-                    MediaAsset thumbnail = mediaAssets.findById(attachment.mediaAssetId())
+                    MediaAsset thumbnail = mediaAssets.findById(ownerId, attachment.mediaAssetId())
                             .orElseThrow(() -> new ResourceNotFoundException(
                                     "There is no media asset " + attachment.mediaAssetId()));
                     if (thumbnail.sizeBytes() > YOUTUBE_MAX_THUMBNAIL_BYTES) {
@@ -292,15 +295,16 @@ public class PublicationValidator {
 
     private final class ArrayListAssets {
 
-        List<MediaAsset> resolveAndValidate(List<PublicationItem> items, MediaConstraints constraints,
+        List<MediaAsset> resolveAndValidate(UUID ownerId, List<PublicationItem> items, MediaConstraints constraints,
                 PublicationFormat format) {
             List<MediaAsset> primaryAssets = new ArrayList<>();
             for (PublicationItem item : items) {
                 int thumbnails = 0;
                 for (PublicationItemMedia attachment : item.media()) {
-                    MediaAsset asset = mediaAssets.findById(attachment.mediaAssetId())
+                    MediaAsset asset = mediaAssets.findById(ownerId, attachment.mediaAssetId())
                             .orElseThrow(() -> new ResourceNotFoundException(
                                     "There is no media asset " + attachment.mediaAssetId()));
+                    asset.requireOwnedBy(ownerId);
                     if (attachment.role() == MediaRole.THUMBNAIL) {
                         if (!"image/png".equals(asset.contentType()) && !"image/jpeg".equals(asset.contentType())) {
                             throw new DomainException("Thumbnail must be PNG or JPEG");

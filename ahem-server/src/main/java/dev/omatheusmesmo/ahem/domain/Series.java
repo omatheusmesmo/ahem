@@ -6,12 +6,13 @@ import java.time.ZoneId;
 import java.util.Objects;
 import java.util.UUID;
 
-public record Series(UUID id, String slug, String title, ZoneId timezone) {
+public record Series(UUID id, UUID ownerId, String slug, String title, ZoneId timezone) {
 
     public static final String DEFAULT_TIMEZONE = "America/Sao_Paulo";
 
     public Series {
         Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(slug, "slug");
         Objects.requireNonNull(title, "title");
         Objects.requireNonNull(timezone, "timezone");
@@ -23,5 +24,12 @@ public record Series(UUID id, String slug, String title, ZoneId timezone) {
      */
     public Instant instantAt(LocalDateTime slot) {
         return slot.atZone(timezone).toInstant();
+    }
+
+    /** A publication only ever uses what belongs to its own owner. */
+    public void requireOwnedBy(UUID userId) {
+        if (!ownerId.equals(userId)) {
+            throw new DomainException("A publication cannot use a series of another user");
+        }
     }
 }

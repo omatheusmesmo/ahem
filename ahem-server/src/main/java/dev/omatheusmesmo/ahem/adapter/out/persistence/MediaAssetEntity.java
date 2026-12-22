@@ -17,7 +17,10 @@ public class MediaAssetEntity extends PanacheEntityBase {
     @Id
     public UUID id;
 
-    @Column(nullable = false, unique = true, length = 64)
+    @Column(name = "owner_user_id", nullable = false, updatable = false)
+    public UUID ownerUserId;
+
+    @Column(nullable = false, length = 64)
     public String sha256;
 
     @Column(name = "original_filename", nullable = false, length = 512)

@@ -106,7 +106,7 @@ public class PublicationDispatcher {
         Instant now = clock.instant();
         Instant leaseUntil = now.plus(schedulerConfig.leaseDuration());
         boolean includeScheduledWithoutApproval = !approvalConfig.required();
-        List<UUID> claimed = claimRepository.claimDuePublications(now, includeScheduledWithoutApproval, workerId,
+        List<UUID> claimed = claimRepository.claimDuePublicationsAcrossOwners(now, includeScheduledWithoutApproval, workerId,
                 leaseUntil, schedulerConfig.batchSize());
         if (claimed.isEmpty()) {
             return 0;

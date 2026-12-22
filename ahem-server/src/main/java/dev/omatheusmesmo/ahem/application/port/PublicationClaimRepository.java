@@ -10,12 +10,12 @@ public interface PublicationClaimRepository {
      * Atomically claims due publications using {@code FOR UPDATE SKIP LOCKED}, returning at most
      * one publication per account up to {@code limit}.
      */
-    List<UUID> claimDuePublications(Instant now, boolean includeScheduledWithoutApproval, String workerId,
+    List<UUID> claimDuePublicationsAcrossOwners(Instant now, boolean includeScheduledWithoutApproval, String workerId,
             Instant leaseUntil, int limit);
 
     void renewLease(UUID publicationId, String workerId, Instant leaseUntil);
 
     void releaseLease(UUID publicationId);
 
-    long countPublishedSince(UUID accountId, Instant since);
+    long countPublishedOnAccountAcrossOwners(UUID accountId, Instant since);
 }

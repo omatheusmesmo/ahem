@@ -177,11 +177,12 @@ class GracefulShutdownIT {
             insertAccount.setTimestamp(5, Timestamp.from(now));
             insertAccount.executeUpdate();
         }
-        try (PreparedStatement insertPub = db.prepareStatement("""
-                insert into publication (id, post_id, account_id, network, format, status, scheduled_at,
-                    approved_at, ai_generated, version, created_at, updated_at)
-                values (?, null, ?, 'X', 'X_THREAD', 'PUBLISHING', ?, ?, false, 0, ?, ?)
-                """)) {
+        try (PreparedStatement insertPub = db.prepareStatement(
+                """
+                        insert into publication (owner_user_id, id, post_id, account_id, network, format, status, scheduled_at,
+                            approved_at, ai_generated, version, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, null, ?, 'X', 'X_THREAD', 'PUBLISHING', ?, ?, false, 0, ?, ?)
+                        """)) {
             insertPub.setObject(1, pubId);
             insertPub.setObject(2, accountId);
             insertPub.setTimestamp(3, Timestamp.from(now));

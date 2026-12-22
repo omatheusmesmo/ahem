@@ -50,6 +50,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -350,7 +351,7 @@ class InstagramMetricsTest {
                 .extract().response();
         assertEquals(30.0, seriesResponse.jsonPath().getDouble("rows[0].savesPer1000"), 0.0001);
 
-        snapshots.save(new MetricSnapshot(
+        snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(),
                 carousel.id(),
                 T0.plus(Duration.ofMinutes(5)),
@@ -359,10 +360,10 @@ class InstagramMetricsTest {
                 MetricSource.MANUAL,
                 "manual check"));
 
-        int purged = snapshots.deleteNonManualByAccount(accountId);
+        int purged = snapshots.deleteNonManualByAccountAcrossOwners(accountId);
         assertEquals(1, purged);
 
-        List<MetricSnapshot> remaining = snapshots.findByPublication(carousel.id());
+        List<MetricSnapshot> remaining = snapshots.findByPublication(Owners.admin(), carousel.id());
         assertEquals(1, remaining.size());
         assertEquals(MetricSource.MANUAL, remaining.getFirst().source());
         assertEquals(50L, remaining.getFirst().values().saves());
@@ -393,7 +394,7 @@ class InstagramMetricsTest {
 
     private Publication seedPublished(UUID postId, PublicationFormat format, String mediaId, Instant publishedAt) {
         UUID pubId = UUID.randomUUID();
-        Publication draft = Publication.draft(pubId, postId, accountId, format, false,
+        Publication draft = Publication.draft(pubId, Owners.admin(), postId, accountId, format, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Caption")),
                 publishedAt.minusSeconds(120));
         Publication published = draft.scheduledFor(publishedAt, publishedAt.minusSeconds(60))

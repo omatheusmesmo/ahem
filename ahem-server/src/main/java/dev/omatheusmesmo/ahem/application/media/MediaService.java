@@ -35,9 +35,9 @@ public class MediaService {
     }
 
     @Transactional
-    public UploadOutcome upload(InputStream content, String originalFilename) {
+    public UploadOutcome upload(UUID ownerId, InputStream content, String originalFilename) {
         StoredMedia stored = store.store(content);
-        Optional<MediaAsset> existing = assets.findBySha256(stored.sha256());
+        Optional<MediaAsset> existing = assets.findBySha256(ownerId, stored.sha256());
         if (existing.isPresent()) {
             return new UploadOutcome(existing.get(), false);
         }
@@ -45,11 +45,12 @@ public class MediaService {
         try {
             probe = MediaProbe.probe(stored.absolutePath());
         } catch (RuntimeException failure) {
-            store.delete(stored.storagePath());
+            deleteIfUnreferenced(stored.sha256(), stored.storagePath());
             throw failure;
         }
         MediaAsset created = new MediaAsset(
                 UUID.randomUUID(),
+                ownerId,
                 stored.sha256(),
                 sanitizeFilename(originalFilename),
                 probe.contentType(),
@@ -69,39 +70,39 @@ public class MediaService {
         return new UploadOutcome(assets.save(created), true);
     }
 
-    public List<MediaAsset> list(PageRequest page) {
-        return assets.list(page);
+    public List<MediaAsset> list(UUID ownerId, PageRequest page) {
+        return assets.list(ownerId, page);
     }
 
-    public Optional<MediaAsset> findById(UUID id) {
-        return assets.findById(id);
+    public Optional<MediaAsset> findById(UUID ownerId, UUID id) {
+        return assets.findById(ownerId, id);
     }
 
-    public Optional<MediaAsset> findBySha256(String sha256) {
+    public Optional<MediaAsset> findBySha256(UUID ownerId, String sha256) {
         if (sha256 == null || sha256.isBlank()) {
             return Optional.empty();
         }
-        return assets.findBySha256(sha256.strip().toLowerCase());
+        return assets.findBySha256(ownerId, sha256.strip().toLowerCase());
     }
 
-    public Optional<MediaContent> resolveContent(UUID id) {
-        return assets.findById(id)
+    public Optional<MediaContent> resolveContent(UUID ownerId, UUID id) {
+        return assets.findById(ownerId, id)
                 .flatMap(asset -> store.resolve(asset.storagePath())
                         .map(path -> new MediaContent(asset, path)));
     }
 
     @Transactional
-    public boolean delete(UUID id) {
-        Optional<MediaAsset> existing = assets.findById(id);
+    public boolean delete(UUID ownerId, UUID id) {
+        Optional<MediaAsset> existing = assets.findById(ownerId, id);
         if (existing.isEmpty()) {
             return false;
         }
-        if (assets.isReferencedByNonTerminalPublication(id)) {
+        if (assets.isReferencedByNonTerminalPublication(ownerId, id)) {
             throw new MediaInUseException(
                     "Media asset " + id + " is referenced by an active or unpublished publication");
         }
-        List<MediaVariant> assetVariants = variants.findByAssetId(id);
-        boolean deleted = assets.deleteById(id);
+        List<MediaVariant> assetVariants = variants.findByAssetId(ownerId, id);
+        boolean deleted = assets.deleteById(ownerId, id);
         if (deleted) {
             for (MediaVariant variant : assetVariants) {
                 deleteIfUnreferenced(variant.sha256(), variant.storagePath());
@@ -112,7 +113,7 @@ public class MediaService {
     }
 
     private void deleteIfUnreferenced(String sha256, String storagePath) {
-        if (assets.findBySha256(sha256).isEmpty() && variants.findBySha256(sha256).isEmpty()) {
+        if (!assets.existsBySha256AcrossOwners(sha256) && !variants.existsBySha256AcrossOwners(sha256)) {
             store.delete(storagePath);
         }
     }

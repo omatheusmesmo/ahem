@@ -155,7 +155,7 @@ class PublicationTest {
     void formatMustBelongToTheNetwork() {
         assertEquals(Network.X, draft().network());
         assertThrows(DomainException.class,
-                () -> new Publication(UUID.randomUUID(), null, UUID.randomUUID(), Network.YOUTUBE,
+                () -> new Publication(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), Network.YOUTUBE,
                         PublicationFormat.X_THREAD, DRAFT, null, null, null, null, null, null, false, null, List.of(),
                         null,
                         CREATED, CREATED));
@@ -166,18 +166,21 @@ class PublicationTest {
         List<PublicationItem> items = List.of(new PublicationItem(UUID.randomUUID(), 0, null, "first"),
                 new PublicationItem(UUID.randomUUID(), 0, null, "second"));
 
-        assertThrows(DomainException.class, () -> Publication.draft(UUID.randomUUID(), null, UUID.randomUUID(),
-                PublicationFormat.X_THREAD, false, items, CREATED));
+        assertThrows(DomainException.class,
+                () -> Publication.draft(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(),
+                        PublicationFormat.X_THREAD, false, items, CREATED));
     }
 
     private static Publication draft() {
-        return Publication.draft(UUID.randomUUID(), null, UUID.randomUUID(), PublicationFormat.X_THREAD, false,
+        return Publication.draft(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), PublicationFormat.X_THREAD,
+                false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, "ahem")), CREATED);
     }
 
     private static Publication publicationIn(PublicationStatus status) {
         Publication draft = draft();
-        return new Publication(draft.id(), draft.postId(), draft.accountId(), draft.network(), draft.format(), status,
+        return new Publication(draft.id(), UUID.randomUUID(), draft.postId(), draft.accountId(), draft.network(),
+                draft.format(), status,
                 SLOT, null, null, null, null, null, false, null, draft.items(), 0L, CREATED, CREATED);
     }
 }

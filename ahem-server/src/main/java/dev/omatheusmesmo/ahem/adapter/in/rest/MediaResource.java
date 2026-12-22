@@ -35,6 +35,7 @@ import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.RestResponse;
 import org.jboss.resteasy.reactive.multipart.FileUpload;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.media.MediaContent;
@@ -53,7 +54,10 @@ public class MediaResource {
     private final MediaService mediaService;
     private final MediaVariantService mediaVariantService;
 
-    public MediaResource(MediaService mediaService, MediaVariantService mediaVariantService) {
+    private final CurrentActor currentActor;
+
+    public MediaResource(MediaService mediaService, MediaVariantService mediaVariantService, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.mediaService = mediaService;
         this.mediaVariantService = mediaVariantService;
     }
@@ -68,7 +72,7 @@ public class MediaResource {
         }
         UploadOutcome outcome;
         try (InputStream stream = Files.newInputStream(file.uploadedFile())) {
-            outcome = mediaService.upload(stream, file.fileName());
+            outcome = mediaService.upload(currentActor.userId(), stream, file.fileName());
         }
         MediaAssetResponse response = toResponse(outcome.asset());
         if (outcome.created()) {
@@ -87,7 +91,7 @@ public class MediaResource {
     public List<MediaAssetResponse> list(
             @QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
-        return mediaService.list(new PageRequest(page, size)).stream()
+        return mediaService.list(currentActor.userId(), new PageRequest(page, size)).stream()
                 .map(MediaResource::toResponse)
                 .toList();
     }
@@ -99,7 +103,7 @@ public class MediaResource {
         if (sha256 == null || sha256.isBlank()) {
             throw new BadRequestException("Query parameter 'sha256' is required");
         }
-        return mediaService.findBySha256(sha256)
+        return mediaService.findBySha256(currentActor.userId(), sha256)
                 .map(MediaResource::toResponse)
                 .orElseThrow(() -> new NotFoundException("There is no media asset for sha256 " + sha256));
     }
@@ -109,7 +113,7 @@ public class MediaResource {
     @Produces(MediaType.APPLICATION_JSON)
     @RolesAllowed(Roles.READER)
     public MediaAssetResponse get(@PathParam("id") UUID id) {
-        return mediaService.findById(id)
+        return mediaService.findById(currentActor.userId(), id)
                 .map(MediaResource::toResponse)
                 .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
     }
@@ -120,7 +124,7 @@ public class MediaResource {
     public RestResponse<StreamingOutput> content(
             @PathParam("id") UUID id,
             @HeaderParam("Range") String rangeHeader) throws IOException {
-        MediaContent resolved = mediaService.resolveContent(id)
+        MediaContent resolved = mediaService.resolveContent(currentActor.userId(), id)
                 .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
         java.nio.file.Path file = resolved.file();
         long totalSize = Files.size(file);
@@ -156,7 +160,7 @@ public class MediaResource {
     @Produces("image/jpeg")
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<StreamingOutput> prepareInstagramJpeg(@PathParam("id") UUID id) throws IOException {
-        MediaVariantContent content = mediaVariantService.prepareInstagramJpeg(id)
+        MediaVariantContent content = mediaVariantService.prepareInstagramJpeg(currentActor.userId(), id)
                 .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
         long size = Files.size(content.file());
         StreamingOutput output = streamRange(content.file(), 0, size);
@@ -170,7 +174,7 @@ public class MediaResource {
     @Path("/{id}")
     @RolesAllowed(Roles.EDITOR)
     public void delete(@PathParam("id") UUID id) {
-        if (!mediaService.delete(id)) {
+        if (!mediaService.delete(currentActor.userId(), id)) {
             throw new NotFoundException("There is no media asset " + id);
         }
     }

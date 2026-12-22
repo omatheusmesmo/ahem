@@ -68,6 +68,7 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -167,7 +168,7 @@ class YouTubePublisherTest {
                 .withRequestBody(WireMock.notMatching("(?s).*containsSyntheticMedia.*"))
                 .withRequestBody(WireMock.notMatching("(?s).*#Shorts.*")));
 
-        Publication published = publications.findById(pubId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status());
         assertEquals("short-vid-1", published.externalId());
         assertEquals("https://www.youtube.com/shorts/short-vid-1", published.permalink());
@@ -213,7 +214,7 @@ class YouTubePublisherTest {
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/upload/youtube/v3/thumbnails/set"))
                 .withQueryParam("videoId", equalTo("long-vid-1")));
 
-        Publication published = publications.findById(pubId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status());
         assertEquals("https://www.youtube.com/watch?v=long-vid-1", published.permalink());
         assertTrue(manualTaskKinds(pubId).isEmpty());
@@ -251,7 +252,7 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        PublicationStep uploadStep = steps.findByPublication(pubId).stream()
+        PublicationStep uploadStep = steps.findByPublication(Owners.admin(), pubId).stream()
                 .filter(s -> YouTubeStepAction.UPLOAD_BYTES.equals(s.action()))
                 .findFirst()
                 .orElseThrow();
@@ -266,7 +267,7 @@ class YouTubePublisherTest {
         wiremock.verify(1, putRequestedFor(urlPathEqualTo(SESSION_PATH))
                 .withHeader("Content-Range",
                         equalTo("bytes " + CHUNK_SIZE + "-" + (payload.length - 1) + "/" + payload.length)));
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     @Test
@@ -280,7 +281,7 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        Publication checked = publications.findById(pubId).orElseThrow();
+        Publication checked = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, checked.status());
         assertTrue(checked.failureReason().contains("channel or account settings")
                 || checked.failureReason().contains("Channel or account settings"));
@@ -299,7 +300,7 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        PublicationStep start = steps.findByPublication(pubId).getFirst();
+        PublicationStep start = steps.findByPublication(Owners.admin(), pubId).getFirst();
         assertEquals(PublicationStepStatus.WAITING, start.status());
         Instant expectedRetry = T0.plus(YouTubeQuotaClock.untilNextPacificMidnight(T0));
         assertEquals(expectedRetry, start.nextAttemptAt());
@@ -317,7 +318,7 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        Publication failed = publications.findById(pubId).orElseThrow();
+        Publication failed = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, failed.status());
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/upload/youtube/v3/videos")));
     }
@@ -332,7 +333,7 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        Publication capped = publications.findById(pubId).orElseThrow();
+        Publication capped = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, capped.status());
         wiremock.verify(0, postRequestedFor(urlPathEqualTo("/upload/youtube/v3/videos")));
     }
@@ -461,12 +462,12 @@ class YouTubePublisherTest {
     }
 
     private UUID uploadVideo(byte[] bytes, String filename) throws IOException {
-        return mediaService.upload(new ByteArrayInputStream(bytes), filename).asset().id();
+        return mediaService.upload(Owners.admin(), new ByteArrayInputStream(bytes), filename).asset().id();
     }
 
     private UUID uploadPng(String filename, int width, int height) throws IOException {
         byte[] bytes = MediaFixtures.png(width, height, UUID.randomUUID().toString().getBytes());
-        return mediaService.upload(new ByteArrayInputStream(bytes), filename).asset().id();
+        return mediaService.upload(Owners.admin(), new ByteArrayInputStream(bytes), filename).asset().id();
     }
 
     private byte[] sizedMp4(int size) {
@@ -491,7 +492,7 @@ class YouTubePublisherTest {
                         new PublicationItemMedia(videoId, 0, MediaRole.PRIMARY),
                         new PublicationItemMedia(thumbnailId, 1, MediaRole.THUMBNAIL));
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, title, description, media);
-        Publication draft = Publication.draft(pubId, null, accountId, format, aiGenerated, List.of(item), T0);
+        Publication draft = Publication.draft(pubId, Owners.admin(), null, accountId, format, aiGenerated, List.of(item), T0);
         if (madeForKids != null) {
             draft = draft.withMadeForKids(madeForKids, T0);
         }

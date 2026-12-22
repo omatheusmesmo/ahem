@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.limits.LimitsService;
@@ -82,22 +83,48 @@ public class MediaService {
         return new UploadOutcome(assets.save(created), true);
     }
 
+    /**
+     * Commits the asset on its own, so that a file a caller generated keeps its row when the caller's
+     * transaction rolls back: it stays visible, deletable and reused by the next identical upload.
+     */
+    @Transactional(TxType.REQUIRES_NEW)
+    public UploadOutcome uploadIndependently(UUID ownerId, InputStream content, String originalFilename) {
+        return upload(ownerId, content, originalFilename);
+    }
+
+    /**
+     * A restored file counts for the user limit again. The limit locks the user, and whoever writes a publication
+     * locks the user before the asset, so the check of a purged row comes before the lock of the row and once more
+     * after it, in case the cleanup ran in between.
+     */
     private MediaAsset uploadedAgain(MediaAsset existing, StoredMedia stored) {
+        if (existing.purged()) {
+            requireRoomToRestore(existing, stored);
+        }
         MediaAsset current = assets.lockById(existing.ownerId(), existing.id()).orElseThrow();
         if (current.purged()) {
-            try {
-                limits.requireRoomForMedia(current.ownerId(), current.sizeBytes());
-            } catch (RuntimeException failure) {
-                deleteIfUnreferenced(stored.storagePath());
-                throw failure;
-            }
+            requireRoomToRestore(current, stored);
         }
         String storagePath = current.purged() ? stored.storagePath() : current.storagePath();
         return assets.markUploaded(current.ownerId(), current.id(), storagePath, clock.instant());
     }
 
+    private void requireRoomToRestore(MediaAsset purged, StoredMedia stored) {
+        try {
+            limits.requireRoomForMedia(purged.ownerId(), purged.sizeBytes());
+        } catch (RuntimeException failure) {
+            deleteIfUnreferenced(stored.storagePath());
+            throw failure;
+        }
+    }
+
     public List<MediaAsset> list(UUID ownerId, PageRequest page) {
         return assets.list(ownerId, page);
+    }
+
+    /** The media whose file is stored, which is what can be attached to something new. */
+    public List<MediaAsset> listAvailable(UUID ownerId, PageRequest page) {
+        return assets.listAvailable(ownerId, page);
     }
 
     public Optional<MediaAsset> findById(UUID ownerId, UUID id) {

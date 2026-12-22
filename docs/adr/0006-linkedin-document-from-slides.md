@@ -109,6 +109,13 @@ The prototype stays unused until the follow-up issue is implemented. Before that
 - The follow-up is described below. Nothing changes for users now.
 - If LinkedIn rejects the output, or slides need text or vector content, this decision is revisited.
 
+## Implementation (#185)
+
+The writer is used through the `SlideDocumentWriter` port when a composition is applied. The statements
+above about the prototype being unused describe the spike. What differs from the follow-up below: the
+document is built only for a target that names `LINKEDIN_DOCUMENT` (images alone still default to
+`LINKEDIN_POST`), and PNG slides are transcoded at full size, up to 8,000,000 pixels each.
+
 ## Follow-up issue
 
 Title: `feat: build the LinkedIn document from image slides`

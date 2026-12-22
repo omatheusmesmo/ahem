@@ -29,6 +29,7 @@ import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.security.CreatedInvitation;
 import dev.omatheusmesmo.ahem.application.security.InvitationService;
 import dev.omatheusmesmo.ahem.application.security.LastInstanceAdminException;
+import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.security.UserAdminService;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.DomainException;
@@ -184,7 +185,7 @@ public class UiAdminUsersResource {
         }
         try {
             action.run(actorResolver.current());
-        } catch (ResourceNotFoundException | LastInstanceAdminException refused) {
+        } catch (ResourceNotFoundException | LastInstanceAdminException | LockdownActiveException refused) {
             return UiWebFlash.redirect(PAGE, refused.getMessage());
         }
         return UiWebFlash.redirect(PAGE, done);

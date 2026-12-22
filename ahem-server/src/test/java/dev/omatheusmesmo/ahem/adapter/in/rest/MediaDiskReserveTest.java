@@ -1,6 +1,8 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -24,7 +27,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.adapter.out.media.FileStoreDiskSpace;
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.media.DiskReserve;
+import dev.omatheusmesmo.ahem.application.media.StorageService;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MultipartBodies;
@@ -43,6 +49,12 @@ class MediaDiskReserveTest {
 
     @Inject
     DiskReserve reserve;
+
+    @Inject
+    StorageService storage;
+
+    @Inject
+    AuditService audit;
 
     @TestHTTPResource(value = "/health/ready", management = true)
     URL readiness;
@@ -147,6 +159,65 @@ class MediaDiskReserveTest {
                 .extract().header("Location");
 
         assertTrue(location.contains("/ui/import?flash=There+is+not+enough+free+space"), location);
+    }
+
+    @Test
+    void theAdministratorSeesTheVolumeAndNobodyElse() {
+        disk.free = RESERVE + 100_000_000;
+        byte[] png = png(100_000);
+        ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                .multiPart("file", "counted.png", png, "image/png")
+                .when().post("/api/v1/media")
+                .then().statusCode(201);
+
+        ApiKeys.asAdmin()
+                .when().get("/api/v1/admin/storage")
+                .then()
+                .statusCode(200)
+                .body("freeBytes", equalTo((int) (RESERVE + 100_000_000)))
+                .body("reserveBytes", equalTo((int) RESERVE))
+                .body("mediaBytes", greaterThanOrEqualTo(png.length));
+        ApiKeys.withKey(ApiKeys.secretWith("approver"))
+                .when().get("/api/v1/admin/storage")
+                .then().statusCode(403);
+        String session = RestAssured.given().redirects().follow(false)
+                .formParam("j_username", SecurityTestResource.ADMIN_USERNAME)
+                .formParam("j_password", SecurityTestResource.ADMIN_PASSWORD)
+                .when().post("/ui/j_security_check")
+                .then().statusCode(302)
+                .extract().cookie("ahem-session");
+        RestAssured.given().cookie("ahem-session", session)
+                .when().get("/ui/admin/storage")
+                .then().statusCode(200)
+                .body(containsString("Used by media"));
+    }
+
+    @Test
+    void theAdministratorIsWarnedOnceUntilTheSpaceHasRecovered() {
+        disk.free = 10 * RESERVE;
+        storage.checkFreeSpace();
+        Instant since = Instant.now();
+
+        disk.free = RESERVE + RESERVE / 2;
+        storage.checkFreeSpace();
+        storage.checkFreeSpace();
+        disk.free = 2 * RESERVE + 1;
+        storage.checkFreeSpace();
+        disk.free = RESERVE;
+        storage.checkFreeSpace();
+        assertEquals(1, warningsSince(since));
+
+        disk.free = 3 * RESERVE;
+        storage.checkFreeSpace();
+        disk.free = RESERVE;
+        storage.checkFreeSpace();
+        assertEquals(2, warningsSince(since));
+    }
+
+    private long warningsSince(Instant since) {
+        return audit.list(PageRequest.first(PageRequest.MAX_SIZE)).stream()
+                .filter(event -> StorageService.LOW.equals(event.action()) && !event.at().isBefore(since))
+                .count();
     }
 
     private static String kit() throws IOException {

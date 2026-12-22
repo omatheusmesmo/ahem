@@ -6,7 +6,6 @@ import java.io.InputStream;
 
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Argument;
-import org.aesh.command.option.Mixin;
 import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.api.NetworkAppRequest;
@@ -15,13 +14,10 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
 @CommandDefinition(name = "set", generateHelp = true, description = "Store your developer app for a network; the client secret is read from a file, the terminal or standard input")
-public class NetworkAppsSetCommand extends AhemCommand {
+public class NetworkAppsSetCommand extends SteppedUpCommand {
 
     private static final int MAX_SECRET_LENGTH = 2048;
     private static final String WHAT = "client secret";
-
-    @Mixin
-    GlobalOptions options;
 
     @Argument(description = "Network: x, linkedin, instagram or youtube", completer = NetworkCompleter.class)
     String network;
@@ -31,14 +27,6 @@ public class NetworkAppsSetCommand extends AhemCommand {
 
     @Option(name = "client-secret-file", description = "File that holds the client secret")
     String clientSecretFile;
-
-    @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
-    String totp;
-
-    @Override
-    protected GlobalOptions options() {
-        return options;
-    }
 
     @Override
     protected void run(Session session) throws CliException {

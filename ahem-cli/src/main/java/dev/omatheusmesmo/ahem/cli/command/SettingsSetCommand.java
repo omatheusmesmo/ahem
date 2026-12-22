@@ -3,7 +3,6 @@ package dev.omatheusmesmo.ahem.cli.command;
 import java.math.BigDecimal;
 
 import org.aesh.command.CommandDefinition;
-import org.aesh.command.option.Mixin;
 import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.api.UserSettingsRequest;
@@ -16,13 +15,10 @@ import dev.omatheusmesmo.ahem.cli.Session;
  * sent again, and a configured webhook is only replaced or removed on request.
  */
 @CommandDefinition(name = "set", generateHelp = true, description = "Change your settings; what you leave out is kept, and a configured webhook must be sent again or removed")
-public class SettingsSetCommand extends AhemCommand {
+public class SettingsSetCommand extends SteppedUpCommand {
 
     private static final int MAX_URL_LENGTH = 2048;
     private static final int MAX_SECRET_LENGTH = 512;
-
-    @Mixin
-    GlobalOptions options;
 
     @Option(name = "x-monthly-budget", description = "X spending limit per month in USD")
     String xMonthlyBudget;
@@ -38,14 +34,6 @@ public class SettingsSetCommand extends AhemCommand {
 
     @Option(name = "remove-webhook", hasValue = false, description = "Remove your webhook")
     boolean removeWebhook;
-
-    @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
-    String totp;
-
-    @Override
-    protected GlobalOptions options() {
-        return options;
-    }
 
     @Override
     protected void run(Session session) throws CliException {

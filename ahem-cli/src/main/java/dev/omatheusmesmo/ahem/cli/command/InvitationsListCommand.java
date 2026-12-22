@@ -6,35 +6,21 @@ import java.util.List;
 import java.util.Map;
 
 import org.aesh.command.CommandDefinition;
-import org.aesh.command.option.Mixin;
-import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.api.InvitationResponse;
-import dev.omatheusmesmo.ahem.cli.CliException;
-import dev.omatheusmesmo.ahem.cli.Session;
+import dev.omatheusmesmo.ahem.cli.AhemApi;
 
 @CommandDefinition(name = "list", generateHelp = true, description = "List invitations and their state")
-public class InvitationsListCommand extends AhemCommand {
-
-    @Mixin
-    GlobalOptions options;
-
-    @Option(name = "page", description = "Page number", defaultValue = "0")
-    int page;
-
-    @Option(name = "size", description = "Page size", defaultValue = "20")
-    int size;
+public class InvitationsListCommand extends PagedListCommand<InvitationResponse> {
 
     @Override
-    protected GlobalOptions options() {
-        return options;
+    protected List<InvitationResponse> fetch(AhemApi api, String authorization, int page, int size) {
+        return api.invitations(authorization, page, size);
     }
 
     @Override
-    protected void run(Session session) throws CliException {
-        List<InvitationResponse> invitations = session.api().call(session.settings(),
-                (api, authorization) -> api.invitations(authorization, page, size));
-        session.output().printList(invitations.stream().map(InvitationsListCommand::fields).toList());
+    protected Map<String, Object> row(InvitationResponse item) {
+        return fields(item);
     }
 
     private static Map<String, Object> fields(InvitationResponse invitation) {

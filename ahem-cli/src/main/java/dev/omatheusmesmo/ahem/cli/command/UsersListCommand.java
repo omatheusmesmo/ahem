@@ -5,35 +5,21 @@ import java.util.List;
 import java.util.Map;
 
 import org.aesh.command.CommandDefinition;
-import org.aesh.command.option.Mixin;
-import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.api.UserResponse;
-import dev.omatheusmesmo.ahem.cli.CliException;
-import dev.omatheusmesmo.ahem.cli.Session;
+import dev.omatheusmesmo.ahem.cli.AhemApi;
 
 @CommandDefinition(name = "list", generateHelp = true, description = "List the users of the instance")
-public class UsersListCommand extends AhemCommand {
-
-    @Mixin
-    GlobalOptions options;
-
-    @Option(name = "page", description = "Page number", defaultValue = "0")
-    int page;
-
-    @Option(name = "size", description = "Page size", defaultValue = "20")
-    int size;
+public class UsersListCommand extends PagedListCommand<UserResponse> {
 
     @Override
-    protected GlobalOptions options() {
-        return options;
+    protected List<UserResponse> fetch(AhemApi api, String authorization, int page, int size) {
+        return api.users(authorization, page, size);
     }
 
     @Override
-    protected void run(Session session) throws CliException {
-        List<UserResponse> users = session.api().call(session.settings(),
-                (api, authorization) -> api.users(authorization, page, size));
-        session.output().printList(users.stream().map(UsersListCommand::fields).toList());
+    protected Map<String, Object> row(UserResponse item) {
+        return fields(item);
     }
 
     static Map<String, Object> fields(UserResponse user) {

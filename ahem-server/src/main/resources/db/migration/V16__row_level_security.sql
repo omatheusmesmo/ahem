@@ -104,6 +104,36 @@ alter table x_read_cost force row level security;
 create policy tenant_isolation on x_read_cost
     using ((select ahem_across_owners())
         or exists (select 1 from social_account p where p.id = x_read_cost.account_id));
+alter table post_composition enable row level security;
+alter table post_composition force row level security;
+create policy tenant_isolation on post_composition
+    using ((select ahem_across_owners())
+        or exists (select 1 from post p where p.id = post_composition.post_id));
+alter table post_composition_media enable row level security;
+alter table post_composition_media force row level security;
+create policy tenant_isolation on post_composition_media
+    using ((select ahem_across_owners())
+        or exists (select 1 from post_composition p where p.post_id = post_composition_media.post_id));
+alter table post_composition_target enable row level security;
+alter table post_composition_target force row level security;
+create policy tenant_isolation on post_composition_target
+    using ((select ahem_across_owners())
+        or exists (select 1 from post_composition p where p.post_id = post_composition_target.post_id));
+alter table post_composition_target_media enable row level security;
+alter table post_composition_target_media force row level security;
+create policy tenant_isolation on post_composition_target_media
+    using ((select ahem_across_owners())
+        or exists (select 1 from post_composition_target p where p.id = post_composition_target_media.target_id));
+alter table post_composition_target_item enable row level security;
+alter table post_composition_target_item force row level security;
+create policy tenant_isolation on post_composition_target_item
+    using ((select ahem_across_owners())
+        or exists (select 1 from post_composition_target p where p.id = post_composition_target_item.target_id));
+alter table post_composition_target_item_media enable row level security;
+alter table post_composition_target_item_media force row level security;
+create policy tenant_isolation on post_composition_target_item_media
+    using ((select ahem_across_owners())
+        or exists (select 1 from post_composition_target_item p where p.id = post_composition_target_item_media.item_id));
 
 /* Identity and administration: the user, an instance administrator, and work that crosses users. */
 alter table app_user enable row level security;

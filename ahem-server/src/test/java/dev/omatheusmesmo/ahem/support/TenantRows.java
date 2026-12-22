@@ -49,7 +49,7 @@ public record TenantRows(UUID user, UUID account, UUID series, UUID post, UUID p
                 """
                         insert into social_account (id, owner_user_id, network, external_id, handle, status,
                             created_at, updated_at)
-                        values ('%s', '%s', 'X', '%s', 'handle', 'DISCONNECTED', now(), now())
+                        values ('%s', '%s', 'X', '%s', 'handle', 'DISABLED', now(), now())
                         """.formatted(account, user, suffix),
                 """
                         insert into credential (id, account_id, owner_user_id, kind, ciphertext, nonce, key_version,
@@ -91,6 +91,29 @@ public record TenantRows(UUID user, UUID account, UUID series, UUID post, UUID p
                 """
                         insert into publication_item_media (item_id, media_asset_id, position, role)
                         values ('%s', '%s', 0, 'IMAGE')
+                        """.formatted(item, asset),
+                """
+                        insert into post_composition (post_id, body, ai_generated, revision, created_at, updated_at)
+                        values ('%s', 'text', false, 0, now(), now())
+                        """.formatted(post),
+                """
+                        insert into post_composition_media (post_id, position, media_asset_id) values ('%s', 0, '%s')
+                        """.formatted(post, asset),
+                """
+                        insert into post_composition_target (id, post_id, account_id, position, single_post,
+                            media_overridden) values ('%s', '%s', '%s', 0, false, false)
+                        """.formatted(item, post, account),
+                """
+                        insert into post_composition_target_media (target_id, position, media_asset_id)
+                        values ('%s', 0, '%s')
+                        """.formatted(item, asset),
+                """
+                        insert into post_composition_target_item (id, target_id, position, text)
+                        values ('%s', '%s', 0, 'text')
+                        """.formatted(item, item),
+                """
+                        insert into post_composition_target_item_media (item_id, position, media_asset_id, role)
+                        values ('%s', 0, '%s', 'IMAGE')
                         """.formatted(item, asset),
                 """
                         insert into manual_task (id, owner_user_id, publication_id, kind, title, instructions, status,

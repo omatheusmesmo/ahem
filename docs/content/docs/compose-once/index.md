@@ -51,6 +51,40 @@ other codes are those of every command: `2` usage, `3` authentication or permiss
   a tool error with structured content and nothing is applied, unless `onlyValid` is set. The composition
   itself stays saved.
 
+## Content kit
+
+A post of a kit may carry a `composition` in `ahem.json` instead of network folders:
+
+```json
+{
+  "posts": [
+    {
+      "folder": "01-launch",
+      "date": "2027-03-01",
+      "composition": {
+        "textFile": "post.md",
+        "media": ["cover.png"],
+        "targets": [
+          {"network": "linkedin"},
+          {"network": "x", "text": "The short version.", "at": "09:30"},
+          {"network": "instagram", "account": "ahem"}
+        ]
+      }
+    }
+  ]
+}
+```
+
+The base has `title`, `text` or `textFile` and `media`. A target has `network` and optionally `account`,
+`format`, `at`, `single`, `madeForKids`, `title`, `text` or `textFile`, and `media`. Paths are relative to
+the post folder and must stay inside the kit. An absent `media` keeps the base files and `[]` means none.
+
+The import writes drafts, never scheduled publications: the planned date and `at`, or the default time of
+the network, are stored on the draft as its proposed time. When a target has an error, nothing of the kit
+is imported. A dry run of the server import reports the same findings without writing: `ahem kit import
+--dry-run`, `import_kit` with `dryRun`, or the preview of the web import page. `ahem kit scan` only checks
+the files. Importing again replaces the stored composition and updates the drafts you did not edit.
+
 ## REST API
 
 ### Save and preview

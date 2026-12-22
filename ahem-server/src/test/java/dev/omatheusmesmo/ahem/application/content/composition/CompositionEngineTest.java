@@ -175,4 +175,62 @@ class CompositionEngineTest {
         assertTrue(plan.blocked(ACCOUNT));
         assertTrue(plan.blocked(other));
     }
+
+    @Test
+    void aDocumentWithoutAPdfIsPlannedFromTheImagesInOrder() {
+        List<MediaAsset> media = images(3);
+
+        CompositionPlan plan = plan(Network.LINKEDIN, PublicationFormat.LINKEDIN_DOCUMENT, "Text", media);
+
+        assertEquals(List.of(), errors(plan));
+        assertEquals(media.stream().map(MediaAsset::id).toList(), plan.publications().getFirst().slides());
+        assertTrue(plan.findings().stream().noneMatch(finding -> finding.severity() == FindingSeverity.WARNING),
+                plan.findings().toString());
+    }
+
+    @Test
+    void aSuppliedPdfWinsOverTheImages() {
+        List<MediaAsset> media = new ArrayList<>(images(2));
+        media.add(asset("application/pdf", null));
+
+        CompositionPlan.Planned planned = plan(Network.LINKEDIN, PublicationFormat.LINKEDIN_DOCUMENT, "Text", media)
+                .publications()
+                .getFirst();
+
+        assertEquals(List.of(), planned.slides());
+        assertEquals(media.getLast().id(),
+                planned.items().getFirst().media().getFirst().mediaAssetId());
+    }
+
+    @Test
+    void moreThanThreeHundredSlidesAreAnError() {
+        List<MediaAsset> slides = images(301);
+        CompositionTarget target = new CompositionTarget(ACCOUNT, PublicationFormat.LINKEDIN_DOCUMENT, null, false,
+                null, null, null, slides.stream().map(MediaAsset::id).toList(), null);
+        Composition composition = new Composition(UUID.randomUUID(), "Title", "Text", false, List.of(),
+                List.of(target), null);
+
+        CompositionPlan plan = CompositionEngine.plan(composition, "Post", Map.of(ACCOUNT, Network.LINKEDIN),
+                slides.stream().collect(Collectors.toMap(MediaAsset::id, Function.identity())));
+
+        assertEquals(List.of(1L), errors(plan).stream().map(CompositionFinding::excess).toList());
+    }
+
+    @Test
+    void anOversizedPngOrJpegSlidesPastTheSizeLimitAreErrors() {
+        long limit = FormatLimits.of(PublicationFormat.LINKEDIN_DOCUMENT).media().maxSizeBytes();
+
+        List<CompositionFinding> pixels = errors(plan(Network.LINKEDIN, PublicationFormat.LINKEDIN_DOCUMENT, "Text",
+                List.of(slide("image/png", 1000, 4000, 4000))));
+        List<CompositionFinding> bytes = errors(plan(Network.LINKEDIN, PublicationFormat.LINKEDIN_DOCUMENT, "Text",
+                List.of(slide("image/jpeg", limit / 2, 1080, 1350), slide("image/jpeg", limit / 2, 1080, 1350))));
+
+        assertEquals(List.of(16_000_000L), pixels.stream().map(CompositionFinding::found).toList());
+        assertEquals(List.of(limit), bytes.stream().map(CompositionFinding::limit).toList());
+    }
+
+    private static MediaAsset slide(String contentType, long sizeBytes, int width, int height) {
+        return new MediaAsset(UUID.randomUUID(), UUID.randomUUID(), "0".repeat(64), "slide", contentType, sizeBytes,
+                width, height, null, "path", Instant.EPOCH);
+    }
 }

@@ -10,6 +10,10 @@ import dev.omatheusmesmo.ahem.api.AuditEventResponse;
 import dev.omatheusmesmo.ahem.api.CalendarDayResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
+import dev.omatheusmesmo.ahem.api.CalendarRuleResponse;
+import dev.omatheusmesmo.ahem.api.CalendarRulesResponse;
+import dev.omatheusmesmo.ahem.api.CalendarSlotResponse;
+import dev.omatheusmesmo.ahem.api.FormatRulesResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -17,7 +21,9 @@ import dev.omatheusmesmo.ahem.api.KitImportSkippedResult;
 import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
 import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
+import dev.omatheusmesmo.ahem.api.MediaRulesResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
+import dev.omatheusmesmo.ahem.api.NetworkRulesResponse;
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
 import dev.omatheusmesmo.ahem.api.ProblemViolation;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
@@ -30,16 +36,17 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationStepResponse;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.TextRulesResponse;
 import dev.omatheusmesmo.ahem.mcp.McpModels.AccountSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.ApplyCalendarResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarDaySummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarEntry;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarFindingSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarResult;
-import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarRulesResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarValidationResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.ItemInput;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitImportSummary;
@@ -69,7 +76,6 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         CalendarDaySummary.class,
         CalendarResult.class,
         CalendarValidationResult.class,
-        CalendarRulesResult.class,
         ApplyCalendarResult.class,
         PublicationSummary.class,
         PublicationPageResult.class,
@@ -116,7 +122,15 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         MetricSnapshotResponse.class,
         SeriesMetricRowResponse.class,
         SeriesMetricsResponse.class,
-        SeriesResponse.class
+        SeriesResponse.class,
+        CalendarRuleResponse.class,
+        CalendarRulesResponse.class,
+        CalendarSlotResponse.class,
+        FormatRulesResponse.class,
+        MediaRulesResponse.class,
+        NetworkRulesResponse.class,
+        PublishingRulesResponse.class,
+        TextRulesResponse.class
 })
 final class McpModelReflection {
 

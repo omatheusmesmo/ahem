@@ -27,11 +27,11 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 @ApplicationScoped
 public class PublicationValidator {
 
-    private static final int LINKEDIN_MAX_ALT_TEXT = 1000;
-    private static final long LINKEDIN_IMAGE_PIXEL_LIMIT = 36_152_320L;
-    private static final int INSTAGRAM_MAX_ALT_TEXT = 1000;
+    static final int LINKEDIN_MAX_ALT_TEXT = 1000;
+    static final long LINKEDIN_IMAGE_PIXEL_LIMIT = 36_152_320L;
+    static final int INSTAGRAM_MAX_ALT_TEXT = 1000;
+    static final long YOUTUBE_MAX_THUMBNAIL_BYTES = 50L * 1024 * 1024;
     private static final Pattern INSTAGRAM_MENTION = Pattern.compile("(?<![\\p{L}\\p{N}_.])@[\\p{L}\\p{N}_]");
-    private static final long YOUTUBE_MAX_THUMBNAIL_BYTES = 50L * 1024 * 1024;
 
     private final SocialAccountRepository accounts;
     private final PostRepository posts;
@@ -242,7 +242,7 @@ public class PublicationValidator {
                     throw new DomainException("Instagram Reel covers must be PNG or JPEG images");
                 }
                 InstagramImagePolicy.validateReelCoverDimensions(cover.width(), cover.height());
-                if (cover.sizeBytes() > 8L * 1024 * 1024) {
+                if (cover.sizeBytes() > InstagramImagePolicy.MAX_FILE_SIZE_BYTES) {
                     throw new DomainException("Instagram Reel covers must be no larger than 8 MiB");
                 }
             }

@@ -19,7 +19,6 @@ import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
-import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -40,7 +39,6 @@ public class AccountService {
     private final SocialAccountRepository accounts;
     private final CredentialVault vault;
     private final MetricSnapshotRepository metricSnapshots;
-    private final YouTubeQuotaRepository youtubeQuota;
     private final Map<Network, OAuthProviderPort> providers;
     private final List<AccountHealthEnricher> enrichers;
     private final OAuthConfig config;
@@ -50,7 +48,6 @@ public class AccountService {
             SocialAccountRepository accounts,
             CredentialVault vault,
             MetricSnapshotRepository metricSnapshots,
-            YouTubeQuotaRepository youtubeQuota,
             OAuthProviderIndex providers,
             @All List<AccountHealthEnricher> enrichers,
             OAuthConfig config,
@@ -58,7 +55,6 @@ public class AccountService {
         this.accounts = accounts;
         this.vault = vault;
         this.metricSnapshots = metricSnapshots;
-        this.youtubeQuota = youtubeQuota;
         this.providers = providers.all();
         this.enrichers = List.copyOf(enrichers);
         this.config = config;
@@ -85,6 +81,9 @@ public class AccountService {
 
     @Transactional
     public void storeRefreshedTokens(UUID accountId, OAuthTokens tokens) {
+        if (!accounts.lockConnected(accountId)) {
+            return;
+        }
         vault.store(accountId, CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(accountId, CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
@@ -156,8 +155,10 @@ public class AccountService {
 
     @Transactional
     boolean purgeAccount(UUID ownerId, UUID id) {
+        if (!accounts.lockConnected(id)) {
+            return false;
+        }
         metricSnapshots.deleteNonManualByAccountAcrossOwners(id);
-        youtubeQuota.deleteByAccount(id);
         vault.delete(id);
         return accounts.deleteById(ownerId, id);
     }

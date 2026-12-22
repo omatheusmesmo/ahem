@@ -12,6 +12,4 @@ public interface YouTubeQuotaRepository {
 
     /** What the channel of the account used, counting every user who connected it. */
     int usageFor(UUID accountId, LocalDate quotaDate, YouTubeQuotaBucket bucket);
-
-    void deleteByAccount(UUID accountId);
 }

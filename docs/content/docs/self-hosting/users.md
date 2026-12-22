@@ -9,7 +9,7 @@ One Ahem instance can have several users. There is no public sign-up and Ahem se
 
 The daily publishing limit and the YouTube quota belong to the account at the network, so they are shared by users who connected the same one. The X budget is still one for the instance. A failure message may mention the spend of the whole instance. The instance webhook reports only the administrator's publications.
 
-Disconnecting an account deletes its tokens and the metrics read from the network. Publications that used it stay in your history, without the handle of the account.
+Disconnecting an account deletes its tokens and the metrics read from the network. Publications that used it stay in your history, without the handle of the account. On LinkedIn they also lose their URN and permalink, as LinkedIn requires. The daily limit and the YouTube quota already used still count if you connect the account again.
 
 ## Developer apps
 

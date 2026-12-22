@@ -111,7 +111,7 @@ public class MediaVariantService {
             validateJpeg(converted.width(), converted.height(), sizeBytes, reelCover);
             StoredMedia stored;
             try (InputStream input = Files.newInputStream(temporaryFile)) {
-                stored = store.store(input);
+                stored = store.store(asset.ownerId(), input);
             }
             MediaVariant variant = variants.save(asset.ownerId(), new MediaVariant(asset.id(), variantName,
                     stored.sha256(), stored.sizeBytes(), stored.storagePath()));

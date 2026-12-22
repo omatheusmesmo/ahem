@@ -14,8 +14,8 @@ public interface MediaVariantRepository {
 
     List<MediaVariant> findByAssetId(UUID ownerId, UUID assetId);
 
-    /** Whether any user still has a variant with these bytes: a stored file may be shared and must then stay. */
-    boolean existsBySha256AcrossOwners(String sha256);
+    /** Whether any row still points at this file, whoever owns it: such a file must stay. */
+    boolean existsByStoragePathAcrossOwners(String storagePath);
 
     boolean deleteByAssetIdAndName(UUID ownerId, UUID assetId, String name);
 

@@ -12,10 +12,6 @@ import java.util.UUID;
  */
 public final class Owners {
 
-    /** The same choice the V9 migration makes, for rows that a test inserts with plain SQL. */
-    public static final String ADMIN_ID_SQL = "(select id from app_user where instance_role = 'INSTANCE_ADMIN'"
-            + " order by created_at, id limit 1)";
-
     private static volatile UUID cachedAdmin;
 
     private Owners() {

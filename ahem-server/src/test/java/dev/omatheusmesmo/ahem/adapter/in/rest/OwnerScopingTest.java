@@ -15,7 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -34,8 +36,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.postgresql.Driver;
 
+import dev.omatheusmesmo.ahem.application.media.PublicMediaToken;
+import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
@@ -153,9 +158,41 @@ class OwnerScopingTest {
         String other = upload(actors.bToken(), a.bytes(), 201);
 
         assertNotEquals(a.mediaId().toString(), other);
+        for (TestUser user : List.of(actors.a(), actors.b())) {
+            assertTrue(Files.isRegularFile(
+                    SecurityTestResource.mediaRoot().resolve(MediaStore.ownerPath(user.id(), a.sha256()))));
+        }
         asB().delete("/api/v1/media/" + other).then().statusCode(204);
         assertArrayEquals(a.bytes(),
                 asA().get("/api/v1/media/" + a.mediaId() + "/content").then().statusCode(200).extract().asByteArray());
+    }
+
+    @Test
+    void aPublicMediaLinkOnlyOpensTheFileOfItsOwnOwner() throws SQLException {
+        String other = upload(actors.bToken(), MediaFixtures.png(16, 16, suffix().getBytes()), 201);
+        setStatus(a.publicationId(), "PUBLISHING");
+        try {
+            given().get(publicLink(actors.a().id(), a.mediaId())).then().statusCode(200);
+            given().get(publicLink(actors.b().id(), a.mediaId())).then().statusCode(404);
+            given().get(publicLink(actors.a().id(), UUID.fromString(other))).then().statusCode(404);
+            given().get(publicLink(actors.b().id(), UUID.fromString(other))).then().statusCode(404);
+        } finally {
+            setStatus(a.publicationId(), "CANCELLED");
+        }
+    }
+
+    private String publicLink(UUID ownerId, UUID mediaId) {
+        return "/public/media/" + PublicMediaToken.sign(SecurityTestResource.PUBLIC_MEDIA_SIGNING_KEY, ownerId,
+                mediaId, a.publicationId(), Instant.now().plusSeconds(300), null) + "/a.png";
+    }
+
+    private void setStatus(UUID publicationId, String status) throws SQLException {
+        try (Connection db = database();
+                PreparedStatement update = db.prepareStatement("update publication set status = ? where id = ?")) {
+            update.setString(1, status);
+            update.setObject(2, publicationId);
+            update.executeUpdate();
+        }
     }
 
     @Test

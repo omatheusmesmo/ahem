@@ -61,8 +61,8 @@ class MediaVariantRepositoryAdapter implements MediaVariantRepository {
 
     @Override
     @Transactional
-    public boolean existsBySha256AcrossOwners(String sha256) {
-        return variants.count("sha256", sha256) > 0;
+    public boolean existsByStoragePathAcrossOwners(String storagePath) {
+        return variants.count("storagePath", storagePath) > 0;
     }
 
     @Override

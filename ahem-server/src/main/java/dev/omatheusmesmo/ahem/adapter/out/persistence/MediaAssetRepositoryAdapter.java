@@ -79,8 +79,8 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
 
     @Override
     @Transactional
-    public boolean existsBySha256AcrossOwners(String sha256) {
-        return assets.count("sha256", sha256) > 0;
+    public boolean existsByStoragePathAcrossOwners(String storagePath) {
+        return assets.count("storagePath", storagePath) > 0;
     }
 
     @Override

@@ -73,7 +73,7 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         MediaAsset asset = assets.findById(ownerId, assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + assetId));
         Instant expiresAt = clock.instant().plus(effective);
-        String token = PublicMediaToken.sign(signingKey, assetId, publicationId, expiresAt, normalizedVariant);
+        String token = PublicMediaToken.sign(signingKey, ownerId, assetId, publicationId, expiresAt, normalizedVariant);
         return new IssuedPublicLink(publicUri(token, filenameFor(asset, normalizedVariant)), expiresAt);
     }
 
@@ -105,7 +105,7 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         if (!clock.instant().isBefore(claims.expiresAt())) {
             return Optional.empty();
         }
-        Optional<Publication> publication = publications.findByIdAcrossOwners(claims.publicationId());
+        Optional<Publication> publication = publications.findById(claims.ownerId(), claims.publicationId());
         if (publication.isEmpty() || publication.get().status() != PublicationStatus.PUBLISHING) {
             return Optional.empty();
         }
@@ -115,7 +115,7 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         if (!referenced) {
             return Optional.empty();
         }
-        Optional<MediaAsset> asset = assets.findById(publication.get().ownerId(), claims.assetId());
+        Optional<MediaAsset> asset = assets.findById(claims.ownerId(), claims.assetId());
         if (asset.isEmpty()) {
             return Optional.empty();
         }

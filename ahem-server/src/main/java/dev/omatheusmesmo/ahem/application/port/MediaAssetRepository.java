@@ -17,8 +17,8 @@ public interface MediaAssetRepository {
 
     Optional<MediaAsset> findBySha256(UUID ownerId, String sha256);
 
-    /** Whether any user still has a row for these bytes: a stored file may be shared and must then stay. */
-    boolean existsBySha256AcrossOwners(String sha256);
+    /** Whether any row still points at this file, whoever owns it: such a file must stay. */
+    boolean existsByStoragePathAcrossOwners(String storagePath);
 
     boolean isReferencedByNonTerminalPublication(UUID ownerId, UUID mediaAssetId);
 

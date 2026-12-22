@@ -36,7 +36,7 @@ public class MediaService {
 
     @Transactional
     public UploadOutcome upload(UUID ownerId, InputStream content, String originalFilename) {
-        StoredMedia stored = store.store(content);
+        StoredMedia stored = store.store(ownerId, content);
         Optional<MediaAsset> existing = assets.findBySha256(ownerId, stored.sha256());
         if (existing.isPresent()) {
             return new UploadOutcome(existing.get(), false);
@@ -45,7 +45,7 @@ public class MediaService {
         try {
             probe = MediaProbe.probe(stored.absolutePath());
         } catch (RuntimeException failure) {
-            deleteIfUnreferenced(stored.sha256(), stored.storagePath());
+            deleteIfUnreferenced(stored.storagePath());
             throw failure;
         }
         MediaAsset created = new MediaAsset(
@@ -105,15 +105,16 @@ public class MediaService {
         boolean deleted = assets.deleteById(ownerId, id);
         if (deleted) {
             for (MediaVariant variant : assetVariants) {
-                deleteIfUnreferenced(variant.sha256(), variant.storagePath());
+                deleteIfUnreferenced(variant.storagePath());
             }
-            deleteIfUnreferenced(existing.get().sha256(), existing.get().storagePath());
+            deleteIfUnreferenced(existing.get().storagePath());
         }
         return deleted;
     }
 
-    private void deleteIfUnreferenced(String sha256, String storagePath) {
-        if (!assets.existsBySha256AcrossOwners(sha256) && !variants.existsBySha256AcrossOwners(sha256)) {
+    private void deleteIfUnreferenced(String storagePath) {
+        if (!assets.existsByStoragePathAcrossOwners(storagePath)
+                && !variants.existsByStoragePathAcrossOwners(storagePath)) {
             store.delete(storagePath);
         }
     }

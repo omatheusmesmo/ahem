@@ -47,9 +47,9 @@ import io.vertx.ext.web.RoutingContext;
 @Path("/ui/settings")
 public class UiSettingsResource {
 
-    private static final String PAGE = "/ui/settings";
+    private static final String SETTINGS_PAGE = "/ui/settings";
     private static final String LOGIN_PAGE = "/ui/login";
-    private static final Pattern AMOUNT = Pattern.compile("\\d{1,7}(\\.\\d{1,4})?");
+    private static final Pattern BUDGET_FORMAT = Pattern.compile("\\d{1,7}(\\.\\d{1,4})?");
     private static final BigDecimal MAX_BUDGET = new BigDecimal("1000000");
     private static final int MAX_URL_LENGTH = 2048;
     private static final int MIN_SECRET_LENGTH = 16;
@@ -124,7 +124,7 @@ public class UiSettingsResource {
                 .data("webhookConfigured", current.webhookConfigured())
                 .data("canChange", currentActor.roles().contains(Role.APPROVER))
                 .data("stepUpFresh", stepUp.isWebStepUpFresh())
-                .data("stepUpUrl", UiSecurityResource.stepUpUrl(PAGE));
+                .data("stepUpUrl", UiSecurityResource.stepUpUrl(SETTINGS_PAGE));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -137,14 +137,14 @@ public class UiSettingsResource {
             String text = budget == null ? "" : budget.strip();
             BigDecimal value = null;
             if (!text.isEmpty()) {
-                if (!AMOUNT.matcher(text).matches() || new BigDecimal(text).compareTo(MAX_BUDGET) > 0) {
-                    return UiWebFlash.redirect(PAGE, "Give the budget in dollars, from 0 to 1000000.");
+                if (!BUDGET_FORMAT.matcher(text).matches() || new BigDecimal(text).compareTo(MAX_BUDGET) > 0) {
+                    return UiWebFlash.redirect(SETTINGS_PAGE, "Give the budget in dollars, from 0 to 1000000.");
                 }
                 value = new BigDecimal(text);
             }
             settings.changeXMonthlyBudget(currentActor.userId(), value);
             recordChange();
-            return UiWebFlash.redirect(PAGE, "X budget saved.");
+            return UiWebFlash.redirect(SETTINGS_PAGE, "X budget saved.");
         });
     }
 
@@ -158,16 +158,16 @@ public class UiSettingsResource {
             String signing = secret == null ? "" : secret.strip();
             if (url == null || url.isBlank() || url.length() > MAX_URL_LENGTH || !signing.isEmpty()
                     && (signing.length() < MIN_SECRET_LENGTH || signing.length() > MAX_SECRET_LENGTH)) {
-                return UiWebFlash.redirect(PAGE,
+                return UiWebFlash.redirect(SETTINGS_PAGE,
                         "Give the webhook address and, to sign deliveries, a secret of 16 to 512 characters.");
             }
             try {
                 settings.changeWebhook(currentActor.userId(), url, signing);
             } catch (DomainException refused) {
-                return UiWebFlash.redirect(PAGE, refused.getMessage());
+                return UiWebFlash.redirect(SETTINGS_PAGE, refused.getMessage());
             }
             recordChange();
-            return UiWebFlash.redirect(PAGE, "Webhook saved.");
+            return UiWebFlash.redirect(SETTINGS_PAGE, "Webhook saved.");
         });
     }
 
@@ -179,7 +179,7 @@ public class UiSettingsResource {
         return change(token, () -> {
             settings.changeWebhook(currentActor.userId(), null, null);
             recordChange();
-            return UiWebFlash.redirect(PAGE, "Webhook removed.");
+            return UiWebFlash.redirect(SETTINGS_PAGE, "Webhook removed.");
         });
     }
 
@@ -192,7 +192,7 @@ public class UiSettingsResource {
             @FormParam("csrf-token") String token) {
         return change(token, () -> {
             if (!isPassword(current) || !isPassword(replacement) || !replacement.equals(confirmation)) {
-                return UiWebFlash.redirect(PAGE, "Fill in the three fields and repeat the new password exactly.");
+                return UiWebFlash.redirect(SETTINGS_PAGE, "Fill in the three fields and repeat the new password exactly.");
             }
             AuditActorResolver.ActorInfo actor = actorResolver.current();
             char[] old = current.toCharArray();
@@ -201,7 +201,7 @@ public class UiSettingsResource {
                 accounts.changePassword(currentActor.userId(), old, chosen, actor.actor(), actor.actorType(),
                         actor.clientAddress());
             } catch (DomainException refused) {
-                return UiWebFlash.redirect(PAGE, refused.getMessage());
+                return UiWebFlash.redirect(SETTINGS_PAGE, refused.getMessage());
             } finally {
                 Arrays.fill(old, '\0');
                 Arrays.fill(chosen, '\0');
@@ -218,7 +218,7 @@ public class UiSettingsResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         if (!stepUp.isWebStepUpFresh()) {
-            return UiSecurityResource.redirectToStepUp(PAGE);
+            return UiSecurityResource.redirectToStepUp(SETTINGS_PAGE);
         }
         return change.apply();
     }

@@ -57,7 +57,7 @@ public class SecurityAlertNotifier {
             "RETENTION_PURGE", "LOCKDOWN_ENTERED", "LOCKDOWN_LIFTED", "USER_ROLE_CHANGED", "USER_DISABLED", "USER_ENABLED",
             "USER_DELETION_REQUESTED", "USER_DELETED",
             "INVITATION_CREATED", "INVITATION_ACCEPTED", "INVITATION_REVOKED", "PASSWORD_CHANGED",
-            "PASSWORD_CHANGE_FAILED");
+            "PASSWORD_CHANGE_FAILED", "STORAGE_LOW", "STORAGE_RECOVERED");
     private static final Pattern NAME = Pattern.compile("[A-Z0-9_]{1,64}");
     private static final Pattern ADDRESS = Pattern.compile("[0-9A-Fa-f:.]{2,45}");
     private static final int MAX_QUEUE_CAPACITY = 10_000;

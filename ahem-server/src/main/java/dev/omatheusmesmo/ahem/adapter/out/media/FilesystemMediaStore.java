@@ -26,6 +26,7 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
+import dev.omatheusmesmo.ahem.application.media.DiskReserve;
 import dev.omatheusmesmo.ahem.application.media.MediaConfig;
 import dev.omatheusmesmo.ahem.application.media.StoredMedia;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
@@ -37,18 +38,33 @@ public class FilesystemMediaStore implements MediaStore {
     private static final String TMP_DIR = ".tmp";
 
     private final Path root;
+    private final DiskReserve reserve;
 
     @Inject
-    public FilesystemMediaStore(MediaConfig config) {
-        this(Path.of(config.root()));
+    public FilesystemMediaStore(MediaConfig config, DiskReserve reserve) {
+        this(Path.of(config.root()), reserve);
     }
 
     public FilesystemMediaStore(Path root) {
+        this(root, DiskReserve.disabled());
+    }
+
+    public FilesystemMediaStore(Path root, DiskReserve reserve) {
         this.root = root.toAbsolutePath().normalize();
+        this.reserve = reserve;
     }
 
     @Override
     public StoredMedia store(UUID ownerId, InputStream content) {
+        try (DiskReserve.Claim claim = reserve.claim(root, content.available())) {
+            return store(ownerId, content, claim);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Failed to read the media to store", failure);
+        }
+    }
+
+    @Override
+    public StoredMedia store(UUID ownerId, InputStream content, DiskReserve.Claim claim) {
         Path tmpDir = root.resolve(TMP_DIR);
         Path tempFile = tmpDir.resolve(UUID.randomUUID() + ".part");
         try {
@@ -60,7 +76,9 @@ public class FilesystemMediaStore implements MediaStore {
                 int read;
                 while ((read = content.read(buffer)) >= 0) {
                     if (read > 0) {
+                        claim.ensure(read);
                         out.write(buffer, 0, read);
+                        claim.written(read);
                         digest.update(buffer, 0, read);
                         sizeBytes += read;
                     }

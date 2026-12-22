@@ -6,12 +6,21 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import dev.omatheusmesmo.ahem.application.media.DiskReserve;
+import dev.omatheusmesmo.ahem.application.media.InsufficientStorageException;
 import dev.omatheusmesmo.ahem.application.media.StoredMedia;
 
 public interface MediaStore {
 
-    /** Stores the bytes in the directory of the owner: two owners never share a file. */
+    /**
+     * Stores the bytes in the directory of the owner: two owners never share a file.
+     *
+     * @throws InsufficientStorageException when the file would leave less than the free space reserve
+     */
     StoredMedia store(UUID ownerId, InputStream content);
+
+    /** Stores the bytes under a claim on the disk reserve that the caller already holds. */
+    StoredMedia store(UUID ownerId, InputStream content, DiskReserve.Claim claim);
 
     /** Where the file with this hash lives for this owner, relative to the media root. */
     static String ownerPath(UUID ownerId, String sha256) {

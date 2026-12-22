@@ -32,6 +32,7 @@ import dev.omatheusmesmo.ahem.application.limits.Usage;
 import dev.omatheusmesmo.ahem.application.security.CreatedInvitation;
 import dev.omatheusmesmo.ahem.application.security.InvitationService;
 import dev.omatheusmesmo.ahem.application.security.LastInstanceAdminException;
+import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.security.UserAdminService;
 import dev.omatheusmesmo.ahem.application.security.UserDeletionRefusedException;
 import dev.omatheusmesmo.ahem.application.security.UserDeletionService;
@@ -211,7 +212,8 @@ public class UiAdminUsersResource {
         }
         try {
             action.run(actorResolver.current());
-        } catch (ResourceNotFoundException | LastInstanceAdminException | UserDeletionRefusedException refused) {
+        } catch (ResourceNotFoundException | LastInstanceAdminException | UserDeletionRefusedException
+                | LockdownActiveException refused) {
             return UiWebFlash.redirect(PAGE, refused.getMessage());
         }
         return UiWebFlash.redirect(PAGE, done);

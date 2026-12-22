@@ -40,6 +40,7 @@ import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.oauth.PkceVerifier;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 import dev.omatheusmesmo.ahem.support.AuditLogCleanup;
@@ -65,6 +66,9 @@ class SecurityAlertNotifierTest {
 
     @InjectWebhookServer
     WireMockServer webhookServer;
+
+    @Inject
+    OwnerScope ownerScope;
 
     @Inject
     AuditService audit;
@@ -131,7 +135,7 @@ class SecurityAlertNotifierTest {
     @Test
     void anAlertNamesTheOwnerOfTheKeyThatActed() {
         nextWindow();
-        AppUser owner = users.bootstrapAdmin().orElseThrow();
+        AppUser owner = ownerScope.acrossOwners(() -> users.bootstrapAdmin().orElseThrow());
         String lookalike = "api-key:twin-" + UUID.randomUUID();
 
         AuditEvent event = audit.recordFor(owner.id(), lookalike, "api-key", "API_KEY_CREATED", "key-id", "SUCCESS",

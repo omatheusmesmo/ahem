@@ -23,6 +23,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -40,6 +41,7 @@ import io.quarkus.test.junit.QuarkusTest;
  * Two users who connected the same account of a network hold two rows. What protects the account at the network
  * counts both, and disconnecting touches only one.
  */
+@AcrossOwners
 @QuarkusTest
 class AccountChannelTest {
 

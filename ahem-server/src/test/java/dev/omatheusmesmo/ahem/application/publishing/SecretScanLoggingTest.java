@@ -37,6 +37,7 @@ import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.CreatedApiKey;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -64,6 +65,9 @@ class SecretScanLoggingTest {
     private static final String SIGNED_MEDIA_TOKEN = "signed-media-SUPER-SECRET-TOKEN-993";
     private static final String TYPED_AS_USERNAME = "password-SUPER-SECRET-TOKEN-994";
     private static final String TYPED_PASSWORD = "password-SUPER-SECRET-TOKEN-995";
+
+    @Inject
+    OwnerScope ownerScope;
 
     @Inject
     PublicationDispatcher dispatcher;
@@ -100,8 +104,10 @@ class SecretScanLoggingTest {
         fakePublisher.reset();
         clock.fix(T0);
         accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@sec-" + accountId,
-                "Secret Scan Account", AccountStatus.ACTIVE, T0, T0));
+        ownerScope.actingAs(Owners.admin(),
+                () -> accounts
+                        .save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@sec-" + accountId,
+                                "Secret Scan Account", AccountStatus.ACTIVE, T0, T0)));
     }
 
     @AfterEach
@@ -109,16 +115,22 @@ class SecretScanLoggingTest {
         clock.reset();
         fakePublisher.reset();
         if (apiKeyId != null) {
-            apiKeys.revoke(appUsers.bootstrapAdmin().orElseThrow().id(), apiKeyId);
+            ownerScope.acrossOwners(() -> {
+                apiKeys.revoke(appUsers.bootstrapAdmin().orElseThrow().id(), apiKeyId);
+                return null;
+            });
         }
         if (accountId != null) {
-            QuarkusTransaction.requiringNew().run(() -> {
-                entityManager.createNativeQuery("delete from credential where account_id = :accountId")
-                        .setParameter("accountId", accountId).executeUpdate();
-                entityManager.createNativeQuery("delete from publication where account_id = :accountId")
-                        .setParameter("accountId", accountId).executeUpdate();
-                entityManager.createNativeQuery("delete from social_account where id = :accountId")
-                        .setParameter("accountId", accountId).executeUpdate();
+            ownerScope.actingAs(Owners.admin(), () -> {
+                QuarkusTransaction.requiringNew().run(() -> {
+                    entityManager.createNativeQuery("delete from credential where account_id = :accountId")
+                            .setParameter("accountId", accountId).executeUpdate();
+                    entityManager.createNativeQuery("delete from publication where account_id = :accountId")
+                            .setParameter("accountId", accountId).executeUpdate();
+                    entityManager.createNativeQuery("delete from social_account where id = :accountId")
+                            .setParameter("accountId", accountId).executeUpdate();
+                });
+                return null;
             });
         }
     }
@@ -133,13 +145,20 @@ class SecretScanLoggingTest {
         root.addHandler(handler);
 
         try {
-            CreatedApiKey createdKey = apiKeys.create(appUsers.bootstrapAdmin().orElseThrow().id(),
-                    "secret-scan-" + UUID.randomUUID(), Set.of(Role.EDITOR));
+            CreatedApiKey createdKey = ownerScope
+                    .acrossOwners(() -> apiKeys.create(appUsers.bootstrapAdmin().orElseThrow().id(),
+                            "secret-scan-" + UUID.randomUUID(), Set.of(Role.EDITOR)));
             apiKeyId = createdKey.apiKey().id();
             String rawApiKey = createdKey.secret();
 
-            vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS_TOKEN), T0.plusSeconds(3600));
-            vault.store(accountId, CredentialKind.REFRESH_TOKEN, Secret.of(REFRESH_TOKEN), T0.plusSeconds(7200));
+            ownerScope.actingAs(Owners.admin(), () -> {
+                vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS_TOKEN), T0.plusSeconds(3600));
+                return null;
+            });
+            ownerScope.actingAs(Owners.admin(), () -> {
+                vault.store(accountId, CredentialKind.REFRESH_TOKEN, Secret.of(REFRESH_TOKEN), T0.plusSeconds(7200));
+                return null;
+            });
 
             UUID pubId = UUID.randomUUID();
             Publication pub = Publication.draft(pubId, Owners.admin(), null, accountId, PublicationFormat.X_THREAD, false,
@@ -147,7 +166,7 @@ class SecretScanLoggingTest {
                     .scheduledFor(T0, T0)
                     .transitionTo(PublicationStatus.SCHEDULED, T0)
                     .transitionTo(PublicationStatus.APPROVED, T0);
-            publications.save(pub);
+            ownerScope.actingAs(Owners.admin(), () -> publications.save(pub));
 
             assertEquals(1, dispatcher.dispatchDue());
             assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());

@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -35,6 +36,7 @@ import io.quarkus.test.junit.QuarkusTest;
  * The claim query shares the dispatcher between users. The publications are due long before the ones of any other
  * test, so that they are the oldest work in the shared database.
  */
+@AcrossOwners
 @QuarkusTest
 class FairDispatchTest {
 

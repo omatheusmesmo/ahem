@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.mcp;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -135,6 +136,7 @@ class McpCompositionTest {
         }
 
         wiremock.verifyThat(1, postRequestedFor(urlPathEqualTo(COMPOSITION + "/preview"))
+                .withHeader("Accept", containing("application/json"))
                 .withRequestBody(matchingJsonPath("$.body", equalTo("Stored"))));
         wiremock.verifyThat(0, putRequestedFor(urlPathEqualTo(COMPOSITION)));
     }

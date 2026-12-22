@@ -6,6 +6,7 @@ public class CliException extends Exception {
     public static final int USAGE_ERROR = 2;
     public static final int AUTHENTICATION = 3;
     public static final int UNREACHABLE = 4;
+    public static final int BLOCKED = 5;
 
     private final int exitCode;
     private final int status;

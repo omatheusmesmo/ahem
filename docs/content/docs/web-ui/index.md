@@ -62,9 +62,14 @@ On the publication page, set a date and time under **Reschedule** and choose **U
 also schedules a draft. The time is read in the time zone of the series, or in UTC when there is none,
 and must be in the future.
 
-On the **Calendar** page, choose a series and a month. Each draft or scheduled entry has a **Move** button
-with a new date and time. Moving a draft schedules it. The page also lists the calendar findings for the
-series.
+The **Calendar** page shows one month of a series as a grid, with weeks from Monday to Sunday. Use
+**Previous month**, **Today** and **Next month** to move around, or choose a series, month and network and
+**Apply**. Each publication with a time sits on its day in the time zone of the series, with its network and
+status. Today is marked, and so is a day with a calendar error. On a narrow screen the grid becomes a list
+of the days that have something to show.
+
+On a draft or scheduled entry, open **Move**, set a new date and time and confirm with **Move**. Moving a
+draft schedules it. Below the grid, the page lists the calendar findings for the series.
 
 ## Cancel
 

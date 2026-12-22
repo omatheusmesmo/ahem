@@ -14,7 +14,8 @@ public record KitPostRequest(
         @NotBlank(message = "is required and must not be blank") @Size(max = 255, message = "must have at most {max} characters") String title,
         LocalDate plannedDate,
         Boolean aiGenerated,
-        @Size(max = 50, message = "must have at most {max} entries") List<@Valid KitPublicationRequest> publications) {
+        @Size(max = 50, message = "must have at most {max} entries") List<@Valid KitPublicationRequest> publications,
+        @Valid KitCompositionRequest composition) {
 
     public KitPostRequest {
         publications = publications == null ? List.of() : List.copyOf(publications);

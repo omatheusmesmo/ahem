@@ -80,7 +80,8 @@ class InvitationTest {
                 .formParam("code", "000000")
                 .when().post("/ui/invitation/confirm")
                 .then().statusCode(200)
-                .body(containsString("did not match"));
+                .body(containsString("did not match"))
+                .body(containsString("SHA-256"));
 
         ApiKeys.asAdmin().when().get("/api/v1/admin/users?size=100")
                 .then().statusCode(200).body("username", not(hasItem(username)));

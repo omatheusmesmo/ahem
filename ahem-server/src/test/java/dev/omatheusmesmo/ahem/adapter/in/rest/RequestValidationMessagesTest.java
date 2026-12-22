@@ -31,6 +31,8 @@ import dev.omatheusmesmo.ahem.api.CompositionRequest;
 import dev.omatheusmesmo.ahem.api.CompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.InvitationCreateRequest;
 import dev.omatheusmesmo.ahem.api.KitAccountRequest;
+import dev.omatheusmesmo.ahem.api.KitCompositionRequest;
+import dev.omatheusmesmo.ahem.api.KitCompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
@@ -62,7 +64,8 @@ class RequestValidationMessagesTest {
             PublicationCreateRequest.class, PublicationItemRequest.class, PublicationMediaRequest.class,
             PublicationScheduleRequest.class, PublicationUpdateRequest.class, RoleCeilingRequest.class,
             SeriesCreateRequest.class, CompositionApplyRequest.class, CompositionRequest.class,
-            CompositionTargetRequest.class, CompositionOverride.class);
+            CompositionTargetRequest.class, CompositionOverride.class, KitCompositionRequest.class,
+            KitCompositionTargetRequest.class);
 
     @Test
     void everyConstraintHasItsOwnMessageThatNeverEchoesTheValue() {

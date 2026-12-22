@@ -171,6 +171,10 @@ public class ApiGateway {
         int status = response.getStatus();
         int exitCode = status == 401 || status == 403 ? CliException.AUTHENTICATION : CliException.FAILURE;
         String body = readBody(response);
+        CompositionProblem blocked = parseBlocked(body);
+        if (blocked != null) {
+            return new CompositionBlockedException(status, blocked);
+        }
         ProblemResponse problem = parseProblem(body);
         if (problem == null) {
             boolean html = ProxyRefusal.isHtml(response.getHeaderString(HttpHeaders.CONTENT_TYPE))
@@ -178,8 +182,13 @@ public class ApiGateway {
             String detail = html ? "The server answered with an HTML page" : body.isBlank() ? null : NOT_A_PROBLEM;
             return new CliException(exitCode, status, response.getStatusInfo().getReasonPhrase(), detail, null);
         }
-        return new CliException(exitCode, status, connection.proxy().redact(problem.title()),
-                connection.proxy().redact(detailOf(problem)), problem.instance(), problem.errorId());
+        String title = connection.proxy().redact(problem.title());
+        String detail = connection.proxy().redact(detailOf(problem));
+        if (StepUpRequiredCliException.PROBLEM_TYPE.equals(problem.type())) {
+            return new StepUpRequiredCliException(status, title, detail, problem.instance(),
+                    problem.errorId());
+        }
+        return new CliException(exitCode, status, title, detail, problem.instance(), problem.errorId());
     }
 
     private static String readBody(Response response) {
@@ -188,6 +197,18 @@ public class ApiGateway {
             return body == null ? "" : body;
         } catch (RuntimeException ignored) {
             return "";
+        }
+    }
+
+    private CompositionProblem parseBlocked(String body) {
+        if (body.isBlank()) {
+            return null;
+        }
+        try {
+            CompositionProblem problem = mapper.fromJson(body, CompositionProblem.class);
+            return problem == null || problem.findings() == null || problem.refused() == null ? null : problem;
+        } catch (RuntimeException ignored) {
+            return null;
         }
     }
 

@@ -55,7 +55,7 @@ public class HashPasswordCommand implements Command<CommandInvocation> {
             policy.check(password, username);
             return new Argon2idPhc(new SecureRandom()).hash(password);
         } catch (PasswordRejectedException rejected) {
-            throw new CliException(CliException.USAGE, 0, "Password rejected", rejected.getMessage());
+            throw new CliException(CliException.USAGE_ERROR, 0, "Password rejected", rejected.getMessage());
         } finally {
             Arrays.fill(password, '\0');
         }
@@ -125,7 +125,7 @@ public class HashPasswordCommand implements Command<CommandInvocation> {
         int read = reader.read();
         while (read != -1 && read != '\n') {
             if (length == buffer.length) {
-                throw new CliException(CliException.USAGE, 0, "Password rejected", "The password must have at most "
+                throw new CliException(CliException.USAGE_ERROR, 0, "Password rejected", "The password must have at most "
                         + PasswordPolicy.MAX_LENGTH + " characters; standard input has more than "
                         + STANDARD_INPUT_LIMIT + " before its line break.");
             }

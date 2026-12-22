@@ -100,3 +100,4 @@ assert "postgres stays off the edge network" '(.services.postgres.networks // {}
 assert "ahem trusts only the connector address" '.services.ahem.environment.QUARKUS_HTTP_PROXY_TRUSTED_PROXIES == .services.cloudflared.networks.edge.ipv4_address'
 assert "ahem forwards proxy addresses" '.services.ahem.environment.QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING == "true"'
 assert "connector image is pinned by digest" '.services.cloudflared.image | test("@sha256:[0-9a-f]{64}$")'
+assert "cloudflared is limited and cannot gain privileges" '.services.cloudflared | .read_only == true and .cap_drop == ["ALL"] and ((.cap_add // []) | length == 0) and ((.security_opt // []) | index("no-new-privileges:true") != null) and ((.mem_limit // 0 | tonumber) > 0) and ((.pids_limit // 0 | tonumber) > 0)'

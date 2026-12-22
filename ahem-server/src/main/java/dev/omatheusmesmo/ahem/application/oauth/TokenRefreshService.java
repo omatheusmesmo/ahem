@@ -32,6 +32,7 @@ public class TokenRefreshService {
 
     private final SocialAccountRepository accounts;
     private final AccountService accountService;
+    private final AccountTokenRefresher refresher;
     private final CredentialVault vault;
     private final Map<Network, OAuthProviderPort> providers;
     private final OAuthConfig config;
@@ -40,12 +41,14 @@ public class TokenRefreshService {
     public TokenRefreshService(
             SocialAccountRepository accounts,
             AccountService accountService,
+            AccountTokenRefresher refresher,
             CredentialVault vault,
             OAuthProviderIndex providers,
             OAuthConfig config,
             Clock clock) {
         this.accounts = accounts;
         this.accountService = accountService;
+        this.refresher = refresher;
         this.vault = vault;
         this.providers = providers.all();
         this.config = config;
@@ -106,12 +109,10 @@ public class TokenRefreshService {
         }
 
         try {
-            OAuthTokens refreshed = provider.refresh(refresh.get().secret());
-            accountService.storeRefreshedTokens(account.id(), refreshed);
+            refresher.refresh(account.id(), access.map(Credential::secret).orElse(null));
         } catch (RuntimeException failure) {
-            LOG.warnf("Token refresh failed for account %s on %s (%s); marking NEEDS_REAUTH",
+            LOG.warnf("Scheduled token refresh of account %s on %s did not complete (%s)",
                     account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
-            accountService.markNeedsReauth(account.id());
         }
     }
 }

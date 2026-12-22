@@ -15,6 +15,11 @@ public interface SocialAccountRepository {
 
     Optional<SocialAccount> findById(UUID id);
 
+    /**
+     * Reads the account and locks its row until the current transaction ends.
+     */
+    Optional<SocialAccount> findByIdForUpdate(UUID id);
+
     Optional<SocialAccount> findByNetworkAndExternalId(Network network, String externalId);
 
     List<SocialAccount> list(PageRequest page);

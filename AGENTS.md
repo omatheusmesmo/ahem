@@ -175,7 +175,8 @@ Every dependency choice must work in a native executable.
 
 ## Logging rules
 
-- Events and their fields go through `LogFields` (`application.logging`): a constant message, an `event` name, and every value as a field named in `LogField`. Never build a message from values, and never call `MDC` directly. Names are documented in `docs/content/docs/self-hosting/logging.md`; add names, do not rename them.
+- Events and their fields go through `LogFields` (`application.logging`): a constant message, an `event` name, and every value as a field named in `LogField`. Never build a message from values, and never call `MDC` directly. Names are documented in `docs/content/docs/self-hosting/logging.md`; add names, do not rename them. Older formatted lines move to events when they are touched.
+- Something that a transaction decides is logged after it commits: fire a CDI event and observe it with `TransactionPhase.AFTER_SUCCESS` (`PublicationStatusLog`, `AccountChangeLog`).
 - Levels: `ERROR` for a final failure or a bug, `WARN` for something that is retried or needs the owner, `INFO` for one line per thing that happened, `DEBUG` for detail. A poll that finds nothing is `DEBUG`.
 - `LogFields.run` and `call` restore the previous fields. `bind` is only for the context of an HTTP request. MDC lives in the Vert.x context of the request, which its virtual thread keeps; a thread of our own executors has none, so set the fields inside the task.
 - Never log a URL: log the host and the path template. Text from a provider or a library goes through `LogText`. `LogRedactionFilter` on the console handler is a safety net, not a permission.

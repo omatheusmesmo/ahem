@@ -52,6 +52,51 @@ The server makes the id up, unless the request comes from a [trusted proxy](/doc
 
 Audit events have their own category, `ahem.audit`. See [Security alerts and audit log](/docs/self-hosting/security-alerts/).
 
+## Publications
+
+A scheduler run looks for due publications every few seconds and works on the ones it claims. All lines of one run have the same `runId`, and all lines about one publication have its `publicationId`. The lines of a step also have `accountId`, `network`, `step`, `stepPosition` and `attempt`.
+
+| Event | Level | Meaning and fields |
+| --- | --- | --- |
+| `publication.claimed` | `INFO` | A run took the publication. `workerId`, `runId`. |
+| `publication.step` | `INFO`, `WARN`, `ERROR` | A step ended. `outcome`, `durationMs`, and `nextAttemptAt` and `reason` where they apply. |
+| `publication.status` | `INFO`, `WARN` for `NEEDS_ATTENTION`, `ERROR` for `FAILED` | The [state](/docs/publication-states/) changed, by a run or by a person. `fromStatus` (absent for a new publication), `toStatus`, `reason`. |
+| `publication.step_exception` | `WARN` | A step failed in an unexpected way. Has the `exception`. |
+| `publication.run_failed` | `WARN`, `ERROR` | The run of a publication stopped. Has the `exception`. |
+| `publication.released` | `INFO` | The server is stopping and leaves the publication for the next start. |
+| `circuit_breaker.changed` | `WARN`, `INFO` when it closes | Calls to a network are paused, tried again or back to normal. `network`, `state`. |
+| `publication.step_started`, `scheduler.poll` | `DEBUG` | A step begins. A run looked for work, `claimed` says how much it found. |
+
+The outcomes of a step:
+
+| `outcome` | Level | Meaning |
+| --- | --- | --- |
+| `DONE` | `INFO` | Finished. |
+| `WAITING` | `INFO` | The network is still processing. Ahem asks again at `nextAttemptAt`. |
+| `RETRYABLE` | `WARN` | It failed and is tried again at `nextAttemptAt`. |
+| `NEEDS_ATTENTION` | `WARN` | You have to do something first. |
+| `FAILED` | `ERROR` | It failed for good. |
+
+Lifting a lockdown can move many publications back to `SCHEDULED` in one statement. That has one audit event with the number, and no `publication.status` line for each.
+
+## Accounts, vault and jobs
+
+| Event | Level | Fields |
+| --- | --- | --- |
+| `account.connect_started`, `account.connected`, `account.refreshed`, `account.disconnected` | `INFO` | `network`, and `accountId` once there is one |
+| `account.connect_failed`, `account.refresh_failed`, `account.revoke_failed` | `WARN` | `network`, `accountId`, `reason` |
+| `account.refresh_incomplete` | `WARN` | `network`, `accountId`, `reason`. The scheduled refresh stopped with an error. When the network refused, `account.refresh_failed` comes just before it. |
+| `account.needs_reauth` | `WARN` | `network`, `accountId`. Connect the account again. |
+| `vault.stored`, `vault.deleted` | `INFO` | `accountId`, `credentialKind` |
+| `vault.read` | `DEBUG` | `accountId`, `credentialKind` |
+| `vault.rotated`, `vault.migrated` | `INFO` | `keyProvider`, `keyVersion`, `credentials` |
+| `vault.unavailable` | `WARN` | `keyProvider`, `accountId`, `credentialKind` |
+| `vault.decrypt_failed` | `ERROR` | `keyProvider`, `keyVersion`, `accountId`, `credentialKind`. The key of that version is wrong or missing. |
+| `metrics.collected` | `INFO` | `publicationId`, `checkpointHours`, `outcome` |
+| `metrics.retry` | `WARN` | `publicationId`, `checkpointHours`, `attempt`, `nextAttemptAt`, `reason` |
+
+Every scheduled job sets `job` and `runId` on its lines: `publishing`, `token-refresh`, `metrics`, `metrics-reconfirmation`, `retention` and `storage-watch`.
+
 ## What is never logged
 
 Keys, tokens, passwords, codes, request and response bodies, and the query of an address. As a last check, text that looks like a credential is replaced by `[redacted]` before a line is written, exception messages included.

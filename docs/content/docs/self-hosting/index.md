@@ -199,6 +199,8 @@ REST and MCP keep their own rules. When a second factor is enrolled, the REST ca
 
 Every web sign-in has a session on the server, listed under **Security** with the browser, when it was started and last seen, and the client addresses of both. The current one is marked. **Sign out** ends one session: signing out another session than the current one asks for step-up. **Sign out everywhere** ends all of them, and a plain sign-out ends the current one, so a copy of its cookie stops working too. A revoked session is refused on its next request. The last seen time is updated at most once a minute.
 
+A session cookie that the server cannot accept (unreadable, for example after the session key changed, expired or revoked) counts as no session: the server removes it in that response. The sign-in page still opens, and any other page sends the browser there with a note that the session expired.
+
 A second factor verification counts only from the address it was made from. When the client address of a session changes, the session stays signed in, but the next sensitive action asks for the code again, also after the old address returns. The audit log records `STEP_UP_VOIDED`. Behind a reverse proxy this needs [proxy forwarding](/docs/self-hosting/public-access/) so that Ahem sees the client address and not the proxy.
 
 An instance administrator sees and revokes the sessions of every user with `GET /api/v1/admin/sessions` (optionally `?userId=`) and `DELETE /api/v1/admin/sessions/{id}`, or `ahem sessions list` and `ahem sessions revoke <id>`. Revoking needs the `X-Ahem-Totp` header (`--totp`) when the administrator has a second factor, and is audited as `SESSION_REVOKED`.

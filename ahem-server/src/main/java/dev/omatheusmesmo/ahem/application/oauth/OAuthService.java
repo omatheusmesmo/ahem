@@ -199,11 +199,7 @@ public class OAuthService {
     }
 
     private URI redirectUri(Network network) {
-        String base = config.publicBaseUrl().strip();
-        while (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        return URI.create(base + "/oauth/callback/" + NetworkClientSettings.slug(network));
+        return URI.create(NetworkClientSettings.callbackUrl(config, network));
     }
 
     private static String sanitize(String value) {

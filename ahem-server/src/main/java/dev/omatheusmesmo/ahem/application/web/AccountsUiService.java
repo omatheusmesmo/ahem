@@ -56,7 +56,8 @@ public class AccountsUiService {
                     .map(NetworkApp::clientId)
                     .findFirst()
                     .orElse(null);
-            panels.add(new NetworkPanel(network, instanceApp, ownClientId, byNetwork.get(network)));
+            panels.add(new NetworkPanel(network, instanceApp, ownClientId,
+                    NetworkClientSettings.callbackUrl(oauthConfig, network), byNetwork.get(network)));
         }
         return new Page(panels);
     }
@@ -80,7 +81,7 @@ public class AccountsUiService {
     public record Page(List<NetworkPanel> panels) {
     }
 
-    public record NetworkPanel(Network network, boolean instanceApp, String ownClientId,
+    public record NetworkPanel(Network network, boolean instanceApp, String ownClientId, String callbackUrl,
             List<AccountCard> accounts) {
     }
 

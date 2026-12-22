@@ -22,6 +22,7 @@ import dev.omatheusmesmo.ahem.application.port.OAuthAuthorizationCodeRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthClientRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthTokenRepository;
+import dev.omatheusmesmo.ahem.application.retention.RetentionConfig;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.IssuedTokens;
 import dev.omatheusmesmo.ahem.domain.OAuthAuthorizationCode;
 import dev.omatheusmesmo.ahem.domain.OAuthClient;
@@ -34,6 +35,8 @@ class OAuthAuthorizationServerServiceTest {
 
     private static final String VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     private static final String CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+    private static final int MAX_UNUSED_CLIENTS = 3;
 
     private MutableClock clock;
     private OAuthAuthorizationServerService service;
@@ -59,6 +62,14 @@ class OAuthAuthorizationServerServiceTest {
             @Override
             public Optional<OAuthClient> findById(String id) {
                 return Optional.ofNullable(clientStore.get(id));
+            }
+
+            @Override
+            public long lockAndCountWithoutGrant() {
+                return clientStore.values().stream()
+                        .filter(client -> grantStore.values().stream()
+                                .noneMatch(grant -> grant.clientId().equals(client.id())))
+                        .count();
             }
         };
         OAuthAuthorizationCodeRepository codes = new OAuthAuthorizationCodeRepository() {
@@ -198,8 +209,62 @@ class OAuthAuthorizationServerServiceTest {
                 return true;
             }
         };
+        RetentionConfig retentionConfig = new RetentionConfig() {
+            @Override
+            public Duration interval() {
+                return Duration.ofHours(1);
+            }
+
+            @Override
+            public int batchSize() {
+                return 500;
+            }
+
+            @Override
+            public Duration auditEvents() {
+                return Duration.ofDays(180);
+            }
+
+            @Override
+            public Duration unusedClientAge() {
+                return Duration.ofHours(24);
+            }
+
+            @Override
+            public Duration expiredGrace() {
+                return Duration.ofDays(1);
+            }
+
+            @Override
+            public Duration revokedGrants() {
+                return Duration.ofDays(30);
+            }
+
+            @Override
+            public int maxUnusedClients() {
+                return MAX_UNUSED_CLIENTS;
+            }
+        };
         service = new OAuthAuthorizationServerService(clients, codes, grants, tokens,
-                new OAuthGrantRevoker(grants, tokens), oauthConfig, serverConfig, clock);
+                new OAuthGrantRevoker(grants, tokens), oauthConfig, serverConfig, retentionConfig, clock);
+    }
+
+    @Test
+    void refusesRegistrationWhenTheClientsWithoutGrantReachTheCapAndAGrantFreesOneSlot() {
+        String redirect = "http://127.0.0.1:8765/callback";
+        OAuthClient first = service.registerClient("first", List.of(redirect), "none");
+        service.registerClient("second", List.of(redirect), "none");
+        service.registerClient("third", List.of(redirect), "none");
+
+        OAuthProtocolException refused = assertThrows(OAuthProtocolException.class,
+                () -> service.registerClient("fourth", List.of(redirect), "none"));
+        assertEquals("temporarily_unavailable", refused.error());
+        assertTrue(refused.description().contains("ahem.retention.max-unused-clients"));
+
+        String code = service.issueAuthorizationCode(first.id(), redirect, CHALLENGE, "S256", null, Role.READER);
+        service.exchangeAuthorizationCode(code, redirect, first.id(), VERIFIER);
+
+        service.registerClient("fourth", List.of(redirect), "none");
     }
 
     @Test

@@ -41,7 +41,7 @@ import io.vertx.ext.web.RoutingContext;
 public class UiComposeResource {
 
     private static final String STALE = "The composition changed since you opened this page, so nothing was saved."
-            + " Copy what you want to keep, then reload the page.";
+            + " Copy what you want to keep, then open the current version.";
 
     private static final int REFUSED = 422;
 
@@ -93,7 +93,7 @@ public class UiComposeResource {
             ComposeDraft saved = views.save(owner, postId, draft);
             return RestResponse.ok(saved(views.page(owner, postId, saved, List.of(), ""), null));
         } catch (PreconditionFailedException | ConcurrentUpdateException stale) {
-            return refused(CHANGED, owner, postId, draft, STALE);
+            return stale(owner, postId, draft);
         } catch (InvalidDraftException invalid) {
             return invalid(owner, postId, draft, invalid);
         } catch (DomainException rejected) {
@@ -107,7 +107,7 @@ public class UiComposeResource {
         try {
             saved = views.save(owner, postId, draft);
         } catch (PreconditionFailedException | ConcurrentUpdateException stale) {
-            return refused(CHANGED, owner, postId, draft, STALE);
+            return stale(owner, postId, draft);
         } catch (InvalidDraftException invalid) {
             return invalid(owner, postId, draft, invalid);
         } catch (DomainException rejected) {
@@ -141,6 +141,12 @@ public class UiComposeResource {
         return answer(status, render(views.page(owner, postId, draft, problems, ""), null, null));
     }
 
+    private RestResponse<TemplateInstance> stale(UUID owner, UUID postId, ComposeDraft draft) {
+        List<ComposePage.Problem> problems = List.of(new ComposePage.Problem("compose-errors", STALE));
+        return answer(CHANGED,
+                render(views.page(owner, postId, draft, problems, ""), null, null).data("stale", true));
+    }
+
     private static RestResponse<TemplateInstance> answer(int status, TemplateInstance page) {
         return RestResponse.ResponseBuilder.<TemplateInstance> create(status).entity(page).build();
     }
@@ -154,7 +160,8 @@ public class UiComposeResource {
                 .data("active", "calendar")
                 .data("flash", flash)
                 .data("page", page)
-                .data("result", result);
+                .data("result", result)
+                .data("stale", false);
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 }

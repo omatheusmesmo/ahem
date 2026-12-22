@@ -11,6 +11,7 @@
     <li><a href="#{problem.anchor}">{problem.message}</a></li>
     {/for}
   </ul>
+  {#if stale}<p><a href="/ui/compose/{page.postId}">Open the current version</a></p>{/if}
 </div>
 {/if}
 
@@ -18,7 +19,7 @@
 <section class="ui-panel" aria-labelledby="result-title" id="result">
   <h2 id="result-title">{#if result.blocked}Nothing was created{#else}Drafts{/if}</h2>
   {#if result.blocked}
-  <p>Some accounts have errors, listed on their cards. Fix them, or create the drafts of the others.</p>
+  <p class="ui-alert" role="alert" tabindex="-1" autofocus>Some accounts have errors, listed on their cards. Fix them, or create the drafts of the others.</p>
   {#else}
   {#include ui/compose-outcomes heading='Created' outcomes=result.created /}
   {#include ui/compose-outcomes heading='Updated' outcomes=result.updated /}
@@ -115,9 +116,9 @@
         <p class="ui-muted">This account has its own list of posts, set through the API. It is kept as it is.</p>
         {#else}
         <label for="title-{card.id}">Title for this account (empty keeps the base)</label>
-        <input id="title-{card.id}" name="title-{card.id}" value="{card.title}">
+        <input id="title-{card.id}" name="title-{card.id}" value="{card.title}" {#if card.titleInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
         <label for="text-{card.id}">Text for this account (empty keeps the base)</label>
-        <textarea id="text-{card.id}" name="text-{card.id}" rows="6" class="ui-textarea">
+        <textarea id="text-{card.id}" name="text-{card.id}" rows="6" class="ui-textarea" {#if card.textInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
 {card.text}</textarea>
         {#if card.ownMedia}
         <input type="hidden" name="ownMedia-{card.id}" value="true">

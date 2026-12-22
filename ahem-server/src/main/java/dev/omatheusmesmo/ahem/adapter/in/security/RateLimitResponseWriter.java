@@ -3,11 +3,10 @@ package dev.omatheusmesmo.ahem.adapter.in.security;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
-import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
-import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.ext.web.RoutingContext;
 
 /**
@@ -19,7 +18,6 @@ import io.vertx.ext.web.RoutingContext;
 @ApplicationScoped
 public class RateLimitResponseWriter {
 
-    private static final String PROBLEM_TYPE = "about:blank";
     private static final String PROBLEM_JSON = "application/problem+json";
     private static final String HTML = "text/html;charset=UTF-8";
     private static final String UI_PREFIX = "/ui/";
@@ -79,7 +77,8 @@ public class RateLimitResponseWriter {
             context.response().putHeader("Content-Type", HTML).end(uiPage(surface, seconds));
             return;
         }
-        Problem problem = new Problem(PROBLEM_TYPE, 429, TITLE, detail(surface, seconds), path);
+        ProblemDocument problem = ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, TITLE, 429,
+                detail(surface, seconds), path, null);
         context.response().putHeader("Content-Type", PROBLEM_JSON).end(json.toJson(problem));
     }
 
@@ -89,10 +88,5 @@ public class RateLimitResponseWriter {
 
     private static long retryAfterSeconds(long seconds) {
         return Math.max(1L, seconds);
-    }
-
-    @JqMapped
-    @RegisterForReflection
-    record Problem(String type, int status, String title, String detail, String instance) {
     }
 }

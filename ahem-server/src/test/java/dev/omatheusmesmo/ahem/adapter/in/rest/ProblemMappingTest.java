@@ -21,8 +21,8 @@ class ProblemMappingTest {
                 .then()
                 .statusCode(422)
                 .contentType(PROBLEM_JSON)
-                .body("type", equalTo("about:blank"))
-                .body("title", equalTo("Unprocessable Content"))
+                .body("type", equalTo("urn:ahem:problem:rule-violated"))
+                .body("title", equalTo("Business rule violated"))
                 .body("status", equalTo(422))
                 .body("detail", equalTo("A publication needs a scheduled time before it can be scheduled"))
                 .body("instance", equalTo("/api/v1/probe/domain-rule"));
@@ -35,7 +35,7 @@ class ProblemMappingTest {
                 .then()
                 .statusCode(409)
                 .contentType(PROBLEM_JSON)
-                .body("title", equalTo("Conflict"))
+                .body("title", equalTo("Status change not allowed"))
                 .body("detail", equalTo("A publication cannot go from PUBLISHED to DRAFT"));
     }
 
@@ -46,7 +46,7 @@ class ProblemMappingTest {
                 .then()
                 .statusCode(409)
                 .contentType(PROBLEM_JSON)
-                .body("title", equalTo("Conflict"))
+                .body("title", equalTo("Changed by someone else"))
                 .body("detail", containsString(ProbeResource.RECORD.toString()));
     }
 

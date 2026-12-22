@@ -47,6 +47,13 @@ merged="$(render -f "$base")"
 assert_isolation base
 assert "base: ahem is published on loopback port 8080 only" '[.services.ahem.ports[] | [.host_ip, (.published | tostring), .target]] == [["127.0.0.1", "8080", 8080]]'
 
+assert "base: one database role unless a runtime role is named" '.services.ahem.environment | .QUARKUS_DATASOURCE_USERNAME == "ahem" and .AHEM_DB_MIGRATION_USER == "" and .AHEM_DB_MIGRATION_PASSWORD == ""'
+
+merged="$(AHEM_DB_RUNTIME_USER=ahem_app AHEM_DB_RUNTIME_PASSWORD=runtime-check render -f "$base")"
+assert "two roles: the server connects as the runtime role" '.services.ahem.environment | .QUARKUS_DATASOURCE_USERNAME == "ahem_app" and .QUARKUS_DATASOURCE_PASSWORD == "runtime-check"'
+assert "two roles: the migrations run as the owner" '.services.ahem.environment.AHEM_DB_MIGRATION_USER == "ahem" and (.services.ahem.environment.AHEM_DB_MIGRATION_PASSWORD | length > 0)'
+assert "two roles: PostgreSQL gets the runtime role to create" '.services.postgres.environment.AHEM_DB_RUNTIME_USER == "ahem_app"'
+
 merged="$(render -f "$base" -f "$overlay")"
 assert_isolation overlay
 

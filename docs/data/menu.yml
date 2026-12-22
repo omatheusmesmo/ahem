@@ -13,6 +13,8 @@ items:
         url: /docs/self-hosting/network-isolation/
       - title: Security alerts and audit log
         url: /docs/self-hosting/security-alerts/
+      - title: Database roles
+        url: /docs/self-hosting/database-roles/
       - title: Hardened deployment
         url: /docs/self-hosting/hardened-deployment/
       - title: Vault Transit

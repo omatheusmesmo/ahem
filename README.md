@@ -70,7 +70,7 @@ That builds the native server and the native CLI and runs every integration test
 docker build -t ahem:dev .
 ```
 
-The server needs a PostgreSQL database, so the image is run with Docker Compose (next section) or with the `QUARKUS_DATASOURCE_JDBC_URL`, `QUARKUS_DATASOURCE_USERNAME` and `QUARKUS_DATASOURCE_PASSWORD` environment variables pointing at one. The schema is created and migrated at startup.
+The server needs a PostgreSQL database, so the image is run with Docker Compose (next section) or with the `QUARKUS_DATASOURCE_JDBC_URL`, `QUARKUS_DATASOURCE_USERNAME` and `QUARKUS_DATASOURCE_PASSWORD` environment variables pointing at one. The schema is created and migrated at startup, optionally with a separate owner role (`AHEM_DB_MIGRATION_USER`, `AHEM_DB_MIGRATION_PASSWORD`; see [Database roles](docs/content/docs/self-hosting/database-roles.md)).
 
 For an arm64 host such as the Orange Pi 5, build the image on a larger machine, never on the board (a native build needs several GB of memory):
 

@@ -35,7 +35,6 @@ import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
 import dev.omatheusmesmo.ahem.api.InfoResponse;
-import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.LockdownRequest;
@@ -94,7 +93,8 @@ public interface AhemApi extends CompositionApi {
 
     @DELETE
     @Path("/accounts/{id}")
-    void removeAccount(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+    void removeAccount(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, @PathParam("id") UUID id);
 
     @POST
     @Path("/media")
@@ -197,7 +197,8 @@ public interface AhemApi extends CompositionApi {
     @POST
     @Path("/publications/approve")
     @Consumes(MediaType.APPLICATION_JSON)
-    BulkApproveResponse bulkApprove(@HeaderParam("Authorization") String authorization, BulkApproveRequest request);
+    BulkApproveResponse bulkApprove(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, BulkApproveRequest request);
 
     @GET
     @Path("/series/{slug}/calendar")
@@ -229,17 +230,10 @@ public interface AhemApi extends CompositionApi {
     KitImportResponse importKit(@HeaderParam("Authorization") String authorization, KitImportRequest request);
 
     @POST
-    @Path("/kits/import-path")
-    @Consumes(MediaType.APPLICATION_JSON)
-    KitImportResponse importPath(
-            @HeaderParam("Authorization") String authorization,
-            KitImportPathRequest request,
-            @QueryParam("dryRun") boolean dryRun);
-
-    @POST
     @Path("/api-keys")
     @Consumes(MediaType.APPLICATION_JSON)
     ApiKeyCreatedResponse createKey(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
             ApiKeyCreateRequest request);
 
     @GET
@@ -251,7 +245,8 @@ public interface AhemApi extends CompositionApi {
 
     @DELETE
     @Path("/api-keys/{id}")
-    void revokeKey(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+    void revokeKey(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, @PathParam("id") UUID id);
 
     @GET
     @Path("/publications/{id}/metrics")

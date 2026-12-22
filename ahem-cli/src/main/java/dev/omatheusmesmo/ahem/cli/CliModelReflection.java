@@ -38,7 +38,6 @@ import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.KitCompositionRequest;
 import dev.omatheusmesmo.ahem.api.KitCompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
-import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -125,7 +124,6 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         KitManifest.KitManifestComposition.class,
         KitManifest.KitManifestTarget.class,
         KitDescriptorRequest.class,
-        KitImportPathRequest.class,
         KitImportPublicationResult.class,
         KitImportRequest.class,
         KitImportResponse.class,

@@ -2,13 +2,19 @@ package dev.omatheusmesmo.ahem.cli;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 
-import org.aesh.AeshConsoleRunner;
 import org.aesh.AeshRuntimeRunner;
 import org.aesh.AeshRuntimeRunner.AnsiMode;
 import org.aesh.AeshRuntimeRunner.UsageErrorMode;
+import org.aesh.command.impl.registry.AeshCommandRegistryBuilder;
+import org.aesh.command.invocation.CommandInvocation;
+import org.aesh.command.registry.CommandRegistry;
+import org.aesh.command.registry.CommandRegistryException;
 import org.aesh.command.settings.SettingsBuilder;
+import org.aesh.console.ReadlineConsole;
 
 import dev.omatheusmesmo.ahem.cli.command.AccountsCommand;
 import dev.omatheusmesmo.ahem.cli.command.AgendaCommand;
@@ -16,6 +22,7 @@ import dev.omatheusmesmo.ahem.cli.command.AhemRootCommand;
 import dev.omatheusmesmo.ahem.cli.command.AuthCommand;
 import dev.omatheusmesmo.ahem.cli.command.CalendarCommand;
 import dev.omatheusmesmo.ahem.cli.command.CompletionCommand;
+import dev.omatheusmesmo.ahem.cli.command.ExitShellCommand;
 import dev.omatheusmesmo.ahem.cli.command.InfoCommand;
 import dev.omatheusmesmo.ahem.cli.command.KeysCommand;
 import dev.omatheusmesmo.ahem.cli.command.KitCommand;
@@ -53,13 +60,29 @@ public class AhemCli implements QuarkusApplication {
 
     private int interactive() throws IOException {
         Files.createDirectories(store.historyFile().getParent());
-        AeshConsoleRunner.builder().commands(VersionCommand.class, InfoCommand.class, AuthCommand.class,
-                AccountsCommand.class, MediaCommand.class, SeriesCommand.class, PostCommand.class,
-                PubCommand.class, CalendarCommand.class, TasksCommand.class, AgendaCommand.class, RulesCommand.class,
-                KitCommand.class, KeysCommand.class,
-                SessionsCommand.class, SkillCommand.class, McpCommand.class, CompletionCommand.class).settings(
-                        SettingsBuilder.builder().historyFile(store.historyFile().toFile()).build())
-                .prompt("ahem> ").addExitCommand().start();
+        console(store.historyFile(), SettingsBuilder.builder()).start();
         return 0;
+    }
+
+    /** The interactive shell. A line that carries an authenticator code is never recorded in its history. */
+    static ReadlineConsole console(Path historyFile, SettingsBuilder<CommandInvocation> settings) {
+        try {
+            CommandRegistry<CommandInvocation> registry = AeshCommandRegistryBuilder.<CommandInvocation> builder()
+                    .commands(VersionCommand.class, InfoCommand.class, AuthCommand.class, AccountsCommand.class,
+                            MediaCommand.class, SeriesCommand.class, PostCommand.class, PubCommand.class,
+                            CalendarCommand.class, TasksCommand.class, AgendaCommand.class, RulesCommand.class,
+                            KitCommand.class, KeysCommand.class, SessionsCommand.class, SkillCommand.class,
+                            McpCommand.class, CompletionCommand.class, ExitShellCommand.class)
+                    .create();
+            ReadlineConsole console = new ReadlineConsole(settings
+                    .commandRegistry(registry)
+                    .historyFile(historyFile.toFile())
+                    .build());
+            console.setOnReadyCallback(() -> console.getHistory().setIgnorePatterns(List.of("*--totp*")));
+            console.setPrompt("ahem> ");
+            return console;
+        } catch (CommandRegistryException e) {
+            throw new IllegalStateException("Could not build the interactive shell", e);
+        }
     }
 }

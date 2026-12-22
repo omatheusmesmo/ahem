@@ -38,7 +38,7 @@ ahem media list --page 0 --size 50
 ahem media get <media-id>
 ```
 
-`ahem kit import --dry-run` sends the folder path to the server, so it works only when the server can read that folder under its kits root. Without it, the CLI uploads the files and works against a remote server. Importing the same kit again updates drafts and scheduled publications and leaves approved or published ones alone.
+`ahem kit import` reads the local folder and works against a remote server. With `--dry-run` it saves no publication, but it still uploads the media the server lacks. Importing the same kit again updates drafts and scheduled publications and leaves approved or published ones alone.
 
 ## Compose once
 
@@ -94,4 +94,4 @@ Record manual metrics only with numbers the human gave you.
 
 ## Commands that need the human
 
-`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem sessions revoke`, `ahem lockdown`, `ahem auth set` and `ahem auth login` are for the human to run.
+`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem sessions revoke`, `ahem lockdown`, `ahem auth set` and `ahem auth login` are for the human to run. An authenticator code (`--totp`) is theirs alone: never ask for it.

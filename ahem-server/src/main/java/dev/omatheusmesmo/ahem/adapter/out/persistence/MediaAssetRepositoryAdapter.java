@@ -9,6 +9,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
@@ -77,6 +78,7 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
                 .map(MediaAssetRepositoryAdapter::toDomain);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public boolean existsByStoragePathAcrossOwners(String storagePath) {

@@ -15,6 +15,7 @@ import dev.omatheusmesmo.ahem.application.port.MediaRelocationRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaRelocationRepository.StoredFile;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import io.quarkus.runtime.StartupEvent;
 
 /**
@@ -52,6 +53,7 @@ public class MediaOwnerDirectoryMigration {
         return finished.get();
     }
 
+    @AcrossOwners
     public void run() {
         moveAssets();
         moveVariants();

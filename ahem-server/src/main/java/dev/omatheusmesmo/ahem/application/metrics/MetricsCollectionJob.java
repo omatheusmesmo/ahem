@@ -21,6 +21,7 @@ import dev.omatheusmesmo.ahem.application.port.MetricsPort;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
 import dev.omatheusmesmo.ahem.domain.MetricSource;
@@ -43,6 +44,8 @@ public class MetricsCollectionJob {
     private static final Logger LOG = Logger.getLogger(MetricsCollectionJob.class);
     private static final int MAX_RETRY_ENTRIES = 10_000;
 
+    private final OwnerScope ownerScope;
+
     private final PublicationRepository publications;
     private final MetricSnapshotRepository snapshots;
     private final List<MetricsPort> ports;
@@ -63,7 +66,9 @@ public class MetricsCollectionJob {
             @All List<MetricsPort> ports,
             ManualTasks manualTasks,
             MetricsConfig config,
-            Clock clock) {
+            Clock clock,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.publications = publications;
         this.snapshots = snapshots;
         this.ports = List.copyOf(ports);
@@ -91,7 +96,8 @@ public class MetricsCollectionJob {
                 if (pending != null && now.isBefore(pending.nextAttemptAt())) {
                     continue;
                 }
-                if (collectSafely(publication, checkpointHours, now, key)) {
+                if (ownerScope.actingAs(publication.ownerId(),
+                        () -> collectSafely(publication, checkpointHours, now, key))) {
                     saved++;
                 }
             }

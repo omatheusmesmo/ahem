@@ -8,6 +8,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.NetworkAppRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.application.vault.SealedValue;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
@@ -92,6 +93,7 @@ class NetworkAppRepositoryAdapter implements NetworkAppRepository {
         apps.delete("id = ?1 and ownerUserId = ?2", id, ownerId);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<NetworkApp> listAcrossOwners() {

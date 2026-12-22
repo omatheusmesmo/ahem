@@ -16,6 +16,7 @@ import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedCl
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
@@ -32,6 +33,8 @@ public class TokenRefreshService {
     private static final Logger LOG = Logger.getLogger(TokenRefreshService.class);
     private static final int BATCH_SIZE = 50;
 
+    private final OwnerScope ownerScope;
+
     private final SocialAccountRepository accounts;
     private final AccountService accountService;
     private final CredentialVault vault;
@@ -47,7 +50,9 @@ public class TokenRefreshService {
             OAuthProviderIndex providers,
             NetworkAppService apps,
             OAuthConfig config,
-            Clock clock) {
+            Clock clock,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.accounts = accounts;
         this.accountService = accountService;
         this.vault = vault;
@@ -74,7 +79,10 @@ public class TokenRefreshService {
 
     private void refreshSafely(SocialAccount account, Instant now) {
         try {
-            processAccount(account, now);
+            ownerScope.actingAs(account.ownerId(), () -> {
+                processAccount(account, now);
+                return null;
+            });
         } catch (RuntimeException failure) {
             LOG.warnf("Token refresh skipped for account %s on %s (%s); it is tried again at the next run",
                     account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());

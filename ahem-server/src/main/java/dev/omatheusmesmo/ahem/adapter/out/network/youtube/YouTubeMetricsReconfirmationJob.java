@@ -27,6 +27,7 @@ import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.application.vault.CredentialDecryptionException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
@@ -84,6 +85,7 @@ public class YouTubeMetricsReconfirmationJob {
         reconfirmStaleSnapshots();
     }
 
+    @AcrossOwners
     public ReconfirmationResult reconfirmStaleSnapshots() {
         Instant now = clock.instant();
         Instant cutoff = now.minus(RETENTION_WINDOW);

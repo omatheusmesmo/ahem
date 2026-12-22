@@ -17,6 +17,7 @@ import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedCl
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
@@ -29,6 +30,8 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 public class OAuthService {
 
     private static final Logger LOG = Logger.getLogger(OAuthService.class);
+
+    private final OwnerScope ownerScope;
 
     private final OAuthProviderIndex providers;
     private final OAuthPendingRepository pendingRepository;
@@ -49,7 +52,9 @@ public class OAuthService {
             NetworkAppService apps,
             OAuthConfig config,
             Clock clock,
-            LimitsService limits) {
+            LimitsService limits,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.limits = limits;
         this.providers = providers;
         this.pendingRepository = pendingRepository;
@@ -100,7 +105,8 @@ public class OAuthService {
             return false;
         }
         return pendingRepository.find(state)
-                .map(pending -> fromAnotherSite || needsSignedInUser(pending))
+                .map(pending -> fromAnotherSite
+                        || ownerScope.actingAs(pending.ownerId(), () -> needsSignedInUser(pending)))
                 .orElse(false);
     }
 
@@ -130,6 +136,12 @@ public class OAuthService {
         }
         OAuthPending pending = pendingRepository.consume(state)
                 .orElseThrow(() -> new OAuthCallbackException("Unknown or already used OAuth state"));
+        return ownerScope.actingAs(pending.ownerId(),
+                () -> complete(pending, signedInUserId, network, code, error, errorDescription));
+    }
+
+    private SocialAccount complete(OAuthPending pending, UUID signedInUserId, Network network, String code,
+            String error, String errorDescription) {
         requireSameUser(signedInUserId, pending);
         if (pending.network() != network) {
             throw new OAuthCallbackException("OAuth state does not belong to " + NetworkClientSettings.slug(network));

@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.port.PasswordHasher;
 import dev.omatheusmesmo.ahem.application.port.ProxyIdentityBinding;
 import dev.omatheusmesmo.ahem.application.port.RecoveryCodeRepository;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyIdentity;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.application.vault.ConfigKeyProvider;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
@@ -91,6 +92,7 @@ public class AppUserService {
      * deployment without a configured password gets one whose password matches nothing. A configured hash is
      * adopted only while the administrator has no password; the configuration is ignored after that.
      */
+    @AcrossOwners
     @Transactional
     public void ensureBootstrapAdmin(String username, String passwordHash, String email) {
         String configuredHash = passwordHash == null || passwordHash.isBlank() ? null : passwordHash.strip();
@@ -132,6 +134,7 @@ public class AppUserService {
         return users.findBootstrapAdmin();
     }
 
+    @AcrossOwners
     @Transactional
     public PasswordResult verifyPassword(String username, char[] password, String clientAddress,
             Optional<ProxyIdentity> proxy) {
@@ -343,6 +346,7 @@ public class AppUserService {
         return List.copyOf(plaintextCodes);
     }
 
+    @AcrossOwners
     @Transactional
     public Optional<AppUser> verifySecondFactor(UUID userId, String submittedCode, String clientAddress,
             Optional<ProxyIdentity> proxy) {

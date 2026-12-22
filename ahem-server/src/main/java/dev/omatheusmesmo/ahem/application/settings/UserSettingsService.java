@@ -15,6 +15,7 @@ import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.port.UserSettingsRepository;
 import dev.omatheusmesmo.ahem.application.port.UserSettingsRepository.Stored;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
 import dev.omatheusmesmo.ahem.application.vault.SealedValue;
@@ -109,6 +110,7 @@ public class UserSettingsService {
      * @param sourceProvider only values of this provider, or null for all of them
      * @return how many were moved
      */
+    @AcrossOwners
     public int reencrypt(String sourceProvider) {
         int count = 0;
         for (UUID ownerId : settings.ownersWithWebhookAcrossOwners()) {
@@ -121,6 +123,7 @@ public class UserSettingsService {
         return count;
     }
 
+    @AcrossOwners
     public long countNeedingReencryption(String sourceProvider) {
         return settings.ownersWithWebhookAcrossOwners().stream()
                 .filter(ownerId -> settings.find(ownerId).map(Stored::webhook)

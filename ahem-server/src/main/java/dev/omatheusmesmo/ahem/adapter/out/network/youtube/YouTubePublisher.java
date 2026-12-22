@@ -158,7 +158,7 @@ public class YouTubePublisher implements PublisherPort {
 
         Instant now = clock.instant();
         LocalDate today = YouTubeQuotaClock.quotaDate(now);
-        int uploadsToday = quota.usageFor(publication.accountId(), today, YouTubeQuotaBucket.UPLOADS);
+        int uploadsToday = quota.usageForAcrossOwners(publication.accountId(), today, YouTubeQuotaBucket.UPLOADS);
         if (uploadsToday >= youtubeConfig.dailyCap()) {
             return new StepResult.NeedsAttention(
                     "YouTube local daily upload cap (" + youtubeConfig.dailyCap() + ") reached for channel");

@@ -183,8 +183,8 @@ class YouTubePublisherTest {
         assertEquals(List.of("YOUTUBE_MADE_FOR_KIDS"), taskKinds);
 
         LocalDate today = YouTubeQuotaClock.quotaDate(T0);
-        assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.UPLOADS));
-        assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.GENERAL));
+        assertEquals(1, quota.usageForAcrossOwners(accountId, today, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(1, quota.usageForAcrossOwners(accountId, today, YouTubeQuotaBucket.GENERAL));
 
         AccountHealth health = accountService.health(Owners.admin(), PageRequest.first(100)).stream()
                 .filter(row -> row.account().id().equals(accountId))
@@ -226,8 +226,8 @@ class YouTubePublisherTest {
         assertTrue(manualTaskKinds(pubId).isEmpty());
 
         LocalDate today = YouTubeQuotaClock.quotaDate(T0);
-        assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.UPLOADS));
-        assertEquals(51, quota.usageFor(accountId, today, YouTubeQuotaBucket.GENERAL));
+        assertEquals(1, quota.usageForAcrossOwners(accountId, today, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(51, quota.usageForAcrossOwners(accountId, today, YouTubeQuotaBucket.GENERAL));
     }
 
     @Test
@@ -400,7 +400,7 @@ class YouTubePublisherTest {
         assertTrue(accounts.findById(Owners.admin(), deletedId).isEmpty());
         assertTrue(vault.read(deletedId, CredentialKind.ACCESS_TOKEN).isEmpty());
         assertTrue(vault.read(deletedId, CredentialKind.REFRESH_TOKEN).isEmpty());
-        assertEquals(0, quota.usageFor(deletedId, today, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(0, quota.usageForAcrossOwners(deletedId, today, YouTubeQuotaBucket.UPLOADS));
     }
 
     @Test

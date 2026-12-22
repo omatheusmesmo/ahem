@@ -9,6 +9,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.OAuthClientRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.OAuthClient;
 
 @ApplicationScoped
@@ -50,6 +51,7 @@ class OAuthClientRepositoryAdapter implements OAuthClientRepository {
         return clients.findByIdOptional(id).map(OAuthClientRepositoryAdapter::toDomain);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public long lockAndCountWithoutGrant() {

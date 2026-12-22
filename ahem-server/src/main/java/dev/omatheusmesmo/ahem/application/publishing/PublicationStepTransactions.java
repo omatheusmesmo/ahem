@@ -73,6 +73,11 @@ class PublicationStepTransactions {
     }
 
     @Transactional(TxType.REQUIRES_NEW)
+    public Optional<UUID> ownerOf(UUID publicationId) {
+        return publications.findByIdAcrossOwners(publicationId).map(Publication::ownerId);
+    }
+
+    @Transactional(TxType.REQUIRES_NEW)
     PreparedRun prepare(UUID publicationId, String workerId) {
         Optional<Publication> found = publications.findByIdAcrossOwners(publicationId);
         if (found.isEmpty()) {

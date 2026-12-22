@@ -10,6 +10,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.UserPurgeRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 
 @ApplicationScoped
 class UserPurgeRepositoryAdapter implements UserPurgeRepository {
@@ -48,6 +49,7 @@ class UserPurgeRepositoryAdapter implements UserPurgeRepository {
         this.entityManager = entityManager;
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public int cancelQueuedPublications(UUID userId, Instant now) {
@@ -61,6 +63,7 @@ class UserPurgeRepositoryAdapter implements UserPurgeRepository {
                 .executeUpdate();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public void dropPendingAuthorizations(UUID userId) {
@@ -86,6 +89,7 @@ class UserPurgeRepositoryAdapter implements UserPurgeRepository {
         entityManager.createNativeQuery(DETACH_SPEND).setParameter("owner", userId).executeUpdate();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public void handOverQuotaUsage(UUID userId) {
@@ -136,6 +140,7 @@ class UserPurgeRepositoryAdapter implements UserPurgeRepository {
         return held.longValue() > 0;
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<UUID> usersBeingDeleted(int limit) {
@@ -145,6 +150,7 @@ class UserPurgeRepositoryAdapter implements UserPurgeRepository {
                 .getResultList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<String> unsharedMediaOutsideOwnDirectory(UUID userId) {
@@ -172,6 +178,7 @@ class UserPurgeRepositoryAdapter implements UserPurgeRepository {
         return paths.stream().map(String.class::cast).toList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public boolean purge(UUID userId) {

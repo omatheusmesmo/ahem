@@ -40,7 +40,8 @@ class RowSecurityTenantSession implements TenantSession {
 
     @Override
     public void apply() {
-        if (transaction.getTransactionStatus() != Status.STATUS_ACTIVE) {
+        int status = transaction.getTransactionStatus();
+        if (status != Status.STATUS_ACTIVE && status != Status.STATUS_MARKED_ROLLBACK) {
             return;
         }
         try (Connection connection = dataSource.getConnection()) {

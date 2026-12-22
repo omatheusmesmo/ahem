@@ -9,6 +9,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.RetentionRepository;
 import dev.omatheusmesmo.ahem.application.retention.RetentionRule;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 
 /**
  * Bounded deletes in SQL, so that no row is ever loaded. The ids are gathered with
@@ -83,6 +84,7 @@ class RetentionRepositoryAdapter implements RetentionRepository {
         this.entityManager = entityManager;
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public int delete(RetentionRule rule, Instant cutoff, Instant now, int limit) {

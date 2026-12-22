@@ -23,6 +23,7 @@ import org.jboss.logging.Logger;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.application.security.FailureWindowLimiter;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 import io.quarkus.runtime.StartupEvent;
@@ -64,6 +65,8 @@ public class SecurityAlertNotifier {
     private static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(2);
     private static final Logger LOG = Logger.getLogger(SecurityAlertNotifier.class);
 
+    private final OwnerScope ownerScope;
+
     private final NotifyConfig config;
     private final SignedWebhook webhook;
     private final AuditEventRepository events;
@@ -73,7 +76,9 @@ public class SecurityAlertNotifier {
     private final AtomicLong dropped = new AtomicLong();
 
     public SecurityAlertNotifier(NotifyConfig config, SignedWebhook webhook, AuditEventRepository events,
-            AppUserRepository users, Clock clock) {
+            AppUserRepository users, Clock clock,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         validate(config.alerts());
         this.config = config;
         this.webhook = webhook;
@@ -191,7 +196,8 @@ public class SecurityAlertNotifier {
             return null;
         }
         try {
-            return users.findById(event.actorUserId()).map(AppUser::username).orElse(null);
+            return ownerScope.actingAs(event.actorUserId(),
+                    () -> users.findById(event.actorUserId()).map(AppUser::username).orElse(null));
         } catch (RuntimeException unreadable) {
             LOG.warnf("Security alert for audit event %s is sent without the owner of the actor: %s", event.id(),
                     unreadable.getClass().getSimpleName());

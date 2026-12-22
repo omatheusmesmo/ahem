@@ -31,6 +31,7 @@ import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.InvitationRepository;
 import dev.omatheusmesmo.ahem.application.port.PasswordHasher;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Invitation;
@@ -149,6 +150,7 @@ public class InvitationService {
      * The invitation the token opens, if it still can be used. Unknown, used, revoked and expired tokens all cost
      * one hash and one indexed lookup, and give the same empty answer.
      */
+    @AcrossOwners
     @Transactional
     public Optional<Invitation> findUsable(String token) {
         String presented = hash(token == null ? "" : token);
@@ -165,6 +167,7 @@ public class InvitationService {
      *
      * @throws DomainException with a message for the person, never containing the password
      */
+    @AcrossOwners
     public ChosenAccount choose(String username, String displayName, char[] password) {
         String name = username == null ? "" : username.strip();
         if (!USERNAME.matcher(name).matches()) {
@@ -198,6 +201,7 @@ public class InvitationService {
      * @return the recovery codes, or empty when the code is wrong
      * @throws InvitationUnusableException when the invitation stopped being usable
      */
+    @AcrossOwners
     @Transactional
     public Optional<List<String>> accept(String token, ChosenAccount chosen, byte[] totpSecret, String code,
             String clientAddress) {

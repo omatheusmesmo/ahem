@@ -145,7 +145,7 @@ class YouTubeMetricsTest {
 
         wiremock.verify(0, getRequestedFor(urlPathEqualTo("/v2/reports")));
         LocalDate today = YouTubeQuotaClock.quotaDate(T0);
-        assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.GENERAL));
+        assertEquals(1, quota.usageForAcrossOwners(accountId, today, YouTubeQuotaBucket.GENERAL));
     }
 
     @Test

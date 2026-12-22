@@ -11,6 +11,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.port.LockdownRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.publishing.SchedulerConfig;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
 
 @ApplicationScoped
@@ -117,6 +118,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
         }
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<UUID> claimDuePublicationsAcrossOwners(Instant now, boolean includeScheduledWithoutApproval, String workerId,
@@ -155,6 +157,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
         return claimed;
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public void renewLease(UUID publicationId, String workerId, Instant leaseUntil) {
@@ -170,6 +173,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
                 .executeUpdate();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public void releaseLease(UUID publicationId) {
@@ -183,6 +187,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
                 .executeUpdate();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public void releaseLease(UUID publicationId, String workerId) {
@@ -198,6 +203,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
                 .executeUpdate();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public long countPublishedOnAccountAcrossOwners(UUID accountId, Instant since) {

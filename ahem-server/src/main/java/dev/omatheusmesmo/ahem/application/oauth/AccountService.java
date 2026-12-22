@@ -20,6 +20,7 @@ import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.application.vault.CredentialDecryptionException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.application.vault.UnknownVaultKeyException;
@@ -223,6 +224,7 @@ public class AccountService {
     }
 
     /** For the instance health group, which must not name anybody's account. */
+    @AcrossOwners
     @Transactional
     public List<AccountHealth> healthAcrossOwners(PageRequest page) {
         Instant now = clock.instant();

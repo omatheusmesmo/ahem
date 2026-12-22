@@ -62,7 +62,7 @@ If something is wrong, tell the human exactly what and stop:
 | `approver` | Everything above, plus approve, publish now and retry |
 | `admin` | Everything above, plus keys, account connections and the audit log |
 
-An agent should hold an `editor` key. Ask for nothing higher.
+An agent should hold an `editor` key. Ask for nothing higher. A key never carries more than the role of the user who owns it.
 
 ## Working loop
 
@@ -115,6 +115,7 @@ Every refusal carries a status, a title and a detail. REST problem documents als
 | Step-up required | Status 403, title "Step-up authentication required", type `urn:ahem:problem:step-up-required` | The human must do this step with their second factor. Never ask for the code |
 | Rate limited | Status 429 | Wait the time given in `Retry-After` or `detail`, then retry once |
 | Stale version | Status 409 or 412 | Read the publication again, then decide |
+| Locked down | Status 409, type `urn:ahem:problem:lockdown-active` | All publishing is paused. Tell the human. Only they can lift it, in the web UI |
 | Not allowed in this state | Status 409 | Read the publication's status and report it |
 | Refused by the network | `failureReason` names policy, duplicate, permission or copyright | Report it. Never retry |
 

@@ -15,6 +15,7 @@ Publications created or changed through these tools are never approved by doing 
 | `get_agenda` | Agenda of a series with open manual tasks |
 | `get_metrics` | Metrics of one series or one publication |
 | `list_manual_tasks` | Follow-up tasks for a human |
+| `get_lockdown_status` | Whether a lock down is pausing all publishing. You cannot enter or lift it |
 | `list_audit_events` | Security audit log. Needs the `admin` role, which an agent should not have |
 
 ## Write

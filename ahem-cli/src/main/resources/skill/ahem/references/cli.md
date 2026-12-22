@@ -12,7 +12,10 @@ ahem info
 ahem config show
 ahem config get server
 ahem auth check
+ahem lockdown --status
 ```
+
+`ahem lockdown --status` only reads. It works with any role on the administrator's keys and answers 403 to other users.
 
 ## Accounts and series
 
@@ -78,4 +81,4 @@ Record manual metrics only with numbers the human gave you.
 
 ## Commands that need the human
 
-`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem auth set` and `ahem auth login` are for the human to run.
+`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem lockdown`, `ahem auth set` and `ahem auth login` are for the human to run.

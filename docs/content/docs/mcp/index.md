@@ -9,7 +9,7 @@ It is a separate process because its MCP library needs a JSON library (Jackson) 
 
 ## Run it
 
-There is no published `ahem-mcp` binary or container image yet. Build it from a checkout with JDK 25:
+The image `ghcr.io/omatheusmesmo/ahem-mcp` is published for `linux/amd64` and `linux/arm64`, releases carry a native binary archive, and the Compose file has an `ahem-mcp` service under the `mcp` profile. [Run the MCP server](/docs/self-hosting/#run-the-mcp-server) covers all three. To build it from a checkout with JDK 25 instead:
 
 ```shell
 ./mvnw -B package -DskipTests -pl ahem-mcp -am
@@ -113,6 +113,7 @@ For this, `AHEM_MCP_SERVER_URL` must be an address that the client and your brow
 | `get_metrics` | Metrics of a series or a publication |
 | `list_manual_tasks` | Manual tasks |
 | `list_audit_events` | Audit log, `admin` only |
+| `get_lockdown_status` | Whether a lock down is active. Read only |
 | `scan_kit` | Read a kit folder on the machine of `ahem-mcp` |
 | `import_kit` | Import a kit from the server's kits root |
 | `create_publication` | New draft or scheduled publication |

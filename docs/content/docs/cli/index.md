@@ -16,7 +16,7 @@ install -m 0755 ahem ~/.local/bin/ahem
 ahem version --verbose
 ```
 
-The script [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) does the same steps.
+The script [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) does the same steps. With the argument `dev` it installs the rolling `dev` pre-release, built from every push to `main`.
 
 ## Configure
 
@@ -87,10 +87,11 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem metrics csv` | Metrics as CSV (`--out`) |
 | `ahem metrics collect` | Collect metrics of a publication now |
 | `ahem metrics set` | Record metrics by hand |
-| `ahem keys list` | API keys |
+| `ahem keys list` | Your API keys (`--page`, `--size`) |
 | `ahem keys create` | New key (`--name`, `--roles`, `--expires-at`) |
 | `ahem keys revoke` | Revoke a key |
 | `ahem audit` | Security audit events |
+| `ahem lockdown` | Pause publishing and revoke sessions and grants (`--revoke-keys`, `--status`) |
 | `ahem admin hash-password` | Hash an admin password, without a server (`--stdin`, `--min-length`, `--username`) |
 | `ahem skill install` | Install the agent skill (`--target`, `--scope`, `--dir`, `--force`) |
 | `ahem skill show` | Print the skill (`--file`) |
@@ -98,6 +99,22 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem skill uninstall` | Remove it (`--force`) |
 | `ahem mcp config` | Print MCP client configuration (`--client`, `--url`) |
 | `ahem completion` | Shell completion script for bash or zsh |
+
+## Users and roles
+
+A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key, and the CLI does not send one: they use the REST API with the `X-Ahem-Totp` header.
+
+## Lock down
+
+`ahem lockdown` needs an `admin` key, `ahem lockdown --status` any key of the administrator. A lock down pauses publishing and revokes every web session, OAuth grant and token, and pending invitation. API keys are kept unless you pass `--revoke-keys`, which revokes every key except the one making the call and cannot be undone.
+
+```shell
+ahem lockdown --status
+ahem lockdown
+ahem lockdown --revoke-keys
+```
+
+`--status` only reports whether a lock down is active. The CLI cannot lift one: only the web UI can. See [If you think you were compromised](/docs/self-hosting/compromised/).
 
 ## Agent skill
 

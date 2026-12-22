@@ -21,6 +21,9 @@ import org.bouncycastle.crypto.params.Argon2Parameters;
  * Argon2id v1.3 (RFC 9106) hashes in the PHC string format, computed with BouncyCastle's low-level generator
  * (no JCA provider registration, pure Java, native-image friendly). The defaults produce 256-bit hashes with
  * 128-bit salts. This class holds no secret between calls; callers own and wipe the {@code char[]} they pass.
+ * <p>
+ * Own code because Quarkus has no Argon2 support. Requested upstream in
+ * <a href="https://github.com/quarkusio/quarkus/issues/59567">quarkusio/quarkus#59567</a>.
  */
 public final class Argon2idPhc {
 

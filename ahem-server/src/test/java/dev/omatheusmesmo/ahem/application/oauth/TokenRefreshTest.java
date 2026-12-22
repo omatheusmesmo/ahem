@@ -7,9 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import com.github.tomakehurst.wiremock.client.WireMock;
 
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
-import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -56,9 +53,6 @@ class TokenRefreshTest {
 
     @Inject
     CredentialVault vault;
-
-    @Inject
-    OAuthPendingRepository pendingRepository;
 
     private final List<UUID> createdAccounts = new ArrayList<>();
 
@@ -130,18 +124,13 @@ class TokenRefreshTest {
     }
 
     @Test
-    void nonRefreshableExpiringAccountGetsWarningHealthWithoutCallingRefreshAndPrunesExpiredPending() {
+    void nonRefreshableExpiringAccountGetsWarningHealthWithoutCallingRefresh() {
         Instant now = Instant.now();
         UUID accountId = seedAccount(Network.INSTAGRAM, now.plus(Duration.ofDays(3)), null, null);
-
-        String expiredState = "expired-pending-" + UUID.randomUUID();
-        pendingRepository.save(new OAuthPending(expiredState, Network.X, "verifier",
-                URI.create("http://localhost:8080/oauth/callback/x"), now.minusSeconds(900), now.minusSeconds(60)));
 
         refreshService.refreshExpiringTokens();
 
         assertEquals(AccountStatus.ACTIVE, accountRepository.findById(accountId).orElseThrow().status());
-        assertTrue(pendingRepository.consume(expiredState).isEmpty());
 
         ApiKeys.asAdmin()
                 .queryParam("size", 100)

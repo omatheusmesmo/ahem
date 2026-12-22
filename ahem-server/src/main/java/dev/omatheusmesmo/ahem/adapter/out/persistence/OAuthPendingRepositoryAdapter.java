@@ -1,7 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
 import java.net.URI;
-import java.time.Instant;
 import java.util.Optional;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -43,12 +42,6 @@ class OAuthPendingRepositoryAdapter implements OAuthPendingRepository {
         pending.delete(entity);
         pending.flush();
         return Optional.of(result);
-    }
-
-    @Override
-    @Transactional
-    public int deleteExpired(Instant cutoff) {
-        return (int) pending.delete("expiresAt <= ?1", cutoff);
     }
 
     private static OAuthPending toDomain(OAuthPendingEntity entity) {

@@ -1,6 +1,5 @@
 package dev.omatheusmesmo.ahem.application.port;
 
-import java.time.Instant;
 import java.util.Optional;
 
 import dev.omatheusmesmo.ahem.application.oauth.OAuthPending;
@@ -14,6 +13,4 @@ public interface OAuthPendingRepository {
      * state token can only be consumed once.
      */
     Optional<OAuthPending> consume(String state);
-
-    int deleteExpired(Instant cutoff);
 }

@@ -10,6 +10,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -186,13 +187,43 @@ class PublishingGracePeriodTest {
     }
 
     @Test
-    void anApprovalAheadOfTheSlotIsNotDelayed() {
+    void anApprovalAGracePeriodAheadOfTheSlotIsNotDelayedAndNotAlerted() {
+        UUID id = save(scheduled(T0.plus(GRACE)));
+        act(id, "approve?force=true");
+
+        clock.advance(GRACE);
+
+        assertSent(id);
+        assertEquals(0, dueAlerts(id));
+    }
+
+    @Test
+    void aSlotCloserThanTheGracePeriodWaitsForTheWholeWindow() {
         UUID id = save(scheduled(T0.plusSeconds(30)));
         act(id, "approve?force=true");
 
+        assertEquals(1, dueAlerts(id));
         clock.advance(Duration.ofSeconds(30));
-
+        assertFalse(claims.claimDuePublicationsAcrossOwners(clock.instant(), false, WORKER, clock.instant(), 100).contains(id));
+        clock.advance(JUST_INSIDE.minusSeconds(30));
+        assertNotSent();
+        clock.advance(Duration.ofSeconds(1));
         assertSent(id);
+    }
+
+    @Test
+    void aBulkApprovalAlertsOnlyForTheSlotCloserThanTheGracePeriod() {
+        UUID near = save(scheduled(T0.plusSeconds(30)));
+        UUID ahead = save(scheduled(T0.plus(Duration.ofDays(1))));
+
+        ApiKeys.asAdmin()
+                .contentType("application/json")
+                .body(Map.of("ids", List.of(near, ahead), "force", true))
+                .when().post("/api/v1/publications/approve")
+                .then().statusCode(200);
+
+        assertEquals(1, dueAlerts(near));
+        assertEquals(0, dueAlerts(ahead));
     }
 
     @Test
@@ -225,9 +256,9 @@ class PublishingGracePeriodTest {
 
     @Test
     void aClaimedPublicationWhoseWindowRestartedIsNotSent() {
-        UUID id = save(scheduled(T0.plusSeconds(60)).transitionTo(PublicationStatus.APPROVED, T0));
-        claim(id, T0.plusSeconds(60));
-        clock.fix(T0.plusSeconds(60));
+        UUID id = save(scheduled(T0.plus(GRACE)).transitionTo(PublicationStatus.APPROVED, T0));
+        claim(id, T0.plus(GRACE));
+        clock.fix(T0.plus(GRACE));
 
         act(id, "publish-now");
         executor.execute(id, WORKER);
@@ -296,6 +327,16 @@ class PublishingGracePeriodTest {
     private void assertSent(UUID id) {
         dispatcher.dispatchDue(WORKER);
         assertEquals(PublicationStatus.PUBLISHED, status(id));
+    }
+
+    private long dueAlerts(UUID id) {
+        return QuarkusTransaction.requiringNew().call(() -> entityManager
+                .createQuery("""
+                        select count(e) from AuditEventEntity e
+                        where e.action = 'PUBLICATION_APPROVED_DUE' and e.target = :target
+                        """, Long.class)
+                .setParameter("target", id.toString())
+                .getSingleResult());
     }
 
     private Publication scheduled(Instant slot) {

@@ -181,7 +181,7 @@ public class PublicationResource {
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", id.toString(), "SUCCESS",
                 actor.clientAddress());
-        if (detail.publication().approvedWhenDue()) {
+        if (publicationService.approvedImmediately(detail.publication())) {
             audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE", id.toString(), "SUCCESS",
                     actor.clientAddress());
         }

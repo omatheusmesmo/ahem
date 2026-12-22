@@ -60,7 +60,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `USER_ROLE_CHANGED`, `USER_DISABLED`, `USER_ENABLED` | An instance administrator changes a user. |
 | `PASSWORD_CHANGED` | A user changes their password. |
 | `PUBLICATION_PUBLISH_NOW` | Publish now is requested. |
-| `PUBLICATION_APPROVED_DUE` | A publication is approved after its scheduled time, so it goes out once the [cancel window](/docs/self-hosting/#cancel-window) ends. One alert per publication, also in a bulk approval. |
+| `PUBLICATION_APPROVED_DUE` | A publication is approved after its scheduled time, or less than the grace period before it, so it goes out once the [cancel window](/docs/self-hosting/#cancel-window) ends. One alert per publication, also in a bulk approval. |
 | `KIT_IMPORTED` | A content kit is imported (a dry run is not). |
 | `ACCOUNT_CONNECTED` | A social account is connected. The actor is `oauth-callback`: the network redirect does not say who started the connection. |
 | `STEP_UP_NEW_ADDRESS` | A step-up succeeds from an address with no successful sign-in or step-up of that user within the lookback. |

@@ -106,7 +106,7 @@ class PublicationStepTransactions {
             transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.APPROVED,
                     PublicationStatus.PUBLISHING, now));
 
-            if (missedSlot(publication, approvedByAPerson && publication.approvedWhenDue(), now)) {
+            if (missedSlot(publication, approvedByAPerson && publication.approvedImmediately(capsConfig.gracePeriod()), now)) {
                 return prepareNeedsAttention(publication,
                         "Scheduled slot missed maximum lateness (" + schedulerConfig.maxLateness() + ")",
                         now, transitions);

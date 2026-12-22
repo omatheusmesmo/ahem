@@ -125,7 +125,7 @@ class PublicationTest {
     void publishingNowOrApprovingALateSlotOpensTheCancelWindow() {
         Duration grace = Duration.ofMinutes(2);
         Publication scheduled = draft().scheduledFor(SLOT, NOW).transitionTo(SCHEDULED, NOW);
-        Instant early = SLOT.minusSeconds(60);
+        Instant early = SLOT.minus(grace);
         Instant late = SLOT.plusSeconds(60);
 
         Publication ahead = scheduled.transitionTo(APPROVED, early);
@@ -134,6 +134,8 @@ class PublicationTest {
         assertEquals(Optional.of(late.plus(grace)), ahead.publishNow(late).heldUntil(grace));
         assertEquals(Optional.of(late.plus(grace)), scheduled.transitionTo(APPROVED, late).heldUntil(grace));
         assertEquals(Optional.of(SLOT.plus(grace)), scheduled.transitionTo(APPROVED, SLOT).heldUntil(grace));
+        Instant near = SLOT.minusSeconds(1);
+        assertEquals(Optional.of(near.plus(grace)), scheduled.transitionTo(APPROVED, near).heldUntil(grace));
         assertEquals(Optional.empty(), scheduled.transitionTo(APPROVED, late).heldUntil(Duration.ZERO));
         assertEquals(Optional.of(late.plus(grace)), publicationIn(PUBLISHING).failed("boom", NOW).retry(late)
                 .heldUntil(grace));
@@ -148,6 +150,9 @@ class PublicationTest {
         assertFalse(approved.unapprovalWouldSend(true, grace, SLOT));
         assertFalse(approved.unapprovalWouldSend(false, Duration.ZERO, SLOT));
         assertFalse(approved.unapprovalWouldSend(false, grace, SLOT.minusSeconds(1)));
+        Publication near = draft().scheduledFor(SLOT, NOW).transitionTo(SCHEDULED, NOW).transitionTo(APPROVED,
+                SLOT.minusSeconds(60));
+        assertTrue(near.unapprovalWouldSend(false, grace, SLOT.minusSeconds(30)));
     }
 
     @Test

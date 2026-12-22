@@ -13,15 +13,20 @@ alter table manual_task add column owner_user_id uuid references app_user (id);
 alter table metric_snapshot add column owner_user_id uuid references app_user (id);
 
 update series set owner_user_id =
-    (select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1);
+    (select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1)
+where owner_user_id is null;
 update publication set owner_user_id =
-    (select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1);
+    (select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1)
+where owner_user_id is null;
 update media_asset set owner_user_id =
-    (select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1);
+    (select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1)
+where owner_user_id is null;
 update manual_task set owner_user_id =
-    (select p.owner_user_id from publication p where p.id = manual_task.publication_id);
+    (select p.owner_user_id from publication p where p.id = manual_task.publication_id)
+where owner_user_id is null;
 update metric_snapshot set owner_user_id =
-    (select p.owner_user_id from publication p where p.id = metric_snapshot.publication_id);
+    (select p.owner_user_id from publication p where p.id = metric_snapshot.publication_id)
+where owner_user_id is null;
 
 alter table series alter column owner_user_id set not null;
 alter table publication alter column owner_user_id set not null;

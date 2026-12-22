@@ -2,16 +2,22 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
+
+import javax.sql.DataSource;
 
 import jakarta.inject.Inject;
 
@@ -61,6 +67,9 @@ class PublicationWebTest {
     @Inject
     PublicationService publicationService;
 
+    @Inject
+    DataSource dataSource;
+
     @Test
     void listSupportsFilterAndPaging() {
         String slug = "ui-list-" + UUID.randomUUID().toString().substring(0, 8);
@@ -76,6 +85,34 @@ class PublicationWebTest {
                 .statusCode(200)
                 .body(containsString("Publications"))
                 .body(containsString("Seeded headline"));
+    }
+
+    @Test
+    void detailSaysThatTheFileOfPurgedMediaWasRemoved() throws SQLException {
+        String slug = "ui-purged-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.LINKEDIN,
+                "ext-li-" + slug, "@li", "LinkedIn", AccountStatus.ACTIVE, now, now)).id();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "UI purged",
+                ZoneId.of(Series.DEFAULT_TIMEZONE)));
+        Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Headline",
+                LocalDate.now().plusDays(2)));
+        UUID pdfId = uploadPdf();
+        Publication publication = publications.save(linkedInDocument(post.id(), account, pdfId, now));
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection
+                        .prepareStatement("update media_asset set purged_at = now() where id = ?")) {
+            statement.setObject(1, pdfId);
+            statement.executeUpdate();
+        }
+
+        given().cookie(SESSION_COOKIE, login())
+                .queryParam("id", publication.id())
+                .when().get("/ui/publication")
+                .then()
+                .statusCode(200)
+                .body(containsString("File removed after publishing"))
+                .body(not(containsString("Download PDF")));
     }
 
     @Test

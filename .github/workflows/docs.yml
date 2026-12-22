@@ -16,6 +16,7 @@ on:
       - main
     paths:
       - 'docs/**'
+      - 'ahem-cli/src/main/resources/skill/**'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 

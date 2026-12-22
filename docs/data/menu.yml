@@ -42,6 +42,9 @@ items:
     url: /docs/kit-format/
   - title: CLI
     url: /docs/cli/
+    children:
+      - title: Agent skill
+        url: /docs/cli/agent-skill/
   - title: MCP
     url: /docs/mcp/
   - title: Architecture

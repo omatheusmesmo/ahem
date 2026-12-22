@@ -98,7 +98,7 @@ Every user, the administrator included, has three limits. The instance sets the 
 
 A limit only refuses new work. Nothing that is stored, connected or scheduled is removed or held back when you lower it. These variables are not passed by the Compose file: add them to the server's environment there if you change them.
 
-`GET /api/v1/admin/users/usage` and the Users page show counts and bytes per user, never content. `PUT /api/v1/admin/users/{id}/limits` with a fresh `X-Ahem-Totp` sets `mediaBytes`, `accounts` and `publicationsPerDay` for one user. A value you leave out goes back to the default.
+`GET /api/v1/admin/users/usage` and the Users page show counts and bytes per user, never content. On the Users page, open a user to set their limits (media in MiB) or change their role. The **Instance** page shows the settings the server runs with. `PUT /api/v1/admin/users/{id}/limits` with a fresh `X-Ahem-Totp` sets `mediaBytes`, `accounts` and `publicationsPerDay` for one user. A value you leave out goes back to the default.
 
 ## Upgrading
 

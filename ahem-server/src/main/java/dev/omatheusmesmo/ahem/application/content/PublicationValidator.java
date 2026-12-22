@@ -206,7 +206,7 @@ public class PublicationValidator {
         }
     }
 
-    static long mentions(String caption) {
+    public static long mentions(String caption) {
         return INSTAGRAM_MENTION.matcher(caption).results().count();
     }
 

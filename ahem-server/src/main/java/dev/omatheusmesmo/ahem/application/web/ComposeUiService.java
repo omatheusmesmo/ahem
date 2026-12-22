@@ -209,10 +209,19 @@ public class ComposeUiService {
         String anchor = "compose-" + field;
         for (int index = 0; index < selected.size(); index++) {
             if (path.startsWith("targets[" + index + "].")) {
-                anchor = "card-" + selected.get(index);
+                anchor = overridden(path) + "-" + selected.get(index);
             }
         }
         return new ComposePage.Problem(anchor, label(field) + ": " + violation.getMessage() + ".");
+    }
+
+    private static String overridden(String path) {
+        for (String field : List.of("title", "text", "media")) {
+            if (path.contains(".override." + field)) {
+                return field;
+            }
+        }
+        return "card";
     }
 
     private static String label(String field) {
@@ -319,7 +328,8 @@ public class ComposeUiService {
                 mediaList(ownerId, id, card.media(), files, focus),
                 plan == null || !card.selected() ? List.of() : findings(plan, account.id()),
                 plan == null || !card.selected() ? null : preview(ownerId, account.id(), plan, files),
-                invalid(problems, "format-" + id), invalid(problems, "scheduledAt-" + id));
+                invalid(problems, "format-" + id), invalid(problems, "scheduledAt-" + id),
+                invalid(problems, "title-" + id), invalid(problems, "text-" + id));
     }
 
     private static List<ComposePage.Choice> formats(SocialAccount account, ComposeDraft.Card card) {

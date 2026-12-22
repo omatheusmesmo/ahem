@@ -167,6 +167,7 @@ class ComposeWebTest {
 
         String refused = submit(422, form, "drafts");
         assertTrue(refused.contains("Nothing was created"), refused);
+        assertTrue(refused.contains("class=\"ui-alert\" role=\"alert\" tabindex=\"-1\" autofocus"), refused);
         assertTrue(refused.contains("value=\"drafts-valid\""), refused);
         assertTrue(refused.contains("name=\"revision\" value=\"1\""), refused);
 
@@ -195,6 +196,7 @@ class ComposeWebTest {
             String stale = submit(409, form(revision, "Typed by me", x), "save");
             assertTrue(stale.contains("The composition changed since you opened this page"), stale);
             assertTrue(stale.contains("Typed by me"), stale);
+            assertTrue(stale.contains("<a href=\"/ui/compose/" + postId + "\">Open the current version</a>"), stale);
         }
         assertEquals("First", ApiKeys.asAdmin().get("/api/v1/posts/" + postId + "/composition").then().extract()
                 .path("body"));
@@ -206,6 +208,15 @@ class ComposeWebTest {
         form.put("title", "t".repeat(256));
         String longTitle = submit(422, form, "save");
         assertTrue(longTitle.contains("Title: size must be between 0 and 255."), longTitle);
+
+        form.put("title", "");
+        form.put("custom-" + x, "true");
+        form.put("title-" + x, "t".repeat(256));
+        String longOverride = submit(422, form, "save");
+        assertTrue(marked(longOverride, "title-" + x), longOverride);
+        assertFalse(marked(longOverride, "text-" + x), longOverride);
+        form.remove("custom-" + x);
+        form.remove("title-" + x);
 
         form.put("title", "");
         form.put("scheduledAt-" + x, "tomorrow");

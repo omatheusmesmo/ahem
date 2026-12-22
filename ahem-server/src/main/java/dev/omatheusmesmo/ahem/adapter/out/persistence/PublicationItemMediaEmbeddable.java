@@ -21,4 +21,7 @@ public class PublicationItemMediaEmbeddable {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     public MediaRole role;
+
+    @Column(name = "alt_text", length = 1000)
+    public String altText;
 }

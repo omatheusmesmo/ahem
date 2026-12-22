@@ -31,6 +31,8 @@ public final class MediaConstraintPolicy {
                 100 * MB, Set.of("application/pdf"), null, null, null, null, 1));
         map.put(PublicationFormat.LINKEDIN_VIDEO, new MediaConstraints(
                 512 * MB, Set.of("video/mp4", "image/png", "image/jpeg"), null, null, 3_000L, 600_000L, 2));
+        map.put(PublicationFormat.LINKEDIN_POST, new MediaConstraints(
+                5_000_000L, Set.of("image/png", "image/jpeg"), null, null, null, null, 20));
         map.put(PublicationFormat.INSTAGRAM_CAROUSEL, new MediaConstraints(
                 30 * MB, Set.of("image/png", "image/jpeg"), 0.8, 1.91, null, null, 10, 2200, 30));
         map.put(PublicationFormat.INSTAGRAM_REEL, new MediaConstraints(

@@ -106,6 +106,21 @@ class CalendarValidatorTest {
         assertTrue(findings.stream().anyMatch(f -> f.rule() == CalendarRule.MIN_LEAD_TIME));
     }
 
+    @Test
+    void linkedInPostCountsAsAStaticDayInTheFormatMix() {
+        Instant day = Instant.parse("2027-09-01T12:00:00Z");
+        List<CalendarFinding> findings = CalendarValidator.validate(
+                List.of(scheduled(UUID.randomUUID(), PublicationFormat.LINKEDIN_POST, day),
+                        scheduled(UUID.randomUUID(), PublicationFormat.INSTAGRAM_REEL, day.plusSeconds(3600))),
+                ZoneId.of("UTC"),
+                LocalDate.of(2027, 9, 1),
+                LocalDate.of(2027, 9, 1),
+                defaultPolicy(),
+                Instant.parse("2027-08-01T00:00:00Z"));
+
+        assertTrue(findings.stream().anyMatch(f -> f.rule() == CalendarRule.FORMAT_MIX));
+    }
+
     private static CalendarScheduledPublication scheduled(UUID id, PublicationFormat format, Instant at) {
         return new CalendarScheduledPublication(id, UUID.randomUUID(), format, PublicationStatus.SCHEDULED, at);
     }

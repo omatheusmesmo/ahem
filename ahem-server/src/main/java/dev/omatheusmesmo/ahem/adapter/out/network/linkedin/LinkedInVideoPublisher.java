@@ -2,7 +2,6 @@ package dev.omatheusmesmo.ahem.adapter.out.network.linkedin;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -213,7 +212,7 @@ public class LinkedInVideoPublisher implements PublisherPort {
                 instruction.lastByte());
         long length = instruction.lastByte() - instruction.firstByte() + 1;
         String contentRange = "bytes " + instruction.firstByte() + "-" + instruction.lastByte() + "/" + asset.sizeBytes();
-        String uploadUrl = resolveUploadUrl(instruction.uploadUrl());
+        String uploadUrl = LinkedInUploadUrls.resolve(instruction.uploadUrl(), linkedInApiBaseUrl);
         try {
             RestResponse<Void> uploaded = uploadClient.uploadVideoPart(uploadUrl, length, contentRange,
                     partFile.toFile());
@@ -383,19 +382,6 @@ public class LinkedInVideoPublisher implements PublisherPort {
             trimmed = trimmed.substring(0, trimmed.length() - "--gzip".length());
         }
         return trimmed;
-    }
-
-    private String resolveUploadUrl(String uploadUrl) {
-        URI remote = URI.create(uploadUrl);
-        if (!"api.linkedin.com".equalsIgnoreCase(remote.getHost())) {
-            return uploadUrl;
-        }
-        URI base = URI.create(linkedInApiBaseUrl);
-        String path = remote.getRawPath() == null ? "" : remote.getRawPath();
-        if (remote.getRawQuery() != null) {
-            path = path + "?" + remote.getRawQuery();
-        }
-        return base.resolve(path).toString();
     }
 
     private static PublicationItem soleItem(Publication publication) {

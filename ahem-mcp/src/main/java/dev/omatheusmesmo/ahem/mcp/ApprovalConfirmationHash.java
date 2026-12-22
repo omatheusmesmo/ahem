@@ -53,6 +53,7 @@ final class ApprovalConfirmationHash {
                 feed(digest, "media.position", Integer.toString(ref.position()));
                 feed(digest, "media.assetId", ref.mediaAssetId().toString());
                 feed(digest, "media.role", safe(ref.role()));
+                feed(digest, "media.altText", safe(ref.altText()));
             }
         }
         return HEX.formatHex(digest.digest());

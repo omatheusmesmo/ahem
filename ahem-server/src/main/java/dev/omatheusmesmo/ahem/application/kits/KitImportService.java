@@ -320,7 +320,7 @@ public class KitImportService {
                         && ref.fileName().toLowerCase(Locale.ROOT).startsWith("thumbnail.")
                                 ? MediaRole.THUMBNAIL
                                 : MediaRole.PRIMARY;
-                mediaRefs.add(new PublicationItemMedia(mediaId, mediaPosition++, role));
+                mediaRefs.add(new PublicationItemMedia(mediaId, mediaPosition++, role, ref.altText()));
             }
             items.add(new PublicationItem(
                     UUID.randomUUID(),

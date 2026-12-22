@@ -248,7 +248,8 @@ public class PublicationResource {
                         item.title(),
                         item.text(),
                         item.media().stream()
-                                .map(m -> new PublicationMediaResponse(m.mediaAssetId(), m.position(), m.role().name()))
+                                .map(m -> new PublicationMediaResponse(m.mediaAssetId(), m.position(), m.role().name(),
+                                        m.altText()))
                                 .toList(),
                         item.altText()))
                 .toList();
@@ -301,7 +302,7 @@ public class PublicationResource {
 
     private static PublicationItemMedia toDomainMedia(PublicationMediaRequest req) {
         MediaRole role = parseEnum(MediaRole.class, req.role(), "media role");
-        return new PublicationItemMedia(req.mediaAssetId(), req.position(), role);
+        return new PublicationItemMedia(req.mediaAssetId(), req.position(), role, req.altText());
     }
 
     private static <E extends Enum<E>> E parseEnum(Class<E> enumType, String raw, String field) {

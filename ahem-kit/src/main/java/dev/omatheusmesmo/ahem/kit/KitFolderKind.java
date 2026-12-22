@@ -6,6 +6,7 @@ import java.util.Optional;
 enum KitFolderKind {
     LINKEDIN_CAROUSEL("linkedin-carousel", KitPublicationFormat.LINKEDIN_DOCUMENT),
     LINKEDIN_VIDEO("linkedin-video", KitPublicationFormat.LINKEDIN_VIDEO),
+    LINKEDIN_POST("linkedin-post", KitPublicationFormat.LINKEDIN_POST),
     INSTAGRAM_CAROUSEL("instagram-carousel", KitPublicationFormat.INSTAGRAM_CAROUSEL),
     INSTAGRAM_REEL("instagram-reel", KitPublicationFormat.INSTAGRAM_REEL),
     INSTAGRAM_IMAGE("instagram-image", KitPublicationFormat.INSTAGRAM_IMAGE),

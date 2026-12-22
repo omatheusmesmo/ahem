@@ -22,7 +22,8 @@
   <div class="media-preview">
     <p class="ui-muted">{m.role} · {m.contentType}</p>
     {#if m.image}
-    <img src="{m.contentUrl}" alt="{item.altText ?: ''}" class="media-image">
+    <img src="{m.contentUrl}" alt="{m.editAltText ?: ''}" class="media-image">
+    {#if m.altText}<p class="ui-muted">Alt text: {m.altText}</p>{/if}
     {#else if m.video}
     <video controls preload="metadata" src="{m.contentUrl}" class="media-video"></video>
     {#if m.durationMs != null}<p class="ui-muted">Duration: {m.durationMs} ms</p>{/if}

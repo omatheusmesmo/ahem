@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Instant;
@@ -200,6 +201,71 @@ class PublicationWebTest {
                 .then()
                 .statusCode(200)
                 .body(containsString("Confirm approve"));
+    }
+
+    @Test
+    void linkedInPostShowsAndEditsTheAltTextOfEachImage() {
+        String slug = "ui-li-post-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.LINKEDIN, "ext-" + slug,
+                "@li", "LinkedIn", AccountStatus.ACTIVE, now, now)).id();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), slug, "UI post",
+                ZoneId.of(Series.DEFAULT_TIMEZONE)));
+        Post post = posts.save(new Post(UUID.randomUUID(), series.id(), 1, "p1", "Image post",
+                LocalDate.now().plusDays(2)));
+        PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, null, "Commentary", List.of(
+                new PublicationItemMedia(uploadPng(), 0, MediaRole.PRIMARY, "First image"),
+                new PublicationItemMedia(uploadPng(), 1, MediaRole.PRIMARY)));
+        Publication publication = publications.save(Publication
+                .draft(UUID.randomUUID(), post.id(), account, PublicationFormat.LINKEDIN_POST, false, List.of(item), now)
+                .scheduledFor(now.plusSeconds(7200), now)
+                .transitionTo(PublicationStatus.SCHEDULED, now));
+        String session = login();
+
+        String edit = given().cookie(SESSION_COOKIE, session)
+                .queryParam("id", publication.id())
+                .when().get("/ui/publication/edit")
+                .then()
+                .statusCode(200)
+                .body(containsString("name=\"altText-0-0\""))
+                .body(containsString("name=\"altText-0-1\""))
+                .body(containsString("First image"))
+                .extract().asString();
+        assertFalse(edit.contains("name=\"altText-0\""));
+
+        given().redirects().follow(false)
+                .cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session,
+                        "/ui/publication/edit?id=" + publication.id()))
+                .formParam("id", publication.id().toString())
+                .formParam("version", publications.findById(publication.id()).orElseThrow().version())
+                .formParam("text-0", "New commentary\r\nSecond line")
+                .formParam("altText-0-0", "First image")
+                .formParam("altText-0-1", "Second image")
+                .when().post("/ui/publication/edit")
+                .then().statusCode(303);
+
+        PublicationItem saved = publications.findById(publication.id()).orElseThrow().items().getFirst();
+        assertEquals("New commentary\nSecond line", saved.text());
+        assertEquals(List.of("First image", "Second image"),
+                saved.media().stream().map(PublicationItemMedia::altText).toList());
+        given().cookie(SESSION_COOKIE, session)
+                .queryParam("id", publication.id())
+                .when().get("/ui/publication")
+                .then()
+                .statusCode(200)
+                .body(containsString("LINKEDIN_POST"))
+                .body(containsString("Alt text: Second image"));
+    }
+
+    private UUID uploadPng() {
+        byte[] png = MediaFixtures.png(32, 32, UUID.randomUUID().toString().getBytes());
+        return UUID.fromString(ApiKeys.asAdmin()
+                .multiPart("file", "image.png", png, "image/png")
+                .when().post("/api/v1/media")
+                .then()
+                .statusCode(201)
+                .extract().path("id"));
     }
 
     private static Publication scheduledX(UUID postId, UUID accountId, String text, Instant now) {

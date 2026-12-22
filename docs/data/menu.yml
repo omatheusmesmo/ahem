@@ -43,6 +43,8 @@ items:
     children:
       - title: Profiles and whoami
         url: /docs/cli/profiles/
+      - title: Users and your network apps
+        url: /docs/cli/administration/
   - title: MCP
     url: /docs/mcp/
   - title: Architecture

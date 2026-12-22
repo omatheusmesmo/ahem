@@ -249,13 +249,17 @@ Every batch that removes something writes a `RETENTION_PURGE` audit event, in th
 
 When registration is refused with `temporarily_unavailable` and the description names `ahem.retention.max-unused-clients`, something registers clients without completing the authorization. Wait for the cleanup, raise the limit, or set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false`.
 
+### Audit log lines and security alerts
+
+[Security alerts and audit log](/docs/self-hosting/security-alerts/) describes the log line, the alerts and the `AHEM_NOTIFY_*` variables.
+
 ### Login lockout
 
 Password failures of a user with TOTP are throttled per username and client address. After `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` failures from one address, that address is refused for that username for `AHEM_SECURITY_LOCKOUT_DURATION`. The correct password from another address still reaches the second factor, so an anonymous client cannot hold the owner's login closed. Second-factor failures (the login code and web step-up) and password failures of a user without TOTP lock the account for `AHEM_SECURITY_LOCKOUT_DURATION`. REST step-up failures (`X-Ahem-Totp`) are counted per API key or OAuth grant and refuse only that credential, so a locked web login never blocks an API key. Responses never reveal whether a username exists or is throttled, and every failed sign-in pauses for the same `AHEM_SECURITY_LOCKOUT_BASE_DELAY`.
 
 The client address is the connection peer. When a trusted reverse proxy or tunnel is configured for proxy forwarding, it is the address that proxy appends to `X-Forwarded-For`, never a value the client supplied. Read [Public access](/docs/self-hosting/public-access/) before you enable forwarding. Throttle state is kept in memory, is bounded, and resets when the server restarts.
 
-**Trade-offs.** The per-address throttle does not bound guessing spread over many addresses, such as a botnet or a range of IPv6 addresses. Ahem deliberately has no per-username ceiling: an anonymous client could trip it from anywhere, and that is the lockout denial of service this section removes. The planned defences are a password policy with a 20-character minimum (issue #110) and alerts on repeated failures (issue #106). Until they land, use a long, unique password and enrol the second factor.
+**Trade-offs.** The per-address throttle does not bound guessing spread over many addresses, such as a botnet or a range of IPv6 addresses. Ahem deliberately has no per-username ceiling: an anonymous client could trip it from anywhere, and that is the lockout denial of service this section removes. The defences against it are the 20-character minimum for new passwords and the [alert on repeated failures](/docs/self-hosting/security-alerts/). Use a long, unique password and enrol the second factor.
 
 **Accounts without TOTP.** An account that has not enrolled TOTP, or runs with `AHEM_SECURITY_TOTP_REQUIRED=false`, has only its password. Anonymous password failures can lock it again and again for `AHEM_SECURITY_LOCKOUT_DURATION`, and the owner cannot avoid that lock until the second factor is enrolled. Enrol TOTP before the server is reachable from outside your LAN.
 

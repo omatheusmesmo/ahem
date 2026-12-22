@@ -1,0 +1,128 @@
+---
+title: Security alerts and audit log
+description: The audit log lines, the security alerts sent to the notify webhook, a CrowdSec example and how to reach a chat or push service.
+---
+
+The audit log is kept in the database and read through `/ui/audit`, `GET /api/v1/admin/audit`, `ahem audit` and MCP. Two things keep it useful when the database cannot be trusted: a copy of every event in the server log, and alerts sent out as things happen.
+
+## Audit log lines
+
+Every audit event is written as one log line in the category `ahem.audit`, with the message `audit event` and the values in the `mdc` object of the production JSON format. A line looks like this (shown wrapped, with the other standard fields left out):
+
+```json
+{"timestamp":"2026-12-21T14:03:11.482Z","loggerName":"ahem.audit","level":"INFO","message":"audit event",
+ "mdc":{"eventId":"0b9d2c4e-5f7a-4c1b-9a57-2f7d6d1f3a10","actor":"admin","actorType":"web",
+        "action":"LOGIN_LOCKED","target":"totp","outcome":"FAILURE","clientAddress":"203.0.113.9"}}
+```
+
+The order of the fields is not fixed: read the line with a JSON parser. An absent target or address is an empty string. Control characters in a value are replaced with `?`, and the JSON encoding escapes quotes, so a value cannot start a new line or add a field.
+
+The line is written when the event is recorded, before the database commit, so it exists even when the commit fails.
+
+No token, password, recovery code or TOTP value is written. When a sign-in uses a name that matches no account, `actor` and `actorType` are `unverified`, because the text can be a password typed into the wrong field. The audit log in the database still keeps what was typed.
+
+`clientAddress` is the address Ahem sees. Behind a proxy or a tunnel it is the address of the proxy unless proxy forwarding is configured: read [Public access](/docs/self-hosting/public-access/) before you act on it.
+
+## Security alerts
+
+Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publication notifications. Each alert is a `POST` with `X-Ahem-Event: security.alert` and, when `AHEM_NOTIFY_WEBHOOK_SECRET` is set, `X-Ahem-Signature-256: sha256=<hex>`, the HMAC-SHA256 of the body.
+
+```json
+{"event":"security.alert","alert":"API_KEY_CREATED",
+ "text":"Ahem security alert: API_KEY_CREATED from 203.0.113.9",
+ "eventId":"0b9d2c4e-5f7a-4c1b-9a57-2f7d6d1f3a10","action":"API_KEY_CREATED","actor":"admin","actorType":"web",
+ "target":"6c1f0e0a-8a0f-4a55-9d0e-3f1f2b6b9f11","outcome":"SUCCESS","clientAddress":"203.0.113.9",
+ "occurredAt":"2026-12-21T14:03:11.482Z","droppedAlerts":0}
+```
+
+`text` holds the alert name and the address only, so that nothing typed by a visitor is rendered by a chat service. Treat `actor` and `target` as untrusted text.
+
+| Alert | Sent when |
+| --- | --- |
+| `LOGIN_LOCKED` | An account is locked or a throttled sign-in is refused. Once per account and window. |
+| `REPEATED_LOGIN_FAILURES` | Failed sign-ins reach the threshold within the window, counted over all accounts and addresses. Once per window. |
+| `LOGIN_NEW_ADDRESS` | A sign-in succeeds from an address with no successful sign-in of that user within the lookback. |
+| `TOTP_ENROLLED`, `TOTP_REPLACED` | A second factor is enrolled or replaced. |
+| `RECOVERY_CODE_USED` | A recovery code signs in or passes a step-up. |
+| `API_KEY_CREATED`, `API_KEY_REVOKED` | An API key is created or revoked. |
+| `OAUTH_APPROVER_GRANTED` | The consent page grants `approver` to an OAuth client. |
+| `ACCOUNT_DISCONNECTED` | A social account is disconnected. |
+| `VAULT_ROTATED`, `VAULT_MIGRATED` | The vault is rotated or migrated. |
+| `SIGN_OUT_EVERYWHERE` | Every web session of a user is ended. |
+
+`AHEM_NOTIFY_ALERTS_ACTIONS` replaces the whole list. Besides the names above it takes any audit action, such as `PUBLICATION_APPROVED`. A name Ahem does not know is reported with a warning at startup.
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `AHEM_NOTIFY_WEBHOOK_URL` | empty | No URL, no notifications and no alerts. |
+| `AHEM_NOTIFY_WEBHOOK_SECRET` | empty | Signs every request. |
+| `AHEM_NOTIFY_WEBHOOK_TIMEOUT` | `PT5S` | How long one request may wait for an answer. |
+| `AHEM_NOTIFY_ALERTS_ENABLED` | `true` | `false` keeps the publication notifications and sends no alerts. |
+| `AHEM_NOTIFY_ALERTS_ACTIONS` | the names above | Upper case names separated by commas. |
+| `AHEM_NOTIFY_ALERTS_QUEUE_CAPACITY` | `100` | Alerts waiting for delivery, from 1 to 10000. |
+| `AHEM_NOTIFY_ALERTS_FAILED_SIGN_IN_THRESHOLD` | `5` | Failed sign-ins that raise `REPEATED_LOGIN_FAILURES`. |
+| `AHEM_NOTIFY_ALERTS_FAILED_SIGN_IN_WINDOW` | `PT15M` | Window of that count and of the one alert per locked account. |
+| `AHEM_NOTIFY_ALERTS_NEW_ADDRESS_LOOKBACK` | `P30D` | How far back a sign-in makes an address known. |
+
+Delivery never delays or fails the request that caused the event. It is attempted once. When the queue is full the alert is dropped, a warning is logged and `droppedAlerts` of later alerts counts it since the start of the server. Alerts still queued when the server stops are lost, and the counters reset on restart. The audit log and the log lines keep every event regardless.
+
+## Send the webhook to a chat or push service
+
+These follow the documentation of each service. They were not tried against the live services.
+
+- **Slack and compatible services.** A [Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks) needs a JSON body with `text`, which both the alerts and the publication notifications have: use its URL as `AHEM_NOTIFY_WEBHOOK_URL`. Slack does not document what it does with the other fields.
+- **Discord.** Add `/slack` to the Discord webhook URL to use its [Slack-compatible endpoint](https://docs.discord.com/developers/resources/webhook).
+- **ntfy.** [Message templating](https://docs.ntfy.sh/publish/) can take `text` from the JSON body. The braces of the template must be percent-encoded in the URL: `https://ntfy.sh/<topic>?tpl=yes&m=%7B%7B.text%7D%7D`.
+- **Anything else.** Point the webhook at a small relay of your own that checks the signature and forwards what you want.
+
+The URL of a chat webhook is itself a credential. Keep it in `deploy/.env`, which is never committed. Chat services do not check `X-Ahem-Signature-256`.
+
+## Ban addresses with CrowdSec
+
+This example bans an address after repeated failed sign-ins. It follows the CrowdSec documentation of the [parser format](https://docs.crowdsec.net/docs/next/log_processor/parsers/format), the [scenario format](https://docs.crowdsec.net/docs/next/log_processor/scenarios/format), the [JSON helpers](https://docs.crowdsec.net/docs/next/expr/json_helpers) and the [Docker data source](https://docs.crowdsec.net/docs/next/log_processor/data_sources/docker). It was not run against a CrowdSec installation: test it with `cscli explain` on your own log lines before you rely on it. It assumes the usual `s00-raw` parsers are installed.
+
+Acquisition, for example `/etc/crowdsec/acquis.d/ahem.yaml`:
+
+```yaml
+source: docker
+container_name_regexp:
+  - ^ahem-ahem-
+labels:
+  type: ahem
+```
+
+Parser, `/etc/crowdsec/parsers/s01-parse/ahem-audit.yaml`:
+
+```yaml
+name: local/ahem-audit
+description: "Parse Ahem audit log lines"
+filter: "evt.Line.Labels.type == 'ahem' && JsonExtract(evt.Line.Raw, 'loggerName') == 'ahem.audit'"
+onsuccess: next_stage
+statics:
+  - meta: log_type
+    value: ahem_audit
+  - meta: ahem_action
+    expression: JsonExtract(evt.Line.Raw, "mdc.action")
+  - meta: source_ip
+    expression: JsonExtract(evt.Line.Raw, "mdc.clientAddress")
+  - target: evt.StrTime
+    expression: JsonExtract(evt.Line.Raw, "timestamp")
+```
+
+Scenario, `/etc/crowdsec/scenarios/ahem-bruteforce.yaml`:
+
+```yaml
+type: leaky
+name: local/ahem-bruteforce
+description: "Repeated failed Ahem sign-ins from one address"
+filter: "evt.Meta.log_type == 'ahem_audit' && evt.Meta.ahem_action in ['LOGIN_FAILED', 'LOGIN_TOTP_FAILED', 'LOGIN_LOCKED', 'STEP_UP_FAILED', 'RATE_LIMITED'] && evt.Meta.source_ip not in ['', 'unknown']"
+groupby: evt.Meta.source_ip
+capacity: 5
+leakspeed: "1m"
+blackhole: 5m
+labels:
+  service: ahem
+  remediation: true
+```
+
+A ban is only useful when `clientAddress` is the visitor. Without proxy forwarding it is your proxy, and banning it locks everyone out. A firewall ban on the host also does not stop traffic that arrives through a tunnel: there the ban has to be enforced by the tunnel provider.

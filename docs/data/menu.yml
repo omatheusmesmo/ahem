@@ -7,6 +7,8 @@ items:
   - title: Self-hosting
     url: /docs/self-hosting/
     children:
+      - title: Users and invitations
+        url: /docs/self-hosting/users/
       - title: Public access
         url: /docs/self-hosting/public-access/
       - title: Network isolation

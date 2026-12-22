@@ -3,9 +3,9 @@ package dev.omatheusmesmo.ahem.adapter.in.security;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
+import dev.omatheusmesmo.ahem.application.security.AuthenticatedKey;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthTokenSecret;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
-import dev.omatheusmesmo.ahem.domain.Role;
 import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.identity.AuthenticationRequestContext;
 import io.quarkus.security.identity.IdentityProvider;
@@ -49,11 +49,12 @@ public class ApiKeyIdentityProvider implements IdentityProvider<TokenAuthenticat
                 .orElseThrow(() -> new AuthenticationFailedException("Unknown or revoked API key")));
     }
 
-    private static SecurityIdentity identityOf(ApiKey apiKey) {
+    private static SecurityIdentity identityOf(AuthenticatedKey authenticated) {
+        ApiKey apiKey = authenticated.key();
         QuarkusSecurityIdentity.Builder identity = QuarkusSecurityIdentity.builder()
                 .setPrincipal(new QuarkusPrincipal("api-key:" + apiKey.name()))
                 .addAttribute(API_KEY_ID, apiKey.id());
-        apiKey.grantedRoles().stream().map(Role::roleName).forEach(identity::addRole);
+        Identities.apply(identity, authenticated.owner(), apiKey.grantedRoles());
         return identity.build();
     }
 }

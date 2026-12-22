@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -39,8 +40,26 @@ class AppUserTest {
         assertNotEquals(first, user(null));
     }
 
+    @Test
+    void theEffectiveRolesAreTheIntersectionOfTheCredentialAndTheCeiling() {
+        AppUser editor = user(null).withAccount(UserAccount.invited(null, "e@example.org", Role.EDITOR), NOW);
+
+        assertEquals(EnumSet.of(Role.READER, Role.EDITOR), editor.effectiveRoles(Role.ADMIN.implied()));
+        assertEquals(EnumSet.of(Role.READER), editor.effectiveRoles(Role.READER.implied()));
+        assertFalse(editor.administersInstance(Role.ADMIN.implied()));
+    }
+
+    @Test
+    void onlyAnAdminCredentialOfAnActiveAdministratorAdministersTheInstance() {
+        AppUser admin = user(null);
+
+        assertTrue(admin.administersInstance(Role.ADMIN.implied()));
+        assertFalse(admin.administersInstance(Role.APPROVER.implied()));
+        assertFalse(admin.disabled(NOW).administersInstance(Role.ADMIN.implied()));
+    }
+
     private static AppUser user(byte[] totpSecretEnc) {
         return new AppUser(ID, "matheus", PASSWORD_HASH, "config", totpSecretEnc, new byte[] { 1, 2, 3 }, 1, true, 42L,
-                3, 0, null, NOW, NOW);
+                3, 0, null, NOW, NOW, UserAccount.bootstrapAdministrator(null));
     }
 }

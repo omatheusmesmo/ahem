@@ -35,10 +35,14 @@ public class WebSessionCodec {
     public static final String REDIRECT_COOKIE = "ahem-redirect";
     public static final String PENDING_ENROLMENT_COOKIE = "ahem-totp-enrolment";
     public static final String PENDING_ENROLMENT_PATH = "/ui/security";
+    public static final String INVITATION_COOKIE = "ahem-invitation";
+    public static final String INVITATION_PATH = "/ui/invitation";
     private static final String KEY_PROPERTY = "quarkus.http.auth.session.encryption-key";
     private static final byte[] SESSION_AAD = "ahem-web-session-v1".getBytes(StandardCharsets.UTF_8);
     private static final byte[] CHALLENGE_AAD = "ahem-totp-challenge-v1".getBytes(StandardCharsets.UTF_8);
     private static final byte[] ENROLMENT_AAD = "ahem-totp-enrolment-v1".getBytes(StandardCharsets.UTF_8);
+
+    private static final byte[] INVITATION_AAD = "ahem-invitation-v1".getBytes(StandardCharsets.UTF_8);
 
     private final SecretKey key;
     private final SecureRandom random;
@@ -132,6 +136,45 @@ public class WebSessionCodec {
                 return Optional.empty();
             }
         });
+    }
+
+    public String encodePendingAccount(PendingAccount pending) {
+        String payload = encodeField(pending.tokenHash())
+                + "|" + pending.expiresAt().toEpochMilli()
+                + "|" + encodeField(pending.username())
+                + "|" + encodeField(pending.displayName() == null ? "" : pending.displayName())
+                + "|" + encodeField(pending.passwordHash())
+                + "|" + Base64.getUrlEncoder().withoutPadding().encodeToString(pending.totpSecret());
+        return seal(payload, INVITATION_AAD);
+    }
+
+    public Optional<PendingAccount> decodePendingAccount(String cookieValue) {
+        return unseal(cookieValue, INVITATION_AAD).flatMap(payload -> {
+            String[] parts = payload.split("\\|", -1);
+            if (parts.length != 6) {
+                return Optional.empty();
+            }
+            try {
+                String displayName = decodeField(parts[3]);
+                return Optional.of(new PendingAccount(decodeField(parts[0]),
+                        Instant.ofEpochMilli(Long.parseLong(parts[1])), decodeField(parts[2]),
+                        displayName.isEmpty() ? null : displayName, decodeField(parts[4]),
+                        Base64.getUrlDecoder().decode(parts[5])));
+            } catch (RuntimeException invalid) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    public NewCookie pendingAccountCookie(String value, boolean secure, int maxAgeSeconds) {
+        return new NewCookie.Builder(INVITATION_COOKIE)
+                .value(value)
+                .path(INVITATION_PATH)
+                .httpOnly(true)
+                .secure(secure)
+                .sameSite(NewCookie.SameSite.STRICT)
+                .maxAge(maxAgeSeconds)
+                .build();
     }
 
     public NewCookie pendingEnrolmentCookie(String value, boolean secure, int maxAgeSeconds) {
@@ -254,6 +297,36 @@ public class WebSessionCodec {
             return new SecretKeySpec(hash, "AES");
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
+    }
+
+    /**
+     * What an invited person chose, waiting for the first code of the new authenticator. It is bound to the hash
+     * of the invitation token, so it serves only that invitation.
+     */
+    public record PendingAccount(String tokenHash, Instant expiresAt, String username, String displayName,
+            String passwordHash, byte[] totpSecret) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof PendingAccount that
+                    && Objects.equals(tokenHash, that.tokenHash)
+                    && Objects.equals(expiresAt, that.expiresAt)
+                    && Objects.equals(username, that.username)
+                    && Objects.equals(displayName, that.displayName)
+                    && Objects.equals(passwordHash, that.passwordHash)
+                    && MessageDigest.isEqual(totpSecret, that.totpSecret);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(tokenHash, expiresAt, username, displayName, passwordHash,
+                    Arrays.hashCode(totpSecret));
+        }
+
+        @Override
+        public String toString() {
+            return "PendingAccount[username=" + username + ", expiresAt=" + expiresAt + ", secrets=***]";
         }
     }
 

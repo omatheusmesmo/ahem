@@ -3,9 +3,9 @@ package dev.omatheusmesmo.ahem.adapter.in.security;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
+import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.AuthenticatedGrant;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthTokenSecret;
 import dev.omatheusmesmo.ahem.domain.OAuthGrant;
-import dev.omatheusmesmo.ahem.domain.Role;
 import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.identity.AuthenticationRequestContext;
 import io.quarkus.security.identity.IdentityProvider;
@@ -46,11 +46,12 @@ public class OAuthTokenIdentityProvider implements IdentityProvider<TokenAuthent
                 .orElseThrow(() -> new AuthenticationFailedException("Invalid, expired or revoked OAuth token")));
     }
 
-    private static SecurityIdentity identityOf(OAuthGrant grant) {
+    private static SecurityIdentity identityOf(AuthenticatedGrant authenticated) {
+        OAuthGrant grant = authenticated.grant();
         QuarkusSecurityIdentity.Builder identity = QuarkusSecurityIdentity.builder()
                 .setPrincipal(new QuarkusPrincipal("oauth:" + grant.clientName()))
                 .addAttribute(OAUTH_GRANT_ID, grant.id());
-        grant.grantedRoles().stream().map(Role::roleName).forEach(identity::addRole);
+        Identities.apply(identity, authenticated.owner(), grant.grantedRoles());
         return identity.build();
     }
 }

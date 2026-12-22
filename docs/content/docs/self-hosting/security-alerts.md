@@ -31,11 +31,13 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
 {"event":"security.alert","alert":"API_KEY_CREATED",
  "text":"Ahem security alert: API_KEY_CREATED from 203.0.113.9",
  "eventId":"0b9d2c4e-5f7a-4c1b-9a57-2f7d6d1f3a10","action":"API_KEY_CREATED","actor":"admin","actorType":"web",
- "target":"6c1f0e0a-8a0f-4a55-9d0e-3f1f2b6b9f11","outcome":"SUCCESS","clientAddress":"203.0.113.9",
+ "actorUser":null,"target":"6c1f0e0a-8a0f-4a55-9d0e-3f1f2b6b9f11","outcome":"SUCCESS","clientAddress":"203.0.113.9",
  "occurredAt":"2026-12-21T14:03:11.482Z","droppedAlerts":0}
 ```
 
 `text` holds the alert name and the address only, so that nothing typed by a visitor is rendered by a chat service. Treat `actor` and `target` as untrusted text.
+
+When an API key or an OAuth grant acted, `actor` is the name of the key or of the OAuth client, which its owner chose and which can copy somebody else's. `actorUser` then holds the user name of the owner; it is `null` otherwise. The audit page shows the same name next to the actor.
 
 | Alert | Sent when |
 | --- | --- |
@@ -50,6 +52,9 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
 | `VAULT_ROTATED`, `VAULT_MIGRATED` | The vault is rotated or migrated. |
 | `SIGN_OUT_EVERYWHERE` | Every web session of a user is ended. |
 | `LOCKDOWN_ENTERED`, `LOCKDOWN_LIFTED` | A [lock down](/docs/self-hosting/compromised/) starts or is lifted. |
+| `INVITATION_CREATED`, `INVITATION_ACCEPTED` | A [user](/docs/self-hosting/users/) is invited or accepts an invitation. |
+| `USER_ROLE_CHANGED`, `USER_DISABLED`, `USER_ENABLED` | An instance administrator changes a user. |
+| `PASSWORD_CHANGED` | A user changes their password. |
 
 `AHEM_NOTIFY_ALERTS_ACTIONS` replaces the whole list. Besides the names above it takes any audit action, such as `PUBLICATION_APPROVED`. A name Ahem does not know is reported with a warning at startup.
 

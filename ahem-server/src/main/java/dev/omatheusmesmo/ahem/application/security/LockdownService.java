@@ -10,6 +10,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.ApiKeyRepository;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
+import dev.omatheusmesmo.ahem.application.port.InvitationRepository;
 import dev.omatheusmesmo.ahem.application.port.LockdownRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthAuthorizationCodeRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
@@ -40,12 +41,13 @@ public class LockdownService {
     private final OAuthAuthorizationCodeRepository codes;
     private final ApiKeyRepository apiKeys;
     private final PublicationRepository publications;
+    private final InvitationRepository invitations;
     private final AuditService audit;
     private final Clock clock;
 
     public LockdownService(LockdownRepository lockdowns, AppUserRepository users, OAuthGrantRepository grants,
             OAuthTokenRepository tokens, OAuthAuthorizationCodeRepository codes, ApiKeyRepository apiKeys,
-            PublicationRepository publications, AuditService audit, Clock clock) {
+            PublicationRepository publications, InvitationRepository invitations, AuditService audit, Clock clock) {
         this.lockdowns = lockdowns;
         this.users = users;
         this.grants = grants;
@@ -53,6 +55,7 @@ public class LockdownService {
         this.codes = codes;
         this.apiKeys = apiKeys;
         this.publications = publications;
+        this.invitations = invitations;
         this.audit = audit;
         this.clock = clock;
     }
@@ -84,8 +87,8 @@ public class LockdownService {
     }
 
     /**
-     * Pauses publishing and revokes every web session and every OAuth grant, token and pending code. Calling it
-     * during a lock down revokes again.
+     * Pauses publishing and revokes every web session, every OAuth grant, token and pending code and every pending
+     * invitation. Calling it during a lock down revokes again.
      *
      * @param revokeApiKeys revoke the API keys too, which cannot be undone
      * @param callingKeyId the API key making the request, which survives, or {@code null}
@@ -101,6 +104,7 @@ public class LockdownService {
         grants.revokeAll(now, REVOCATION_REASON);
         tokens.revokeAll(now);
         codes.consumeAll(now);
+        invitations.revokeAllPending(now);
         int keysRevoked = revokeApiKeys ? apiKeys.revokeAllExcept(callingKeyId, now) : 0;
         audit.recordInCurrentTransaction(actor, actorType, ENTERED,
                 TARGET + (revokeApiKeys ? " (API keys revoked: " + keysRevoked + ")" : " (API keys kept)"),
@@ -120,7 +124,7 @@ public class LockdownService {
     public int lift(UUID userId, int sessionVersion, String actor, String clientAddress) {
         Lockdown current = lockdowns.readForUpdate();
         boolean sessionRevoked = users.findById(userId)
-                .map(user -> user.sessionVersion() != sessionVersion)
+                .map(user -> user.sessionVersion() != sessionVersion || !user.isActive())
                 .orElse(true);
         if (sessionRevoked) {
             throw new StepUpRequiredException("Sign in again to lift the lock down");

@@ -15,6 +15,7 @@ import java.util.UUID;
  */
 public record ApiKey(
         UUID id,
+        UUID ownerUserId,
         String name,
         String keyHash,
         String prefix,
@@ -24,13 +25,9 @@ public record ApiKey(
         Instant expiresAt,
         Instant revokedAt) {
 
-    public ApiKey(UUID id, String name, String keyHash, String prefix, Set<Role> roles, Instant createdAt,
-            Instant lastUsedAt, Instant revokedAt) {
-        this(id, name, keyHash, prefix, roles, createdAt, lastUsedAt, null, revokedAt);
-    }
-
     public ApiKey {
         Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(ownerUserId, "ownerUserId");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(keyHash, "keyHash");
         Objects.requireNonNull(prefix, "prefix");
@@ -62,7 +59,8 @@ public record ApiKey(
     }
 
     public ApiKey revoked(Instant now) {
-        return isRevoked() ? this : new ApiKey(id, name, keyHash, prefix, roles, createdAt, lastUsedAt, expiresAt, now);
+        return isRevoked() ? this
+                : new ApiKey(id, ownerUserId, name, keyHash, prefix, roles, createdAt, lastUsedAt, expiresAt, now);
     }
 
     /**

@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.application.notify;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
@@ -104,7 +105,7 @@ class WebhookNotifierTest {
         assertEquals(1, dispatcher.dispatchDue());
         assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
 
-        List<LoggedRequest> requests = webhookServer.findAll(postRequestedFor(urlEqualTo(WebhookTestResource.PATH)));
+        List<LoggedRequest> requests = publicationWebhooks();
         assertEquals(1, requests.size());
         LoggedRequest request = requests.getFirst();
         String body = request.getBodyAsString();
@@ -117,6 +118,7 @@ class WebhookNotifierTest {
         assertEquals("PUBLISHED", json.getField("status").asText());
         assertEquals("X", json.getField("network").asText());
         assertNotNull(json.getField("permalink").asText());
+        assertEquals("Ahem publication PUBLISHED on X", json.getField("text").asText());
     }
 
     @Test
@@ -132,9 +134,14 @@ class WebhookNotifierTest {
         assertEquals(1, dispatcher.dispatchDue());
         assertEquals(PublicationStatus.NEEDS_ATTENTION, publications.findById(attentionId).orElseThrow().status());
 
-        List<LoggedRequest> requests = webhookServer.findAll(postRequestedFor(urlEqualTo(WebhookTestResource.PATH)));
+        List<LoggedRequest> requests = publicationWebhooks();
         assertEquals(2, requests.size());
         assertTrue(requests.stream().anyMatch(req -> req.getBodyAsString().contains("NEEDS_ATTENTION")));
+    }
+
+    private List<LoggedRequest> publicationWebhooks() {
+        return webhookServer.findAll(postRequestedFor(urlEqualTo(WebhookTestResource.PATH))
+                .withHeader("X-Ahem-Event", equalTo(WebhookNotifier.EVENT_NAME)));
     }
 
     private UUID insertApproved(UUID ownerAccountId) {

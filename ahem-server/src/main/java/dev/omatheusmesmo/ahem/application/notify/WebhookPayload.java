@@ -9,6 +9,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 @RegisterForReflection
 public record WebhookPayload(
         String event,
+        String text,
         String publicationId,
         String status,
         String previousStatus,

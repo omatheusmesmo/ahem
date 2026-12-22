@@ -8,6 +8,6 @@ import org.aesh.command.CommandDefinition;
         MediaCommand.class, SeriesCommand.class, PubCommand.class, CalendarCommand.class, TasksCommand.class,
         AgendaCommand.class, MetricsCommand.class, KitCommand.class, KeysCommand.class, AuditCommand.class,
         SessionsCommand.class,
-        AdminCommand.class, LockdownCommand.class, CompletionCommand.class })
+        AdminCommand.class, MeCommand.class, LockdownCommand.class, CompletionCommand.class })
 public class AhemRootCommand extends GroupCommand {
 }

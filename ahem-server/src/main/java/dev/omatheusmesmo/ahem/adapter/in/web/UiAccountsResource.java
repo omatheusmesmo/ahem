@@ -45,6 +45,7 @@ public class UiAccountsResource {
     private final AuditActorResolver actorResolver;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
+    private final UiNavModel navigation;
 
     @Inject
     UiAccountsResource(
@@ -57,7 +58,9 @@ public class UiAccountsResource {
             AuditService audit,
             AuditActorResolver actorResolver,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext,
+            UiNavModel navigation) {
+        this.navigation = navigation;
         this.accounts = accounts;
         this.disconnectConfirm = disconnectConfirm;
         this.views = views;
@@ -76,7 +79,7 @@ public class UiAccountsResource {
         TemplateInstance rendered = accounts
                 .data("active", "accounts")
                 .data("flash", UiNotice.text(flash))
-                .data("page", views.snapshot());
+                .data("page", views.snapshot(navigation.isInstanceAdmin()));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 

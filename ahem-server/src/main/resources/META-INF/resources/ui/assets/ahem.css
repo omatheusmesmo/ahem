@@ -1110,3 +1110,16 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
     margin-top: 0.5rem;
   }
 }
+
+/* What is still missing to connect a network. */
+.network-setup {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.network-setup code {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}

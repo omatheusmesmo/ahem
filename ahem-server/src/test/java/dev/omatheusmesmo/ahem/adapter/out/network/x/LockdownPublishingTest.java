@@ -237,7 +237,7 @@ class LockdownPublishingTest {
     }
 
     private void lift() {
-        AppUser admin = users.findPrimaryUser().orElseThrow();
+        AppUser admin = users.bootstrapAdmin().orElseThrow();
         lockdown.lift(admin.id(), admin.sessionVersion(), admin.username(), "127.0.0.1");
     }
 

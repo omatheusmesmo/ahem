@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import java.util.Locale;
 import java.util.UUID;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
@@ -24,11 +25,13 @@ import dev.omatheusmesmo.ahem.application.oauth.OAuthAuthorization;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
 import dev.omatheusmesmo.ahem.application.web.AccountsUiService;
 import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @Path("/ui/accounts")
 public class UiAccountsResource {
 
@@ -77,6 +80,7 @@ public class UiAccountsResource {
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
+    @RolesAllowed(Roles.INSTANCE_ADMIN)
     @GET
     @Path("disconnect-confirm")
     @Produces(MediaType.TEXT_HTML)
@@ -88,6 +92,7 @@ public class UiAccountsResource {
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
+    @RolesAllowed(Roles.INSTANCE_ADMIN)
     @GET
     @Path("connect/{network}")
     public Response connect(@PathParam("network") String rawNetwork) {
@@ -102,6 +107,7 @@ public class UiAccountsResource {
         return Response.seeOther(authorization.authorizationUrl()).build();
     }
 
+    @RolesAllowed(Roles.INSTANCE_ADMIN)
     @POST
     @Path("disconnect")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)

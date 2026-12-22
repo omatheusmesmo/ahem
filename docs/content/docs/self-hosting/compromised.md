@@ -18,6 +18,7 @@ It does all of this in one database transaction:
 - Publishing is paused. Publish now and retry answer `409` with the problem `urn:ahem:problem:lockdown-active`.
 - Every web session ends, including the one you used.
 - Every OAuth grant, access token, refresh token and pending authorization code of Ahem's own authorization server is revoked. MCP clients and `ahem auth login` have to authorize again after you lift the lock down.
+- Every pending invitation is revoked.
 - API keys are kept, unless you tick **Also revoke every API key** (web UI) or pass `--revoke-keys` (CLI) or `"revokeApiKeys": true` (REST). Revoking a key cannot be undone. From the CLI and REST the key making the call survives. From the web UI no key does.
 
 No new request to a network is started once the lock down is committed. A request that was already being sent may still finish, one per publication being published at that moment, so check the networks themselves.

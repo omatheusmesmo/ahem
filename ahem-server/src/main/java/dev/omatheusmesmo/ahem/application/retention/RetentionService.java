@@ -69,6 +69,7 @@ public class RetentionService {
             case AUTHORIZATION_CODES, TOKENS, PENDING_AUTHORIZATIONS -> config.expiredGrace();
             case REVOKED_GRANT_TOKENS, REVOKED_GRANTS, LAPSED_GRANTS -> config.revokedGrants();
             case UNUSED_CLIENTS -> config.unusedClientAge();
+            case INVITATIONS -> config.invitations();
         };
     }
 
@@ -78,6 +79,7 @@ public class RetentionService {
         atLeast("unused-client-age", config.unusedClientAge(), MINIMUM_UNUSED_CLIENT_AGE);
         atLeast("expired-grace", config.expiredGrace(), MINIMUM_EXPIRED_GRACE);
         atLeast("revoked-grants", config.revokedGrants(), MINIMUM_REVOKED_GRANT_RETENTION);
+        atLeast("invitations", config.invitations(), MINIMUM_REVOKED_GRANT_RETENTION);
         if (config.batchSize() < 1 || config.batchSize() > MAX_BATCH_SIZE) {
             throw invalid("batch-size", "is " + config.batchSize() + ". Set it between 1 and " + MAX_BATCH_SIZE);
         }

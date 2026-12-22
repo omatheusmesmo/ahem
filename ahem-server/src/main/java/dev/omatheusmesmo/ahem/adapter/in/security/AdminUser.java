@@ -7,11 +7,7 @@ import java.util.Optional;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 
-import dev.omatheusmesmo.ahem.domain.Role;
 import io.quarkus.runtime.StartupEvent;
-import io.quarkus.security.identity.SecurityIdentity;
-import io.quarkus.security.runtime.QuarkusPrincipal;
-import io.quarkus.security.runtime.QuarkusSecurityIdentity;
 
 /**
  * The single web UI user, defined in the configuration. It holds every role, because it is the human
@@ -58,13 +54,6 @@ public class AdminUser {
         return passwordHash().isPresent() && username != null
                 && MessageDigest.isEqual(username.getBytes(StandardCharsets.UTF_8),
                         config.username().getBytes(StandardCharsets.UTF_8));
-    }
-
-    public SecurityIdentity identity() {
-        QuarkusSecurityIdentity.Builder identity = QuarkusSecurityIdentity.builder()
-                .setPrincipal(new QuarkusPrincipal(config.username()));
-        Role.ADMIN.implied().stream().map(Role::roleName).forEach(identity::addRole);
-        return identity.build();
     }
 
     private Optional<String> passwordHash() {

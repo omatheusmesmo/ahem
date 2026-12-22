@@ -37,4 +37,7 @@ public class AuditEventEntity extends PanacheEntityBase {
 
     @Column(name = "client_address", length = 128)
     public String clientAddress;
+
+    @Column(name = "actor_user_id")
+    public UUID actorUserId;
 }

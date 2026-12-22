@@ -15,4 +15,11 @@ public interface OAuthAuthorizationCodeRepository {
     boolean markConsumed(UUID id, Instant consumedAt);
 
     void consumeAll(Instant consumedAt);
+
+    /**
+     * Consumes the pending codes of the user, so that they cannot be exchanged.
+     *
+     * @return how many codes were consumed
+     */
+    int consumeAllForOwner(UUID ownerUserId, Instant consumedAt);
 }

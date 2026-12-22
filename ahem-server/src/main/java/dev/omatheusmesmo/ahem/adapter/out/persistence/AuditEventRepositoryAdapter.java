@@ -34,6 +34,7 @@ class AuditEventRepositoryAdapter implements AuditEventRepository {
         entity.target = event.target();
         entity.outcome = event.outcome();
         entity.clientAddress = event.clientAddress();
+        entity.actorUserId = event.actorUserId();
         events.persist(entity);
         return toDomain(entity);
     }
@@ -68,6 +69,7 @@ class AuditEventRepositoryAdapter implements AuditEventRepository {
                 entity.action,
                 entity.target,
                 entity.outcome,
-                entity.clientAddress);
+                entity.clientAddress,
+                entity.actorUserId);
     }
 }

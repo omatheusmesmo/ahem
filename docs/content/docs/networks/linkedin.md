@@ -1,9 +1,9 @@
 ---
 title: LinkedIn
-description: Developer app setup, separate Community Management app rules, document/video publishing, and compliance for LinkedIn.
+description: Developer app setup, separate Community Management app rules, text, image, document and video publishing, and compliance for LinkedIn.
 ---
 
-Ahem publishes approved PDF document posts and native MP4 videos to your own LinkedIn member profile using the official versioned Posts, Documents, and Videos APIs.
+Ahem publishes approved text and image posts, PDF document posts and native MP4 videos to your own LinkedIn member profile using the official versioned Posts, Images, Documents, and Videos APIs.
 
 Facts in this guide were verified against the official LinkedIn / Microsoft Learn documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
@@ -106,11 +106,39 @@ When App B is approved and `r_member_postAnalytics` is granted:
 - Reaction, comment, and reshare counts come from near-real-time derived processing and can lag or differ from the LinkedIn UI. Daily impressions are not supported for posts. Member video views and watch time remain empty until confirmed.
 - On account disconnect (`DELETE /api/v1/accounts/{id}`), Ahem immediately purges all API-fetched LinkedIn snapshots (ADR 0002, LinkedIn API Terms Sec 4.4-4.5) while keeping `MANUAL` snapshots.
 
-## Document and video publishing
+## Publishing
 
+- **Text and image posts** (`LINKEDIN_POST`): see [Text and image posts](#text-and-image-posts).
 - **Documents** (`LINKEDIN_DOCUMENT`): initializes upload via `POST /rest/documents?action=initializeUpload`, uploads the PDF to the returned `uploadUrl`, and posts via `POST /rest/posts` with escaped commentary (reserved characters `| { } @ [ ] ( ) < > # \ * _ ~`). Document limits: up to **100 MB** and **300 pages** (PDF, PPT, PPTX, DOC, DOCX; Ahem publishes PDFs).
 - **Videos** (`LINKEDIN_VIDEO`): initializes upload via `POST /rest/videos?action=initializeUpload`, streams parts to the returned upload URLs, finalizes with the part `ETag` values, polls until `AVAILABLE`, and creates the post via `POST /rest/posts`. Documented MP4 limits: 3 seconds to 30 minutes, 75 KB to 500 MB (4 MB parts).
 - Post IDs are read from the `x-restli-id` response header (`urn:li:share:...` or `urn:li:ugcPost:...`).
+
+## Text and image posts
+
+`LINKEDIN_POST` publishes a commentary of at most 3000 characters with no image, one image or several. It needs the same **Share on LinkedIn** product and `w_member_social` scope as the other formats, so an account that is already connected needs no new consent.
+
+1. For each image, `POST /rest/images?action=initializeUpload`, then a `PUT` of the file, streamed from disk, to the returned `uploadUrl`.
+2. `POST /rest/posts`: no `content` for text only, `content.media` for one image, `content.multiImage.images` for several, in the order of the attachments.
+
+The limits below were checked for API version `202611` against LinkedIn's [Images API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11), [MultiImage API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/multiimage-post-api?view=li-lms-2026-11) and [Posts API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11) on 2026-12-21.
+
+| Property | Limit |
+| --- | --- |
+| Images | None, one, or 2 to 20. |
+| Types | PNG or JPEG. LinkedIn also takes GIF, which Ahem's media store does not accept. |
+| Pixels | Fewer than 36,152,320 (width times height). |
+| File size | At most 5,000,000 bytes. The API documentation states no size; this is the 5 MB of LinkedIn's help page [Share photos](https://www.linkedin.com/help/linkedin/answer/a527229). |
+| Alt text | Optional for each image, at most 1000 characters (LinkedIn allows 4,086 and recommends fewer than 120). |
+
+Set the alt text with `altText` on each media attachment (REST and MCP), on the edit screen of the web UI, or with `ahem pub create --alt-text-file first.txt,second.txt` (one file for each `--media` file, in order). A post with one image also takes the `altText` of the item, so a single `--alt-text-file` works.
+
+In a series kit, the folder suffix is `linkedin-post`. It holds `post.txt` and either no image, one `image.png`, `image.jpg` or `image.jpeg` (alt text in `alt.txt`), or numbered `image-1.png`, `image-2.jpg` and so on, published in numeric order (alt text in `alt-1.txt`, `alt-2.txt`).
+
+**Duplicates and resumed publications.** A member token cannot read posts (`r_member_social` is restricted), so Ahem cannot look for an earlier post before it creates one. If a post creation is interrupted or retried and LinkedIn refuses the new request as duplicate content, Ahem takes the post named in the refusal as the published one. The same refusal on a first attempt fails the publication. LinkedIn's documentation does not describe this refusal, so a resumed publication can still create a second post if LinkedIn does not report the duplicate.
+
+**Request budget.** LinkedIn's [Share on LinkedIn](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin) page sets a limit of 150 requests per member per day (UTC). A post with images uses one registration and one upload for each image and one call for the post, so several posts with many images in a day can reach it. A `429` is retried after the time LinkedIn asks for.
+
+Metrics follow the same path as the other LinkedIn formats: manual entry unless the analytics permission is granted.
 
 ## What works without review
 
@@ -149,5 +177,5 @@ Suggested use-case description (from ADR 0002):
 | --- | --- | --- |
 | `401` | Token expired (60 days), revoked, or invalidated by a scope change. | Marked `NeedsAttention` (`LinkedIn access token is not valid; reconnect the account`). |
 | `429` or `5xx` | Daily/member rate limit hit or transient server error. | `Retryable`, honoring `retry-after` (seconds or timestamp), falling back to 1 minute. |
-| `400` or `422` | Invalid commentary, media format, URN mismatch, or API version issue. | Marked `Fatal` with LinkedIn's `message` or `errorDetail`. |
+| `400` or `422` | Invalid commentary, media format, URN mismatch, duplicate content, or API version issue. | Marked `Fatal` with LinkedIn's `message` or `errorDetail` (see [Text and image posts](#text-and-image-posts) for a resumed publication). |
 | Other `4xx` | Missing product permission (for example calling `/rest/documents` without access) or policy rejection. | Marked `Fatal` (never retried). |

@@ -8,10 +8,13 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -21,6 +24,8 @@ public final class KitScanner {
     private static final Pattern NUMBERED_FILE = Pattern.compile("^(\\d+)-(.+)$");
     private static final Pattern SLIDE_FILE = Pattern.compile("^slide-(\\d+)\\.(png|jpe?g)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern IMAGE_FILE = Pattern.compile("(?i)image\\.(png|jpe?g)");
+    private static final Pattern POST_IMAGE_FILE = Pattern.compile("(?i)image(-(\\d{1,4}))?\\.(png|jpe?g)");
+    private static final Pattern POST_ALT_FILE = Pattern.compile("(?i)alt(-\\d{1,4})?\\.txt");
 
     private KitScanner() {
     }
@@ -173,6 +178,7 @@ public final class KitScanner {
         return switch (kind) {
             case LINKEDIN_CAROUSEL -> parseLinkedInCarousel(seriesRoot, networkDir, problems);
             case LINKEDIN_VIDEO -> parseSingleTextVideo(seriesRoot, networkDir, "post.txt", "video.mp4", problems);
+            case LINKEDIN_POST -> parseLinkedInPost(seriesRoot, networkDir, problems);
             case INSTAGRAM_CAROUSEL -> parseInstagramCarousel(seriesRoot, networkDir, problems);
             case INSTAGRAM_REEL -> parseSingleTextVideo(seriesRoot, networkDir, "caption.txt", "reel.mp4", problems);
             case INSTAGRAM_IMAGE -> parseInstagramImage(seriesRoot, networkDir, problems);
@@ -198,6 +204,70 @@ public final class KitScanner {
         KitMediaRef media = KitFiles.mediaRef(seriesRoot, pdf);
         var item = new KitItemDescriptor(0, title, text, List.of(media));
         return Optional.of(List.of(item));
+    }
+
+    private static Optional<List<KitItemDescriptor>> parseLinkedInPost(
+            Path seriesRoot,
+            Path dir,
+            List<KitProblem> problems) throws IOException {
+        Path postTxt = dir.resolve("post.txt");
+        if (!Files.exists(postTxt)) {
+            problems.add(missingFile(seriesRoot, postTxt));
+            return Optional.empty();
+        }
+        List<Path> files;
+        try (var entries = Files.list(dir)) {
+            files = entries.filter(Files::isRegularFile).sorted().toList();
+        }
+        Map<Integer, Path> images = new TreeMap<>();
+        for (Path file : files) {
+            Matcher matcher = POST_IMAGE_FILE.matcher(file.getFileName().toString());
+            if (!matcher.matches()) {
+                continue;
+            }
+            int number = matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2));
+            if (images.put(number, file) != null) {
+                return invalidLayout(seriesRoot, file, "Two images share one number", problems);
+            }
+        }
+        if (images.containsKey(0) && images.size() > 1) {
+            return invalidLayout(seriesRoot, dir,
+                    "Use either one image.png, image.jpg or image.jpeg, or numbered image-N files", problems);
+        }
+        Set<String> altFiles = new HashSet<>();
+        List<KitMediaRef> media = new ArrayList<>();
+        for (var image : images.entrySet()) {
+            String altName = image.getKey() == 0 ? "alt.txt" : "alt-" + altNumber(image.getValue()) + ".txt";
+            Path altTxt = dir.resolve(altName);
+            KitMediaRef ref = KitFiles.mediaRef(seriesRoot, image.getValue());
+            if (Files.exists(altTxt)) {
+                altFiles.add(altName);
+                ref = ref.withAltText(KitFiles.readText(altTxt));
+            }
+            media.add(ref);
+        }
+        for (Path file : files) {
+            String name = file.getFileName().toString();
+            if (POST_ALT_FILE.matcher(name).matches() && !altFiles.contains(name)) {
+                return invalidLayout(seriesRoot, file,
+                        "An alt text file needs the image with the same number: alt-2.txt for image-2", problems);
+            }
+        }
+        return Optional.of(List.of(new KitItemDescriptor(0, null, KitFiles.readText(postTxt), media)));
+    }
+
+    private static String altNumber(Path image) {
+        Matcher matcher = POST_IMAGE_FILE.matcher(image.getFileName().toString());
+        return matcher.matches() ? matcher.group(2) : "";
+    }
+
+    private static Optional<List<KitItemDescriptor>> invalidLayout(
+            Path seriesRoot,
+            Path path,
+            String message,
+            List<KitProblem> problems) {
+        problems.add(new KitProblem(KitProblemKind.INVALID_LAYOUT, KitFiles.relativePath(seriesRoot, path), message));
+        return Optional.empty();
     }
 
     private static Optional<List<KitItemDescriptor>> parseSingleTextVideo(

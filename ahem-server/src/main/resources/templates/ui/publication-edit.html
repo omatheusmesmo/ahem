@@ -20,6 +20,13 @@
       <textarea name="altText-{item.position}" rows="3" maxlength="1000" class="ui-textarea">{item.altText ?: ''}</textarea>
     </label>
     {/if}
+    {#if page.mediaAltTextSupported}
+    {#for m in item.media}
+    <label>Alt text (image {m_count})
+      <textarea name="altText-{item.position}-{m.position}" rows="3" maxlength="1000" class="ui-textarea">{m.editAltText ?: ''}</textarea>
+    </label>
+    {/for}
+    {/if}
   </div>
   {/for}
   {#if page.editableAi}

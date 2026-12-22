@@ -80,11 +80,14 @@ class PublicationApprovalBypassTest {
     void approvalBypassAppliesToXOnlyAndNeverToLinkedInOrInstagram() {
         UUID xScheduled = insertScheduled(xAccountId, PublicationFormat.X_THREAD);
         UUID linkedInScheduled = insertScheduled(linkedInAccountId, PublicationFormat.LINKEDIN_DOCUMENT);
+        UUID linkedInPostScheduled = insertScheduled(linkedInAccountId, PublicationFormat.LINKEDIN_POST);
         UUID instagramScheduled = insertScheduled(instagramAccountId, PublicationFormat.INSTAGRAM_CAROUSEL);
 
         assertEquals(1, dispatcher.dispatchDue());
         assertEquals(PublicationStatus.PUBLISHED, publications.findById(xScheduled).orElseThrow().status());
         assertEquals(PublicationStatus.SCHEDULED, publications.findById(linkedInScheduled).orElseThrow().status());
+        assertEquals(PublicationStatus.SCHEDULED,
+                publications.findById(linkedInPostScheduled).orElseThrow().status());
         assertEquals(PublicationStatus.SCHEDULED, publications.findById(instagramScheduled).orElseThrow().status());
     }
 

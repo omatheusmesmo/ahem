@@ -1,0 +1,18 @@
+<div id="files-{list.scope}">
+{#if list.files.size == 0}
+<p class="ui-muted">No files.</p>
+{#else}
+<ol class="compose-media">
+  {#for file in list.files}
+  <li>
+    <input type="hidden" name="media-{list.scope}" value="{file.id}">
+    {#if file.image}<img src="{file.url}" alt="" loading="lazy" class="compose-thumb">{/if}
+    <span>{file.name} ({file.contentType})</span>
+    <button type="submit" name="action" value="up:{list.scope}:{file.id}" class="ui-button-secondary" aria-label="Move {file.name} up" formaction="/ui/compose/{postId}#files-{list.scope}" {#if file.focusUp}autofocus{/if}>Up</button>
+    <button type="submit" name="action" value="down:{list.scope}:{file.id}" class="ui-button-secondary" aria-label="Move {file.name} down" formaction="/ui/compose/{postId}#files-{list.scope}" {#if file.focusDown}autofocus{/if}>Down</button>
+    <button type="submit" name="action" value="remove:{list.scope}:{file.id}" class="ui-button-secondary" aria-label="Remove {file.name}" formaction="/ui/compose/{postId}#files-{list.scope}">Remove</button>
+  </li>
+  {/for}
+</ol>
+{/if}
+</div>

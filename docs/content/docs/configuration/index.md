@@ -362,7 +362,7 @@ Read by the `ahem` CLI and `ahem-mcp` in their own environment, not by the serve
 
 ## Settings that are not in the example file
 
-The server also reads these. All of them need an override file with Compose.
+These are some other settings that these docs mention. All of them need an override file with Compose.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

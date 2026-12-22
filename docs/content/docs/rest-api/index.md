@@ -16,8 +16,8 @@ curl -H "Authorization: Bearer $AHEM_KEY" \
   "$AHEM_URL/q/openapi"
 ```
 
-`AHEM_URL` is the address of your server, for example `http://localhost:8080`. Without the `Accept`
-header the document is YAML.
+`AHEM_URL` is the address of your server, for example `http://localhost:8080`. The `Accept` header asks
+for the document as JSON.
 
 ## Authentication
 

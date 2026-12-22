@@ -62,6 +62,8 @@ import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.api.UserResponse;
+import dev.omatheusmesmo.ahem.api.UserSettingsRequest;
+import dev.omatheusmesmo.ahem.api.UserSettingsResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
@@ -129,6 +131,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         NetworkAppRequest.class,
         NetworkAppResponse.class,
         UserResponse.class,
+        UserSettingsRequest.class,
+        UserSettingsResponse.class,
         StoredProfile.class,
         StoredProfiles.class,
         StoredProxy.class,

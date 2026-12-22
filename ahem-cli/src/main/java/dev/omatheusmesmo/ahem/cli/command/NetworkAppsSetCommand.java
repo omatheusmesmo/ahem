@@ -1,13 +1,8 @@
 package dev.omatheusmesmo.ahem.cli.command;
 
-import java.io.ByteArrayOutputStream;
 import java.io.Console;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
 
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Argument;
@@ -23,6 +18,7 @@ import dev.omatheusmesmo.ahem.cli.Session;
 public class NetworkAppsSetCommand extends AhemCommand {
 
     private static final int MAX_SECRET_LENGTH = 2048;
+    private static final String WHAT = "client secret";
 
     @Mixin
     GlobalOptions options;
@@ -58,38 +54,16 @@ public class NetworkAppsSetCommand extends AhemCommand {
 
     String readSecret(Console console, InputStream standardInput) throws CliException {
         if (clientSecretFile != null) {
-            try (InputStream file = Files.newInputStream(Path.of(clientSecretFile))) {
-                return firstLine(file);
-            } catch (IOException | InvalidPathException unreadable) {
-                throw CliException.usage("Cannot read the client secret file " + clientSecretFile);
-            }
+            return SecretInput.fromFile(clientSecretFile, MAX_SECRET_LENGTH, WHAT);
         }
         if (console != null && console.isTerminal()) {
             char[] typed = console.readPassword("Client secret: ");
-            return valid(typed == null ? "" : new String(typed));
+            return SecretInput.valid(typed == null ? "" : new String(typed), MAX_SECRET_LENGTH, WHAT);
         }
         try {
-            return firstLine(standardInput);
+            return SecretInput.firstLine(standardInput, MAX_SECRET_LENGTH, WHAT);
         } catch (IOException unreadable) {
             throw CliException.usage("Cannot read the client secret from standard input");
         }
-    }
-
-    private static String firstLine(InputStream input) throws IOException, CliException {
-        ByteArrayOutputStream line = new ByteArrayOutputStream();
-        int read = input.read();
-        while (read != -1 && read != '\n' && line.size() <= MAX_SECRET_LENGTH + 1) {
-            line.write(read);
-            read = input.read();
-        }
-        return valid(line.toString(StandardCharsets.UTF_8));
-    }
-
-    private static String valid(String raw) throws CliException {
-        String secret = raw.strip();
-        if (secret.isEmpty() || secret.length() > MAX_SECRET_LENGTH) {
-            throw CliException.usage("The client secret must be one line of 1 to " + MAX_SECRET_LENGTH + " characters");
-        }
-        return secret;
     }
 }

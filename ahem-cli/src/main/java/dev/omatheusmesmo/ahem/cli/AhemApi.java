@@ -59,6 +59,8 @@ import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.api.UserResponse;
+import dev.omatheusmesmo.ahem.api.UserSettingsRequest;
+import dev.omatheusmesmo.ahem.api.UserSettingsResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
 import dev.omatheusmesmo.ahem.client.IdentityApi;
 
@@ -419,4 +421,16 @@ public interface AhemApi extends IdentityApi {
             @HeaderParam("Authorization") String authorization,
             @HeaderParam("X-Ahem-Totp") String totp,
             @PathParam("network") String network);
+
+    @GET
+    @Path("/me/settings")
+    UserSettingsResponse settings(@HeaderParam("Authorization") String authorization);
+
+    @PUT
+    @Path("/me/settings")
+    @Consumes(MediaType.APPLICATION_JSON)
+    UserSettingsResponse saveSettings(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            UserSettingsRequest request);
 }

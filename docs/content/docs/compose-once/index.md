@@ -8,9 +8,41 @@ media. Each target is one connected account. Applying the composition creates on
 target. It never schedules, approves or publishes anything: you review each draft, then schedule and
 approve it as usual.
 
-This page describes the REST API. Saving, previewing and applying need an `editor` key.
+Saving, previewing and applying need an `editor` key, whichever interface you use.
 
-## Save and preview
+## Command line
+
+```bash
+ahem post compose launch/intro \
+  --text-file post.md --media cover.png \
+  --to x --to linkedin --to instagram:ahem \
+  --override x.text="The short version." --dry-run
+
+ahem post compose launch/intro --apply
+ahem post composition get launch/intro
+```
+
+- `--dry-run` only previews. `--apply` saves and creates or updates the drafts. With neither, the
+  composition is saved and previewed.
+- Without any content flag the stored composition is used. With one, it replaces the stored composition,
+  so `--text` or `--text-file` and `--to` are required.
+- `--media` takes an asset id or a file, which is uploaded first, also on a dry run.
+- `--to` is `<network>[:<handle or account id>]`. The account is required when the network has several.
+- `--override <network>.<field>=<value or @file>` takes `title`, `text`, `media` (a comma separated list,
+  empty for none), `format`, `schedule`, `single` and `made-for-kids`. Write `@@` for a value that starts
+  with `@`.
+- `--schedule` proposes a time, in the zone of the series when it has no offset. The publication stays a
+  draft.
+- `--file` takes JSON in the shape `post composition get` prints.
+- `--output table` prints tables instead of JSON. `--only-valid` goes with `--apply`.
+
+The exit code is `0` on success and `5` when an `ERROR` finding blocked it, including on a preview. The
+other codes are those of every command: `2` usage, `3` authentication or permission, `4` unreachable,
+`1` anything else.
+
+## REST API
+
+### Save and preview
 
 ```bash
 curl -X PUT "$AHEM_URL/api/v1/posts/$POST_ID/composition" \
@@ -35,7 +67,7 @@ The preview writes nothing. It also takes a composition in the body, to look at 
 `GET .../composition` answers with the revision in `ETag`; send it back as `If-Match` on `PUT` so that
 you do not overwrite a change made meanwhile.
 
-## Apply
+### Apply
 
 ```bash
 curl -X POST "$AHEM_URL/api/v1/posts/$POST_ID/composition/apply" \

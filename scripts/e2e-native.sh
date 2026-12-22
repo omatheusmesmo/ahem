@@ -69,6 +69,12 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
   docker build -q -f "$repo_root/ahem-server/src/main/docker/Dockerfile.native-micro" -t "$image" "$repo_root/ahem-server" >/dev/null
 fi
 
+log "Checking that the server image has no shell"
+if docker run --rm --entrypoint /bin/sh "$image" -c true >/dev/null 2>&1; then
+  echo "[e2e-native] FAILED: the server image runs /bin/sh" >&2
+  exit 1
+fi
+
 docker network create "$net_name" >/dev/null
 docker network create --internal "$backend_name" >/dev/null
 

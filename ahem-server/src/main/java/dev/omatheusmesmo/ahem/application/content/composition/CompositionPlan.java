@@ -27,12 +27,19 @@ public record CompositionPlan(List<Planned> publications, List<CompositionFindin
 
     /**
      * @param format {@code null} when no format fits, with no items
+     * @param slides the images a document is built from when the composition is applied, in page order;
+     *        until then the items carry no media
      */
     public record Planned(UUID accountId, Network network, PublicationFormat format, Instant scheduledAt,
-            Boolean madeForKids, List<PublicationItem> items) {
+            Boolean madeForKids, List<PublicationItem> items, List<UUID> slides) {
 
         public Planned {
             items = List.copyOf(items);
+            slides = List.copyOf(slides);
+        }
+
+        Planned withItems(List<PublicationItem> newItems) {
+            return new Planned(accountId, network, format, scheduledAt, madeForKids, newItems, slides);
         }
     }
 }

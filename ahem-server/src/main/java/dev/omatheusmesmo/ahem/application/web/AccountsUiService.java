@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -56,7 +57,8 @@ public class AccountsUiService {
                     .map(NetworkApp::clientId)
                     .findFirst()
                     .orElse(null);
-            panels.add(new NetworkPanel(network, instanceApp, ownClientId, byNetwork.get(network)));
+            panels.add(new NetworkPanel(network, "/oauth/callback/" + network.name().toLowerCase(Locale.ROOT), instanceApp,
+                    ownClientId, byNetwork.get(network)));
         }
         return new Page(panels);
     }
@@ -80,7 +82,7 @@ public class AccountsUiService {
     public record Page(List<NetworkPanel> panels) {
     }
 
-    public record NetworkPanel(Network network, boolean instanceApp, String ownClientId,
+    public record NetworkPanel(Network network, String callbackPath, boolean instanceApp, String ownClientId,
             List<AccountCard> accounts) {
     }
 

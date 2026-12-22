@@ -208,7 +208,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_ADMIN_USERNAME` | `admin` | Web UI username. |
 | `AHEM_ADMIN_PASSWORD_HASH` | empty | Argon2id PHC hash (`$argon2id$v=19$...`, 16-byte+ salt, 32-byte+ output), made with `ahem admin hash-password` and wrapped in single quotes in `.env`. A hash cannot be checked for length: replace a hash of a password shorter than 20 characters. |
 | `AHEM_SECURITY_PASSWORD_MIN_LENGTH` | `20` | Minimum length of a new password, from 20 to 128. The server refuses to start below 20. |
-| `AHEM_SESSION_ENCRYPTION_KEY` | required | Passed to `QUARKUS_HTTP_AUTH_SESSION_ENCRYPTION_KEY` by Compose. Must be at least 32 characters, or the server refuses to start. Rotating it signs everyone out. |
+| `AHEM_SESSION_ENCRYPTION_KEY` | required | Passed to `QUARKUS_HTTP_AUTH_SESSION_ENCRYPTION_KEY` by Compose. `AHEM_SESSION_ENCRYPTION_KEY_FILE` reads it from a file. Must be at least 32 characters, or the server refuses to start. Rotating it signs everyone out. |
 | `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` | `5` | Failures that trigger a lock or a throttle (see [Login lockout](#login-lockout)). |
 | `AHEM_SECURITY_LOCKOUT_DURATION` | `PT15M` | ISO-8601 length of a lock or a throttle. An expired one starts a new window. |
 | `AHEM_SECURITY_LOCKOUT_BASE_DELAY` | `PT0S` | Pause after every failed sign-in or step-up, the same for every kind of failure, capped at 5 seconds. |

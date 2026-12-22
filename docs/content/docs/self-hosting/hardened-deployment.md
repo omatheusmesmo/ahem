@@ -99,6 +99,89 @@ Check the result:
 
 To maintain Ahem, run commands inside the container, for example `docker compose -f deploy/compose.yaml -f deploy/compose.cloudflared.yaml exec ahem ...`. Do not add a `ports` entry to make the server reachable locally.
 
+## Secrets from files only
+
+Every secret can come from a mounted file, so that `deploy/.env` holds paths and no secret value. This needs an image that includes the fix of [issue 188](https://github.com/omatheusmesmo/ahem/issues/188): older ones do not start with `AHEM_SESSION_ENCRYPTION_KEY_FILE` or `AHEM_DB_MIGRATION_PASSWORD_FILE`.
+
+A variable `X_FILE` behaves like the variable `X` with the content of the file, without its trailing line breaks. When both are set, the file wins. The exception is PostgreSQL, which refuses to start when both `POSTGRES_PASSWORD` and `POSTGRES_PASSWORD_FILE` are set.
+
+Create one file per secret in `deploy/secrets/`, which git ignores. The files must be readable by the user inside each container.
+
+```shell
+mkdir -m 700 deploy/secrets
+openssl rand -base64 32 > deploy/secrets/db_owner_password
+openssl rand -base64 32 > deploy/secrets/db_runtime_password
+openssl rand -base64 32 > deploy/secrets/session_key
+openssl rand -base64 32 > deploy/secrets/media_key
+openssl rand -base64 32 > deploy/secrets/vault_key_1
+echo "ahm_$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" > deploy/secrets/bootstrap_api_key
+chmod 644 deploy/secrets/*
+```
+
+Then run `ahem admin hash-password --username admin` and put the hash it prints into `deploy/secrets/admin_password_hash`, without quotes.
+
+On an installation that already has data, do not generate new values: write the current database passwords, vault keys and other secrets from `deploy/.env` into the files. A new vault key cannot read the stored tokens, and PostgreSQL keeps the password it was initialised with.
+
+The `700` mode of the folder keeps other users of the machine out, and `chmod 644 deploy/secrets/*`, run again after you add a file, lets the container users read them.
+
+In `deploy/.env`, remove the plain values (or leave them empty) and set the paths.
+
+```dotenv
+AHEM_DB_RUNTIME_USER=ahem_app
+AHEM_DB_RUNTIME_PASSWORD_FILE=/run/secrets/db_runtime_password
+AHEM_DB_MIGRATION_PASSWORD_FILE=/run/secrets/db_owner_password
+POSTGRES_PASSWORD_FILE=/run/secrets/db_owner_password
+AHEM_SESSION_ENCRYPTION_KEY_FILE=/run/secrets/session_key
+AHEM_PUBLIC_MEDIA_SIGNING_KEY_FILE=/run/secrets/media_key
+```
+
+Then add `deploy/compose.secrets.yaml`, which mounts the files and names the ones that `compose.yaml` does not pass through:
+
+```yaml
+services:
+  ahem:
+    environment:
+      AHEM_BOOTSTRAP_API_KEY_FILE: /run/secrets/bootstrap_api_key
+      AHEM_ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_password_hash
+      AHEM_VAULT_KEYS_1_FILE: /run/secrets/vault_key_1
+    secrets:
+      - db_runtime_password
+      - db_owner_password
+      - session_key
+      - media_key
+      - vault_key_1
+      - bootstrap_api_key
+      - admin_password_hash
+  postgres:
+    secrets:
+      - db_runtime_password
+      - db_owner_password
+
+secrets:
+  db_runtime_password:
+    file: ./secrets/db_runtime_password
+  db_owner_password:
+    file: ./secrets/db_owner_password
+  session_key:
+    file: ./secrets/session_key
+  media_key:
+    file: ./secrets/media_key
+  vault_key_1:
+    file: ./secrets/vault_key_1
+  bootstrap_api_key:
+    file: ./secrets/bootstrap_api_key
+  admin_password_hash:
+    file: ./secrets/admin_password_hash
+```
+
+Network client secrets and the webhook secret work the same way: add `AHEM_NETWORKS_<NETWORK>_CLIENT_SECRET_FILE` or `AHEM_NOTIFY_WEBHOOK_SECRET_FILE` with its mounted file. Start the stack with all the files:
+
+```shell
+docker compose -f deploy/compose.yaml -f deploy/compose.cloudflared.yaml -f deploy/compose.secrets.yaml up -d
+```
+
+Pass `-f deploy/compose.secrets.yaml` to every later `docker compose` command of this page too. After you revoke the bootstrap key, remove its variable, its secret and its file.
+
 ## Command line and MCP clients
 
 By default the API and the OAuth endpoints are not routed, so none of the Ahem command-line or MCP clients can use this tunnel. If you opt in, the `ahem` CLI and `ahem-mcp` send the Access credential as described in [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy). One limit applies today: Ahem does not yet check the Access token itself. That comes with issue #139. Until then, the connector is the only peer that Ahem trusts.

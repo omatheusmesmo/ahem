@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Renders the Cloudflare Tunnel overlay with Docker Compose and checks the merged result. Nothing is started and
-# no image is pulled. This proves that Ahem and the connector publish no host port and that the proxy trust is
-# limited to the connector. It does not prove reachability at runtime.
+# Renders the base Compose file, alone and with the Cloudflare Tunnel overlay, and checks the merged result.
+# Nothing is started and no image is pulled. This proves the network isolation and container limits of the
+# stack, that the overlay publishes no host port and that the proxy trust is limited to the connector. It does
+# not prove reachability at runtime.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +15,9 @@ export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
 export AHEM_SESSION_ENCRYPTION_KEY="$(openssl rand -base64 32)"
 export AHEM_PUBLIC_MEDIA_SIGNING_KEY="$(openssl rand -base64 32)"
 
-merged="$(docker compose -f "$base" -f "$overlay" config --format json)"
+render() {
+    docker compose --env-file /dev/null "$@" config --format json
+}
 
 assert() {
     local description=$1
@@ -26,6 +29,26 @@ assert() {
         exit 1
     fi
 }
+
+assert_isolation() {
+    local label=$1
+    assert "$label: postgres is only on the internal network" '(.services.postgres.networks | keys) == ["backend"] and .networks.backend.internal == true'
+    assert "$label: postgres publishes no host port" '(.services.postgres.ports // []) | length == 0'
+    assert "$label: only ahem and postgres join the internal network" '[.services | to_entries[] | select(.value.networks | has("backend")) | .key] | sort == ["ahem", "postgres"]'
+    assert "$label: ahem keeps a network with a way out" '(.services.ahem.networks | has("default")) and (.networks.default.internal != true)'
+    assert "$label: the outbound network has the documented subnet" '.networks.default.ipam.config[0].subnet == "172.30.251.0/28"'
+    assert "$label: ahem and postgres cannot gain privileges" '[.services.ahem, .services.postgres] | all((.security_opt // []) | index("no-new-privileges:true") != null)'
+    assert "$label: ahem and postgres have a process limit" '[.services.ahem, .services.postgres] | all((.pids_limit // 0 | tonumber) > 0)'
+    assert "$label: no service mounts the Docker socket" '[.services[] | (.volumes // [])[] | .source // "" | select(test("docker[.]sock|podman[.]sock"))] | length == 0'
+    assert "$label: the management interface stays on loopback and unpublished" '.services.ahem.environment.QUARKUS_MANAGEMENT_HOST == "127.0.0.1" and ([.services.ahem.ports // [] | .[] | select(.target == 9000)] | length == 0)'
+}
+
+merged="$(render -f "$base")"
+assert_isolation base
+assert "base: ahem is published on loopback port 8080 only" '[.services.ahem.ports[] | [.host_ip, (.published | tostring), .target]] == [["127.0.0.1", "8080", 8080]]'
+
+merged="$(render -f "$base" -f "$overlay")"
+assert_isolation overlay
 
 assert "ahem publishes no host port" '(.services.ahem.ports // []) | length == 0'
 assert "cloudflared publishes no host port" '(.services.cloudflared.ports // []) | length == 0'

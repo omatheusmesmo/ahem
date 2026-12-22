@@ -11,6 +11,10 @@ items:
   - title: Self-hosting
     url: /docs/self-hosting/
     children:
+      - title: Configuration reference
+        url: /docs/configuration/
+      - title: Small cloud instance
+        url: /docs/self-hosting/small-cloud-instance/
       - title: Users and invitations
         url: /docs/self-hosting/users/
       - title: If you were invited
@@ -57,5 +61,7 @@ items:
         url: /docs/cli/administration/
   - title: MCP
     url: /docs/mcp/
+  - title: REST API
+    url: /docs/rest-api/
   - title: Architecture
     url: /docs/architecture/

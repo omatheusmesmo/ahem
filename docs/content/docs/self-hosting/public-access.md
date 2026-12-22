@@ -131,6 +131,69 @@ location /public/media/ {
 }
 ```
 
+## Verify the Access assertion at the origin
+
+Cloudflare Access checks each visitor at the edge and adds a signed token, the assertion, to the request it forwards. Ahem can check that token itself. A route published without an Access application then stays closed, and each account can sign in only from its own identity. It is off by default.
+
+```text
+browser -> Cloudflare Access -> Cloudflare Tunnel -> Ahem
+           who are you?                              1. is the assertion valid? (Cf-Access-Jwt-Assertion)
+                                                     2. password, TOTP, lockout and rate limits
+```
+
+Access stays a second gate. It never replaces Ahem's own sign-in or an API key.
+
+Create the Access application first ([Hardened deployment](/docs/self-hosting/hardened-deployment/)), then set in `deploy/.env`:
+
+```dotenv
+AHEM_SECURITY_PROXY_ASSERTION_ENABLED=true
+AHEM_SECURITY_PROXY_ASSERTION_ISSUER=https://example.cloudflareaccess.com
+AHEM_SECURITY_PROXY_ASSERTION_AUDIENCES=<AUD tag of the Access application>
+AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL=you@example.com
+```
+
+| Variable | Default | Copy it from |
+| --- | --- | --- |
+| `AHEM_SECURITY_PROXY_ASSERTION_ENABLED` | `false` | |
+| `AHEM_SECURITY_PROXY_ASSERTION_ISSUER` | none, required | The team domain of your Zero Trust organization, `https://<team-name>.cloudflareaccess.com`. It is the `iss` claim of the assertion. |
+| `AHEM_SECURITY_PROXY_ASSERTION_AUDIENCES` | none, required | Zero Trust, **Access controls**, **Applications**, edit the application, **Additional settings**, **Application Audience (AUD) Tag**. One per application, separated by commas. |
+| `AHEM_SECURITY_PROXY_ASSERTION_PATHS` | `/ui/*,/oauth/authorize` | The paths that your Access applications cover. A trailing `/*` covers the prefix and everything below it. |
+| `AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL` | empty | The address you put in the Access allow list for yourself, if it differs from `AHEM_ADMIN_EMAIL`. |
+| `AHEM_SECURITY_PROXY_ASSERTION_JWKS_URI` | the issuer followed by `/cdn-cgi/access/certs` | Leave it empty with Cloudflare Access. |
+| `AHEM_SECURITY_PROXY_ASSERTION_CLOCK_SKEW` | `PT30S` | Tolerated clock difference, at most `PT5M`. |
+| `AHEM_SECURITY_PROXY_ASSERTION_FETCH_TIMEOUT` | `PT5S` | Limit of one download of the keys, at most `PT30S`. |
+| `AHEM_SECURITY_PROXY_ASSERTION_MIN_REFRESH_INTERVAL` | `PT30S` | Shortest time between two downloads. |
+| `AHEM_SECURITY_PROXY_ASSERTION_KEYS_MAX_AGE` | `PT1H` | Age after which the keys are downloaded again. |
+| `AHEM_SECURITY_PROXY_ASSERTION_KEYS_HARD_MAX_AGE` | `PT24H` | Age at which keys that could not be downloaded again stop being trusted. At least the value above, at most `P7D`. |
+
+The server refuses to start when verification is on and a required value is missing or wrong. The error names the setting and not its value. The issuer and the keys address must use https (http is accepted only for a loopback host).
+
+### Which paths
+
+With the default, `/ui/*` (static files included) and `/oauth/authorize` need an assertion. Add `/api/*` or `/mcp/*` only when an Access application covers them, and add that application's AUD tag. A client on those paths then needs a proxy credential as described in [CLI and MCP clients behind a proxy](#cli-and-mcp-clients-behind-a-proxy). `/oauth/callback/*` and `/public/media/*` bypass Access, so never list them.
+
+Every request to a listed path needs the header, also one that comes from the machine itself. After you turn this on, `http://127.0.0.1:8080/ui/` no longer works: use the public address.
+
+### What is refused
+
+A request with no assertion, or with one that does not verify (signature, RS256 only, issuer, audience, expiry and start time), gets `403` before Ahem reads a password or an API key and before it spends a rate limit. `/ui/*` and `/oauth/authorize` answer with an error page, which has no styling because the style sheet is protected too. Other paths answer with `application/problem+json`. The log says why, at most once a minute for each reason:
+
+```text
+Proxy assertion refused: the request reached the origin without a proxy assertion: check the Access application for this path (path /ui/login, key id '')
+```
+
+### Binding sign-in to the identity
+
+Each user is bound to the e-mail address of their account: the address they were invited with, or `AHEM_ADMIN_EMAIL` for the bootstrap administrator. `AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL` takes the place of that address for the bootstrap administrator, for when the Access identity differs. So the Access allow list must hold the address of every invited user. At sign-in the assertion must carry the bound address (upper and lower case are the same). Any other identity, and a service token, is refused even with the right password, with the same message as a wrong password (or a wrong code at the second step). The identity of one user never signs in as another, also when that other account has no address. The audit log records `LOGIN_PROXY_MISMATCH` with both the account and the proxy identity, and the attempt does not count towards the lockout of the account. The check needs `paths` to cover `/ui/*`, and it runs at sign-in: a web session that already exists is not compared again. Use **Sign out everywhere** after you change the address.
+
+Sign-in events name the proxy identity next to the client address, for example `password proxy=you@example.com`. An administrator with neither address is not bound, and without `AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL` the server logs a warning at startup.
+
+### Signing keys
+
+Ahem downloads the public keys of your team domain at startup, when an assertion names a key it does not know, and when the cached keys are older than `keys-max-age`. Downloads are at least `min-refresh-interval` apart, and a failed one keeps the previous keys until they are `keys-hard-max-age` old. From then on the listed paths answer `503` and readiness is down until a download succeeds, so a key that Access withdrew cannot stay trusted while the downloads fail. Access rotates the signing key every 6 weeks and keeps the previous key valid for 7 days. Until the first download succeeds, the listed paths answer `503` with `Retry-After`, and the readiness check `Proxy assertion keys` is down. The server needs to reach the team domain on port 443.
+
+Reference pages: [validate the Access token](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) and [application token](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/).
+
 ## CLI and MCP clients behind a proxy
 
 If you publish `/api/*` behind an identity-aware proxy, the proxy wants its own credential on every request, next to the Ahem API key. The `ahem` CLI and the `ahem-mcp` server can send it as extra headers. This works with any such proxy. The examples use Cloudflare Access. The proxy credential only opens the edge: Ahem still checks the API key, or its own OAuth token with PKCE.

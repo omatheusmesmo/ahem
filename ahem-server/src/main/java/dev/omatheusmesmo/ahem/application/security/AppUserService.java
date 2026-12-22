@@ -26,6 +26,7 @@ import dev.omatheusmesmo.ahem.application.vault.ConfigKeyProvider;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
 import dev.omatheusmesmo.ahem.domain.AppUser;
+import dev.omatheusmesmo.ahem.domain.AuditEvent;
 import dev.omatheusmesmo.ahem.domain.RecoveryCode;
 
 @ApplicationScoped
@@ -119,8 +120,8 @@ public class AppUserService {
         Optional<AppUser> found = safeUser.isEmpty() ? Optional.empty() : users.findByUsername(safeUser);
         if (found.isEmpty()) {
             hasher.verify(attempt, dummyHash());
-            audit.record(safeUser.isEmpty() ? "unknown" : safeUser, "web", "LOGIN_FAILED", "password", "FAILURE",
-                    clientAddress);
+            audit.record(safeUser.isEmpty() ? "unknown" : safeUser, AuditEvent.UNVERIFIED, "LOGIN_FAILED",
+                    "password", "FAILURE", clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
         }

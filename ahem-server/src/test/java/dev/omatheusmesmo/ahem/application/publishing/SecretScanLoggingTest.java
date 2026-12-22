@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.publishing;
 
+import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,6 +25,7 @@ import jakarta.ws.rs.client.ClientRequestContext;
 import jakarta.ws.rs.client.ClientResponseContext;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 
+import org.jboss.logmanager.ExtLogRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,8 +46,10 @@ import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 
@@ -56,6 +60,8 @@ class SecretScanLoggingTest {
     private static final String ACCESS_TOKEN = "x-oauth-access-SUPER-SECRET-TOKEN-991";
     private static final String REFRESH_TOKEN = "x-oauth-refresh-SUPER-SECRET-TOKEN-992";
     private static final String SIGNED_MEDIA_TOKEN = "signed-media-SUPER-SECRET-TOKEN-993";
+    private static final String TYPED_AS_USERNAME = "password-SUPER-SECRET-TOKEN-994";
+    private static final String TYPED_PASSWORD = "password-SUPER-SECRET-TOKEN-995";
 
     @Inject
     PublicationDispatcher dispatcher;
@@ -141,13 +147,24 @@ class SecretScanLoggingTest {
             assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
 
             invokeOutboundFilterWithSecrets(ACCESS_TOKEN, SIGNED_MEDIA_TOKEN);
+            String auditedKey = ApiKeys.create("reader").path("key");
+            given().redirects().follow(false)
+                    .formParam("j_username", TYPED_AS_USERNAME)
+                    .formParam("j_password", TYPED_PASSWORD)
+                    .when().post("/ui/j_security_check")
+                    .then()
+                    .statusCode(302);
 
             List<String> lines = handler.messages();
             assertFalse(lines.isEmpty());
             assertTrue(lines.stream().anyMatch(line -> line.contains("Outbound HTTP GET host=graph.example.test")));
             assertTrue(lines.stream().anyMatch(line -> line.contains("durationMs=")));
 
-            for (String secret : List.of(ACCESS_TOKEN, REFRESH_TOKEN, SIGNED_MEDIA_TOKEN, rawApiKey)) {
+            assertTrue(lines.contains("API_KEY_CREATED"), "Audit log lines are part of the scan");
+            assertTrue(lines.contains("LOGIN_FAILED"));
+
+            for (String secret : List.of(ACCESS_TOKEN, REFRESH_TOKEN, SIGNED_MEDIA_TOKEN, rawApiKey, auditedKey,
+                    SecurityTestResource.ADMIN_KEY, TYPED_AS_USERNAME, TYPED_PASSWORD)) {
                 assertFalse(lines.stream().anyMatch(line -> line.contains(secret)),
                         "Captured logs leaked a known secret value");
             }
@@ -184,6 +201,9 @@ class SecretScanLoggingTest {
 
         @Override
         public void publish(LogRecord record) {
+            if (record instanceof ExtLogRecord extended) {
+                records.addAll(extended.getMdcCopy().values());
+            }
             if (record.getMessage() != null) {
                 records.add(record.getMessage());
             }

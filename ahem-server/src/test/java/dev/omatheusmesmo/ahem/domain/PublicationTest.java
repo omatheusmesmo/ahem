@@ -202,6 +202,22 @@ class PublicationTest {
                         PublicationFormat.X_THREAD, false, items, CREATED));
     }
 
+    @Test
+    void theCompositionFlagsSurviveTheWholeLifeCycle() {
+        Publication published = draft().composedAt(3).customizedByOwner().scheduledFor(SLOT, NOW)
+                .transitionTo(SCHEDULED, NOW)
+                .transitionTo(APPROVED, NOW)
+                .transitionTo(PUBLISHING, NOW)
+                .withEstimatedCost(null, NOW)
+                .recordPublishedRef("1", null, NOW)
+                .published("1", null, NOW);
+
+        assertEquals(3L, published.compositionRevision());
+        assertTrue(published.customized());
+        assertThrows(DomainException.class, () -> draft().customizedByOwner()
+                .recomposed(PublicationFormat.X_THREAD, List.of(), null, false, null, 1, NOW));
+    }
+
     private static Publication draft() {
         return Publication.draft(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), PublicationFormat.X_THREAD,
                 false,

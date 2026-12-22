@@ -1,0 +1,5 @@
+<ul class="ui-list compose-findings">
+  {#for finding in findings}
+  <li class="severity-{finding.severity}"><strong>{finding.label}:</strong> {finding.message}</li>
+  {/for}
+</ul>

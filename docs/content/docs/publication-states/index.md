@@ -38,7 +38,8 @@ A scheduled publication is **not** sent. If you do not approve it, it stays `SCH
 has passed.
 
 The exception is a server with `AHEM_APPROVAL_REQUIRED=false`: it then sends scheduled publications
-without approval, except on LinkedIn and Instagram, which always need one.
+without approval, except on LinkedIn and Instagram, which always need one. The
+[Configuration reference](/docs/configuration/) says how to set this and the other server settings.
 
 ## Approved
 

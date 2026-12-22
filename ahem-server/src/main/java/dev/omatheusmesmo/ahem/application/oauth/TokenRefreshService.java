@@ -16,6 +16,7 @@ import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedCl
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -64,11 +65,20 @@ public class TokenRefreshService {
             batch = accounts.listAcrossOwners(new PageRequest(page, BATCH_SIZE));
             for (SocialAccount account : batch) {
                 if (account.status() == AccountStatus.ACTIVE) {
-                    processAccount(account, now);
+                    refreshSafely(account, now);
                 }
             }
             page++;
         } while (batch.size() == BATCH_SIZE);
+    }
+
+    private void refreshSafely(SocialAccount account, Instant now) {
+        try {
+            processAccount(account, now);
+        } catch (RuntimeException failure) {
+            LOG.warnf("Token refresh skipped for account %s on %s (%s); it is tried again at the next run",
+                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+        }
     }
 
     private void processAccount(SocialAccount account, Instant now) {
@@ -116,6 +126,8 @@ public class TokenRefreshService {
         try {
             OAuthTokens refreshed = provider.refresh(client.get(), refresh.get().secret());
             accountService.storeRefreshedTokens(account.id(), refreshed);
+        } catch (KeyProviderUnavailableException unavailable) {
+            throw unavailable;
         } catch (RuntimeException failure) {
             LOG.warnf("Token refresh failed for account %s on %s (%s); marking NEEDS_REAUTH",
                     account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());

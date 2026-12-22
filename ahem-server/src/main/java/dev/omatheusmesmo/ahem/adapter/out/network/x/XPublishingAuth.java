@@ -13,6 +13,7 @@ import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderIndex;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Secret;
@@ -61,6 +62,8 @@ class XPublishingAuth {
         try {
             OAuthTokens tokens = provider.refresh(apps.requireForAccount(account), refresh.secret());
             accounts.storeRefreshedTokens(accountId, tokens);
+        } catch (KeyProviderUnavailableException unavailable) {
+            throw unavailable;
         } catch (RuntimeException failure) {
             accounts.markNeedsReauth(accountId);
             throw failure;

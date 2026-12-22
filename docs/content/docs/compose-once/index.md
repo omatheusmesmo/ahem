@@ -8,7 +8,8 @@ media. Each target is one connected account. Applying the composition creates on
 target. It never schedules, approves or publishes anything: you review each draft, then schedule and
 approve it as usual.
 
-You can compose in the web UI or over the REST API. Both use the same rules.
+You can compose in the web UI, with the CLI or over the REST API. All use the same rules. Saving, previewing
+and applying need an `editor` key or role.
 
 ## In the web UI
 
@@ -26,6 +27,36 @@ post** on one of its publications. It needs the `editor` role.
   updated, skipped and refused, with a link to each publication. Approval stays on the publication page.
 
 An item list given to an account over the REST API is shown as such and kept until you go back to the base.
+
+## Command line
+
+```bash
+ahem post compose launch/intro \
+  --text-file post.md --media cover.png \
+  --to x --to linkedin --to instagram:ahem \
+  --override x.text="The short version." --dry-run
+
+ahem post compose launch/intro --apply
+ahem post composition get launch/intro
+```
+
+- `--dry-run` only previews. `--apply` saves and creates or updates the drafts. With neither, the
+  composition is saved and previewed.
+- Without any content flag the stored composition is used. With one, it replaces the stored composition,
+  so `--text` or `--text-file` and `--to` are required.
+- `--media` takes an asset id or a file, which is uploaded first, also on a dry run.
+- `--to` is `<network>[:<handle or account id>]`. The account is required when the network has several.
+- `--override <network>.<field>=<value or @file>` takes `title`, `text`, `media` (a comma separated list,
+  empty for none), `format`, `schedule`, `single` and `made-for-kids`. Write `@@` for a value that starts
+  with `@`.
+- `--schedule` proposes a time, in the zone of the series when it has no offset. The publication stays a
+  draft.
+- `--file` takes JSON in the shape `post composition get` prints.
+- `--output table` prints tables instead of JSON. `--only-valid` goes with `--apply`.
+
+The exit code is `0` on success and `5` when an `ERROR` finding blocked it, including on a preview. The
+other codes are those of every command: `2` usage, `3` authentication or permission, `4` unreachable,
+`1` anything else.
 
 ## Over the REST API
 

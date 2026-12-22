@@ -5,7 +5,9 @@ import java.util.Optional;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter.Problem;
 import dev.omatheusmesmo.ahem.application.security.RequestLimitsConfig;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.http.HttpHeaders;
 import io.vertx.core.http.HttpServerRequest;
@@ -28,10 +30,14 @@ public class RequestGuardFilter {
     static final String HSTS_VALUE = "max-age=31536000";
     static final int PRIORITY = Integer.MAX_VALUE;
 
-    private final RequestLimitsConfig limits;
+    private static final String PROBLEM_TYPE = "about:blank";
 
-    public RequestGuardFilter(RequestLimitsConfig limits) {
+    private final RequestLimitsConfig limits;
+    private final JqMapper json;
+
+    public RequestGuardFilter(RequestLimitsConfig limits, JqMapper json) {
         this.limits = limits;
+        this.json = json;
     }
 
     void register(@Observes Filters filters) {
@@ -57,7 +63,7 @@ public class RequestGuardFilter {
         context.next();
     }
 
-    private static void refuse(RoutingContext context, RequestBodyLimit.Refusal refusal) {
+    private void refuse(RoutingContext context, RequestBodyLimit.Refusal refusal) {
         context.response()
                 .setStatusCode(refusal.status())
                 .putHeader(HttpHeaders.CONTENT_TYPE, "application/problem+json")
@@ -65,32 +71,7 @@ public class RequestGuardFilter {
                 .end(problemJson(refusal, context.request().path()));
     }
 
-    static String problemJson(RequestBodyLimit.Refusal refusal, String instance) {
-        return "{\"type\":\"about:blank\",\"title\":" + quote(refusal.title())
-                + ",\"status\":" + refusal.status()
-                + ",\"detail\":" + quote(refusal.detail())
-                + ",\"instance\":" + quote(instance) + "}";
-    }
-
-    private static String quote(String value) {
-        StringBuilder out = new StringBuilder(value.length() + 2).append('"');
-        for (int i = 0; i < value.length(); i++) {
-            char ch = value.charAt(i);
-            switch (ch) {
-                case '"' -> out.append("\\\"");
-                case '\\' -> out.append("\\\\");
-                case '\n' -> out.append("\\n");
-                case '\r' -> out.append("\\r");
-                case '\t' -> out.append("\\t");
-                default -> {
-                    if (ch < 0x20) {
-                        out.append(String.format("\\u%04x", (int) ch));
-                    } else {
-                        out.append(ch);
-                    }
-                }
-            }
-        }
-        return out.append('"').toString();
+    String problemJson(RequestBodyLimit.Refusal refusal, String instance) {
+        return json.toJson(new Problem(PROBLEM_TYPE, refusal.status(), refusal.title(), refusal.detail(), instance));
     }
 }

@@ -79,7 +79,6 @@ public class UiCalendarResource {
             @QueryParam("network") String network,
             @QueryParam("postsPage") int postsPage,
             @QueryParam("flash") String flash) {
-        UiInput.parse(() -> parseMonth(month));
         return calendarPage(series, month, parseNetwork(network), postsPage, UiNotice.text(flash), UiForm.NONE);
     }
 

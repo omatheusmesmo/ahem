@@ -177,7 +177,7 @@ public class ApiGateway {
             return new CliException(exitCode, status, response.getStatusInfo().getReasonPhrase(), detail, null);
         }
         return new CliException(exitCode, status, connection.proxy().redact(problem.title()),
-                connection.proxy().redact(detailOf(problem)), problem.instance());
+                connection.proxy().redact(detailOf(problem)), problem.instance(), problem.errorId());
     }
 
     private static String readBody(Response response) {

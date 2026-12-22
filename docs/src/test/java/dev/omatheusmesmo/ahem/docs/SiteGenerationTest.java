@@ -53,6 +53,16 @@ class SiteGenerationTest {
     }
 
     @Test
+    void agentSkillPageShowsThePackagedSkill() {
+        given()
+                .when().get("/docs/cli/agent-skill/")
+                .then()
+                .statusCode(200)
+                .body(containsString("The rule above all others"))
+                .body(containsString("# Content kit layout"));
+    }
+
+    @Test
     void indexesAreGenerated() {
         given().when().get("/sitemap.xml").then().statusCode(200).body(containsString("/docs/self-hosting/"));
         given().when().get("/search-index.json").then().statusCode(200).body(containsString("Kit format"));

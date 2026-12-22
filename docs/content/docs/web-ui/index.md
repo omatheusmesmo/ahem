@@ -1,0 +1,115 @@
+---
+title: Web UI
+description: Review, approve, schedule and follow your publications in the browser.
+---
+
+The web UI is at `/ui/` on your server. Sign in with your username, password and second factor.
+What you can do depends on your role. Each role includes the ones before it:
+
+| Role | Can |
+| --- | --- |
+| `reader` | Look at publications, the calendar, tasks and metrics. |
+| `editor` | Also compose, edit, schedule, move and cancel, take an approval back, and work on tasks and metrics. |
+| `approver` | Also approve, publish now and retry. |
+
+For what each status means, see [Publication states](/docs/publication-states/).
+
+## Second factor for outward actions
+
+**Approve**, **publish now** and **retry** can put something on a network. If your account uses an
+authenticator app, the UI asks for a fresh code when your last check is older than 15 minutes (the
+default). After the code you return to the confirmation page and confirm there.
+Bulk approval, a kit import, and connecting or disconnecting an account ask for it too.
+
+## Dashboard
+
+The dashboard shows the number of publications in each status, the next scheduled ones (times in UTC),
+accounts that need attention, calendar rule errors, and a warning while a lock down is on.
+
+## Review and approve
+
+1. Open **Publications**. Filter by status, network or series. The list shows 20 rows per page.
+2. Open a publication. Read the text and look at the images, video or PDF. The page also shows the
+   scheduled time, the AI disclosure, the steps already run and, after a problem, the reason.
+3. Under **Actions**, choose `approve` and confirm.
+
+Approval needs a `SCHEDULED` publication, so set a time first. For YouTube, the confirmation (also for publish now) shows
+the Made for Kids setting and asks you to tick that you reviewed it.
+
+To approve several at once, tick them in the list and choose **Approve selected**. Check the next page,
+then **Approve all**. If one of them cannot be approved, none is.
+
+### Calendar errors
+
+When a calendar rule of the series reports an error for the publication, approval stops and shows the
+message. You can fix the time, or confirm with the calendar override. **Publish now** does not run this
+check.
+
+## Edit
+
+**Edit text and AI flag** is available while the publication is `DRAFT` or `SCHEDULED`. You can change the
+titles and texts, the alt text where the format supports it, the AI-generated flag and, on YouTube, the
+Made for Kids setting.
+
+To change an approved publication, choose `unapprove` first. It goes back to `SCHEDULED`. Change it and
+approve it again.
+
+A publication that you edit or schedule by hand is no longer updated by [Compose once](/docs/compose-once/).
+
+## Schedule and move
+
+On the publication page, set a date and time under **Reschedule** and choose **Update schedule**. This
+also schedules a draft. The time is read in the time zone of the series, or in UTC when there is none,
+and must be in the future.
+
+On the **Calendar** page, choose a series and a month. Each draft or scheduled entry has a **Move** button
+with a new date and time. Moving a draft schedules it. The page also lists the calendar findings for the
+series.
+
+## Cancel
+
+Choose `cancel` and confirm. You can cancel a `DRAFT`, `SCHEDULED` or `APPROVED` publication. A
+cancelled publication cannot be brought back. To stop one that is approved but keep it, use `unapprove`.
+
+## Publish now and retry
+
+- `publish_now` approves the publication and makes it due at once. It works from `DRAFT`, `SCHEDULED`
+  and `APPROVED`.
+- `retry` is for `FAILED` and `NEEDS_ATTENTION`. Read the reason and check the account on the network
+  first, so that you do not post the same thing twice.
+
+## Compose once
+
+On the **Calendar** page, choose **Compose** next to a post, or **Compose this post** on one of its
+publications. You write the post once and get one draft per account. [Compose once](/docs/compose-once/)
+explains the page. Creating drafts never approves them.
+
+## Tasks and agenda
+
+**Tasks** lists what you have to do by hand, grouped by day. Examples are a publication that needs
+attention, LinkedIn numbers to type in, an AI label to add on Instagram, or the Made for Kids setting on
+YouTube. **Done** and **Dismiss** close a task in Ahem. They change nothing on the network.
+
+**Agenda** lists the publications of a series day by day, with their open tasks, in Portuguese or
+English. **Download Markdown** saves it as a file.
+
+## Metrics
+
+Choose a series on the **Metrics** page. It compares groups of publications per 1,000 impressions, by
+LinkedIn format, network or format, and lists the numbers for each publication.
+
+- **Collect now** asks the network for the numbers again.
+- **Edit manual** stores numbers that you type in.
+- **Download CSV** saves the numbers of the series.
+
+For LinkedIn numbers that Ahem cannot read, a task with a form appears on **Tasks**.
+
+## Accounts and import
+
+**Accounts** shows the connected accounts and when their access expires. Only an instance administrator
+can connect or disconnect one. See [Networks](/docs/networks/) for the setup.
+
+**Import** appears when your account may import folders that are on the server. It previews a
+[content kit](/docs/kit-format/) before anything is created.
+
+To stop all publishing at once, see [If you think you were compromised](/docs/self-hosting/compromised/).

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 import dev.omatheusmesmo.ahem.application.security.TotpCodec;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.TotpSteps;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.http.ContentType;
@@ -107,7 +108,7 @@ class LoginLockoutTest {
                 .cookie(SESSION_COOKIE, enrolmentSession)
                 .cookie(WebSessionCodec.PENDING_ENROLMENT_COOKIE, pendingEnrolment)
                 .formParam("csrf-token", csrf)
-                .formParam("code", TotpCodec.generateCodeForStep(secret, TotpCodec.timeStep(Instant.now()) - 1, 6))
+                .formParam("code", TotpCodec.generateCodeForStep(secret, TotpSteps.previousStep(), 6))
                 .when().post("/ui/security/totp/confirm")
                 .then().statusCode(200)
                 .extract();

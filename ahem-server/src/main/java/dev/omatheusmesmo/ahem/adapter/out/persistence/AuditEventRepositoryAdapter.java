@@ -1,6 +1,8 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -44,6 +46,17 @@ class AuditEventRepositoryAdapter implements AuditEventRepository {
                 .stream()
                 .map(AuditEventRepositoryAdapter::toDomain)
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public boolean hasSuccessfulSignIn(String actor, String clientAddress, Instant since, Instant until,
+            UUID excluded) {
+        return events.find("action = 'LOGIN_SUCCESS' and at >= ?1 and at <= ?2 and actor = ?3"
+                + " and clientAddress = ?4 and id <> ?5", since, until, actor, clientAddress, excluded)
+                .page(Page.ofSize(1))
+                .firstResultOptional()
+                .isPresent();
     }
 
     private static AuditEvent toDomain(AuditEventEntity entity) {

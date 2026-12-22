@@ -1,6 +1,8 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
@@ -10,4 +12,10 @@ public interface AuditEventRepository {
     AuditEvent save(AuditEvent event);
 
     List<AuditEvent> findAll(PageRequest page);
+
+    /**
+     * Whether {@code actor} has a successful sign-in from {@code clientAddress} between the two instants, ignoring
+     * the event with id {@code excluded}.
+     */
+    boolean hasSuccessfulSignIn(String actor, String clientAddress, Instant since, Instant until, UUID excluded);
 }

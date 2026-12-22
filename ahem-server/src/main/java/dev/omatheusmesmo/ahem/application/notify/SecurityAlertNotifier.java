@@ -1,0 +1,203 @@
+package dev.omatheusmesmo.ahem.application.notify;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
+
+import jakarta.annotation.PreDestroy;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.event.TransactionPhase;
+
+import org.jboss.logging.Logger;
+
+import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
+import dev.omatheusmesmo.ahem.application.security.FailureWindowLimiter;
+import dev.omatheusmesmo.ahem.domain.AuditEvent;
+import io.quarkus.runtime.StartupEvent;
+
+/**
+ * Sends security alerts for audit events to the notify webhook, after the audit transaction commits. The request that
+ * caused the event only queues the alert: one virtual thread delivers from a bounded queue, and an alert that does
+ * not fit is dropped, logged and counted in {@code droppedAlerts} of the alerts that follow.
+ * <p>
+ * Repeated failed sign-ins are counted over all accounts and addresses, so that spreading the attempts does not avoid
+ * the alert. It fires once per window, as does the locked account alert for one account.
+ */
+@ApplicationScoped
+public class SecurityAlertNotifier {
+
+    public static final String EVENT_NAME = "security.alert";
+
+    private static final String ACCOUNT_LOCKED = "LOGIN_LOCKED";
+    private static final String REPEATED_FAILURES = "REPEATED_LOGIN_FAILURES";
+    private static final String NEW_ADDRESS = "LOGIN_NEW_ADDRESS";
+    private static final String RECOVERY_CODE_USED = "RECOVERY_CODE_USED";
+    private static final String SIGN_IN_SUCCESS = "LOGIN_SUCCESS";
+    private static final Set<String> FAILED_SIGN_INS = Set.of("LOGIN_FAILED", "LOGIN_TOTP_FAILED", ACCOUNT_LOCKED);
+    private static final Set<String> KNOWN_NAMES = Set.of(ACCOUNT_LOCKED, REPEATED_FAILURES, NEW_ADDRESS,
+            RECOVERY_CODE_USED, SIGN_IN_SUCCESS, "LOGIN_FAILED", "LOGIN_TOTP_FAILED", "LOGOUT", "RATE_LIMITED",
+            "STEP_UP_VERIFIED", "STEP_UP_FAILED", "TOTP_ENROLMENT_STARTED", "TOTP_ENROLMENT_FAILED", "TOTP_ENROLLED",
+            "TOTP_REPLACED", "SIGN_OUT_EVERYWHERE", "API_KEY_CREATED", "API_KEY_REVOKED", "OAUTH_APPROVER_GRANTED",
+            "ACCOUNT_CONNECT_STARTED", "ACCOUNT_CONNECTED", "ACCOUNT_DISCONNECTED", "VAULT_ROTATED", "VAULT_MIGRATED",
+            "PUBLICATION_APPROVED", "PUBLICATION_BULK_APPROVED", "PUBLICATION_PUBLISH_NOW", "PUBLICATION_RETRIED");
+    private static final Pattern NAME = Pattern.compile("[A-Z0-9_]{1,64}");
+    private static final Pattern ADDRESS = Pattern.compile("[0-9A-Fa-f:.]{2,45}");
+    private static final int MAX_QUEUE_CAPACITY = 10_000;
+    private static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(2);
+    private static final Logger LOG = Logger.getLogger(SecurityAlertNotifier.class);
+
+    private final NotifyConfig config;
+    private final SignedWebhook webhook;
+    private final AuditEventRepository events;
+    private final FailureWindowLimiter windows;
+    private final ThreadPoolExecutor delivery;
+    private final AtomicLong dropped = new AtomicLong();
+
+    public SecurityAlertNotifier(NotifyConfig config, SignedWebhook webhook, AuditEventRepository events,
+            Clock clock) {
+        validate(config.alerts());
+        this.config = config;
+        this.webhook = webhook;
+        this.events = events;
+        this.windows = new FailureWindowLimiter(clock);
+        this.delivery = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(config.alerts().queueCapacity()),
+                Thread.ofVirtual().name("ahem-security-alert-", 0).factory());
+    }
+
+    void onStartup(@Observes StartupEvent started) {
+        config.alerts().actions().stream()
+                .filter(name -> !KNOWN_NAMES.contains(name))
+                .forEach(name -> LOG.warnf("ahem.notify.alerts.actions names %s, which no audit event is known to use",
+                        name));
+    }
+
+    void onAuditCommitted(@Observes(during = TransactionPhase.AFTER_SUCCESS) AuditEvent event) {
+        if (!config.alerts().enabled() || !webhook.isConfigured()) {
+            return;
+        }
+        alertsFor(event).forEach(alert -> enqueue(alert, event));
+    }
+
+    private List<String> alertsFor(AuditEvent event) {
+        Set<String> enabled = config.alerts().actions();
+        String action = event.action();
+        List<String> alerts = new ArrayList<>(2);
+        if (enabled.contains(action) && (!ACCOUNT_LOCKED.equals(action) || firstLockInWindow(event.actor()))) {
+            alerts.add(action);
+        }
+        if (enabled.contains(REPEATED_FAILURES) && FAILED_SIGN_INS.contains(action) && reachedFailureThreshold()) {
+            alerts.add(REPEATED_FAILURES);
+        }
+        if (enabled.contains(RECOVERY_CODE_USED) && "recovery-code".equals(event.target())
+                && (SIGN_IN_SUCCESS.equals(action) || "STEP_UP_VERIFIED".equals(action))) {
+            alerts.add(RECOVERY_CODE_USED);
+        }
+        if (enabled.contains(NEW_ADDRESS) && SIGN_IN_SUCCESS.equals(action) && event.clientAddress() != null) {
+            alerts.add(NEW_ADDRESS);
+        }
+        return alerts;
+    }
+
+    private boolean firstLockInWindow(String actor) {
+        return firstToReach(new FailureWindowLimiter.Key("account-locked", actor, null), 1);
+    }
+
+    private boolean reachedFailureThreshold() {
+        return firstToReach(new FailureWindowLimiter.Key("failed-sign-ins", null, null),
+                config.alerts().failedSignInThreshold());
+    }
+
+    private synchronized boolean firstToReach(FailureWindowLimiter.Key key, int threshold) {
+        FailureWindowLimiter.Limit limit = new FailureWindowLimiter.Limit(threshold,
+                config.alerts().failedSignInWindow());
+        return !windows.isBlocked(key, limit) && windows.recordFailure(key, limit) >= limit.maxFailures();
+    }
+
+    private void enqueue(String alert, AuditEvent event) {
+        try {
+            delivery.execute(() -> deliver(alert, event));
+        } catch (RejectedExecutionException full) {
+            LOG.warnf("Security alert %s for audit event %s dropped, the queue is full (%d dropped since start)",
+                    alert, event.id(), dropped.incrementAndGet());
+        }
+    }
+
+    private void deliver(String alert, AuditEvent event) {
+        try {
+            if (NEW_ADDRESS.equals(alert) && signedInFromThereBefore(event)) {
+                return;
+            }
+            webhook.send(EVENT_NAME, payload(alert, event));
+        } catch (RuntimeException failure) {
+            LOG.warnf("Security alert %s for audit event %s not delivered: %s", alert, event.id(),
+                    failure.getClass().getSimpleName());
+        }
+    }
+
+    private boolean signedInFromThereBefore(AuditEvent event) {
+        Instant since = event.at().minus(config.alerts().newAddressLookback());
+        return events.hasSuccessfulSignIn(event.actor(), event.clientAddress(), since, event.at(), event.id());
+    }
+
+    private SecurityAlertPayload payload(String alert, AuditEvent event) {
+        String address = event.clientAddress();
+        String from = address != null && ADDRESS.matcher(address).matches() ? address : "an unknown address";
+        return new SecurityAlertPayload(
+                EVENT_NAME,
+                alert,
+                "Ahem security alert: " + alert + " from " + from,
+                event.id().toString(),
+                event.action(),
+                event.exportedActor(),
+                event.actorType(),
+                event.target(),
+                event.outcome(),
+                address,
+                event.at(),
+                dropped.get());
+    }
+
+    @PreDestroy
+    void close() {
+        delivery.shutdown();
+        try {
+            if (!delivery.awaitTermination(SHUTDOWN_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
+                delivery.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            delivery.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void validate(NotifyConfig.Alerts alerts) {
+        require(alerts.queueCapacity() >= 1 && alerts.queueCapacity() <= MAX_QUEUE_CAPACITY,
+                "ahem.notify.alerts.queue-capacity must be between 1 and " + MAX_QUEUE_CAPACITY);
+        require(alerts.failedSignInThreshold() >= 1, "ahem.notify.alerts.failed-sign-in-threshold must be at least 1");
+        require(isPositive(alerts.failedSignInWindow()), "ahem.notify.alerts.failed-sign-in-window must be positive");
+        require(isPositive(alerts.newAddressLookback()), "ahem.notify.alerts.new-address-lookback must be positive");
+        require(alerts.actions().stream().allMatch(name -> NAME.matcher(name).matches()),
+                "ahem.notify.alerts.actions takes upper case names separated by commas");
+    }
+
+    private static boolean isPositive(Duration duration) {
+        return !duration.isZero() && !duration.isNegative();
+    }
+
+    private static void require(boolean valid, String message) {
+        if (!valid) {
+            throw new IllegalStateException(message);
+        }
+    }
+}

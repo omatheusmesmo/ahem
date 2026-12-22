@@ -280,7 +280,7 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | `AHEM_MEDIA_UPLOADS_DIR` | `/data/media/.uploads` | Temporary multipart and upload staging directory. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | `#RRGGBB` fill color used when flattening transparent PNGs to JPEG for Instagram. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality (0 to 1) for Instagram variants. |
-| `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports (not passed through Compose by default; add to `deploy/compose.yaml` if overriding). |
+| `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports, which only the instance administrator can run (not passed through Compose by default; add to `deploy/compose.yaml` if overriding). |
 
 ### Publishing engine, caps, and calendar
 

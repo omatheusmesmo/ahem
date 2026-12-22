@@ -15,9 +15,11 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.NetworkApp;
 
 @ApplicationScoped
 public class AccountsUiService {
@@ -26,10 +28,12 @@ public class AccountsUiService {
 
     private final AccountService accounts;
     private final OAuthConfig oauthConfig;
+    private final NetworkAppService apps;
 
-    AccountsUiService(AccountService accounts, OAuthConfig oauthConfig) {
+    AccountsUiService(AccountService accounts, OAuthConfig oauthConfig, NetworkAppService apps) {
         this.accounts = accounts;
         this.oauthConfig = oauthConfig;
+        this.apps = apps;
     }
 
     @Transactional
@@ -43,9 +47,16 @@ public class AccountsUiService {
             byNetwork.get(row.account().network()).add(toCard(row));
         }
         List<NetworkPanel> panels = new ArrayList<>();
+        List<NetworkApp> ownApps = apps.list(ownerId);
         for (Network network : Network.values()) {
-            boolean connectEnabled = NetworkClientSettings.isConfigured(oauthConfig, network);
-            panels.add(new NetworkPanel(network, connectEnabled, byNetwork.get(network)));
+            boolean instanceApp = NetworkClientSettings.isConfigured(oauthConfig, network)
+                    && apps.mayUseInstanceApp(ownerId, network);
+            String ownClientId = ownApps.stream()
+                    .filter(app -> app.network() == network)
+                    .map(NetworkApp::clientId)
+                    .findFirst()
+                    .orElse(null);
+            panels.add(new NetworkPanel(network, instanceApp, ownClientId, byNetwork.get(network)));
         }
         return new Page(panels);
     }
@@ -69,7 +80,8 @@ public class AccountsUiService {
     public record Page(List<NetworkPanel> panels) {
     }
 
-    public record NetworkPanel(Network network, boolean connectEnabled, List<AccountCard> accounts) {
+    public record NetworkPanel(Network network, boolean instanceApp, String ownClientId,
+            List<AccountCard> accounts) {
     }
 
     public record AccountCard(

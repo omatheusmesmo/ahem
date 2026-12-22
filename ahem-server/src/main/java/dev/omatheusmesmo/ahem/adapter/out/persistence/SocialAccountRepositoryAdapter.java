@@ -41,6 +41,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
         entity.status = account.status();
         entity.updatedAt = account.updatedAt();
         entity.grantedScopes = account.grantedScopes();
+        entity.networkAppId = account.networkAppId();
         accounts.persist(entity);
         return toDomain(entity);
     }
@@ -115,14 +116,15 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
 
     @Override
     @Transactional
-    public boolean isConnectedByAnotherOwnerAcrossOwners(UUID ownerId, Network network, String externalId) {
-        return accounts.count("ownerUserId <> ?1 and network = ?2 and externalId = ?3", ownerId, network,
-                externalId) > 0;
+    public boolean isSharedThroughInstanceAppAcrossOwners(UUID ownerId, Network network, String externalId) {
+        return accounts.count("ownerUserId <> ?1 and network = ?2 and externalId = ?3 and networkAppId is null",
+                ownerId, network, externalId) > 0;
     }
 
     private static SocialAccount toDomain(SocialAccountEntity entity) {
         return new SocialAccount(entity.id, entity.ownerUserId, entity.network, entity.externalId, entity.handle,
                 entity.displayName,
-                entity.status, entity.createdAt, entity.updatedAt, entity.grantedScopes);
+                entity.status, entity.createdAt, entity.updatedAt, entity.grantedScopes,
+                entity.networkAppId);
     }
 }

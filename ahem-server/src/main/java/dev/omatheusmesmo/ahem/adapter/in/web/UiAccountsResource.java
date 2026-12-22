@@ -22,11 +22,18 @@ import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.AppSource;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkAppInUseException;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkNotConfiguredException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthAuthorization;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
 import dev.omatheusmesmo.ahem.application.web.AccountsUiService;
 import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.domain.Roles;
+import dev.omatheusmesmo.ahem.domain.Secret;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
@@ -48,6 +55,7 @@ public class UiAccountsResource {
     private final RoutingContext routingContext;
 
     private final CurrentActor currentActor;
+    private final NetworkAppService apps;
 
     @Inject
     UiAccountsResource(
@@ -61,7 +69,9 @@ public class UiAccountsResource {
             AuditActorResolver actorResolver,
             UiCsrf csrf,
             RoutingContext routingContext,
-            CurrentActor currentActor) {
+            CurrentActor currentActor,
+            NetworkAppService apps) {
+        this.apps = apps;
         this.currentActor = currentActor;
         this.accounts = accounts;
         this.disconnectConfirm = disconnectConfirm;
@@ -81,11 +91,12 @@ public class UiAccountsResource {
         TemplateInstance rendered = accounts
                 .data("active", "accounts")
                 .data("flash", blankToNull(flash))
-                .data("page", views.snapshot(currentActor.userId()));
+                .data("page", views.snapshot(currentActor.userId()))
+                .data("canManage", currentActor.roles().contains(Role.APPROVER));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
-    @RolesAllowed(Roles.INSTANCE_ADMIN)
+    @RolesAllowed(Roles.APPROVER)
     @GET
     @Path("disconnect-confirm")
     @Produces(MediaType.TEXT_HTML)
@@ -97,22 +108,29 @@ public class UiAccountsResource {
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
-    @RolesAllowed(Roles.INSTANCE_ADMIN)
+    @RolesAllowed(Roles.APPROVER)
     @GET
     @Path("connect/{network}")
-    public Response connect(@PathParam("network") String rawNetwork) {
+    public Response connect(@PathParam("network") String rawNetwork, @QueryParam("app") String app) {
         Network network = parseNetwork(rawNetwork);
+        AppSource source = parseSource(app);
         if (!stepUp.isWebStepUpFresh()) {
-            return UiSecurityResource.redirectToStepUp("/ui/accounts/connect/" + network.name());
+            String query = source == null ? "" : "?app=" + source.name().toLowerCase(Locale.ROOT);
+            return UiSecurityResource.redirectToStepUp("/ui/accounts/connect/" + network.name() + query);
         }
-        OAuthAuthorization authorization = oauth.startConnect(currentActor.userId(), network);
+        OAuthAuthorization authorization;
+        try {
+            authorization = oauth.startConnect(currentActor.userId(), network, source);
+        } catch (NetworkNotConfiguredException refused) {
+            return UiWebFlash.redirect("/ui/accounts", refused.getMessage());
+        }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED", rawNetwork, "SUCCESS",
                 actor.clientAddress());
         return Response.seeOther(authorization.authorizationUrl()).build();
     }
 
-    @RolesAllowed(Roles.INSTANCE_ADMIN)
+    @RolesAllowed(Roles.APPROVER)
     @POST
     @Path("disconnect")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
@@ -130,6 +148,68 @@ public class UiAccountsResource {
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id.toString(),
                 "SUCCESS", actor.clientAddress());
         return UiWebFlash.redirect("/ui/accounts", "Account disconnected.");
+    }
+
+    @RolesAllowed(Roles.APPROVER)
+    @POST
+    @Path("app")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response saveApp(@FormParam("network") String rawNetwork, @FormParam("clientId") String clientId,
+            @FormParam("clientSecret") String clientSecret, @FormParam("csrf-token") String token) {
+        if (!csrf.valid(routingContext, token)) {
+            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/accounts");
+        }
+        Network network = parseNetwork(rawNetwork);
+        if (blankToNull(clientId) == null || blankToNull(clientSecret) == null || clientId.length() > 512
+                || clientSecret.length() > 2048) {
+            return UiWebFlash.redirect("/ui/accounts", "Give both the client id and the client secret.");
+        }
+        try {
+            apps.save(currentActor.userId(), network, clientId, Secret.of(clientSecret));
+        } catch (NetworkAppInUseException refused) {
+            return UiWebFlash.redirect("/ui/accounts", refused.getMessage());
+        }
+        recordApp("NETWORK_APP_SAVED", network);
+        return UiWebFlash.redirect("/ui/accounts", "Developer app saved.");
+    }
+
+    @RolesAllowed(Roles.APPROVER)
+    @POST
+    @Path("app/delete")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response deleteApp(@FormParam("network") String rawNetwork, @FormParam("csrf-token") String token) {
+        if (!csrf.valid(routingContext, token)) {
+            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/accounts");
+        }
+        Network network = parseNetwork(rawNetwork);
+        try {
+            if (!apps.delete(currentActor.userId(), network)) {
+                throw new NotFoundException("There is no developer app for " + network);
+            }
+        } catch (NetworkAppInUseException refused) {
+            return UiWebFlash.redirect("/ui/accounts", refused.getMessage());
+        }
+        recordApp("NETWORK_APP_DELETED", network);
+        return UiWebFlash.redirect("/ui/accounts", "Developer app removed.");
+    }
+
+    private void recordApp(String action, Network network) {
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), action, NetworkClientSettings.slug(network), "SUCCESS",
+                actor.clientAddress());
+    }
+
+    private static AppSource parseSource(String raw) {
+        if ("own".equals(raw)) {
+            return AppSource.OWN;
+        }
+        return "instance".equals(raw) ? AppSource.INSTANCE : null;
     }
 
     private static Network parseNetwork(String raw) {

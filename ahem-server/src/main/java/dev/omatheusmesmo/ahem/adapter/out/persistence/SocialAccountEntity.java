@@ -24,6 +24,9 @@ public class SocialAccountEntity extends PanacheEntityBase {
     @Column(name = "owner_user_id", nullable = false)
     public UUID ownerUserId;
 
+    @Column(name = "network_app_id")
+    public UUID networkAppId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     public Network network;

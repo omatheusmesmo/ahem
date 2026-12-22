@@ -66,7 +66,7 @@ public class AccountService {
     }
 
     @Transactional
-    public SocialAccount upsertConnectedAccount(UUID ownerId, Network network, OAuthIdentity identity,
+    public SocialAccount upsertConnectedAccount(UUID ownerId, UUID appId, Network network, OAuthIdentity identity,
             OAuthTokens tokens) {
         Instant now = clock.instant();
         SocialAccount saved = accounts.findByNetworkAndExternalId(ownerId, network, identity.externalId())
@@ -75,7 +75,7 @@ public class AccountService {
                 .orElseGet(() -> new SocialAccount(UUID.randomUUID(), ownerId, network, identity.externalId(),
                         identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now,
                         tokens.grantedScopes()));
-        saved = accounts.save(saved);
+        saved = accounts.save(saved.connectedThrough(appId, now));
         vault.store(saved.id(), CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(saved.id(), CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
@@ -121,7 +121,7 @@ public class AccountService {
 
     /**
      * Disconnects an account of this user. The token is not revoked at the network while another user holds the
-     * same account, because a network may end every token of that account and app together.
+     * same account through the same app, because a network may end every token of that account and app together.
      */
     public boolean delete(UUID ownerId, UUID id) {
         Optional<SocialAccount> found = accounts.findById(ownerId, id);
@@ -129,7 +129,9 @@ public class AccountService {
             return false;
         }
         SocialAccount account = found.get();
-        if (!accounts.isConnectedByAnotherOwnerAcrossOwners(ownerId, account.network(), account.externalId())) {
+        if (account.networkAppId() != null
+                || !accounts.isSharedThroughInstanceAppAcrossOwners(ownerId, account.network(),
+                        account.externalId())) {
             revokeTokens(account);
         }
         return purgeAccount(ownerId, id);

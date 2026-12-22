@@ -12,6 +12,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -34,6 +35,7 @@ public class TokenRefreshService {
     private final AccountService accountService;
     private final CredentialVault vault;
     private final Map<Network, OAuthProviderPort> providers;
+    private final NetworkAppService apps;
     private final OAuthConfig config;
     private final Clock clock;
 
@@ -42,12 +44,14 @@ public class TokenRefreshService {
             AccountService accountService,
             CredentialVault vault,
             OAuthProviderIndex providers,
+            NetworkAppService apps,
             OAuthConfig config,
             Clock clock) {
         this.accounts = accounts;
         this.accountService = accountService;
         this.vault = vault;
         this.providers = providers.all();
+        this.apps = apps;
         this.config = config;
         this.clock = clock;
     }
@@ -69,7 +73,11 @@ public class TokenRefreshService {
 
     private void processAccount(SocialAccount account, Instant now) {
         OAuthProviderPort provider = providers.get(account.network());
-        if (provider == null || !NetworkClientSettings.isConfigured(config, account.network())) {
+        if (provider == null) {
+            return;
+        }
+        Optional<ResolvedClientCredentials> client = apps.forAccount(account);
+        if (client.isEmpty()) {
             return;
         }
         Optional<Credential> access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN);
@@ -106,7 +114,7 @@ public class TokenRefreshService {
         }
 
         try {
-            OAuthTokens refreshed = provider.refresh(refresh.get().secret());
+            OAuthTokens refreshed = provider.refresh(client.get(), refresh.get().secret());
             accountService.storeRefreshedTokens(account.id(), refreshed);
         } catch (RuntimeException failure) {
             LOG.warnf("Token refresh failed for account %s on %s (%s); marking NEEDS_REAUTH",

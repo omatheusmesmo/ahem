@@ -6,6 +6,7 @@ import java.time.Duration;
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
 import dev.omatheusmesmo.ahem.application.oauth.RefreshPolicy;
@@ -26,17 +27,17 @@ public class FakeNonRefreshableOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public URI authorizationUri(String state, String pkceChallenge, URI redirectUri) {
+    public URI authorizationUri(ResolvedClientCredentials credentials, String state, String pkceChallenge, URI redirectUri) {
         return URI.create("https://fake-ig.test/authorize?state=" + state);
     }
 
     @Override
-    public OAuthTokens exchangeCode(String code, String pkceVerifier, URI redirectUri) {
+    public OAuthTokens exchangeCode(ResolvedClientCredentials credentials, String code, String pkceVerifier, URI redirectUri) {
         throw new UnsupportedOperationException("Not used in test");
     }
 
     @Override
-    public OAuthTokens refresh(Secret refreshToken) {
+    public OAuthTokens refresh(ResolvedClientCredentials credentials, Secret refreshToken) {
         throw new AssertionError("refresh() must never be called for a non-refreshable provider");
     }
 

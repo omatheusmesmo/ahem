@@ -1,11 +1,13 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
@@ -28,6 +30,7 @@ import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.AppSource;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthAuthorization;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
@@ -64,10 +67,12 @@ public class AccountResource {
 
     @POST
     @Path("/connect/{network}")
-    @RolesAllowed(Roles.INSTANCE_ADMIN)
-    public AccountConnectResponse connect(@PathParam("network") String rawNetwork) {
+    @RolesAllowed(Roles.APPROVER)
+    public AccountConnectResponse connect(@PathParam("network") String rawNetwork,
+            @QueryParam("app") @Pattern(regexp = "own|instance") String app) {
         Network network = NetworkPathParser.parse(rawNetwork);
-        OAuthAuthorization authorization = oauthService.startConnect(currentActor.userId(), network);
+        OAuthAuthorization authorization = oauthService.startConnect(currentActor.userId(), network,
+                app == null ? null : AppSource.valueOf(app.toUpperCase(Locale.ROOT)));
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED",
                 NetworkClientSettings.slug(network), "SUCCESS", actor.clientAddress());
@@ -106,7 +111,7 @@ public class AccountResource {
 
     @DELETE
     @Path("/{id}")
-    @RolesAllowed(Roles.INSTANCE_ADMIN)
+    @RolesAllowed(Roles.APPROVER)
     public void delete(
             @PathParam("id") UUID id,
             @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode) {

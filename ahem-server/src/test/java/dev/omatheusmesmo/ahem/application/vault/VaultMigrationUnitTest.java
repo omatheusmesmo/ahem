@@ -18,12 +18,64 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
+import dev.omatheusmesmo.ahem.application.port.NetworkAppRepository;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.NetworkApp;
 import dev.omatheusmesmo.ahem.domain.Secret;
 
 class VaultMigrationUnitTest {
+
+    private static NetworkAppService noNetworkApps(KeyProviderRegistry registry) {
+        return new NetworkAppService(new NoNetworkApps(), null, null, registry.active(), registry,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private static final class NoNetworkApps implements NetworkAppRepository {
+
+        @Override
+        public void save(NetworkApp app, SealedValue secret) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<NetworkApp> findByNetwork(UUID ownerId, Network network) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<NetworkApp> findById(UUID ownerId, UUID id) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<NetworkApp> list(UUID ownerId) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<SealedValue> findSecret(UUID ownerId, UUID id) {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean isUsedByAnAccount(UUID ownerId, UUID id) {
+            return false;
+        }
+
+        @Override
+        public void delete(UUID ownerId, UUID id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<NetworkApp> listAcrossOwners() {
+            return List.of();
+        }
+    }
 
     private static final Instant NOW = Instant.parse("2026-12-21T12:00:00Z");
     private static final String KEY_1 = base64Key(1);
@@ -47,7 +99,8 @@ class VaultMigrationUnitTest {
         KeyProviderRegistry registry = new KeyProviderRegistry(List.of(configProvider, remote), "vault-transit");
         EncryptedCredentialVault afterVault = new EncryptedCredentialVault(rows, registry.active(), registry,
                 Clock.fixed(NOW, ZoneOffset.UTC));
-        VaultMigrationService migrationService = new VaultMigrationService(rows, afterVault, null, registry.active());
+        VaultMigrationService migrationService = new VaultMigrationService(rows, afterVault, null, noNetworkApps(registry),
+                registry.active());
 
         assertThrows(KeyProviderUnavailableException.class, () -> migrationService.migrate("config"));
 

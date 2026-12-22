@@ -12,9 +12,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
-import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
-import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
 import dev.omatheusmesmo.ahem.application.oauth.RefreshPolicy;
@@ -32,12 +30,10 @@ import dev.omatheusmesmo.ahem.support.FakeOAuthClient.FakeTokenResponse;
 public class FakeOAuthProvider implements OAuthProviderPort {
 
     private final FakeOAuthClient client;
-    private final OAuthConfig config;
     private final Clock clock;
 
-    public FakeOAuthProvider(@RestClient FakeOAuthClient client, OAuthConfig config, Clock clock) {
+    public FakeOAuthProvider(@RestClient FakeOAuthClient client, Clock clock) {
         this.client = client;
-        this.config = config;
         this.clock = clock;
     }
 
@@ -47,8 +43,7 @@ public class FakeOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public URI authorizationUri(String state, String pkceChallenge, URI redirectUri) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public URI authorizationUri(ResolvedClientCredentials credentials, String state, String pkceChallenge, URI redirectUri) {
         return URI.create("https://fake-oauth.test/authorize"
                 + "?response_type=code"
                 + "&client_id=" + encode(credentials.clientId())
@@ -59,16 +54,14 @@ public class FakeOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public OAuthTokens exchangeCode(String code, String pkceVerifier, URI redirectUri) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public OAuthTokens exchangeCode(ResolvedClientCredentials credentials, String code, String pkceVerifier, URI redirectUri) {
         FakeTokenResponse response = client.exchangeCode("authorization_code", code, pkceVerifier,
                 redirectUri.toString(), credentials.clientId(), credentials.clientSecret());
         return toTokens(response);
     }
 
     @Override
-    public OAuthTokens refresh(Secret refreshToken) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public OAuthTokens refresh(ResolvedClientCredentials credentials, Secret refreshToken) {
         FakeTokenResponse response = client.refreshToken("refresh_token", refreshToken.reveal(),
                 credentials.clientId(), credentials.clientSecret());
         return toTokens(response);

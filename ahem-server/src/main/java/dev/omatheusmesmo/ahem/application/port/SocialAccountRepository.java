@@ -31,6 +31,6 @@ public interface SocialAccountRepository {
     /** For background jobs. */
     List<SocialAccount> listAcrossOwners(PageRequest page);
 
-    /** Whether another user connected the same account of the network. */
-    boolean isConnectedByAnotherOwnerAcrossOwners(UUID ownerId, Network network, String externalId);
+    /** Whether another user connected the same account of the network through the app of the instance. */
+    boolean isSharedThroughInstanceAppAcrossOwners(UUID ownerId, Network network, String externalId);
 }

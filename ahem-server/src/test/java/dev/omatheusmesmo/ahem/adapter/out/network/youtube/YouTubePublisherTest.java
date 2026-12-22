@@ -42,6 +42,9 @@ import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaBucket;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaClock;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
@@ -96,6 +99,9 @@ class YouTubePublisherTest {
 
     @Inject
     YouTubeOAuthProvider oauthProvider;
+
+    @Inject
+    OAuthConfig oauthConfig;
 
     @Inject
     PublicationDispatcher dispatcher;
@@ -338,9 +344,13 @@ class YouTubePublisherTest {
         wiremock.verify(0, postRequestedFor(urlPathEqualTo("/upload/youtube/v3/videos")));
     }
 
+    private ResolvedClientCredentials client() {
+        return NetworkClientSettings.requireConfigured(oauthConfig, Network.YOUTUBE);
+    }
+
     @Test
     void oauthFlowRefreshInvalidGrantAndDisconnectRevokePurge() {
-        URI authUri = oauthProvider.authorizationUri("state-1", "challenge-1",
+        URI authUri = oauthProvider.authorizationUri(client(), "state-1", "challenge-1",
                 URI.create("http://localhost:8080/oauth/callback/youtube"));
         assertTrue(authUri.toString().contains("access_type=offline"));
         assertTrue(authUri.toString().contains("prompt=consent"));
@@ -350,7 +360,7 @@ class YouTubePublisherTest {
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                         .withBody("{\"access_token\":\"new-yt-access\",\"expires_in\":3600,"
                                 + "\"refresh_token\":\"new-yt-refresh\"}")));
-        OAuthTokens tokens = oauthProvider.exchangeCode("code-1", "verifier-1",
+        OAuthTokens tokens = oauthProvider.exchangeCode(client(), "code-1", "verifier-1",
                 URI.create("http://localhost:8080/oauth/callback/youtube"));
         assertEquals("new-yt-access", tokens.accessToken().reveal());
         assertEquals("new-yt-refresh", tokens.refreshToken().reveal());
@@ -371,7 +381,7 @@ class YouTubePublisherTest {
                 .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
                         .withBody("{\"error\":\"invalid_grant\"}")));
         OAuthProviderException refreshError = assertThrows(OAuthProviderException.class,
-                () -> oauthProvider.refresh(Secret.of(REFRESH)));
+                () -> oauthProvider.refresh(client(), Secret.of(REFRESH)));
         assertTrue(refreshError.getMessage().contains("Testing status"));
         assertTrue(refreshError.getMessage().contains("Personal user type"));
 

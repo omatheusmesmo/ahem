@@ -19,6 +19,8 @@ items:
         url: /docs/self-hosting/security-alerts/
       - title: Database roles
         url: /docs/self-hosting/database-roles/
+      - title: Hardening
+        url: /docs/self-hosting/hardening/
       - title: Hardened deployment
         url: /docs/self-hosting/hardened-deployment/
       - title: Vault Transit

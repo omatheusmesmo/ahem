@@ -147,6 +147,7 @@ class OwnerScopingTest {
         String missing = UUID.randomUUID().toString();
         assertIndistinguishable(id, missing, media -> asB().get("/api/v1/media/" + media));
         assertIndistinguishable(id, missing, media -> asB().get("/api/v1/media/" + media + "/content"));
+        asB().head("/api/v1/media/" + id + "/content").then().statusCode(404);
         assertIndistinguishable(id, missing, media -> asB().post("/api/v1/media/" + media + "/variants/jpeg"));
         assertIndistinguishable(id, missing, media -> asB().delete("/api/v1/media/" + media));
         assertIndistinguishable(a.sha256(), "0".repeat(64),

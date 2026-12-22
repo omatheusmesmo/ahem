@@ -93,7 +93,7 @@ Each encrypted row records the provider that sealed it (`credential.provider` an
 
 1. Build and deploy Ahem with `-Pvault-transit`.
 2. Set `AHEM_VAULT_PROVIDER=vault-transit` and the `AHEM_VAULT_TRANSIT_*` variables, while keeping your existing `AHEM_VAULT_KEYS_*` variables configured so Ahem can still decrypt existing `config` rows.
-3. Restart Ahem and verify readiness passes: `docker compose -f deploy/compose.yaml exec ahem /work/healthcheck.sh && echo ready`.
+3. Restart Ahem and verify readiness passes: `docker compose -f deploy/compose.yaml exec ahem /work/healthcheck && echo ready`.
 4. Call the admin migration endpoint (include `X-Ahem-Totp` when TOTP is enrolled):
 
 ```shell

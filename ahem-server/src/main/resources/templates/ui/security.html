@@ -15,6 +15,31 @@
 </section>
 <section class="ui-panel">
   <h2>Sessions</h2>
+  <p class="ui-muted">Where you are signed in. Signing out another session needs a fresh second factor.</p>
+  <table class="ui-table">
+    <thead>
+      <tr><th>Browser</th><th>Signed in</th><th>From</th><th>Last seen</th><th>From</th><th></th></tr>
+    </thead>
+    <tbody>
+      {#for row in sessions}
+      <tr>
+        <td>{row.userAgent ?: 'unknown'}{#if row.current} <strong>(this session)</strong>{/if}</td>
+        <td>{row.createdAt}</td>
+        <td>{row.signInAddress}</td>
+        <td>{row.lastSeenAt}</td>
+        <td>{row.lastSeenAddress}</td>
+        <td>
+          <form method="post" action="/ui/security/sessions/{row.id}/sign-out">
+            <input type="hidden" name="csrf-token" value="{csrfToken}">
+            <button type="submit" class="ui-button-secondary">Sign out</button>
+          </form>
+        </td>
+      </tr>
+      {/for}
+    </tbody>
+  </table>
+  <p>{#if hasNewer}<a href="/ui/security?page={newerPage}">Newer</a>{/if}
+  {#if hasOlder}<a href="/ui/security?page={olderPage}">Older</a>{/if}</p>
   <p class="ui-muted">Sign out all active web sessions immediately. You will need to sign in again.</p>
   <form method="post" action="/ui/security/sign-out-everywhere">
     <input type="hidden" name="csrf-token" value="{csrfToken}">

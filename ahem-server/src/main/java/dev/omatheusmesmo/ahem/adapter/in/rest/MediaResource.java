@@ -2,14 +2,9 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.URI;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
-import java.nio.file.StandardOpenOption;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
@@ -20,7 +15,7 @@ import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.HEAD;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -48,8 +43,6 @@ import dev.omatheusmesmo.ahem.domain.Roles;
 
 @Path("/api/v1/media")
 public class MediaResource {
-
-    private static final int STREAM_CHUNK_SIZE = 8192;
 
     private final MediaService mediaService;
     private final MediaVariantService mediaVariantService;
@@ -121,37 +114,18 @@ public class MediaResource {
     @GET
     @Path("/{id}/content")
     @RolesAllowed(Roles.READER)
-    public RestResponse<StreamingOutput> content(
-            @PathParam("id") UUID id,
-            @HeaderParam("Range") String rangeHeader) throws IOException {
-        MediaContent resolved = mediaService.resolveContent(currentActor.userId(), id)
-                .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + id));
-        java.nio.file.Path file = resolved.file();
-        long totalSize = Files.size(file);
+    public RestResponse<java.nio.file.Path> content(@PathParam("id") UUID id) {
+        MediaContent resolved = resolveContent(id);
+        return contentHeaders(RestResponse.ResponseBuilder.ok(resolved.file()), resolved).build();
+    }
 
-        if (rangeHeader == null || rangeHeader.isBlank()) {
-            StreamingOutput output = streamRange(file, 0, totalSize);
-            return RestResponse.ResponseBuilder.ok(output)
-                    .header("Accept-Ranges", "bytes")
-                    .header(HttpHeaders.CONTENT_TYPE, resolved.asset().contentType())
-                    .header(HttpHeaders.CONTENT_LENGTH, totalSize)
-                    .build();
-        }
-
-        Optional<ByteRange> parsed = parseRange(rangeHeader, totalSize);
-        if (parsed.isEmpty()) {
-            return RestResponse.ResponseBuilder.<StreamingOutput> create(RestResponse.Status.REQUESTED_RANGE_NOT_SATISFIABLE)
-                    .header("Content-Range", "bytes */" + totalSize)
-                    .build();
-        }
-        ByteRange range = parsed.get();
-        long length = range.end() - range.start() + 1;
-        StreamingOutput output = streamRange(file, range.start(), length);
-        return RestResponse.ResponseBuilder.create(RestResponse.Status.PARTIAL_CONTENT, output)
-                .header("Accept-Ranges", "bytes")
-                .header(HttpHeaders.CONTENT_TYPE, resolved.asset().contentType())
-                .header(HttpHeaders.CONTENT_LENGTH, length)
-                .header("Content-Range", "bytes " + range.start() + "-" + range.end() + "/" + totalSize)
+    @HEAD
+    @Path("/{id}/content")
+    @RolesAllowed(Roles.READER)
+    public RestResponse<Void> contentHead(@PathParam("id") UUID id) throws IOException {
+        MediaContent resolved = resolveContent(id);
+        return contentHeaders(RestResponse.ResponseBuilder.<Void> ok(), resolved)
+                .header(HttpHeaders.CONTENT_LENGTH, Files.size(resolved.file()))
                 .build();
     }
 
@@ -163,7 +137,7 @@ public class MediaResource {
         MediaVariantContent content = mediaVariantService.prepareInstagramJpeg(currentActor.userId(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + id));
         long size = Files.size(content.file());
-        StreamingOutput output = streamRange(content.file(), 0, size);
+        StreamingOutput output = stream -> Files.copy(content.file(), stream);
         return RestResponse.ResponseBuilder.ok(output)
                 .header(HttpHeaders.CONTENT_TYPE, content.contentType())
                 .header(HttpHeaders.CONTENT_LENGTH, size)
@@ -179,68 +153,15 @@ public class MediaResource {
         }
     }
 
-    private static StreamingOutput streamRange(java.nio.file.Path file, long start, long length) {
-        return (OutputStream output) -> {
-            byte[] buffer = new byte[STREAM_CHUNK_SIZE];
-            ByteBuffer byteBuffer = ByteBuffer.wrap(buffer);
-            long remaining = length;
-            long position = start;
-            try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
-                while (remaining > 0) {
-                    byteBuffer.clear();
-                    int limit = (int) Math.min(buffer.length, remaining);
-                    byteBuffer.limit(limit);
-                    int read = channel.read(byteBuffer, position);
-                    if (read < 0) {
-                        break;
-                    }
-                    output.write(buffer, 0, read);
-                    position += read;
-                    remaining -= read;
-                }
-            }
-        };
+    private MediaContent resolveContent(UUID id) {
+        return mediaService.resolveContent(currentActor.userId(), id)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + id));
     }
 
-    private static Optional<ByteRange> parseRange(String header, long totalSize) {
-        String trimmed = header.strip();
-        if (!trimmed.startsWith("bytes=") || totalSize <= 0) {
-            return Optional.empty();
-        }
-        String spec = trimmed.substring("bytes=".length()).strip();
-        if (spec.contains(",")) {
-            return Optional.empty();
-        }
-        int dash = spec.indexOf('-');
-        if (dash < 0) {
-            return Optional.empty();
-        }
-        String startPart = spec.substring(0, dash).strip();
-        String endPart = spec.substring(dash + 1).strip();
-        try {
-            if (startPart.isEmpty()) {
-                if (endPart.isEmpty()) {
-                    return Optional.empty();
-                }
-                long suffixLength = Long.parseLong(endPart);
-                if (suffixLength <= 0) {
-                    return Optional.empty();
-                }
-                long start = Math.max(0, totalSize - suffixLength);
-                return Optional.of(new ByteRange(start, totalSize - 1));
-            }
-            long start = Long.parseLong(startPart);
-            if (start < 0 || start >= totalSize) {
-                return Optional.empty();
-            }
-            long end = endPart.isEmpty() ? totalSize - 1 : Math.min(Long.parseLong(endPart), totalSize - 1);
-            if (end < start) {
-                return Optional.empty();
-            }
-            return Optional.of(new ByteRange(start, end));
-        } catch (NumberFormatException ignored) {
-            return Optional.empty();
-        }
+    private static <T> RestResponse.ResponseBuilder<T> contentHeaders(RestResponse.ResponseBuilder<T> response,
+            MediaContent resolved) {
+        return response.header("Accept-Ranges", "bytes")
+                .header(HttpHeaders.CONTENT_TYPE, resolved.asset().contentType());
     }
 
     private static MediaAssetResponse toResponse(MediaAsset asset) {
@@ -254,8 +175,5 @@ public class MediaResource {
                 asset.height(),
                 asset.durationMs(),
                 asset.createdAt());
-    }
-
-    private record ByteRange(long start, long end) {
     }
 }

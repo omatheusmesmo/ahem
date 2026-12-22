@@ -1,5 +1,8 @@
 {#include ui/layout title='Access' active=active flash=flash}
 <h1 class="ui-title">Access</h1>
+{#if !stepUpFresh}
+<p class="ui-flash" role="status"><a href="{stepUpUrl}">Verify your second factor</a> before creating or revoking access.</p>
+{/if}
 <section class="ui-panel">
   <h2>OAuth grants</h2>
   {#if grants.isEmpty()}
@@ -84,5 +87,21 @@
     </tbody>
   </table>
   {/if}
+  <details>
+    <summary>Create an API key</summary>
+    <form method="post" action="/ui/access/keys/create">
+      <input type="hidden" name="csrf-token" value="{csrfToken}">
+      <label>Name <input type="text" name="name" required maxlength="128" autocomplete="off"></label>
+      <label>Role
+        <select name="role">
+          {#for role in keyRoles}
+          <option value="{role}">{role}</option>
+          {/for}
+        </select>
+      </label>
+      <label>Expires after this many days (blank: never) <input type="number" name="expiresInDays" min="1" max="9999"></label>
+      <button type="submit">Create key</button>
+    </form>
+  </details>
 </section>
 {/include}

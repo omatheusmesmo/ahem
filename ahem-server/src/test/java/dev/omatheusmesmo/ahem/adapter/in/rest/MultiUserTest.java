@@ -401,8 +401,8 @@ class MultiUserTest {
                 .formParam("csrf-token", csrf)
                 .formParam("id", grantId)
                 .when().post("/ui/access/grants/revoke")
-                .then().statusCode(303)
-                .extract().header("Location");
+                .then().statusCode(404)
+                .extract().asString();
     }
 
     private static Response refresh(Tokens tokens) {

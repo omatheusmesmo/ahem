@@ -58,6 +58,7 @@ import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.WebSessionResponse;
 
 @RegisterRestClient(configKey = "ahem-api")
 @Path("/api/v1")
@@ -344,6 +345,21 @@ public interface AhemApi {
             @HeaderParam("Authorization") String authorization,
             @PathParam("slug") String slug,
             @QueryParam("lang") String lang);
+
+    @GET
+    @Path("/admin/sessions")
+    List<WebSessionResponse> sessions(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("userId") UUID userId,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @DELETE
+    @Path("/admin/sessions/{id}")
+    void revokeSession(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            @PathParam("id") UUID id);
 
     @GET
     @Path("/admin/audit")

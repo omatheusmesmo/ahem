@@ -240,7 +240,19 @@ jobs:
           EXPECTED_SOURCE: ${{ needs.prepare.outputs.source_url }}
         run: |
           set -euo pipefail
-          docker run --rm --entrypoint test "$IMAGE" -s /work/THIRD-PARTY.txt
+          cid=$(docker create "$IMAGE")
+          docker export "$cid" > image.tar
+          docker rm "$cid" > /dev/null
+          [ -n "$(tar -xOf image.tar work/THIRD-PARTY.txt | head -c 1)" ]
+          if tar -tf image.tar | grep -E '^(usr/)?s?bin/.'; then
+            echo "::error::The image contains programs outside /work: it must have no shell, coreutils or package manager"
+            exit 1
+          fi
+          rm image.tar
+          if docker run --rm --entrypoint /bin/sh "$IMAGE" -c true 2> /dev/null; then
+            echo "::error::The image runs /bin/sh"
+            exit 1
+          fi
 
           project="ahem-image-smoke-$$"
           port="18080"
@@ -265,9 +277,7 @@ jobs:
             exit 1
           fi
 
-          # The single quotes are deliberate: the variables expand inside the container, not on the runner.
-          # shellcheck disable=SC2016
-          ready=$("${compose[@]}" exec -T ahem bash -c 'exec 3<>"/dev/tcp/127.0.0.1/${QUARKUS_MANAGEMENT_PORT:-9000}" || exit 1; printf "GET /q/health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3; read -r _ status _ <&3; [ "$status" = "200" ] || exit 1; while IFS= read -r line <&3 && [ -n "${line%?}" ]; do :; done; IFS= read -r -d "" body <&3; printf "%s\n" "$body"')
+          ready=$("${compose[@]}" exec -T ahem /work/healthcheck --print)
           echo "Readiness: ${ready}"
           printf '%s' "$ready" | python3 -c '
           import json, sys

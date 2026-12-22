@@ -72,6 +72,11 @@ class RetentionRepositoryAdapter implements RetentionRepository {
                 select i.id from user_invitation i where i.expires_at < :cutoff order by i.expires_at limit :limit))
             """;
 
+    private static final String WEB_SESSIONS = """
+            delete from web_session where id = any(array(
+                select s.id from web_session s where s.expires_at < :cutoff or s.revoked_at < :cutoff limit :limit))
+            """;
+
     private final EntityManager entityManager;
 
     RetentionRepositoryAdapter(EntityManager entityManager) {
@@ -104,6 +109,7 @@ class RetentionRepositoryAdapter implements RetentionRepository {
             case LAPSED_GRANTS -> LAPSED_GRANTS;
             case UNUSED_CLIENTS -> UNUSED_CLIENTS;
             case INVITATIONS -> INVITATIONS;
+            case WEB_SESSIONS -> WEB_SESSIONS;
         };
     }
 }

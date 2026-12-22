@@ -298,7 +298,7 @@ public class PublicationResource {
                 AllowedActions.forCaller(publication.status(), roles));
     }
 
-    private static List<PublicationItem> toDomainItems(List<PublicationItemRequest> requests) {
+    static List<PublicationItem> toDomainItems(List<PublicationItemRequest> requests) {
         return requests.stream().map(req -> {
             List<PublicationItemMedia> media = req.media().stream()
                     .map(PublicationResource::toDomainMedia)

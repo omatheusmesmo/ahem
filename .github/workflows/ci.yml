@@ -156,7 +156,9 @@ jobs:
 
   native:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # A required check: a job skipped because a needed job failed counts as passed, so this one is skipped
+    # only when the changes job said there is no code.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:

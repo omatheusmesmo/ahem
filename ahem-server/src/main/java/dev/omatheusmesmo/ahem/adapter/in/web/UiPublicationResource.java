@@ -91,7 +91,8 @@ public class UiPublicationResource {
         TemplateInstance rendered = publication
                 .data("active", "publications")
                 .data("flash", blankToNull(flash))
-                .data("page", page);
+                .data("page", page)
+                .data("canCompose", currentActor.roleNames().contains(Roles.EDITOR));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 

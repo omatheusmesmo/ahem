@@ -21,6 +21,21 @@
 </form>
 <p class="ui-muted">Times shown in {page.zoneId}</p>
 
+{#if canCompose && posts.posts.size > 0}
+<h2 id="posts">Posts</h2>
+<ul class="ui-list">
+  {#for post in posts.posts}
+  <li>{post.title}{#if post.plannedDate} · {post.plannedDate}{/if} · <a href="/ui/compose/{post.id}" aria-label="Compose {post.title}">Compose</a></li>
+  {/for}
+</ul>
+{/if}
+{#if canCompose && posts.previous}
+<p><a href="/ui/calendar?series={page.seriesSlug}&month={page.month}&postsPage={posts.previousPage}#posts">Earlier posts</a></p>
+{/if}
+{#if canCompose && posts.next}
+<p><a href="/ui/calendar?series={page.seriesSlug}&month={page.month}&postsPage={posts.nextPage}#posts">More posts</a></p>
+{/if}
+
 <h2>Findings</h2>
 {#if page.findings.isEmpty()}
 <p class="ui-muted">No calendar findings.</p>

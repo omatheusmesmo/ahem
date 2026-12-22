@@ -207,6 +207,8 @@ An instance administrator sees and revokes the sessions of every user with `GET 
 
 ## Configuration reference
 
+Every variable of `deploy/.env.example` is in the [Configuration reference](/docs/configuration/), which also says which ones Compose passes to the server. The tables below cover the most used.
+
 All environment variables below come from `deploy/.env.example`, `deploy/compose.yaml`, `application.properties`, and the `@ConfigMapping` interfaces in `ahem-server`. Every variable is read at runtime unless noted.
 
 ### Core and security
@@ -292,6 +294,7 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | `AHEM_MEDIA_UPLOADS_DIR` | `/data/media/.uploads` | Temporary multipart and upload staging directory. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | `#RRGGBB` fill color used when flattening transparent PNGs to JPEG for Instagram. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality (0 to 1) for Instagram variants. |
+| `AHEM_MEDIA_MIN_FREE_SPACE` | `5G` | Free space kept on the media volume. An upload, kit import or generated variant that would leave less gets `507 Insufficient Storage`. An upload of known size needs room for twice its size while the temporary file and the stored copy exist. Publishing stored media keeps working and readiness does not fail. `0` turns it off. The instance administrator sees total, free and media bytes on the Storage page and at `GET /api/v1/admin/storage`, and gets the `STORAGE_LOW` [security alert](/docs/self-hosting/security-alerts/) below twice this value. |
 | `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports, which only the instance administrator can run (not passed through Compose by default; add to `deploy/compose.yaml` if overriding). |
 
 ### Publishing engine, caps, and calendar

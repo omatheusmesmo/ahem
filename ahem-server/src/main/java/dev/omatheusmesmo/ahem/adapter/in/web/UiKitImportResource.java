@@ -20,6 +20,7 @@ import jakarta.ws.rs.core.Response;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.application.media.InsufficientStorageException;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Roles;
@@ -32,6 +33,9 @@ import io.vertx.ext.web.RoutingContext;
 @RolesAllowed(Roles.EDITOR)
 @Path("/ui/import")
 public class UiKitImportResource {
+
+    private static final int UNPROCESSABLE = 422;
+    private static final int INSUFFICIENT_STORAGE = 507;
 
     private final Template kitImport;
     private final Template kitResult;
@@ -95,6 +99,8 @@ public class UiKitImportResource {
             return refusedImport(path, startDate, importAi, "startDate", "Enter the series start date.");
         } catch (DomainException refused) {
             return refusedImport(path, startDate, importAi, "path", refused.getMessage());
+        } catch (InsufficientStorageException full) {
+            return refusedImport(INSUFFICIENT_STORAGE, path, startDate, importAi, "path", full.getMessage());
         }
         TemplateInstance rendered = kitResult
                 .data("active", "import")
@@ -128,6 +134,8 @@ public class UiKitImportResource {
             return refusedImport(path, startDate, importAi, "startDate", "Enter the series start date.");
         } catch (DomainException refused) {
             return refusedImport(path, startDate, importAi, "path", refused.getMessage());
+        } catch (InsufficientStorageException full) {
+            return refusedImport(INSUFFICIENT_STORAGE, path, startDate, importAi, "path", full.getMessage());
         }
         return UiWebFlash.redirect("/ui/import", UiNotice.IMPORT_FINISHED, response.created().size(),
                 response.updated().size());
@@ -135,9 +143,14 @@ public class UiKitImportResource {
 
     private Response refusedImport(String path, String startDate, String importAi, String field, String message)
             throws IOException {
+        return refusedImport(UNPROCESSABLE, path, startDate, importAi, field, message);
+    }
+
+    private Response refusedImport(int status, String path, String startDate, String importAi, String field,
+            String message) throws IOException {
         UiForm form = UiForm.of("", UiForm.pairs("path", path, "startDate", startDate, "importAi", importAi), field,
                 message);
-        return Response.status(422).type(MediaType.TEXT_HTML).entity(importPage(null, form)).build();
+        return Response.status(status).type(MediaType.TEXT_HTML).entity(importPage(null, form)).build();
     }
 
     private void requireKitDirectoryAccess() {

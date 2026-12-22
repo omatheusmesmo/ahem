@@ -68,6 +68,11 @@ class RetentionConfigValidationTest {
             }
 
             @Override
+            public Duration invitations() {
+                return Duration.ofDays(30);
+            }
+
+            @Override
             public int maxUnusedClients() {
                 return maxUnusedClients;
             }

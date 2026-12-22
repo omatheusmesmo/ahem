@@ -35,6 +35,7 @@ import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
+import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.CreatedApiKey;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -79,6 +80,9 @@ class SecretScanLoggingTest {
     ApiKeyService apiKeys;
 
     @Inject
+    AppUserService appUsers;
+
+    @Inject
     FakePublisher fakePublisher;
 
     @Inject
@@ -104,7 +108,7 @@ class SecretScanLoggingTest {
         clock.reset();
         fakePublisher.reset();
         if (apiKeyId != null) {
-            apiKeys.revoke(apiKeyId);
+            apiKeys.revoke(appUsers.bootstrapAdmin().orElseThrow().id(), apiKeyId);
         }
         if (accountId != null) {
             QuarkusTransaction.requiringNew().run(() -> {
@@ -128,7 +132,8 @@ class SecretScanLoggingTest {
         root.addHandler(handler);
 
         try {
-            CreatedApiKey createdKey = apiKeys.create("secret-scan-" + UUID.randomUUID(), Set.of(Role.EDITOR));
+            CreatedApiKey createdKey = apiKeys.create(appUsers.bootstrapAdmin().orElseThrow().id(),
+                    "secret-scan-" + UUID.randomUUID(), Set.of(Role.EDITOR));
             apiKeyId = createdKey.apiKey().id();
             String rawApiKey = createdKey.secret();
 

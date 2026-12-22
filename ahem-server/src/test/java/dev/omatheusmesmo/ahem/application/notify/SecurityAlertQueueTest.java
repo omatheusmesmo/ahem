@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 
@@ -48,7 +49,7 @@ class SecurityAlertQueueTest {
             return null;
         }).when(webhook).send(eq(SecurityAlertNotifier.EVENT_NAME), any());
         SecurityAlertNotifier notifier = new SecurityAlertNotifier(config, webhook, mock(AuditEventRepository.class),
-                Clock.systemUTC());
+                mock(AppUserRepository.class), Clock.systemUTC());
 
         try {
             AuditEvent inFlight = event();

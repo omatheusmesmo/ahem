@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -11,11 +12,13 @@ import org.jboss.resteasy.reactive.RestResponse;
 
 import dev.omatheusmesmo.ahem.application.web.AgendaUiService;
 import dev.omatheusmesmo.ahem.application.web.AgendaUiService.MarkdownExport;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @Path("/ui/agenda")
 public class UiAgendaResource {
 

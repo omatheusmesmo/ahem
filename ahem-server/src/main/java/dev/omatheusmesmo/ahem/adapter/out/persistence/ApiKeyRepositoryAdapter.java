@@ -37,6 +37,7 @@ class ApiKeyRepositoryAdapter implements ApiKeyRepository {
             entity = new ApiKeyEntity();
             entity.id = apiKey.id();
             entity.createdAt = apiKey.createdAt();
+            entity.ownerUserId = apiKey.ownerUserId();
         }
         entity.name = apiKey.name();
         entity.keyHash = apiKey.keyHash();
@@ -51,8 +52,9 @@ class ApiKeyRepositoryAdapter implements ApiKeyRepository {
 
     @Override
     @Transactional
-    public Optional<ApiKey> findById(UUID id) {
-        return apiKeys.findByIdOptional(id).map(ApiKeyRepositoryAdapter::toDomain);
+    public Optional<ApiKey> findByIdAndOwner(UUID id, UUID ownerUserId) {
+        return apiKeys.find("id = ?1 and ownerUserId = ?2", id, ownerUserId).firstResultOptional()
+                .map(ApiKeyRepositoryAdapter::toDomain);
     }
 
     @Override
@@ -63,7 +65,17 @@ class ApiKeyRepositoryAdapter implements ApiKeyRepository {
 
     @Override
     @Transactional
-    public List<ApiKey> findAll(PageRequest page) {
+    public List<ApiKey> findByOwner(UUID ownerUserId, PageRequest page) {
+        return apiKeys.find("ownerUserId", Sort.descending("createdAt").and("id"), ownerUserId)
+                .page(Page.of(page.page(), page.size()))
+                .stream()
+                .map(ApiKeyRepositoryAdapter::toDomain)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public List<ApiKey> findAllOfEveryOwner(PageRequest page) {
         return apiKeys.findAll(Sort.descending("createdAt").and("id")).page(Page.of(page.page(), page.size())).stream()
                 .map(ApiKeyRepositoryAdapter::toDomain).toList();
     }
@@ -90,10 +102,16 @@ class ApiKeyRepositoryAdapter implements ApiKeyRepository {
         return apiKeys.update("revokedAt = ?1 where revokedAt is null and id <> ?2", revokedAt, keep);
     }
 
+    @Override
+    @Transactional
+    public int revokeAllForOwner(UUID ownerUserId, Instant revokedAt) {
+        return apiKeys.update("revokedAt = ?1 where revokedAt is null and ownerUserId = ?2", revokedAt, ownerUserId);
+    }
+
     private static ApiKey toDomain(ApiKeyEntity entity) {
         Set<Role> roles = Arrays.stream(entity.roles.split(ROLE_SEPARATOR)).map(Role::valueOf)
                 .collect(Collectors.toUnmodifiableSet());
-        return new ApiKey(entity.id, entity.name, entity.keyHash, entity.prefix, roles, entity.createdAt,
+        return new ApiKey(entity.id, entity.ownerUserId, entity.name, entity.keyHash, entity.prefix, roles, entity.createdAt,
                 entity.lastUsedAt, entity.expiresAt, entity.revokedAt);
     }
 }

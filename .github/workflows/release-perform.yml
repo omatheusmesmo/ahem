@@ -3,8 +3,9 @@ name: Perform Release
 run-name: Perform ${{ github.event.inputs.tag || github.ref_name }} Release
 
 # Called when a v* tag is pushed (or dispatched manually with dry_run=true by default).
-# Calls publish-images.yml to build, smoke test and publish the multi-arch native server
-# images, builds native CLI binaries (linux/amd64 and linux/arm64) with SHA-256 checksums,
+# Calls publish-images.yml and publish-mcp-image.yml to build, smoke test and publish the multi-arch
+# native server and MCP images, builds native CLI and MCP binaries (linux/amd64 and linux/arm64) with
+# SHA-256 checksums,
 # generates a CycloneDX SBOM, builds release notes from conventional commits, attests
 # provenance, and publishes the GitHub Release when dry_run is false.
 
@@ -184,7 +185,7 @@ jobs:
           lines.append("")
           lines.append("- Licence: `AGPL-3.0-only`")
           lines.append(f"- Source code: {source_url}")
-          lines.append("- Third-party licences: `/work/THIRD-PARTY.txt` inside the server image")
+          lines.append("- Third-party licences: `/work/THIRD-PARTY.txt` inside the server and MCP images and in the MCP archives")
           lines.append("- Platform terms checklist: verify `docs/adr/0002-platform-terms.md` before deploying")
           lines.append("")
 
@@ -208,6 +209,21 @@ jobs:
     name: Server images
     needs: prepare
     uses: ./.github/workflows/publish-images.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      ref: ${{ needs.prepare.outputs.tag }}
+      push: ${{ needs.prepare.outputs.dry_run == 'false' }}
+      commit: ${{ needs.prepare.outputs.commit }}
+
+  mcp-image:
+    name: MCP images
+    needs: prepare
+    uses: ./.github/workflows/publish-mcp-image.yml
     permissions:
       contents: read
       packages: write
@@ -291,6 +307,70 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  mcp:
+    name: MCP binary (${{ matrix.arch }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Set release version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          ./mvnw -B "$VERSIONS_PLUGIN:set" "-DnewVersion=${VERSION}" -DgenerateBackupPoms=false
+      - name: Build native ahem-mcp (${{ matrix.arch }})
+        run: ./mvnw -B package -Dnative -DskipTests -pl ahem-mcp -am
+      - name: Package and smoke test the MCP archive (${{ matrix.arch }})
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          archive="ahem-mcp-${VERSION}-linux-${ARCH}.tar.gz"
+          stage=$(mktemp -d)
+          check=$(mktemp -d)
+          mkdir -p dist
+          install -m 0755 ahem-mcp/target/*-runner "$stage/ahem-mcp"
+          cp LICENSE ahem-mcp/target/THIRD-PARTY.txt "$stage/"
+          tar -C "$stage" -czf "dist/${archive}" ahem-mcp LICENSE THIRD-PARTY.txt
+          (cd dist && sha256sum "$archive" > "${archive}.sha256")
+
+          (cd dist && sha256sum -c "${archive}.sha256")
+          tar -C "$check" -xzf "dist/${archive}"
+          AHEM_MCP_HTTP_PORT=18081 QUARKUS_HTTP_HOST=127.0.0.1 "$check/ahem-mcp" > "$check/mcp.log" 2>&1 &
+          mcp_pid=$!
+          trap 'kill "$mcp_pid" 2>/dev/null || true' EXIT
+          if ! scripts/smoke-mcp.sh http://127.0.0.1:18081 "$VERSION"; then
+            cat "$check/mcp.log" >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mcp-linux-${{ matrix.arch }}
+          path: |
+            dist/ahem-mcp-*.tar.gz
+            dist/ahem-mcp-*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7
+
   sbom:
     name: CycloneDX SBOM
     needs: prepare
@@ -333,7 +413,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [prepare, images, cli, sbom]
+    needs: [prepare, images, mcp-image, cli, mcp, sbom]
     if: needs.prepare.outputs.dry_run == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -352,13 +432,21 @@ jobs:
           path: release-assets
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: mcp-linux-amd64
+          path: release-assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcp-linux-arm64
+          path: release-assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           name: sbom
           path: release-assets
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-notes
           path: release-notes
-      - name: Attest CLI and SBOM provenance
+      - name: Attest CLI, MCP and SBOM provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: release-assets/*

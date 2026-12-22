@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -74,6 +75,26 @@ class TotpSecurityTest {
     private static String sessionAfterReplacement;
     private static String rateLimitedPending;
     private static String rateLimitedBase32;
+
+    @Test
+    @Order(0)
+    void anAdministratorWithoutASecondFactorCannotInvite() {
+        String email = "no-second-factor-" + UUID.randomUUID() + "@example.org";
+
+        ApiKeys.asAdmin()
+                .contentType(ContentType.JSON)
+                .body("{\"email\":\"" + email + "\",\"role\":\"reader\"}")
+                .when().post("/api/v1/admin/invitations")
+                .then()
+                .statusCode(403)
+                .body("type", equalTo("urn:ahem:problem:second-factor-required"));
+
+        ApiKeys.asAdmin()
+                .when().get("/api/v1/admin/invitations?size=100")
+                .then()
+                .statusCode(200)
+                .body(not(containsString(email)));
+    }
 
     @Test
     @Order(1)

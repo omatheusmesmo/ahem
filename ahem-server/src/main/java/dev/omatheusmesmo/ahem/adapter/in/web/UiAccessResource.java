@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
@@ -19,6 +20,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
@@ -27,12 +29,14 @@ import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServe
 import dev.omatheusmesmo.ahem.domain.ApiKey;
 import dev.omatheusmesmo.ahem.domain.OAuthGrant;
 import dev.omatheusmesmo.ahem.domain.Role;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @Path("/ui/access")
 public class UiAccessResource {
 
@@ -47,6 +51,7 @@ public class UiAccessResource {
     private final Clock clock;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
+    private final CurrentActor currentActor;
 
     @Inject
     UiAccessResource(
@@ -58,7 +63,9 @@ public class UiAccessResource {
             AuditActorResolver actorResolver,
             Clock clock,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext,
+            CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.accessTemplate = accessTemplate;
         this.oauthServer = oauthServer;
         this.apiKeys = apiKeys;
@@ -76,8 +83,9 @@ public class UiAccessResource {
         PageRequest page = new PageRequest(0, DEFAULT_PAGE_SIZE);
         Instant now = clock.instant();
         Duration staleThreshold = Duration.ofDays(Math.max(1, securityConfig.apiKey().staleWarningDays()));
-        List<GrantView> grants = oauthServer.listGrants(page).stream().map(UiAccessResource::toGrantView).toList();
-        List<ApiKeyView> keys = apiKeys.list(page).stream()
+        List<GrantView> grants = oauthServer.listGrants(currentActor.userId(), page).stream().map(UiAccessResource::toGrantView)
+                .toList();
+        List<ApiKeyView> keys = apiKeys.list(currentActor.userId(), page).stream()
                 .map(key -> toApiKeyView(key, now, staleThreshold))
                 .toList();
         TemplateInstance rendered = accessTemplate
@@ -95,7 +103,7 @@ public class UiAccessResource {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
-        boolean found = id != null && oauthServer.revokeGrant(id, "web_ui_revoked");
+        boolean found = id != null && oauthServer.revokeGrant(currentActor.userId(), id, "web_ui_revoked");
         return UiWebFlash.redirect("/ui/access", found ? "OAuth grant revoked." : "Grant not found.");
     }
 
@@ -106,7 +114,7 @@ public class UiAccessResource {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
-        boolean found = id != null && apiKeys.revoke(id);
+        boolean found = id != null && apiKeys.revoke(currentActor.userId(), id);
         if (found) {
             AuditActorResolver.ActorInfo actor = actorResolver.current();
             audit.record(actor.actor(), actor.actorType(), "API_KEY_REVOKED", id.toString(), "SUCCESS",

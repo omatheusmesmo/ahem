@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
@@ -21,6 +22,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
@@ -29,11 +31,15 @@ import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.DetailPage;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.Role;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
+import io.quarkus.security.ForbiddenException;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @Path("/ui/publication")
 public class UiPublicationResource {
 
@@ -47,6 +53,7 @@ public class UiPublicationResource {
     private final StepUpGuard stepUp;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
+    private final CurrentActor currentActor;
 
     @Inject
     UiPublicationResource(
@@ -59,7 +66,9 @@ public class UiPublicationResource {
             AuditActorResolver actorResolver,
             StepUpGuard stepUp,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext,
+            CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.publication = publication;
         this.publicationEdit = publicationEdit;
         this.views = views;
@@ -75,7 +84,7 @@ public class UiPublicationResource {
     @GET
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance detail(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
-        DetailPage page = views.detail(id, UiWebRoles.admin());
+        DetailPage page = views.detail(id, currentActor.roleNames());
         TemplateInstance rendered = publication
                 .data("active", "publications")
                 .data("flash", blankToNull(flash))
@@ -83,11 +92,12 @@ public class UiPublicationResource {
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
+    @RolesAllowed(Roles.EDITOR)
     @GET
     @Path("edit")
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance edit(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
-        DetailPage page = views.detail(id, UiWebRoles.admin());
+        DetailPage page = views.detail(id, currentActor.roleNames());
         if (!page.canEdit()) {
             throw new WebApplicationException(
                     UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited."));
@@ -99,6 +109,7 @@ public class UiPublicationResource {
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
+    @RolesAllowed(Roles.EDITOR)
     @POST
     @Path("edit")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
@@ -111,7 +122,7 @@ public class UiPublicationResource {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
-        DetailPage current = views.detail(id, UiWebRoles.admin());
+        DetailPage current = views.detail(id, currentActor.roleNames());
         if (!current.canEdit()) {
             return UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited.");
         }
@@ -129,7 +140,7 @@ public class UiPublicationResource {
             @QueryParam("id") UUID id,
             @QueryParam("action") String action,
             @QueryParam("flash") String flash) {
-        DetailPage page = views.detail(id, UiWebRoles.admin());
+        DetailPage page = views.detail(id, currentActor.roleNames());
         boolean calendarBlocked = flash != null && !flash.isBlank();
         TemplateInstance rendered = actionConfirm
                 .data("active", "publications")
@@ -142,6 +153,7 @@ public class UiPublicationResource {
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
+    @RolesAllowed(Roles.EDITOR)
     @POST
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response action(
@@ -151,6 +163,9 @@ public class UiPublicationResource {
             @FormParam("csrf-token") String token) {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        if (requiresApprover(action) && !currentActor.roles().contains(Role.APPROVER)) {
+            throw new ForbiddenException();
         }
         if (requiresStepUp(action) && !stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(
@@ -197,6 +212,7 @@ public class UiPublicationResource {
         }
     }
 
+    @RolesAllowed(Roles.EDITOR)
     @POST
     @Path("schedule")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
@@ -235,6 +251,10 @@ public class UiPublicationResource {
             items.add(new PublicationItem(item.id(), item.position(), title, text, item.media(), altText));
         }
         return items;
+    }
+
+    private static boolean requiresApprover(String action) {
+        return "approve".equals(action) || "publish_now".equals(action) || "retry".equals(action);
     }
 
     private static boolean aiFlagged(String value) {

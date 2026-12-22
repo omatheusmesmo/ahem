@@ -26,6 +26,7 @@ class AuditLogWriter {
             put("eventId", event.id().toString());
             put("actor", event.exportedActor());
             put("actorType", event.actorType());
+            put("actorUserId", event.actorUserId() == null ? null : event.actorUserId().toString());
             put("action", event.action());
             put("target", event.target());
             put("outcome", event.outcome());
@@ -35,6 +36,7 @@ class AuditLogWriter {
             MDC.remove("eventId");
             MDC.remove("actor");
             MDC.remove("actorType");
+            MDC.remove("actorUserId");
             MDC.remove("action");
             MDC.remove("target");
             MDC.remove("outcome");

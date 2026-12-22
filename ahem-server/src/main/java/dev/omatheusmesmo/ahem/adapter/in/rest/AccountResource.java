@@ -59,7 +59,7 @@ public class AccountResource {
 
     @POST
     @Path("/connect/{network}")
-    @RolesAllowed(Roles.ADMIN)
+    @RolesAllowed(Roles.INSTANCE_ADMIN)
     public AccountConnectResponse connect(@PathParam("network") String rawNetwork) {
         Network network = NetworkPathParser.parse(rawNetwork);
         OAuthAuthorization authorization = oauthService.startConnect(network);
@@ -101,7 +101,7 @@ public class AccountResource {
 
     @DELETE
     @Path("/{id}")
-    @RolesAllowed(Roles.ADMIN)
+    @RolesAllowed(Roles.INSTANCE_ADMIN)
     public void delete(
             @PathParam("id") UUID id,
             @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode) {

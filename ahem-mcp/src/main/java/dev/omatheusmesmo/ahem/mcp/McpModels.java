@@ -15,6 +15,10 @@ import jakarta.validation.constraints.Size;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import dev.omatheusmesmo.ahem.api.CompositionFindingResponse;
+import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
+import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
+
 public final class McpModels {
 
     private McpModels() {
@@ -24,7 +28,7 @@ public final class McpModels {
             @NotBlank String mediaAssetId,
             @Min(0) int position,
             @NotBlank String role,
-            @Size(max = 1000) String altText) {
+            String altText) {
     }
 
     public record ItemInput(
@@ -32,11 +36,51 @@ public final class McpModels {
             @Size(max = 255) String title,
             @NotNull String text,
             List<@Valid MediaInput> media,
-            @Size(max = 1000) String altText) {
+            String altText) {
 
         public ItemInput {
             media = media == null ? List.of() : List.copyOf(media);
         }
+    }
+
+    public record CompositionInput(
+            String title,
+            String body,
+            Boolean aiGenerated,
+            List<String> media,
+            List<CompositionTargetInput> targets) {
+    }
+
+    public record CompositionTargetInput(
+            @NotBlank String accountId,
+            String format,
+            String scheduledAt,
+            Boolean single,
+            Boolean madeForKids,
+            CompositionOverrideInput override) {
+    }
+
+    public record CompositionOverrideInput(
+            String title,
+            String text,
+            List<String> media,
+            List<ItemInput> items) {
+    }
+
+    /** The findings that kept a composition from being applied, as the server answers them. */
+    public record CompositionRefusal(
+            String title,
+            String detail,
+            List<CompositionOutcomeResponse> refused,
+            List<CompositionFindingResponse> findings) {
+    }
+
+    /** The findings that kept a kit from being imported. */
+    public record KitRefusal(
+            String title,
+            String detail,
+            List<CompositionOutcomeResponse> refused,
+            List<KitCompositionFindingResponse> findings) {
     }
 
     public record AccountSummary(
@@ -95,14 +139,6 @@ public final class McpModels {
             int warningCount,
             int infoCount,
             List<CalendarFindingSummary> findings) {
-    }
-
-    public record CalendarRulesResult(
-            String minLeadTime,
-            Map<String, String> defaultSlots,
-            Map<String, String> rules,
-            Map<String, Integer> dailyPublishingCaps,
-            String sourceNote) {
     }
 
     public record ApplyCalendarResult(
@@ -257,6 +293,7 @@ public final class McpModels {
             List<KitSkippedPublication> skipped,
             List<KitProblemSummary> problems,
             List<CalendarFindingSummary> calendarFindings,
-            String approvalNote) {
+            String approvalNote,
+            List<KitCompositionFindingResponse> compositionFindings) {
     }
 }

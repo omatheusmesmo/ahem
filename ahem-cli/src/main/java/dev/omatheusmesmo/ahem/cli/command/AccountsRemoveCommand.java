@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Argument;
 import org.aesh.command.option.Mixin;
+import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
@@ -20,6 +21,9 @@ public class AccountsRemoveCommand extends AhemCommand {
     @Argument(description = "Account id")
     String id;
 
+    @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
+    String totp;
+
     @Override
     protected GlobalOptions options() {
         return options;
@@ -28,7 +32,11 @@ public class AccountsRemoveCommand extends AhemCommand {
     @Override
     protected void run(Session session) throws CliException {
         UUID accountId = AccountsCommand.parseId(id);
-        session.api().callVoid(session.settings(), (api, authorization) -> api.removeAccount(authorization, accountId));
+        StepUp.send(totp, code -> {
+            session.api().callVoid(session.settings(),
+                    (api, authorization) -> api.removeAccount(authorization, code, accountId));
+            return null;
+        });
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("removed", accountId.toString());
         fields.put("ok", true);

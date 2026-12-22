@@ -34,6 +34,9 @@ public class KeysCreateCommand extends AhemCommand {
     @Option(name = "expires-at", description = "Optional ISO-8601 expiration instant (e.g. 2027-01-01T00:00:00Z)")
     String expiresAt;
 
+    @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
+    String totp;
+
     @Override
     protected GlobalOptions options() {
         return options;
@@ -43,9 +46,9 @@ public class KeysCreateCommand extends AhemCommand {
     protected void run(Session session) throws CliException {
         Set<String> granted = parseRoles(roles);
         Instant parsedExpiry = parseExpiry(expiresAt);
-        ApiKeyCreatedResponse created = session.api().call(session.settings(),
-                (api, authorization) -> api.createKey(authorization,
-                        new ApiKeyCreateRequest(name, granted, parsedExpiry)));
+        ApiKeyCreateRequest request = new ApiKeyCreateRequest(name, granted, parsedExpiry);
+        ApiKeyCreatedResponse created = StepUp.send(totp, code -> session.api().call(session.settings(),
+                (api, authorization) -> api.createKey(authorization, code, request)));
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("id", created.id().toString());
         fields.put("name", created.name());

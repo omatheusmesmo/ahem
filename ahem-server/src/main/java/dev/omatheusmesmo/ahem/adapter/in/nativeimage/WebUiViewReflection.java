@@ -27,6 +27,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         PublicationUiService.StepRow.class,
         PublicationUiService.BulkRow.class,
         CalendarUiService.Page.class,
+        CalendarUiService.Week.class,
+        CalendarUiService.Day.class,
         CalendarUiService.EventRow.class,
         CalendarUiService.FindingRow.class,
         AccountsUiService.Page.class,

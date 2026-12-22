@@ -22,7 +22,9 @@ import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.port.PasswordHasher;
+import dev.omatheusmesmo.ahem.application.port.ProxyIdentityBinding;
 import dev.omatheusmesmo.ahem.application.port.RecoveryCodeRepository;
+import dev.omatheusmesmo.ahem.application.security.proxy.ProxyIdentity;
 import dev.omatheusmesmo.ahem.application.vault.ConfigKeyProvider;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
@@ -52,6 +54,7 @@ public class AppUserService {
     private final WebSecurityConfig config;
     private final AuditService audit;
     private final FailureWindowLimiter throttle;
+    private final ProxyIdentityBinding proxyBinding;
     private final Clock clock;
     private final SecureRandom random;
     private final PasswordPolicy passwordPolicy;
@@ -66,6 +69,7 @@ public class AppUserService {
             WebSecurityConfig config,
             AuditService audit,
             FailureWindowLimiter throttle,
+            ProxyIdentityBinding proxyBinding,
             PasswordPolicy passwordPolicy,
             Clock clock) {
         this.passwordPolicy = passwordPolicy;
@@ -77,6 +81,7 @@ public class AppUserService {
         this.config = config;
         this.audit = audit;
         this.throttle = throttle;
+        this.proxyBinding = proxyBinding;
         this.clock = clock;
         this.random = new SecureRandom();
     }
@@ -128,7 +133,8 @@ public class AppUserService {
     }
 
     @Transactional
-    public PasswordResult verifyPassword(String username, char[] password, String clientAddress) {
+    public PasswordResult verifyPassword(String username, char[] password, String clientAddress,
+            Optional<ProxyIdentity> proxy) {
         Instant now = clock.instant();
         String safeUser = username == null ? "" : username.strip();
         char[] attempt = password == null ? new char[0] : password;
@@ -136,53 +142,92 @@ public class AppUserService {
         if (found.isEmpty()) {
             hasher.verify(attempt, dummyHash());
             audit.recordFor(null, safeUser.isEmpty() ? "unknown" : safeUser, AuditEvent.UNVERIFIED, "LOGIN_FAILED",
-                    "password", "FAILURE", clientAddress);
+                    signInTarget("password", proxy), "FAILURE", clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
         }
         AppUser user = found.get();
         if (!user.isActive() || !user.hasUsablePassword()) {
             hasher.verify(attempt, dummyHash());
-            audit.recordFor(user.id(), user.username(), "web", "LOGIN_FAILED", "password", "DENIED", clientAddress);
+            audit.recordFor(user.id(), user.username(), "web", "LOGIN_FAILED", signInTarget("password", proxy), "DENIED",
+                    clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
         }
         boolean matched = hasher.verify(attempt, user.passwordHash());
+        if (refusedByProxyBinding(user, "password", clientAddress, proxy)) {
+            return PasswordResult.failed();
+        }
         if (user.isLocked(now)) {
-            audit.recordFor(user.id(), user.username(), "web", "LOGIN_LOCKED", "password", "DENIED", clientAddress);
+            audit.recordFor(user.id(), user.username(), "web", "LOGIN_LOCKED", signInTarget("password", proxy), "DENIED",
+                    clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
         }
         if (user.totpEnabled()) {
-            return verifyPasswordOfTotpUser(user, matched, clientAddress);
+            return verifyPasswordOfTotpUser(user, matched, clientAddress, proxy);
         }
         if (!matched) {
-            recordFailure(user, now, "LOGIN_FAILED", "password", clientAddress);
+            recordFailure(user, now, "LOGIN_FAILED", signInTarget("password", proxy), clientAddress);
             return PasswordResult.failed();
         }
         AppUser updated = users.save(user.withLoginSucceeded(null, now));
         if (config.totp().required()) {
-            audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", "totp-enrolment-required",
-                    "SUCCESS", clientAddress);
+            audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS",
+                    signInTarget("totp-enrolment-required", proxy), "SUCCESS", clientAddress);
             return PasswordResult.enrolmentRequired(updated);
         }
-        audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", "password", "SUCCESS",
+        audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("password", proxy), "SUCCESS",
                 clientAddress);
         return PasswordResult.authenticated(updated);
     }
 
-    private PasswordResult verifyPasswordOfTotpUser(AppUser user, boolean matched, String clientAddress) {
+    /**
+     * Refuses a proxy identity that does not belong to the user. Nothing is counted against the account, so another
+     * allowed identity cannot lock it, and the answer does not depend on whether the password was right.
+     */
+    private boolean refusedByProxyBinding(AppUser user, String method, String clientAddress,
+            Optional<ProxyIdentity> proxy) {
+        boolean mismatch = proxy.isPresent() && !mayActAs(proxy.get(), user);
+        if (mismatch) {
+            audit.recordFor(user.id(), user.username(), "web", "LOGIN_PROXY_MISMATCH", signInTarget(method, proxy),
+                    "DENIED", clientAddress);
+            pauseAfterFailure();
+        }
+        return mismatch;
+    }
+
+    /**
+     * A bound user needs the identity with the bound address. Whether bound or not, nobody signs in as one user with
+     * the identity of another.
+     */
+    private boolean mayActAs(ProxyIdentity identity, AppUser user) {
+        boolean meetsBinding = proxyBinding.boundEmail(user).map(identity::hasEmail).orElse(true);
+        return meetsBinding && identity.email()
+                .flatMap(users::findByEmail)
+                .map(owner -> owner.id().equals(user.id()))
+                .orElse(true);
+    }
+
+    private static String signInTarget(String method, Optional<ProxyIdentity> proxy) {
+        return proxy.map(identity -> method + " proxy=" + identity.label()).orElse(method);
+    }
+
+    private PasswordResult verifyPasswordOfTotpUser(AppUser user, boolean matched, String clientAddress,
+            Optional<ProxyIdentity> proxy) {
         FailureWindowLimiter.Limit limit = lockoutLimit();
         FailureWindowLimiter.Key key = new FailureWindowLimiter.Key(PASSWORD_SCOPE, user.username(), clientAddress);
         if (throttle.isBlocked(key, limit)) {
-            audit.recordFor(user.id(), user.username(), "web", "LOGIN_LOCKED", "password", "DENIED", clientAddress);
+            audit.recordFor(user.id(), user.username(), "web", "LOGIN_LOCKED", signInTarget("password", proxy), "DENIED",
+                    clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
         }
         if (!matched) {
             int failures = throttle.recordFailure(key, limit);
             String action = failures >= limit.maxFailures() ? "LOGIN_LOCKED" : "LOGIN_FAILED";
-            audit.recordFor(user.id(), user.username(), "web", action, "password", "FAILURE", clientAddress);
+            audit.recordFor(user.id(), user.username(), "web", action, signInTarget("password", proxy), "FAILURE",
+                    clientAddress);
             pauseAfterFailure();
             return PasswordResult.failed();
         }
@@ -299,16 +344,21 @@ public class AppUserService {
     }
 
     @Transactional
-    public Optional<AppUser> verifySecondFactor(UUID userId, String submittedCode, String clientAddress) {
+    public Optional<AppUser> verifySecondFactor(UUID userId, String submittedCode, String clientAddress,
+            Optional<ProxyIdentity> proxy) {
         Optional<AppUser> found = users.findById(userId);
         if (found.isEmpty()) {
             return Optional.empty();
         }
         AppUser user = found.get();
         Instant now = clock.instant();
+        if (refusedByProxyBinding(user, "totp", clientAddress, proxy)) {
+            return Optional.empty();
+        }
         if (!user.isActive() || !user.totpEnabled() || user.totpSecretEnc() == null || user.isLocked(now)) {
             audit.recordFor(user.id(), user.username(), "web",
-                    user.isLocked(now) ? "LOGIN_LOCKED" : "LOGIN_TOTP_FAILED", "totp", "DENIED", clientAddress);
+                    user.isLocked(now) ? "LOGIN_LOCKED" : "LOGIN_TOTP_FAILED", signInTarget("totp", proxy), "DENIED",
+                    clientAddress);
             return Optional.empty();
         }
         byte[] secret = decryptTotpSecret(user);
@@ -316,7 +366,8 @@ public class AppUserService {
             OptionalLong matchedStep = TotpCodec.verify(secret, submittedCode, now, user.totpLastStep());
             if (matchedStep.isPresent()) {
                 AppUser updated = users.save(user.withLoginSucceeded(matchedStep.getAsLong(), now));
-                audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", "totp", "SUCCESS",
+                audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("totp", proxy),
+                        "SUCCESS",
                         clientAddress);
                 return Optional.of(updated);
             }
@@ -326,12 +377,13 @@ public class AppUserService {
 
         if (consumeRecoveryCode(user, submittedCode, now)) {
             AppUser updated = users.save(user.withLoginSucceeded(null, now));
-            audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", "recovery-code", "SUCCESS",
+            audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("recovery-code", proxy),
+                    "SUCCESS",
                     clientAddress);
             return Optional.of(updated);
         }
 
-        recordFailure(user, now, "LOGIN_TOTP_FAILED", "totp", clientAddress);
+        recordFailure(user, now, "LOGIN_TOTP_FAILED", signInTarget("totp", proxy), clientAddress);
         return Optional.empty();
     }
 

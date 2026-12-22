@@ -114,6 +114,26 @@ class TenantSettingTest {
     }
 
     @Test
+    void aScopeThatFailsIsTakenBackEvenWhenTheTransactionCanOnlyRollBack() {
+        UUID owner = UUID.randomUUID();
+        List<Seen> seen = new ArrayList<>();
+
+        assertThrows(RuntimeException.class, () -> scope.actingAs(owner, () -> {
+            QuarkusTransaction.requiringNew().run(() -> {
+                assertThrows(IllegalArgumentException.class, () -> scope.acrossOwners(() -> {
+                    QuarkusTransaction.setRollbackOnly();
+                    throw new IllegalArgumentException("fail");
+                }));
+                seen.add(read());
+            });
+            throw new IllegalStateException("leave");
+        }));
+
+        assertEquals(owner.toString(), seen.getFirst().user());
+        assertEquals("", seen.getFirst().across());
+    }
+
+    @Test
     void hibernateRunsOnTheSameSettings() {
         UUID owner = UUID.randomUUID();
 

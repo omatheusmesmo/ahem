@@ -1,7 +1,7 @@
 post,network,format,posted_at_brt,linkedin_format,impressions,likes,comments,reposts,saves,profile_visits,follows,link_clicks,video_views,avg_watch_seconds,saves_per_1000,notes
-01-carousel-day,INSTAGRAM,INSTAGRAM_CAROUSEL,<TIMESTAMP>,,1200,85,12,7,36,24,5,,,0.0,30.0,
-01-carousel-day,LINKEDIN,LINKEDIN_DOCUMENT,<TIMESTAMP>,DOCUMENT,950,64,9,11,19,,,,,,20.0,e2e manual
-01-carousel-day,X,X_THREAD,<TIMESTAMP>,,1500,45,6,14,15,18,,9,,,10.0,
-02-video-day,INSTAGRAM,INSTAGRAM_REEL,<TIMESTAMP>,,2400,140,19,12,48,,,,2400,,20.0,
-02-video-day,LINKEDIN,LINKEDIN_VIDEO,<TIMESTAMP>,VIDEO,800,52,8,6,16,,,,540,,20.0,e2e manual
-02-video-day,YOUTUBE,YOUTUBE_SHORT,<TIMESTAMP>,,3100,210,15,,,,,,3100,,,
+01,instagram,carousel,<TIMESTAMP>,carousel,1200,85,12,7,36,24,5,,,,30.00,Instagram views are mapped to impressions (Meta replaced impressions with views).
+01,linkedin,carousel,<TIMESTAMP>,carousel,950,64,9,11,19,,,,,,20.00,e2e manual
+01,x,thread,<TIMESTAMP>,carousel,1500,45,6,14,15,18,,9,,,10.00,
+02,instagram,reel,<TIMESTAMP>,video,2400,140,19,12,48,,,,2400,,20.00,Instagram views are mapped to impressions (Meta replaced impressions with views).
+02,linkedin,video,<TIMESTAMP>,video,800,52,8,6,16,,,,540,,20.00,e2e manual
+02,youtube,short,<TIMESTAMP>,video,,210,15,,,,,,3100,,,Impressions are not exposed by the YouTube Data API for a single video. Scope yt-analytics.readonly was not granted; returned basic statistics only.

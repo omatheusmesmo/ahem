@@ -57,6 +57,7 @@ public class CliOutput {
         fields.put("status", e.status());
         fields.put("title", e.title());
         fields.put("detail", e.detail());
+        fields.put("instance", e.instance());
         System.err.println(mapper.toJson(fields));
     }
 

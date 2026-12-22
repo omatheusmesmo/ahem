@@ -141,4 +141,32 @@ class AhemCliIT {
         assertEquals("", result.getOutput());
         assertTrue(result.getErrorOutput().contains("--min-length"), result::getErrorOutput);
     }
+
+    @Test
+    void serverProblemIsPrintedWithItsDetailAndWithoutStackTrace(QuarkusMainLauncher launcher) {
+        String publicationId = "11111111-1111-1111-1111-111111111111";
+        WireMockServer wiremock = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+        wiremock.start();
+        try {
+            String server = "http://localhost:" + wiremock.port();
+            wiremock.stubFor(get(urlPathEqualTo("/api/v1/publications/" + publicationId))
+                    .willReturn(aResponse().withStatus(404).withHeader("Content-Type", "application/problem+json")
+                            .withBody("{\"type\":\"about:blank\",\"title\":\"Not Found\",\"status\":404,"
+                                    + "\"detail\":\"There is no publication " + publicationId + "\","
+                                    + "\"instance\":\"/api/v1/publications/" + publicationId + "\"}")));
+
+            LaunchResult result = launcher.launch("pub", "get", publicationId, "--server", server,
+                    "--api-key", "ahm_test");
+
+            assertEquals(1, result.exitCode(), result::getErrorOutput);
+            String stderr = result.getErrorOutput();
+            assertTrue(stderr.contains("Not Found"), () -> stderr);
+            assertTrue(stderr.contains("There is no publication " + publicationId), () -> stderr);
+            assertTrue(stderr.contains("/api/v1/publications/" + publicationId), () -> stderr);
+            assertFalse(stderr.contains("Exception"), () -> stderr);
+            assertFalse(stderr.contains("\tat "), () -> stderr);
+        } finally {
+            wiremock.stop();
+        }
+    }
 }

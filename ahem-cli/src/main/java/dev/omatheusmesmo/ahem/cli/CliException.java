@@ -11,17 +11,27 @@ public class CliException extends Exception {
     private final int status;
     private final String title;
     private final String detail;
+    private final String instance;
 
     public CliException(int exitCode, int status, String title, String detail) {
+        this(exitCode, status, title, detail, null);
+    }
+
+    public CliException(int exitCode, int status, String title, String detail, String instance) {
         super(title);
         this.exitCode = exitCode;
         this.status = status;
         this.title = title;
         this.detail = detail;
+        this.instance = instance;
     }
 
     public static CliException usage(String detail) {
         return new CliException(USAGE, 0, "Usage error", detail);
+    }
+
+    public String instance() {
+        return instance;
     }
 
     public int exitCode() {

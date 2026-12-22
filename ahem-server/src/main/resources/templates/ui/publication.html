@@ -21,7 +21,10 @@
   {#for m in item.media}
   <div class="media-preview">
     <p class="ui-muted">{m.role} · {m.contentType}</p>
-    {#if m.image}
+    {#if m.removed}
+    <p class="ui-muted">File removed after publishing</p>
+    {#if m.altText}<p class="ui-muted">Alt text: {m.altText}</p>{/if}
+    {#else if m.image}
     <img src="{m.contentUrl}" alt="{m.editAltText ?: ''}" class="media-image">
     {#if m.altText}<p class="ui-muted">Alt text: {m.altText}</p>{/if}
     {#else if m.video}

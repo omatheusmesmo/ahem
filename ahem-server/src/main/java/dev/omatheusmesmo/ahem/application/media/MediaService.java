@@ -14,6 +14,7 @@ import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.port.CompositionRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
+import dev.omatheusmesmo.ahem.application.port.MediaPurgeRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
@@ -30,9 +31,11 @@ public class MediaService {
     private final CompositionRepository compositions;
     private final Clock clock;
     private final LimitsService limits;
+    private final MediaPurgeRepository cleanup;
 
     public MediaService(MediaStore store, MediaAssetRepository assets, MediaVariantRepository variants,
-            CompositionRepository compositions, Clock clock, LimitsService limits) {
+            CompositionRepository compositions, Clock clock, LimitsService limits, MediaPurgeRepository cleanup) {
+        this.cleanup = cleanup;
         this.limits = limits;
         this.store = store;
         this.assets = assets;
@@ -43,10 +46,11 @@ public class MediaService {
 
     @Transactional
     public UploadOutcome upload(UUID ownerId, InputStream content, String originalFilename) {
+        cleanup.holdFiles(ownerId);
         StoredMedia stored = store.store(ownerId, content);
         Optional<MediaAsset> existing = assets.findBySha256(ownerId, stored.sha256());
         if (existing.isPresent()) {
-            return new UploadOutcome(existing.get(), false);
+            return new UploadOutcome(uploadedAgain(existing.get(), stored), false);
         }
         MediaProbeResult probe;
         try {
@@ -78,6 +82,20 @@ public class MediaService {
         return new UploadOutcome(assets.save(created), true);
     }
 
+    private MediaAsset uploadedAgain(MediaAsset existing, StoredMedia stored) {
+        MediaAsset current = assets.lockById(existing.ownerId(), existing.id()).orElseThrow();
+        if (current.purged()) {
+            try {
+                limits.requireRoomForMedia(current.ownerId(), current.sizeBytes());
+            } catch (RuntimeException failure) {
+                deleteIfUnreferenced(stored.storagePath());
+                throw failure;
+            }
+        }
+        String storagePath = current.purged() ? stored.storagePath() : current.storagePath();
+        return assets.markUploaded(current.ownerId(), current.id(), storagePath, clock.instant());
+    }
+
     public List<MediaAsset> list(UUID ownerId, PageRequest page) {
         return assets.list(ownerId, page);
     }
@@ -90,11 +108,12 @@ public class MediaService {
         if (sha256 == null || sha256.isBlank()) {
             return Optional.empty();
         }
-        return assets.findBySha256(ownerId, sha256.strip().toLowerCase());
+        return assets.findBySha256(ownerId, sha256.strip().toLowerCase()).filter(asset -> !asset.purged());
     }
 
     public Optional<MediaContent> resolveContent(UUID ownerId, UUID id) {
         return assets.findById(ownerId, id)
+                .filter(asset -> !asset.purged())
                 .flatMap(asset -> store.resolve(asset.storagePath())
                         .map(path -> new MediaContent(asset, path)));
     }

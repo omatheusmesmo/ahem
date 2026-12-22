@@ -77,7 +77,8 @@ class UserLimitRepositoryAdapter implements UserLimitRepository {
     @Transactional
     public long mediaBytes(UUID ownerId) {
         long assets = entityManager
-                .createQuery("select coalesce(sum(a.sizeBytes), 0) from MediaAssetEntity a where a.ownerUserId = :owner",
+                .createQuery(
+                        "select coalesce(sum(a.sizeBytes), 0) from MediaAssetEntity a where a.ownerUserId = :owner and a.purgedAt is null",
                         Long.class)
                 .setParameter("owner", ownerId)
                 .getSingleResult();

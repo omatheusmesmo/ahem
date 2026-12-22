@@ -12,11 +12,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.port.ImageTranscoder;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
+import dev.omatheusmesmo.ahem.application.port.MediaPurgeRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.MediaPurgedException;
 import dev.omatheusmesmo.ahem.domain.MediaVariant;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 
 @ApplicationScoped
 public class MediaVariantService {
@@ -29,9 +32,11 @@ public class MediaVariantService {
     private final MediaStore store;
     private final ImageTranscoder transcoder;
     private final MediaConfig config;
+    private final MediaPurgeRepository cleanup;
 
     public MediaVariantService(MediaAssetRepository assets, MediaVariantRepository variants, MediaStore store,
-            ImageTranscoder transcoder, MediaConfig config) {
+            ImageTranscoder transcoder, MediaConfig config, MediaPurgeRepository cleanup) {
+        this.cleanup = cleanup;
         this.assets = assets;
         this.variants = variants;
         this.store = store;
@@ -54,6 +59,9 @@ public class MediaVariantService {
             return Optional.empty();
         }
         MediaAsset asset = found.get();
+        if (asset.purged()) {
+            throw new MediaPurgedException(asset.id());
+        }
         validateDimensions(asset, reelCover);
         if ("image/jpeg".equals(asset.contentType())) {
             validateJpeg(asset.width(), asset.height(), asset.sizeBytes(), reelCover);
@@ -109,12 +117,7 @@ public class MediaVariantService {
             ImageTranscoder.TranscodedImage converted = transcoder.transcodePngToJpeg(source.get(), temporaryFile);
             long sizeBytes = Files.size(temporaryFile);
             validateJpeg(converted.width(), converted.height(), sizeBytes, reelCover);
-            StoredMedia stored;
-            try (InputStream input = Files.newInputStream(temporaryFile)) {
-                stored = store.store(asset.ownerId(), input);
-            }
-            MediaVariant variant = variants.save(asset.ownerId(), new MediaVariant(asset.id(), variantName,
-                    stored.sha256(), stored.sizeBytes(), stored.storagePath()));
+            MediaVariant variant = storeVariant(asset, variantName, temporaryFile);
             Path file = store.resolve(variant.storagePath())
                     .orElseThrow(() -> new IllegalStateException("Stored Instagram JPEG variant is missing"));
             return Optional.of(new MediaVariantContent("image/jpeg", variant.sha256(), variant.sizeBytes(), file));
@@ -128,6 +131,18 @@ public class MediaVariantService {
                 }
             }
         }
+    }
+
+    private MediaVariant storeVariant(MediaAsset asset, String variantName, Path temporaryFile) {
+        return QuarkusTransaction.joiningExisting().call(() -> {
+            cleanup.holdFiles(asset.ownerId());
+            StoredMedia stored;
+            try (InputStream input = Files.newInputStream(temporaryFile)) {
+                stored = store.store(asset.ownerId(), input);
+            }
+            return variants.save(asset.ownerId(), new MediaVariant(asset.id(), variantName, stored.sha256(),
+                    stored.sizeBytes(), stored.storagePath()));
+        });
     }
 
     private static void validateDimensions(MediaAsset asset, boolean reelCover) {

@@ -261,12 +261,22 @@ Several tables grow from requests that need no authentication: failed sign-ins a
 | `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | `PT1H` | Authorization codes, access and refresh tokens, pending account connections and web sessions, this long after they expire (web sessions also after they are revoked). |
 | `AHEM_RETENTION_REVOKED_GRANTS` | `P30D` | `P1D` | Revoked grants and their tokens, this long after the revocation. Also grants with no token left that were last used this long ago. |
 | `AHEM_RETENTION_INVITATIONS` | `P30D` | `P1D` | Invitations, this long after they expired, whether used, revoked or not. |
+| `AHEM_RETENTION_MEDIA_PUBLISHED` | `P7D` | `PT1H` (`0` turns it off) | Media files whose publications all ended (published or cancelled) this long ago. |
+| `AHEM_RETENTION_MEDIA_UNUSED` | `P30D` | `PT1H` (`0` turns it off) | Media files that no publication or composition ever used, this long after their last upload. |
 
 An active grant is never removed, and neither is its client or any token of it that has not expired. A client whose grants have all been removed is removed too, so a tool that stored its `client_id` has to register again.
 
 Every batch that removes something writes a `RETENTION_PURGE` audit event, in the same transaction, naming what was removed, how many rows and the cutoff. Deleted rows cannot be recovered. If you must keep the audit log for longer, raise `AHEM_RETENTION_AUDIT_EVENTS` or export it with `GET /api/v1/admin/audit`.
 
 When registration is refused with `temporarily_unavailable` and the description names `ahem.retention.max-unused-clients`, something registers clients without completing the authorization. Wait for the cleanup, raise the limit, or set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false`.
+
+#### Media cleanup
+
+Ahem publishes content, it is not a media library, so the files leave the disk once they are no longer needed. The cleanup is **on by default**, also after an upgrade: the first run logs how many files and bytes it removes. To keep every file, set both variables to `0` before you upgrade.
+
+A file stays as long as a publication in draft, scheduled, approved, publishing, failed or needs-attention state uses it, or a composition holds it and has not been published since its last change. The row of a removed file stays with its hash, name and size, so the history of a publication still says what was sent, and the web UI shows "File removed after publishing". Removed bytes no longer count for the per user limit. To use the content again, upload the same file again.
+
+A bare number is read as seconds: write `P7D`, not `7`.
 
 ### Audit log lines and security alerts
 
@@ -351,6 +361,8 @@ docker compose -f deploy/compose.yaml exec -T postgres \
 docker run --rm -v ahem_ahem-data:/data:ro -v "$(pwd)":/backup alpine \
   tar czf /backup/ahem-data-$(date +%Y%m%d).tar.gz -C /data .
 ```
+
+A backup job that only adds files keeps every removed media file forever, and the backup storage fills up. To mirror the removals with a grace period, back up into a new dated snapshot and delete old snapshots (restic `forget --prune`, borg `prune`), or keep removed files aside for some days, for example with `rclone sync /data/media remote:ahem/media --backup-dir remote:ahem/removed/$(date +%Y%m%d)` and a rule that expires `removed/` after your grace period. Dump the database in the same run, so that rows and files match.
 
 ### Restore
 

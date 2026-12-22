@@ -1,11 +1,14 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
@@ -31,6 +34,7 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
             entity.id = asset.id();
             entity.ownerUserId = asset.ownerId();
             entity.createdAt = asset.createdAt();
+            entity.lastUploadedAt = asset.createdAt();
         } else if (!entity.ownerUserId.equals(asset.ownerId())) {
             throw new IllegalStateException("Media asset " + asset.id() + " belongs to another user");
         }
@@ -78,9 +82,31 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
     }
 
     @Override
+    @Transactional(TxType.MANDATORY)
+    public Optional<MediaAsset> lockById(UUID ownerId, UUID id) {
+        return assets.find("id = ?1 and ownerUserId = ?2", id, ownerId)
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
+                .firstResultOptional()
+                .map(entity -> {
+                    assets.getEntityManager().refresh(entity);
+                    return toDomain(entity);
+                });
+    }
+
+    @Override
+    @Transactional(TxType.MANDATORY)
+    public MediaAsset markUploaded(UUID ownerId, UUID id, String storagePath, Instant now) {
+        MediaAssetEntity entity = assets.find("id = ?1 and ownerUserId = ?2", id, ownerId).firstResult();
+        entity.storagePath = storagePath;
+        entity.lastUploadedAt = now;
+        entity.purgedAt = null;
+        return toDomain(entity);
+    }
+
+    @Override
     @Transactional
     public boolean existsByStoragePathAcrossOwners(String storagePath) {
-        return assets.count("storagePath", storagePath) > 0;
+        return assets.count("storagePath = ?1 and purgedAt is null", storagePath) > 0;
     }
 
     @Override
@@ -131,6 +157,7 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
                 entity.minFrameRate,
                 entity.maxFrameRate,
                 entity.audioSampleRate,
-                entity.audioChannels);
+                entity.audioChannels,
+                entity.purgedAt);
     }
 }

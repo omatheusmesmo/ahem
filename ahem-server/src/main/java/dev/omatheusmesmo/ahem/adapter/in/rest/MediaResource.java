@@ -39,6 +39,7 @@ import dev.omatheusmesmo.ahem.application.media.MediaService.UploadOutcome;
 import dev.omatheusmesmo.ahem.application.media.MediaVariantContent;
 import dev.omatheusmesmo.ahem.application.media.MediaVariantService;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.MediaPurgedException;
 import dev.omatheusmesmo.ahem.domain.Roles;
 
 @Path("/api/v1/media")
@@ -155,7 +156,10 @@ public class MediaResource {
 
     private MediaContent resolveContent(UUID id) {
         return mediaService.resolveContent(currentActor.userId(), id)
-                .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
+                .orElseThrow(() -> new NotFoundException(mediaService.findById(currentActor.userId(), id)
+                        .filter(MediaAsset::purged)
+                        .map(asset -> new MediaPurgedException(id).getMessage())
+                        .orElse("There is no media asset " + id)));
     }
 
     private static <T> RestResponse.ResponseBuilder<T> contentHeaders(RestResponse.ResponseBuilder<T> response,
@@ -174,6 +178,7 @@ public class MediaResource {
                 asset.width(),
                 asset.height(),
                 asset.durationMs(),
-                asset.createdAt());
+                asset.createdAt(),
+                asset.purgedAt());
     }
 }

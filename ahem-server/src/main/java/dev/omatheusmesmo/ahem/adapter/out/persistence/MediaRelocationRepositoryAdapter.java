@@ -29,7 +29,8 @@ class MediaRelocationRepositoryAdapter implements MediaRelocationRepository {
     @Override
     @Transactional
     public List<StoredFile> findAssetsOutsideOwnerDirectoryAcrossOwners(UUID afterId, int limit) {
-        return files(query(SELECT_ASSETS + " where a.id > :afterId and a.storagePath" + OUTSIDE + " order by a.id")
+        return files(query(SELECT_ASSETS + " where a.purgedAt is null and a.id > :afterId and a.storagePath" + OUTSIDE
+                + " order by a.id")
                 .setParameter("afterId", afterId)
                 .setMaxResults(limit));
     }

@@ -62,7 +62,7 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
 | `AHEM_NOTIFY_ALERTS_QUEUE_CAPACITY` | `100` | Alerts waiting for delivery, from 1 to 10000. |
 | `AHEM_NOTIFY_ALERTS_FAILED_SIGN_IN_THRESHOLD` | `5` | Failed sign-ins that raise `REPEATED_LOGIN_FAILURES`. |
 | `AHEM_NOTIFY_ALERTS_FAILED_SIGN_IN_WINDOW` | `PT15M` | Window of that count and of the one alert per locked account. |
-| `AHEM_NOTIFY_ALERTS_NEW_ADDRESS_LOOKBACK` | `P30D` | How far back a sign-in makes an address known. |
+| `AHEM_NOTIFY_ALERTS_NEW_ADDRESS_LOOKBACK` | `P30D` | How far back a sign-in makes an address known. Audit events that were purged no longer count. |
 
 Delivery never delays or fails the request that caused the event. It is attempted once. When the queue is full the alert is dropped, a warning is logged and `droppedAlerts` of later alerts counts it since the start of the server. Alerts still queued when the server stops are lost, and the counters reset on restart. The audit log and the log lines keep every event regardless.
 

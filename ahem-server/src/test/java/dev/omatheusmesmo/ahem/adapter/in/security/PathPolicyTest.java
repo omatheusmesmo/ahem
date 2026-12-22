@@ -43,7 +43,7 @@ class PathPolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "/anything-else", "/q/metrics", "/" })
+    @ValueSource(strings = { "/anything-else", "/q/metrics", "/", "/mcp", "/mcp/anything" })
     void pathOutsideThePolicyIsDeniedEvenToAnAdminKey(String path) {
         ApiKeys.asAdmin().redirects().follow(false)
                 .when().get(path)

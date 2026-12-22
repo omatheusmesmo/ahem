@@ -34,15 +34,22 @@
         <td>{user.email ?: '-'}</td>
         <td><code>{user.instanceRole}</code></td>
         <td><code>{user.roleCeiling}</code></td>
-        <td>{#if user.active}Active{#else}Disabled{/if}</td>
+        <td>{#if user.active}Active{#else if user.deleting}Being deleted{#else}Disabled{/if}</td>
         <td>{user.media}</td>
         <td>{user.accounts}</td>
         <td>{user.publicationsToday}</td>
         <td>
-          {#if !user.instanceAdmin}
+          {#if !user.instanceAdmin && !user.deleting}
           <form method="post" action="/ui/admin/users/{user.id}/{#if user.active}disable{#else}enable{/if}" class="inline-form">
             <input type="hidden" name="csrf-token" value="{csrfToken}">
             <button type="submit" class="ui-button-secondary">{#if user.active}Disable{#else}Enable{/if}</button>
+          </form>
+          {/if}
+          {#if !user.instanceAdmin}
+          <form method="post" action="/ui/admin/users/{user.id}/delete" class="inline-form">
+            <input type="hidden" name="csrf-token" value="{csrfToken}">
+            <label><input type="checkbox" name="confirm" value="delete" required> <span>Delete everything, for good</span></label>
+            <button type="submit" class="ui-button-secondary">{#if user.deleting}Retry deletion{#else}Delete{/if}</button>
           </form>
           {/if}
         </td>

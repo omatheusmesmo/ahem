@@ -28,10 +28,13 @@ class UserLimitRepositoryAdapter implements UserLimitRepository {
 
     @Override
     @Transactional(TxType.MANDATORY)
-    public void lockOwner(UUID ownerId) {
-        entityManager.createNativeQuery("select id from app_user where id = :id for no key update")
+    public boolean lockOwner(UUID ownerId) {
+        return !entityManager
+                .createNativeQuery(
+                        "select id from app_user where id = :id and status <> 'DELETING' for no key update")
                 .setParameter("id", ownerId)
-                .getResultList();
+                .getResultList()
+                .isEmpty();
     }
 
     @Override

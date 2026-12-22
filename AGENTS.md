@@ -215,7 +215,7 @@ These rules bind every contributor and agent and come from [ADR 0002: Platform t
 - Official, documented API endpoints only. No scraping, no private or undocumented endpoints, and no browser automation against a network.
 - No engagement automation of any kind (likes, follows, replies to third parties, mentions, direct messages). Ahem publishes the owner's own approved content (including self-authored replies inside an owner thread) and reads the owner's metrics, nothing else.
 - Explicit human review and approval (`APPROVED`) is required before outward publishing (via Web UI, CLI, REST, or opt-in two-step MCP confirmation). Never ship autonomous unattended posting; never allow `ahem.approval.required=false` to bypass approval for LinkedIn.
-- One developer app per network, used only with the maintainer's own accounts (exception: LinkedIn's separate Community Management app per ADR 0001). Never create a second app or key to work around a rate limit or quota.
+- One developer app per network, owned by the person who uses it and used only with their own accounts (exceptions: the shared LinkedIn instance app per ADR 0005, and LinkedIn's separate Community Management app per ADR 0001; see ADR 0008). Never create a second app or key to work around a rate limit or quota.
 - Rate limits and quotas are respected, never worked around: honour `Retry-After` and platform rate-limit headers, and never retry a request rejected for policy, duplicate content, permission or copyright reasons.
 - Enforce conservative per-account daily publishing caps below documented limits as configuration defaults.
 - On account disconnect, revoke tokens where supported and purge stored OAuth tokens, cached profile data and platform-sourced metrics per ADR 0002.

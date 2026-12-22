@@ -300,6 +300,7 @@ class OwnerScopingTest {
         for (String path : List.of("/ui/publication?id=" + a.publicationId(),
                 "/ui/publication/edit?id=" + a.publicationId(),
                 "/ui/media/" + a.mediaId() + "/content",
+                "/ui/compose/" + a.postId(),
                 "/ui/agenda?series=" + a.slug(),
                 "/ui/calendar?series=" + a.slug(),
                 "/ui/metrics?series=" + a.slug(),
@@ -376,6 +377,14 @@ class OwnerScopingTest {
                         .apply("/ui/publication/schedule"));
         assertIndistinguishable(publication, missing,
                 id -> form.apply(Map.of("id", id)).apply("/ui/publications/bulk-approve"));
+        for (String action : List.of("preview", "save", "drafts")) {
+            assertIndistinguishable(a.postId().toString(), missing,
+                    id -> form.apply(Map.of("action", action, "body", "Intruder")).apply("/ui/compose/" + id));
+        }
+        String own = composeTargetPost();
+        assertIndistinguishable(a.mediaId().toString(), missing, media -> form
+                .apply(Map.of("action", "save", "body", "Text", "addMedia-base", media))
+                .apply("/ui/compose/" + own));
 
         asA().get("/api/v1/publications/" + publication).then().statusCode(200)
                 .body("status", equalTo("SCHEDULED"));
@@ -383,6 +392,14 @@ class OwnerScopingTest {
                 .body("likes", equalTo(List.of(3)));
         asA().queryParam("status", "OPEN").queryParam("series", a.slug()).get("/api/v1/tasks").then()
                 .statusCode(200).body("id", hasItem(task));
+    }
+
+    private String composeTargetPost() {
+        String slug = "compose-of-b-" + suffix();
+        asB().contentType("application/json").body(Map.of("slug", slug, "title", "Series of B"))
+                .post("/api/v1/series").then().statusCode(201);
+        return asB().contentType("application/json").body(Map.of("ordinal", 1, "slug", "p1", "title", "Mine"))
+                .post("/api/v1/series/" + slug + "/posts").then().statusCode(201).extract().path("id");
     }
 
     protected Connection database() throws SQLException {

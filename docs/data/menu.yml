@@ -9,6 +9,8 @@ items:
     children:
       - title: Users and invitations
         url: /docs/self-hosting/users/
+      - title: If you were invited
+        url: /docs/self-hosting/invited/
       - title: Public access
         url: /docs/self-hosting/public-access/
       - title: Network isolation

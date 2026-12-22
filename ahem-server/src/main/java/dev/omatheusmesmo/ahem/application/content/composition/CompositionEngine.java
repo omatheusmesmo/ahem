@@ -35,7 +35,7 @@ public final class CompositionEngine {
     private static final String PNG = "image/png";
     private static final String JPEG = "image/jpeg";
     private static final int MAX_DOCUMENT_PAGES = 300;
-    private static final long MAX_PNG_SLIDE_PIXELS = 14_000_000;
+    private static final long MAX_PNG_SLIDE_PIXELS = 8_000_000;
     private static final long DOCUMENT_BYTES_PER_PAGE = 1024;
 
     private CompositionEngine() {

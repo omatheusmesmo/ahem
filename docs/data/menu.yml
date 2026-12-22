@@ -11,6 +11,8 @@ items:
         url: /docs/self-hosting/public-access/
       - title: Network isolation
         url: /docs/self-hosting/network-isolation/
+      - title: If you think you were compromised
+        url: /docs/self-hosting/compromised/
       - title: Security alerts and audit log
         url: /docs/self-hosting/security-alerts/
       - title: Hardened deployment

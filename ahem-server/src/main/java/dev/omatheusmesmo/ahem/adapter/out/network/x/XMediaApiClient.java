@@ -46,7 +46,7 @@ public interface XMediaApiClient {
     @POST
     @Path("/media/upload/{mediaId}/finalize")
     @Produces(MediaType.APPLICATION_JSON)
-    FinalizeResponse finalize(
+    FinalizeResponse finalizeUpload(
             @HeaderParam("Authorization") String authorization,
             @PathParam("mediaId") String mediaId);
 

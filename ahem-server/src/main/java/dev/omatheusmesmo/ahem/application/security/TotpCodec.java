@@ -161,6 +161,12 @@ public final class TotpCodec {
         return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
+    /**
+     * HMAC-SHA1 is the algorithm of RFC 6238 that every authenticator app implements; several of them ignore the
+     * {@code algorithm} parameter of the enrolment URI, so another hash would produce codes they cannot match.
+     * The security of HMAC does not depend on the collision resistance that SHA-1 lost (RFC 6151, RFC 2104).
+     */
+    @SuppressWarnings("java:S4790")
     private static byte[] hmacSha1(byte[] secret, byte[] message) {
         try {
             Mac mac = Mac.getInstance(HMAC_SHA1);

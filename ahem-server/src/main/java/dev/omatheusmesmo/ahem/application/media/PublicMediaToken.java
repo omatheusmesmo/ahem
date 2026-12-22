@@ -25,11 +25,15 @@ public final class PublicMediaToken {
     private PublicMediaToken() {
     }
 
+    public static IllegalStateException missingKey() {
+        return new IllegalStateException("ahem.public-media.signing-key is not set. It signs the public media"
+                + " URLs that networks fetch. Use a long random value, for example the output of:"
+                + " openssl rand -base64 32");
+    }
+
     public static byte[] keyBytes(String configured) {
         if (configured == null || configured.isBlank()) {
-            throw new IllegalStateException("ahem.public-media.signing-key is not set. It signs the public media"
-                    + " URLs that networks fetch. Use a long random value, for example the output of:"
-                    + " openssl rand -base64 32");
+            throw missingKey();
         }
         String stripped = configured.strip();
         if (stripped.length() < MINIMUM_KEY_CHARACTERS) {
@@ -111,7 +115,8 @@ public final class PublicMediaToken {
         if (sameLength) {
             System.arraycopy(presented, 0, compare, 0, presented.length);
         }
-        return sameLength & MessageDigest.isEqual(expected, compare);
+        boolean sameContent = MessageDigest.isEqual(expected, compare);
+        return sameLength && sameContent;
     }
 
     private static void dummyCompare(byte[] key) {

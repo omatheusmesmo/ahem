@@ -153,7 +153,7 @@ public class XPublisher implements PublisherPort {
                         new InitializeRequest(asset.contentType(), asset.sizeBytes(), category));
                 String id = init.data().id();
                 uploadSegments(authorization, id, mediaFile, asset.sizeBytes());
-                FinalizeResponse finalized = mediaApi.finalize(authorization, id);
+                FinalizeResponse finalized = mediaApi.finalizeUpload(authorization, id);
                 return new UploadOutcome(id, finalized.processingInfo());
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);

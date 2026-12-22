@@ -1,18 +1,10 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
-import java.io.OutputStream;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
-import java.nio.file.StandardOpenOption;
-import java.util.Optional;
-
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HEAD;
-import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.HttpHeaders;
-import jakarta.ws.rs.core.StreamingOutput;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
@@ -22,10 +14,14 @@ import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks.ServedPublicMedia;
 import io.vertx.core.http.HttpServerRequest;
 
+/**
+ * Quarkus REST answers {@code Range} while it sends the file: one satisfiable range gets a 206, anything else gets the
+ * whole file with a 200, which RFC 9110 allows. {@code HEAD} has its own method because Vert.x sets no
+ * {@code Content-Length} on a {@code HEAD} response that sends a file.
+ */
 @Path("/public/media")
 public class PublicMediaResource {
 
-    private static final int STREAM_CHUNK_SIZE = 8192;
     private static final String CACHE_CONTROL = "private, no-store";
     private static final String ROBOTS = "noindex";
 
@@ -37,134 +33,39 @@ public class PublicMediaResource {
 
     @GET
     @Path("/{token}/{filename}")
-    public RestResponse<StreamingOutput> get(
+    public RestResponse<java.nio.file.Path> get(
             @PathParam("token") String token,
             @PathParam("filename") String filename,
-            @HeaderParam("Range") String rangeHeader,
             HttpServerRequest request) {
-        return respond(token, filename, rangeHeader, request, true);
+        ServedPublicMedia media = open(token, filename, request);
+        return headers(RestResponse.ResponseBuilder.ok(media.file()), media.contentType()).build();
     }
 
     @HEAD
     @Path("/{token}/{filename}")
-    public RestResponse<StreamingOutput> head(
+    public RestResponse<Void> head(
             @PathParam("token") String token,
             @PathParam("filename") String filename,
-            @HeaderParam("Range") String rangeHeader,
             HttpServerRequest request) {
-        return respond(token, filename, rangeHeader, request, false);
+        ServedPublicMedia media = open(token, filename, request);
+        return headers(RestResponse.ResponseBuilder.<Void> ok(), media.contentType())
+                .header(HttpHeaders.CONTENT_LENGTH, media.sizeBytes())
+                .build();
     }
 
-    private RestResponse<StreamingOutput> respond(String token, String filename, String rangeHeader,
-            HttpServerRequest request, boolean includeBody) {
+    private ServedPublicMedia open(String token, String filename, HttpServerRequest request) {
         if (filename == null || filename.isBlank()) {
             throw new PublicMediaNotFoundException();
         }
-        ServedPublicMedia media = links.open(token, ClientAddressResolver.resolve(request))
+        return links.open(token, ClientAddressResolver.resolve(request))
                 .orElseThrow(PublicMediaNotFoundException::new);
-        long totalSize = media.sizeBytes();
-        if (rangeHeader == null || rangeHeader.isBlank()) {
-            RestResponse.ResponseBuilder<StreamingOutput> response = RestResponse.ResponseBuilder.ok();
-            applyHeaders(response, media.contentType(), totalSize);
-            if (includeBody) {
-                response.entity(streamRange(media.file(), 0, totalSize));
-            }
-            return response.build();
-        }
-        Optional<ByteRange> parsed = parseRange(rangeHeader, totalSize);
-        if (parsed.isEmpty()) {
-            return RestResponse.ResponseBuilder.<StreamingOutput> create(
-                    RestResponse.Status.REQUESTED_RANGE_NOT_SATISFIABLE)
-                    .header("Content-Range", "bytes */" + totalSize)
-                    .header(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL)
-                    .header("X-Robots-Tag", ROBOTS)
-                    .build();
-        }
-        ByteRange range = parsed.get();
-        long length = range.end() - range.start() + 1;
-        RestResponse.ResponseBuilder<StreamingOutput> partial = RestResponse.ResponseBuilder
-                .create(RestResponse.Status.PARTIAL_CONTENT);
-        applyHeaders(partial, media.contentType(), length);
-        partial.header("Content-Range", "bytes " + range.start() + "-" + range.end() + "/" + totalSize);
-        if (includeBody) {
-            partial.entity(streamRange(media.file(), range.start(), length));
-        }
-        return partial.build();
     }
 
-    private static void applyHeaders(RestResponse.ResponseBuilder<StreamingOutput> response, String contentType,
-            long length) {
-        response.header("Accept-Ranges", "bytes")
+    private static <T> RestResponse.ResponseBuilder<T> headers(RestResponse.ResponseBuilder<T> response,
+            String contentType) {
+        return response.header("Accept-Ranges", "bytes")
                 .header(HttpHeaders.CONTENT_TYPE, contentType)
-                .header(HttpHeaders.CONTENT_LENGTH, length)
                 .header(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL)
                 .header("X-Robots-Tag", ROBOTS);
-    }
-
-    private static StreamingOutput streamRange(java.nio.file.Path file, long start, long length) {
-        return (OutputStream output) -> {
-            byte[] buffer = new byte[STREAM_CHUNK_SIZE];
-            ByteBuffer byteBuffer = ByteBuffer.wrap(buffer);
-            long remaining = length;
-            long position = start;
-            try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
-                while (remaining > 0) {
-                    byteBuffer.clear();
-                    int limit = (int) Math.min(buffer.length, remaining);
-                    byteBuffer.limit(limit);
-                    int read = channel.read(byteBuffer, position);
-                    if (read < 0) {
-                        break;
-                    }
-                    output.write(buffer, 0, read);
-                    position += read;
-                    remaining -= read;
-                }
-            }
-        };
-    }
-
-    private static Optional<ByteRange> parseRange(String header, long totalSize) {
-        String trimmed = header.strip();
-        if (!trimmed.startsWith("bytes=") || totalSize <= 0) {
-            return Optional.empty();
-        }
-        String spec = trimmed.substring("bytes=".length()).strip();
-        if (spec.contains(",")) {
-            return Optional.empty();
-        }
-        int dash = spec.indexOf('-');
-        if (dash < 0) {
-            return Optional.empty();
-        }
-        String startPart = spec.substring(0, dash).strip();
-        String endPart = spec.substring(dash + 1).strip();
-        try {
-            if (startPart.isEmpty()) {
-                if (endPart.isEmpty()) {
-                    return Optional.empty();
-                }
-                long suffixLength = Long.parseLong(endPart);
-                if (suffixLength <= 0) {
-                    return Optional.empty();
-                }
-                long start = Math.max(0, totalSize - suffixLength);
-                return Optional.of(new ByteRange(start, totalSize - 1));
-            }
-            long start = Long.parseLong(startPart);
-            if (start < 0 || start >= totalSize) {
-                return Optional.empty();
-            }
-            long end = endPart.isEmpty() ? totalSize - 1 : Math.min(Long.parseLong(endPart), totalSize - 1);
-            if (end < start) {
-                return Optional.empty();
-            }
-            return Optional.of(new ByteRange(start, end));
-        } catch (NumberFormatException ignored) {
-            return Optional.empty();
-        }
-    }
-
-    private record ByteRange(long start, long end) {
     }
 }

@@ -39,6 +39,9 @@ assert_isolation() {
     assert "$label: ahem keeps a network with a way out" '(.services.ahem.networks | has("default")) and (.networks.default.internal != true)'
     assert "$label: the outbound network has the documented subnet" '.networks.default.ipam.config[0].subnet == "172.30.251.0/28"'
     assert "$label: ahem and postgres cannot gain privileges" '[.services.ahem, .services.postgres] | all((.security_opt // []) | index("no-new-privileges:true") != null)'
+    assert "$label: ahem and postgres have a read-only root filesystem and no capabilities" '[.services.ahem, .services.postgres] | all(.read_only == true and .cap_drop == ["ALL"] and ((.cap_add // []) | length == 0))'
+    assert "$label: postgres does not start as root" '.services.postgres.user == "postgres"'
+    assert "$label: the postgres image is pinned by digest" '.services.postgres.image | test("@sha256:[0-9a-f]{64}$")'
     assert "$label: ahem and postgres have a process limit" '[.services.ahem, .services.postgres] | all((.pids_limit // 0 | tonumber) > 0)'
     assert "$label: no service mounts the Docker socket" '[.services[] | (.volumes // [])[] | .source // "" | select(test("docker[.]sock|podman[.]sock"))] | length == 0'
     assert "$label: the management interface stays on loopback and unpublished" '.services.ahem.environment.QUARKUS_MANAGEMENT_HOST == "127.0.0.1" and ([.services.ahem.ports // [] | .[] | select(.target == 9000)] | length == 0)'
@@ -55,6 +58,24 @@ merged="$(AHEM_DB_RUNTIME_USER=ahem_app AHEM_DB_RUNTIME_PASSWORD=runtime-check r
 assert "two roles: the server connects as the runtime role" '.services.ahem.environment | .QUARKUS_DATASOURCE_USERNAME == "ahem_app" and .QUARKUS_DATASOURCE_PASSWORD == "runtime-check"'
 assert "two roles: the migrations run as the owner" '.services.ahem.environment.AHEM_DB_MIGRATION_USER == "ahem" and (.services.ahem.environment.AHEM_DB_MIGRATION_PASSWORD | length > 0)'
 assert "two roles: PostgreSQL gets the runtime role to create" '.services.postgres.environment.AHEM_DB_RUNTIME_USER == "ahem_app"'
+
+merged="$(
+    unset POSTGRES_PASSWORD AHEM_SESSION_ENCRYPTION_KEY AHEM_PUBLIC_MEDIA_SIGNING_KEY
+    POSTGRES_PASSWORD_FILE=/run/secrets/db_owner_password \
+        AHEM_SESSION_ENCRYPTION_KEY_FILE=/run/secrets/session_key \
+        AHEM_PUBLIC_MEDIA_SIGNING_KEY_FILE=/run/secrets/media_key \
+        render -f "$base"
+)"
+assert "secret files: the stack renders without any plain secret" '[.services.ahem.environment, .services.postgres.environment] | [.[] | .POSTGRES_PASSWORD, .QUARKUS_DATASOURCE_PASSWORD, .QUARKUS_HTTP_AUTH_SESSION_ENCRYPTION_KEY, .AHEM_PUBLIC_MEDIA_SIGNING_KEY] | all(. == null or . == "")'
+assert "secret files: the file variables reach the containers" '.services.ahem.environment.AHEM_SESSION_ENCRYPTION_KEY_FILE == "/run/secrets/session_key" and .services.ahem.environment.AHEM_PUBLIC_MEDIA_SIGNING_KEY_FILE == "/run/secrets/media_key" and .services.postgres.environment.POSTGRES_PASSWORD_FILE == "/run/secrets/db_owner_password"'
+
+for required in POSTGRES_PASSWORD AHEM_SESSION_ENCRYPTION_KEY AHEM_PUBLIC_MEDIA_SIGNING_KEY; do
+    if (unset "$required" && render -f "$base" >/dev/null 2>&1); then
+        printf 'FAILED: the stack renders without %s or %s_FILE\n' "$required" "$required" >&2
+        exit 1
+    fi
+    printf 'ok: %s or %s_FILE is required\n' "$required" "$required"
+done
 
 merged="$(render -f "$base" --profile mcp)"
 assert_isolation "mcp profile"

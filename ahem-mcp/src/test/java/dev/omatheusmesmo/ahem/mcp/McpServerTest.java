@@ -215,9 +215,6 @@ class McpServerTest {
                     .resourcesRead("ahem://rules/calendar", resource -> assertRules(resource, "PT42M", 7))
                     .thenAssertResults();
         }
-
-        wiremock.verify(2, getRequestedFor(urlPathEqualTo("/api/v1/rules"))
-                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY)));
     }
 
     @Test

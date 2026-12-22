@@ -193,6 +193,16 @@ The web actions that do not ask: scheduling, editing, unapproving and cancelling
 
 REST and MCP keep their own rules. When a second factor is enrolled, the REST calls that require step-up need a valid code in the `X-Ahem-Totp` header. The bulk approval threshold (`AHEM_SECURITY_STEP_UP_BULK_APPROVE_THRESHOLD`, default `5`) applies to REST only; the web UI asks for bulk approval at any size.
 
+## Web sessions
+
+Every web sign-in has a session on the server, listed under **Security** with the browser, when it was started and last seen, and the client addresses of both. The current one is marked. **Sign out** ends one session: signing out another session than the current one asks for step-up. **Sign out everywhere** ends all of them, and a plain sign-out ends the current one, so a copy of its cookie stops working too. A revoked session is refused on its next request. The last seen time is updated at most once a minute.
+
+A second factor verification counts only from the address it was made from. When the client address of a session changes, the session stays signed in, but the next sensitive action asks for the code again, also after the old address returns. The audit log records `STEP_UP_VOIDED`. Behind a reverse proxy this needs [proxy forwarding](/docs/self-hosting/public-access/) so that Ahem sees the client address and not the proxy.
+
+An instance administrator sees and revokes the sessions of every user with `GET /api/v1/admin/sessions` (optionally `?userId=`) and `DELETE /api/v1/admin/sessions/{id}`, or `ahem sessions list` and `ahem sessions revoke <id>`. Revoking needs the `X-Ahem-Totp` header (`--totp`) when the administrator has a second factor, and is audited as `SESSION_REVOKED`.
+
+**Upgrading** to a release with server-side sessions signs every web user out once: cookies issued before have no session on the server and are refused.
+
 ## Configuration reference
 
 All environment variables below come from `deploy/.env.example`, `deploy/compose.yaml`, `application.properties`, and the `@ConfigMapping` interfaces in `ahem-server`. Every variable is read at runtime unless noted.
@@ -248,7 +258,7 @@ Several tables grow from requests that need no authentication: failed sign-ins a
 | `AHEM_RETENTION_AUDIT_EVENTS` | `P180D` | `P30D` | Audit events older than this. |
 | `AHEM_RETENTION_UNUSED_CLIENT_AGE` | `PT24H` | `PT1H` | OAuth clients registered this long ago that have no grant and no live authorization code. |
 | `AHEM_RETENTION_MAX_UNUSED_CLIENTS` | `500` | `1` | Not a removal: registration is refused while this many clients have no grant. |
-| `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | `PT1H` | Authorization codes, access and refresh tokens and pending account connections, this long after they expire. |
+| `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | `PT1H` | Authorization codes, access and refresh tokens, pending account connections and web sessions, this long after they expire (web sessions also after they are revoked). |
 | `AHEM_RETENTION_REVOKED_GRANTS` | `P30D` | `P1D` | Revoked grants and their tokens, this long after the revocation. Also grants with no token left that were last used this long ago. |
 | `AHEM_RETENTION_INVITATIONS` | `P30D` | `P1D` | Invitations, this long after they expired, whether used, revoked or not. |
 

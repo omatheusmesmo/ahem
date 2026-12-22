@@ -35,7 +35,7 @@ abstract class AhemCommand implements Command<CommandInvocation> {
             return CommandResult.valueOf(e.exitCode());
         }
         try {
-            run(new Session(resolver.resolve(options.server(), options.apiKey()),
+            run(new Session(resolver.resolve(options.server(), options.apiKey()).withVerbose(options.verbose()),
                     bean(ApiGateway.class), output, bean(SettingsStore.class)));
             return CommandResult.SUCCESS;
         } catch (CliException e) {

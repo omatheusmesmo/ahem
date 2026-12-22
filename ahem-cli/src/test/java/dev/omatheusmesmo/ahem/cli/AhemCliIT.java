@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -140,6 +141,47 @@ class AhemCliIT {
         assertEquals(2, result.exitCode());
         assertEquals("", result.getOutput());
         assertTrue(result.getErrorOutput().contains("--min-length"), result::getErrorOutput);
+    }
+
+    @Test
+    void sendsProxyCredentialsFromTheConfigurationFile(QuarkusMainLauncher launcher, @TempDir Path dir)
+            throws IOException {
+        Path secret = Files.writeString(dir.resolve("client-secret"), "it-client-secret\n");
+        Path config = Path.of(System.getenv("AHEM_CONFIG"));
+        Files.createDirectories(config.getParent());
+        Files.writeString(config, """
+                {"proxy":{"headers":[{"name":"CF-Access-Client-Secret","file":"%s"}],
+                "tokenCommand":{"header":"cf-access-token","command":["/bin/echo","it-proxy-token"]}}}
+                """.formatted(secret));
+        WireMockServer wiremock = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+        wiremock.start();
+        try {
+            String server = "http://localhost:" + wiremock.port();
+            wiremock.stubFor(get(urlPathEqualTo("/api/v1/info")).atPriority(9)
+                    .willReturn(aResponse().withStatus(302)
+                            .withHeader("Location", "https://team.example.com/login?meta=sign-in-jwt")));
+            wiremock.stubFor(get(urlPathEqualTo("/api/v1/info")).atPriority(1)
+                    .withHeader("CF-Access-Client-Secret", equalTo("it-client-secret"))
+                    .withHeader("cf-access-token", equalTo("it-proxy-token"))
+                    .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                            .withBody("{\"name\":\"ahem\",\"version\":\"1.2.3\"}")));
+
+            LaunchResult accepted = launcher.launch("info", "--verbose", "--server", server, "--api-key",
+                    "ahm_test");
+            Files.delete(config);
+            LaunchResult refused = launcher.launch("info", "--server", server, "--api-key", "ahm_test");
+
+            assertEquals(0, accepted.exitCode(), accepted::getErrorOutput);
+            assertFalse(accepted.getErrorOutput().contains("it-client-secret"), accepted::getErrorOutput);
+            assertFalse(accepted.getErrorOutput().contains("it-proxy-token"), accepted::getErrorOutput);
+            assertEquals(3, refused.exitCode(), refused::getErrorOutput);
+            assertTrue(refused.getErrorOutput().contains("sign-in page at https://team.example.com"),
+                    refused::getErrorOutput);
+            assertFalse(refused.getErrorOutput().contains("sign-in-jwt"), refused::getErrorOutput);
+        } finally {
+            wiremock.stop();
+            Files.deleteIfExists(config);
+        }
     }
 
     @Test

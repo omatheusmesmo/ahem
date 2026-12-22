@@ -7,8 +7,10 @@ import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Mixin;
 
 import dev.omatheusmesmo.ahem.cli.CliException;
+import dev.omatheusmesmo.ahem.cli.Connections;
 import dev.omatheusmesmo.ahem.cli.OAuthClient;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthServerMetadata;
+import dev.omatheusmesmo.ahem.cli.ServerConnection;
 import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.StoredSettings;
 import io.quarkus.arc.Arc;
@@ -34,8 +36,10 @@ public class AuthLogoutCommand extends AhemCommand {
         if (token != null && !token.isBlank()) {
             OAuthClient oauth = Arc.container().instance(OAuthClient.class).get();
             try {
-                OAuthServerMetadata metadata = oauth.discover(session.settings().server());
-                revoked = oauth.revoke(metadata.revocationEndpoint(), existing.clientId(), token);
+                ServerConnection connection = Arc.container().instance(Connections.class).get()
+                        .open(session.settings());
+                OAuthServerMetadata metadata = oauth.discover(connection);
+                revoked = oauth.revoke(connection, metadata.revocationEndpoint(), existing.clientId(), token);
             } catch (CliException unreachable) {
                 revoked = false;
             }

@@ -2,10 +2,18 @@ package dev.omatheusmesmo.ahem.cli;
 
 import java.time.Instant;
 
-public record Settings(String server, String apiKey, AuthMode authMode, OAuthSession oauth) {
+public record Settings(String server, String apiKey, AuthMode authMode, OAuthSession oauth, boolean verbose) {
+
+    public Settings(String server, String apiKey, AuthMode authMode, OAuthSession oauth) {
+        this(server, apiKey, authMode, oauth, false);
+    }
 
     public Settings(String server, String apiKey) {
         this(server, apiKey, apiKey == null || apiKey.isBlank() ? AuthMode.NONE : AuthMode.API_KEY, null);
+    }
+
+    public Settings withVerbose(boolean value) {
+        return new Settings(server, apiKey, authMode, oauth, value);
     }
 
     @Override

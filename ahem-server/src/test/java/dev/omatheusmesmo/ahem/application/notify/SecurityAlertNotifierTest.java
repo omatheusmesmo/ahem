@@ -128,6 +128,8 @@ class SecurityAlertNotifierTest {
                 Arguments.of("TOTP_ENROLLED", "TOTP_ENROLLED", "totp"),
                 Arguments.of("TOTP_REPLACED", "TOTP_REPLACED", "totp"),
                 Arguments.of("RECOVERY_CODE_USED", "STEP_UP_VERIFIED", "recovery-code"),
+                Arguments.of("RECOVERY_CODE_USED", "LOGIN_SUCCESS", "recovery-code proxy=owner@example.com"),
+                Arguments.of("LOGIN_PROXY_MISMATCH", "LOGIN_PROXY_MISMATCH", "password proxy=other@example.com"),
                 Arguments.of("API_KEY_CREATED", "API_KEY_CREATED", "key-id"),
                 Arguments.of("API_KEY_REVOKED", "API_KEY_REVOKED", "key-id"),
                 Arguments.of("OAUTH_APPROVER_GRANTED", "OAUTH_APPROVER_GRANTED", "client-id"),

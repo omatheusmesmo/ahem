@@ -45,6 +45,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | Alert | Sent when |
 | --- | --- |
 | `LOGIN_LOCKED` | An account is locked or a throttled sign-in is refused. Once per account and window. |
+| `LOGIN_PROXY_MISMATCH` | A sign-in is refused because the [proxy identity](/docs/self-hosting/public-access/#binding-to-your-identity) does not belong to the account. It also counts as a failed sign-in. |
 | `REPEATED_LOGIN_FAILURES` | Failed sign-ins reach the threshold within the window, counted over all accounts and addresses. Once per window. |
 | `LOGIN_NEW_ADDRESS` | A sign-in succeeds from an address with no successful sign-in of that user within the lookback. |
 | `TOTP_ENROLLED`, `TOTP_REPLACED` | A second factor is enrolled or replaced. |
@@ -129,7 +130,7 @@ Scenario, `/etc/crowdsec/scenarios/ahem-bruteforce.yaml`:
 type: leaky
 name: local/ahem-bruteforce
 description: "Repeated failed Ahem sign-ins from one address"
-filter: "evt.Meta.log_type == 'ahem_audit' && evt.Meta.ahem_action in ['LOGIN_FAILED', 'LOGIN_TOTP_FAILED', 'LOGIN_LOCKED', 'STEP_UP_FAILED', 'RATE_LIMITED'] && evt.Meta.source_ip not in ['', 'unknown']"
+filter: "evt.Meta.log_type == 'ahem_audit' && evt.Meta.ahem_action in ['LOGIN_FAILED', 'LOGIN_TOTP_FAILED', 'LOGIN_LOCKED', 'LOGIN_PROXY_MISMATCH', 'STEP_UP_FAILED', 'RATE_LIMITED'] && evt.Meta.source_ip not in ['', 'unknown']"
 groupby: evt.Meta.source_ip
 capacity: 5
 leakspeed: "1m"

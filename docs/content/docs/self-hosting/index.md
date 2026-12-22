@@ -120,10 +120,10 @@ docker compose -f deploy/compose.yaml up -d
 Flyway runs database migrations automatically at startup. Check readiness:
 
 ```shell
-docker compose -f deploy/compose.yaml exec ahem /work/healthcheck.sh && echo ready
+docker compose -f deploy/compose.yaml exec ahem /work/healthcheck && echo ready
 ```
 
-Health is served on the management interface (`127.0.0.1:9000` inside the container), not on the public port. The container image ships `bash` without `curl` or `wget`, so its built-in health check script probes that address directly over a TCP socket. The management port is never published: do not route it through a reverse proxy or a tunnel.
+Health is served on the management interface (`127.0.0.1:9000` inside the container), not on the public port. The container image has no shell, so its health check is a small program, `/work/healthcheck`, that probes that address. See [Hardening](/docs/self-hosting/hardening/) for what else the stack locks down. The management port is never published: do not route it through a reverse proxy or a tunnel.
 
 Verify the API with your bootstrap key:
 
@@ -569,7 +569,7 @@ This repository's Renovate configuration does not update `deploy/.env`, so move 
 
    ```shell
    docker compose -f deploy/compose.yaml logs -f ahem
-   docker compose -f deploy/compose.yaml exec ahem /work/healthcheck.sh && echo ready
+   docker compose -f deploy/compose.yaml exec ahem /work/healthcheck && echo ready
    ```
 
 Flyway applies new database migrations automatically on startup, and Hibernate validates the schema before serving requests. Keep `AHEM_VAULT_KEYS_*` and `AHEM_PUBLIC_MEDIA_SIGNING_KEY` unchanged across normal upgrades.

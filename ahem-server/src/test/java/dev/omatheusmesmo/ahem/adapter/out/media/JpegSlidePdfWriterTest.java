@@ -236,7 +236,7 @@ class JpegSlidePdfWriterTest {
             Matcher kids = Pattern.compile("/Count (\\d+) /Kids \\[([^\\]]*)]").matcher(tree);
             assertTrue(kids.find());
             List<Integer> pages = new ArrayList<>();
-            Matcher reference = Pattern.compile("(\\d+) 0 R").matcher(kids.group(2));
+            Matcher reference = Pattern.compile("\\b(\\d++) 0 R").matcher(kids.group(2));
             while (reference.find()) {
                 pages.add(Integer.parseInt(reference.group(1)));
             }

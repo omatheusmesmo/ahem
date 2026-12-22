@@ -5,7 +5,7 @@ description: Keep one profile per account, and check which account a key belongs
 
 ## Get a key
 
-Someone who was invited signs in to the web UI and creates an API key under their own account. The key is shown once. Put it in an environment variable or in a file that only you can read:
+Every user creates API keys under their own account, and a key is shown only when it is created. Put it in an environment variable or in a file that only you can read:
 
 ```bash
 umask 077

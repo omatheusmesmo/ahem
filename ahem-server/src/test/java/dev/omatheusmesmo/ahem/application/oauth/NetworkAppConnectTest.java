@@ -34,6 +34,7 @@ import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
@@ -79,10 +80,10 @@ class NetworkAppConnectTest {
                 .body("detail", containsString(APP_PATH));
 
         saveApp(user, token, clientId, clientSecret, 200);
-        NetworkApp app = apps.findByNetwork(user.id(), Network.X).orElseThrow();
-        byte[] stored = apps.findSecret(user.id(), app.id()).orElseThrow().ciphertext();
+        NetworkApp app = Rows.across(() -> apps.findByNetwork(user.id(), Network.X)).orElseThrow();
+        byte[] stored = Rows.across(() -> apps.findSecret(user.id(), app.id())).orElseThrow().ciphertext();
         assertFalse(new String(stored, StandardCharsets.ISO_8859_1).contains(clientSecret));
-        assertEquals(0, appService.countNeedingReencryption(null));
+        assertEquals(0, Rows.across(() -> appService.countNeedingReencryption(null)));
 
         stubExchange(externalId);
         connect(user, token, clientId);
@@ -119,7 +120,7 @@ class NetworkAppConnectTest {
 
         withBearer(otherToken).when().get("/api/v1/accounts/" + otherAccountId)
                 .then().statusCode(200);
-        assertTrue(vault.read(UUID.fromString(otherAccountId), CredentialKind.ACCESS_TOKEN).isPresent());
+        assertTrue(Rows.across(() -> vault.read(UUID.fromString(otherAccountId), CredentialKind.ACCESS_TOKEN)).isPresent());
         withBearer(token).when().get("/api/v1/accounts/" + otherAccountId)
                 .then().statusCode(404);
     }

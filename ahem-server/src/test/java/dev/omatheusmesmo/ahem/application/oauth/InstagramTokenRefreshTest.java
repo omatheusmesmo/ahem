@@ -30,6 +30,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -75,7 +76,7 @@ class InstagramTokenRefreshTest {
     void cleanAccounts() {
         clock.reset();
         for (UUID id : createdAccounts) {
-            accountService.delete(Owners.admin(), id);
+            Rows.across(() -> accountService.delete(Owners.admin(), id));
         }
     }
 
@@ -89,24 +90,30 @@ class InstagramTokenRefreshTest {
 
         refreshService.refreshExpiringTokens();
 
-        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
-        assertEquals(refreshed, vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
-        assertEquals(refreshed, vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
+        assertEquals(AccountStatus.ACTIVE,
+                Rows.across(() -> accountRepository.findById(Owners.admin(), accountId)).orElseThrow().status());
+        assertEquals(refreshed,
+                Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal());
+        assertEquals(refreshed,
+                Rows.across(() -> vault.read(accountId, CredentialKind.REFRESH_TOKEN)).orElseThrow().secret().reveal());
     }
 
     @Test
     void skipsATokenYoungerThan24Hours() {
         clock.fix(ISSUED);
         UUID accountId = seedAccount(ISSUED.plus(Duration.ofDays(3)));
-        String original = vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal();
+        String original = Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal();
         stubRefresh("ig-should-not-replace-" + accountId);
         clock.fix(ISSUED.plus(Duration.ofHours(2)));
 
         refreshService.refreshExpiringTokens();
 
-        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
-        assertEquals(original, vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
-        assertEquals(original, vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
+        assertEquals(AccountStatus.ACTIVE,
+                Rows.across(() -> accountRepository.findById(Owners.admin(), accountId)).orElseThrow().status());
+        assertEquals(original,
+                Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal());
+        assertEquals(original,
+                Rows.across(() -> vault.read(accountId, CredentialKind.REFRESH_TOKEN)).orElseThrow().secret().reveal());
     }
 
     private void stubRefresh(String token) {
@@ -119,11 +126,12 @@ class InstagramTokenRefreshTest {
 
     private UUID seedAccount(Instant expiresAt) {
         UUID id = UUID.randomUUID();
-        accountRepository.save(new SocialAccount(id, Owners.admin(), Network.INSTAGRAM, "ext-" + id, "@ig-" + id, "Instagram",
-                AccountStatus.ACTIVE, ISSUED, ISSUED));
+        Rows.across(() -> accountRepository
+                .save(new SocialAccount(id, Owners.admin(), Network.INSTAGRAM, "ext-" + id, "@ig-" + id, "Instagram",
+                        AccountStatus.ACTIVE, ISSUED, ISSUED)));
         Secret token = Secret.of("ig-stored-" + id);
-        vault.store(id, CredentialKind.ACCESS_TOKEN, token, expiresAt);
-        vault.store(id, CredentialKind.REFRESH_TOKEN, token, expiresAt);
+        Rows.across(() -> vault.store(id, CredentialKind.ACCESS_TOKEN, token, expiresAt));
+        Rows.across(() -> vault.store(id, CredentialKind.REFRESH_TOKEN, token, expiresAt));
         createdAccounts.add(id);
         return id;
     }

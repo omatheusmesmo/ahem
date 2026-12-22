@@ -35,6 +35,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.FakeMetricsPort;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -96,13 +97,13 @@ class MetricsCollectionTest {
         clock.fix(PUBLISHED_AT.plus(Duration.ofHours(48)).minusSeconds(1));
         assertEquals(0, collectionJob.collectDue());
         assertEquals(0, fakeMetrics.callsFor(pubId));
-        assertTrue(snapshots.findByPublication(Owners.admin(), pubId).isEmpty());
+        assertTrue(Rows.across(() -> snapshots.findByPublication(Owners.admin(), pubId)).isEmpty());
 
         clock.fix(PUBLISHED_AT.plus(Duration.ofHours(48)));
         assertEquals(1, collectionJob.collectDue());
         assertEquals(1, fakeMetrics.callsFor(pubId));
 
-        List<MetricSnapshot> stored = snapshots.findByPublication(Owners.admin(), pubId);
+        List<MetricSnapshot> stored = Rows.across(() -> snapshots.findByPublication(Owners.admin(), pubId));
         assertEquals(1, stored.size());
         assertEquals(48, stored.getFirst().hoursAfterPublish());
         assertEquals(MetricSource.API, stored.getFirst().source());
@@ -123,7 +124,7 @@ class MetricsCollectionTest {
         assertEquals(1, collectionJob.collectDue());
         assertEquals(1, fakeMetrics.callsFor(pubId));
 
-        List<MetricSnapshot> stored = snapshots.findByPublication(Owners.admin(), pubId);
+        List<MetricSnapshot> stored = Rows.across(() -> snapshots.findByPublication(Owners.admin(), pubId));
         assertEquals(1, stored.size());
         assertEquals(MetricSource.UNAVAILABLE, stored.getFirst().source());
         assertEquals("Post metrics expired", stored.getFirst().note());
@@ -148,7 +149,7 @@ class MetricsCollectionTest {
         clock.fix(PUBLISHED_AT.plus(Duration.ofHours(48)));
         assertEquals(0, collectionJob.collectDue());
         assertEquals(1, fakeMetrics.callsFor(pubId));
-        assertTrue(snapshots.findByPublication(Owners.admin(), pubId).isEmpty());
+        assertTrue(Rows.across(() -> snapshots.findByPublication(Owners.admin(), pubId)).isEmpty());
 
         clock.advance(Duration.ofMinutes(14));
         assertEquals(0, collectionJob.collectDue());
@@ -158,7 +159,7 @@ class MetricsCollectionTest {
         assertEquals(1, collectionJob.collectDue());
         assertEquals(2, fakeMetrics.callsFor(pubId));
 
-        List<MetricSnapshot> stored = snapshots.findByPublication(Owners.admin(), pubId);
+        List<MetricSnapshot> stored = Rows.across(() -> snapshots.findByPublication(Owners.admin(), pubId));
         assertEquals(1, stored.size());
         assertEquals(MetricSource.API, stored.getFirst().source());
         assertEquals(900L, stored.getFirst().values().impressions());
@@ -167,22 +168,22 @@ class MetricsCollectionTest {
     @Test
     void purgeDeletesNonManualSnapshotsAndKeepsManualOnes() {
         UUID pubId = insertPublished(accountId, Network.X, PublicationFormat.X_THREAD, PUBLISHED_AT);
-        snapshots.save(Owners.admin(), new MetricSnapshot(
+        Rows.across(() -> snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(), pubId, PUBLISHED_AT.plus(Duration.ofHours(48)), 48,
                 new MetricValues(1000L, 10L, null, null, null, null, null, null, null, null),
-                MetricSource.API, null));
-        snapshots.save(Owners.admin(), new MetricSnapshot(
+                MetricSource.API, null)));
+        Rows.across(() -> snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(), pubId, PUBLISHED_AT.plus(Duration.ofHours(24)), 24,
-                MetricValues.empty(), MetricSource.UNAVAILABLE, "Unavailable"));
-        snapshots.save(Owners.admin(), new MetricSnapshot(
+                MetricValues.empty(), MetricSource.UNAVAILABLE, "Unavailable")));
+        Rows.across(() -> snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(), pubId, PUBLISHED_AT.plus(Duration.ofHours(49)), 48,
                 new MetricValues(null, null, null, null, 25L, null, null, null, null, new BigDecimal("12.50")),
-                MetricSource.MANUAL, "entered by hand"));
+                MetricSource.MANUAL, "entered by hand")));
 
         int deleted = snapshots.deleteNonManualByAccountAcrossOwners(accountId);
         assertEquals(2, deleted);
 
-        List<MetricSnapshot> remaining = snapshots.findByPublication(Owners.admin(), pubId);
+        List<MetricSnapshot> remaining = Rows.across(() -> snapshots.findByPublication(Owners.admin(), pubId));
         assertEquals(1, remaining.size());
         assertEquals(MetricSource.MANUAL, remaining.getFirst().source());
         assertEquals(25L, remaining.getFirst().values().saves());
@@ -191,8 +192,9 @@ class MetricsCollectionTest {
 
     private UUID insertAccount(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Owners.admin(), network, "metrics-" + id, "@metrics-" + id, "Metrics Test",
-                AccountStatus.ACTIVE, PUBLISHED_AT, PUBLISHED_AT));
+        Rows.across(() -> accounts
+                .save(new SocialAccount(id, Owners.admin(), network, "metrics-" + id, "@metrics-" + id, "Metrics Test",
+                        AccountStatus.ACTIVE, PUBLISHED_AT, PUBLISHED_AT)));
         return id;
     }
 
@@ -205,17 +207,17 @@ class MetricsCollectionTest {
                 .transitionTo(PublicationStatus.APPROVED, publishedAt.minusSeconds(10))
                 .transitionTo(PublicationStatus.PUBLISHING, publishedAt.minusSeconds(5))
                 .published("ext-" + pubId, "https://x.test/status/" + pubId, publishedAt);
-        publications.save(published);
+        Rows.across(() -> publications.save(published));
         return pubId;
     }
 
     private void deleteAccountData(UUID accId) {
-        QuarkusTransaction.requiringNew().run(() -> {
+        Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
             entityManager.createNativeQuery("delete from publication where account_id = :accountId")
                     .setParameter("accountId", accId).executeUpdate();
             entityManager.createNativeQuery("delete from social_account where id = :accountId")
                     .setParameter("accountId", accId).executeUpdate();
-        });
+        }));
     }
 
     public static final class MetricsTestProfile implements QuarkusTestProfile {

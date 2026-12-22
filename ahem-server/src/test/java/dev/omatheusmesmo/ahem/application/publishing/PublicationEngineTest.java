@@ -41,6 +41,7 @@ import dev.omatheusmesmo.ahem.support.FakePublisher.RecordedCall;
 import dev.omatheusmesmo.ahem.support.FakePublisher.SimulatedCrashError;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.StatusChangeRecorder;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
@@ -85,8 +86,9 @@ class PublicationEngineTest {
         events.reset();
         clock.fix(T0);
         createdAccountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(createdAccountId, Owners.admin(), Network.X, "ext-" + createdAccountId,
-                "@test-" + createdAccountId, "Test Account", AccountStatus.ACTIVE, T0, T0));
+        Rows.across(
+                () -> accounts.save(new SocialAccount(createdAccountId, Owners.admin(), Network.X, "ext-" + createdAccountId,
+                        "@test-" + createdAccountId, "Test Account", AccountStatus.ACTIVE, T0, T0)));
     }
 
     @AfterEach
@@ -112,7 +114,7 @@ class PublicationEngineTest {
         assertEquals("https://x.test/user/status/" + pubId, done.permalink());
         assertEquals(T0, done.publishedAt());
 
-        List<PublicationStep> storedSteps = steps.findByPublication(Owners.admin(), pubId);
+        List<PublicationStep> storedSteps = Rows.across(() -> steps.findByPublication(Owners.admin(), pubId));
         assertEquals(3, storedSteps.size());
         assertEquals(List.of("upload-media", "create-post", "reply-link"),
                 storedSteps.stream().map(PublicationStep::action).toList());
@@ -142,7 +144,7 @@ class PublicationEngineTest {
         }
         assertNotNull(crash);
 
-        List<PublicationStep> midSteps = steps.findByPublication(Owners.admin(), pubId);
+        List<PublicationStep> midSteps = Rows.across(() -> steps.findByPublication(Owners.admin(), pubId));
         assertEquals(PublicationStepStatus.DONE, midSteps.get(0).status());
         assertEquals(PublicationStepStatus.IN_PROGRESS, midSteps.get(1).status());
         assertEquals(PublicationStepStatus.PENDING, midSteps.get(2).status());
@@ -168,7 +170,7 @@ class PublicationEngineTest {
 
         Publication finished = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, finished.status());
-        List<PublicationStep> stored = steps.findByPublication(Owners.admin(), pubId);
+        List<PublicationStep> stored = Rows.across(() -> steps.findByPublication(Owners.admin(), pubId));
         assertEquals(List.of("init-video", "part-1", "finalize"), stored.stream().map(PublicationStep::action).toList());
         assertEquals(List.of(0, 1, 2), fakePublisher.callsFor(pubId).stream().map(RecordedCall::position).toList());
     }
@@ -181,7 +183,7 @@ class PublicationEngineTest {
 
         assertEquals(1, dispatcher.dispatchDue());
         assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(recoveringId).orElseThrow().status());
-        PublicationStep step1 = steps.findByPublication(Owners.admin(), recoveringId).get(1);
+        PublicationStep step1 = Rows.across(() -> steps.findByPublication(Owners.admin(), recoveringId)).get(1);
         assertEquals(PublicationStepStatus.WAITING, step1.status());
         assertEquals(1, step1.attempts());
         assertEquals(T0.plusSeconds(30), step1.nextAttemptAt());
@@ -209,8 +211,9 @@ class PublicationEngineTest {
         Publication failed = publications.findByIdAcrossOwners(failingId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, failed.status());
         assertEquals("503 upstream down", failed.failureReason());
-        assertEquals(3, steps.findByPublication(Owners.admin(), failingId).get(1).attempts());
-        assertEquals(PublicationStepStatus.FAILED, steps.findByPublication(Owners.admin(), failingId).get(1).status());
+        assertEquals(3, Rows.across(() -> steps.findByPublication(Owners.admin(), failingId)).get(1).attempts());
+        assertEquals(PublicationStepStatus.FAILED,
+                Rows.across(() -> steps.findByPublication(Owners.admin(), failingId)).get(1).status());
     }
 
     @Test
@@ -219,13 +222,13 @@ class PublicationEngineTest {
         fakePublisher.scriptFor(successId).waitStepNTimes(1, 2, Duration.ofSeconds(10));
 
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(1, steps.findByPublication(Owners.admin(), successId).get(1).waitCount());
-        assertEquals(0, steps.findByPublication(Owners.admin(), successId).get(1).attempts());
+        assertEquals(1, Rows.across(() -> steps.findByPublication(Owners.admin(), successId)).get(1).waitCount());
+        assertEquals(0, Rows.across(() -> steps.findByPublication(Owners.admin(), successId)).get(1).attempts());
 
         clock.advance(Duration.ofSeconds(10));
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(2, steps.findByPublication(Owners.admin(), successId).get(1).waitCount());
-        assertEquals(0, steps.findByPublication(Owners.admin(), successId).get(1).attempts());
+        assertEquals(2, Rows.across(() -> steps.findByPublication(Owners.admin(), successId)).get(1).waitCount());
+        assertEquals(0, Rows.across(() -> steps.findByPublication(Owners.admin(), successId)).get(1).attempts());
 
         clock.advance(Duration.ofSeconds(10));
         assertEquals(1, dispatcher.dispatchDue());
@@ -408,7 +411,7 @@ class PublicationEngineTest {
 
     private UUID insertUser() {
         UUID id = UUID.randomUUID();
-        QuarkusTransaction.requiringNew().run(() -> entityManager
+        Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> entityManager
                 .createNativeQuery("""
                         insert into app_user (id, username, password_hash, totp_enabled, session_version,
                             failed_attempts, created_at, updated_at, instance_role, role_ceiling, status)
@@ -416,7 +419,7 @@ class PublicationEngineTest {
                         """)
                 .setParameter("id", id)
                 .setParameter("username", "engine-" + id)
-                .executeUpdate());
+                .executeUpdate()));
         return id;
     }
 
@@ -426,8 +429,8 @@ class PublicationEngineTest {
 
     UUID insertAccount(UUID owner, Network network, String externalId) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, owner, network, externalId, "@test-" + id, "Test Account",
-                AccountStatus.ACTIVE, T0, T0));
+        Rows.across(() -> accounts.save(new SocialAccount(id, owner, network, externalId, "@test-" + id, "Test Account",
+                AccountStatus.ACTIVE, T0, T0)));
         return id;
     }
 
@@ -454,17 +457,18 @@ class PublicationEngineTest {
         if (status == PublicationStatus.APPROVED) {
             moved = moved.transitionTo(PublicationStatus.APPROVED, T0);
         }
-        publications.save(moved);
+        Publication saved = moved;
+        Rows.across(() -> publications.save(saved));
         return pubId;
     }
 
     void deleteAccountData(UUID accountId) {
-        QuarkusTransaction.requiringNew().run(() -> {
+        Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
             entityManager.createNativeQuery("delete from publication where account_id = :accountId")
                     .setParameter("accountId", accountId).executeUpdate();
             entityManager.createNativeQuery("delete from social_account where id = :accountId")
                     .setParameter("accountId", accountId).executeUpdate();
-        });
+        }));
     }
 
     public static final class EngineTestProfile implements QuarkusTestProfile {

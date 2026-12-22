@@ -16,6 +16,7 @@ import dev.omatheusmesmo.ahem.application.content.SeriesService;
 import dev.omatheusmesmo.ahem.application.port.CompositionRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Composition;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -26,6 +27,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.test.junit.QuarkusTest;
 
+@AcrossOwners
 @QuarkusTest
 class CompositionPersistenceTest {
 

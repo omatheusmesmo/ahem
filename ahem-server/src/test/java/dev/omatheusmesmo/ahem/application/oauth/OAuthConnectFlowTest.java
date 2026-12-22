@@ -49,6 +49,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
@@ -86,7 +87,7 @@ class OAuthConnectFlowTest {
     @AfterEach
     void cleanAccounts() {
         for (UUID id : createdAccounts) {
-            accountService.delete(Owners.admin(), id);
+            Rows.across(() -> accountService.delete(Owners.admin(), id));
         }
     }
 
@@ -154,8 +155,8 @@ class OAuthConnectFlowTest {
                     .body(not(containsString(accessToken)))
                     .body(not(containsString(refreshToken)));
 
-            Credential storedAccess = vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow();
-            Credential storedRefresh = vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow();
+            Credential storedAccess = Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow();
+            Credential storedRefresh = Rows.across(() -> vault.read(accountId, CredentialKind.REFRESH_TOKEN)).orElseThrow();
             assertEquals(accessToken, storedAccess.secret().reveal());
             assertEquals(refreshToken, storedRefresh.secret().reveal());
 
@@ -217,8 +218,8 @@ class OAuthConnectFlowTest {
     void expiredStateIsRejectedWithProblem() {
         String state = "expired-" + UUID.randomUUID();
         Instant past = Instant.now().minusSeconds(120);
-        pendingRepository.save(new OAuthPending(state, Owners.admin(), Network.X, "verifier-1",
-                URI.create("http://localhost:8080/oauth/callback/x"), past.minusSeconds(600), past));
+        Rows.across(() -> pendingRepository.save(new OAuthPending(state, Owners.admin(), Network.X, "verifier-1",
+                URI.create("http://localhost:8080/oauth/callback/x"), past.minusSeconds(600), past)));
 
         given()
                 .queryParam("code", "code-1")
@@ -302,14 +303,15 @@ class OAuthConnectFlowTest {
                 .redirects().follow(false)
                 .when().get("/oauth/callback/x").then().statusCode(303);
 
-        long matchingCount = accountService.list(Owners.admin(), PageRequest.first(100)).stream()
+        long matchingCount = Rows.across(() -> accountService.list(Owners.admin(), PageRequest.first(100))).stream()
                 .filter(a -> a.externalId().equals(externalId))
                 .count();
         assertEquals(1, matchingCount);
-        assertEquals("@after", accountService.findById(Owners.admin(), accountId).orElseThrow().handle());
-        assertEquals("access-second", vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+        assertEquals("@after", Rows.across(() -> accountService.findById(Owners.admin(), accountId)).orElseThrow().handle());
+        assertEquals("access-second",
+                Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal());
         assertEquals("refresh-second",
-                vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
+                Rows.across(() -> vault.read(accountId, CredentialKind.REFRESH_TOKEN)).orElseThrow().secret().reveal());
     }
 
     @Test
@@ -326,15 +328,15 @@ class OAuthConnectFlowTest {
         UUID accountId = UUID.fromString(ApiKeys.asAdmin().queryParam("size", 100).when().get("/api/v1/accounts")
                 .then().statusCode(200)
                 .extract().path("find { it.externalId == '" + externalId + "' }.id"));
-        assertNotNull(vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElse(null));
+        assertNotNull(Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElse(null));
 
         ApiKeys.asAdmin().when().delete("/api/v1/accounts/" + accountId)
                 .then().statusCode(204);
 
         ApiKeys.asAdmin().when().get("/api/v1/accounts/" + accountId)
                 .then().statusCode(404);
-        assertTrue(vault.read(accountId, CredentialKind.ACCESS_TOKEN).isEmpty());
-        assertTrue(vault.read(accountId, CredentialKind.REFRESH_TOKEN).isEmpty());
+        assertTrue(Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).isEmpty());
+        assertTrue(Rows.across(() -> vault.read(accountId, CredentialKind.REFRESH_TOKEN)).isEmpty());
     }
 
     @Test
@@ -357,9 +359,9 @@ class OAuthConnectFlowTest {
     @Test
     void aCallbackFromAnotherSiteIsContinuedOnThisSite() {
         String state = "cross-state-" + UUID.randomUUID();
-        pendingRepository.save(new OAuthPending(state, Owners.admin(), Network.X, "verifier-1",
+        Rows.across(() -> pendingRepository.save(new OAuthPending(state, Owners.admin(), Network.X, "verifier-1",
                 URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
-                Instant.now().plusSeconds(600)));
+                Instant.now().plusSeconds(600))));
 
         given().header("Sec-Fetch-Site", "cross-site").queryParam("code", "a\"b<c>").queryParam("state", state)
                 .redirects().follow(false)
@@ -373,9 +375,10 @@ class OAuthConnectFlowTest {
     @Test
     void theFlowOfAnotherRoleThanAdministratorNeverFinishesAnonymously() {
         String state = "anonymous-state-" + UUID.randomUUID();
-        pendingRepository.save(new OAuthPending(state, TestUsers.create("approver").id(), Network.X, "verifier-1",
-                URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
-                Instant.now().plusSeconds(600)));
+        Rows.across(
+                () -> pendingRepository.save(new OAuthPending(state, TestUsers.create("approver").id(), Network.X, "verifier-1",
+                        URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
+                        Instant.now().plusSeconds(600))));
 
         given().queryParam("code", "c1").queryParam("state", state).queryParam("continued", "1")
                 .redirects().follow(false)
@@ -388,11 +391,12 @@ class OAuthConnectFlowTest {
         String externalId = "x-own-" + UUID.randomUUID();
         stubSuccessfulExchange("access-own", "refresh-own", externalId, "@own", "Own");
         TestUser user = TestUsers.create("approver");
-        UUID appId = appService.save(user.id(), Network.X, "own-client-id", Secret.of("made-up-own-secret")).id();
+        UUID appId = Rows.across(() -> appService.save(user.id(), Network.X, "own-client-id", Secret.of("made-up-own-secret")))
+                .id();
         String state = "user-state-" + UUID.randomUUID();
-        pendingRepository.save(new OAuthPending(state, user.id(), Network.X, "verifier-1",
+        Rows.across(() -> pendingRepository.save(new OAuthPending(state, user.id(), Network.X, "verifier-1",
                 URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
-                Instant.now().plusSeconds(600), appId));
+                Instant.now().plusSeconds(600), appId)));
 
         given().queryParam("code", "c1").queryParam("state", state).redirects().follow(false)
                 .when().get("/oauth/callback/x")
@@ -403,9 +407,9 @@ class OAuthConnectFlowTest {
                 .when().get("/oauth/callback/x")
                 .then().statusCode(303);
 
-        assertTrue(accountService.list(user.id(), PageRequest.first(100)).stream()
+        assertTrue(Rows.across(() -> accountService.list(user.id(), PageRequest.first(100))).stream()
                 .anyMatch(account -> account.externalId().equals(externalId)));
-        assertFalse(accountService.list(Owners.admin(), PageRequest.first(100)).stream()
+        assertFalse(Rows.across(() -> accountService.list(Owners.admin(), PageRequest.first(100))).stream()
                 .anyMatch(account -> account.externalId().equals(externalId)));
     }
 

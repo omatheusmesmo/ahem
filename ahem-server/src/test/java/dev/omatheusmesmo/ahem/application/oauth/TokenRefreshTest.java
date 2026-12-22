@@ -33,6 +33,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -72,7 +73,7 @@ class TokenRefreshTest {
     @AfterEach
     void cleanAccounts() {
         for (UUID id : createdAccounts) {
-            accountService.delete(Owners.admin(), id);
+            Rows.across(() -> accountService.delete(Owners.admin(), id));
         }
     }
 
@@ -95,10 +96,12 @@ class TokenRefreshTest {
 
         refreshService.refreshExpiringTokens();
 
-        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
-        assertEquals(rotatedAccess, vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+        assertEquals(AccountStatus.ACTIVE,
+                Rows.across(() -> accountRepository.findById(Owners.admin(), accountId)).orElseThrow().status());
+        assertEquals(rotatedAccess,
+                Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal());
         assertEquals(rotatedRefresh,
-                vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
+                Rows.across(() -> vault.read(accountId, CredentialKind.REFRESH_TOKEN)).orElseThrow().secret().reveal());
     }
 
     @Test
@@ -113,7 +116,8 @@ class TokenRefreshTest {
 
         refreshService.refreshExpiringTokens();
 
-        assertEquals(AccountStatus.NEEDS_REAUTH, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
+        assertEquals(AccountStatus.NEEDS_REAUTH,
+                Rows.across(() -> accountRepository.findById(Owners.admin(), accountId)).orElseThrow().status());
         ApiKeys.asAdmin()
                 .when().get("/api/v1/accounts/" + accountId)
                 .then()
@@ -136,7 +140,8 @@ class TokenRefreshTest {
 
         refreshService.refreshExpiringTokens();
 
-        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
+        assertEquals(AccountStatus.ACTIVE,
+                Rows.across(() -> accountRepository.findById(Owners.admin(), accountId)).orElseThrow().status());
 
         ApiKeys.asAdmin()
                 .queryParam("size", 100)
@@ -167,16 +172,16 @@ class TokenRefreshTest {
             refreshService.refreshExpiringTokens();
 
             assertEquals(rotatedAccess,
-                    vault.read(healthy, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+                    Rows.across(() -> vault.read(healthy, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal());
             assertEquals(AccountStatus.ACTIVE,
-                    accountRepository.findById(Owners.admin(), broken).orElseThrow().status());
+                    Rows.across(() -> accountRepository.findById(Owners.admin(), broken)).orElseThrow().status());
         } finally {
             setKeyVersion(broken, keyVersion);
         }
     }
 
     private int setKeyVersion(UUID accountId, int keyVersion) {
-        return QuarkusTransaction.requiringNew().call(() -> {
+        return Rows.across(() -> QuarkusTransaction.requiringNew().call(() -> {
             Number previous = (Number) entityManager
                     .createNativeQuery("select min(key_version) from credential where account_id = :id")
                     .setParameter("id", accountId)
@@ -186,17 +191,18 @@ class TokenRefreshTest {
                     .setParameter("id", accountId)
                     .executeUpdate();
             return previous.intValue();
-        });
+        }));
     }
 
     private UUID seedAccount(Network network, Instant accessExpiresAt, String refreshToken, Instant refreshExpiresAt) {
         Instant now = Instant.now();
         UUID id = UUID.randomUUID();
-        accountRepository.save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@handle-" + id, "Test",
-                AccountStatus.ACTIVE, now, now));
-        vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of("access-" + id), accessExpiresAt);
+        Rows.across(() -> accountRepository
+                .save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@handle-" + id, "Test",
+                        AccountStatus.ACTIVE, now, now)));
+        Rows.across(() -> vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of("access-" + id), accessExpiresAt));
         if (refreshToken != null) {
-            vault.store(id, CredentialKind.REFRESH_TOKEN, Secret.of(refreshToken), refreshExpiresAt);
+            Rows.across(() -> vault.store(id, CredentialKind.REFRESH_TOKEN, Secret.of(refreshToken), refreshExpiresAt));
         }
         createdAccounts.add(id);
         return id;

@@ -16,6 +16,7 @@ import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
+import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
 import dev.omatheusmesmo.ahem.application.vault.VaultMigration;
 import dev.omatheusmesmo.ahem.application.vault.VaultMigrationService;
 import dev.omatheusmesmo.ahem.application.vault.VaultRotation;
@@ -34,10 +35,12 @@ public class VaultAdminResource {
     private final AuditActorResolver actorResolver;
 
     private final NetworkAppService apps;
+    private final UserSettingsService userSettings;
 
     public VaultAdminResource(
             CredentialVault vault,
             NetworkAppService apps,
+            UserSettingsService userSettings,
             VaultMigrationService migration,
             AppUserService users,
             StepUpGuard stepUp,
@@ -45,6 +48,7 @@ public class VaultAdminResource {
             AuditActorResolver actorResolver) {
         this.vault = vault;
         this.apps = apps;
+        this.userSettings = userSettings;
         this.migration = migration;
         this.users = users;
         this.stepUp = stepUp;
@@ -61,7 +65,8 @@ public class VaultAdminResource {
     public VaultRotationResponse rotate(@HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode) {
         stepUp.requireRestStepUp(totpCode);
         VaultRotation rotation = vault.rotate();
-        int totpRotated = users.reencryptTotpSecrets() + apps.reencrypt(null);
+        int totpRotated = users.reencryptTotpSecrets() + apps.reencrypt(null)
+                + userSettings.reencrypt(null);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "VAULT_ROTATED",
                 "v" + rotation.activeKeyVersion() + " (" + (rotation.reencrypted() + totpRotated) + ")", "SUCCESS",

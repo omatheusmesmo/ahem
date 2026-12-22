@@ -23,7 +23,7 @@ No release exists yet: until `0.1.0` is published, the stack runs the `dev` imag
 
 ## 2. Sign in
 
-Open `http://localhost:8080/ui/` and sign in with `AHEM_ADMIN_USERNAME` and the password whose hash you put in `AHEM_ADMIN_PASSWORD_HASH`. A second factor (TOTP) is required by default.
+Open `http://localhost:8080/ui/` and sign in with `AHEM_ADMIN_USERNAME` and the password whose hash you put in `AHEM_ADMIN_PASSWORD_HASH`. A second factor (TOTP) is required by default. The [Web UI](/docs/web-ui/) page shows what you can do there.
 
 ## 3. Connect a network
 
@@ -53,3 +53,10 @@ ahem pub approve <publication-id>
 ```
 
 The server publishes it at the scheduled time. To bring a whole series from folders on disk, see [Kit format](/docs/kit-format/).
+
+## Use Ahem from an agent
+
+An agent can prepare and schedule publications, and you approve them. There are two ways to connect one, and both work with an `editor` key:
+
+- **CLI:** [install `ahem`](/docs/cli/), then run `ahem skill install` to give the agent its instructions.
+- **MCP:** [run `ahem-mcp`](/docs/mcp/) and add it to your MCP client.

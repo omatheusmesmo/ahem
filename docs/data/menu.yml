@@ -4,6 +4,10 @@
 items:
   - title: Getting started
     url: /docs/getting-started/
+  - title: Web UI
+    url: /docs/web-ui/
+  - title: Publication states
+    url: /docs/publication-states/
   - title: Self-hosting
     url: /docs/self-hosting/
     children:
@@ -42,6 +46,9 @@ items:
     url: /docs/kit-format/
   - title: CLI
     url: /docs/cli/
+    children:
+      - title: Agent skill
+        url: /docs/cli/agent-skill/
   - title: MCP
     url: /docs/mcp/
   - title: Architecture

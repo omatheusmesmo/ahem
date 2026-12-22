@@ -8,7 +8,25 @@ media. Each target is one connected account. Applying the composition creates on
 target. It never schedules, approves or publishes anything: you review each draft, then schedule and
 approve it as usual.
 
-Saving, previewing and applying need an `editor` key, whichever interface you use.
+You can compose in the web UI, with the CLI or over the REST API. All use the same rules. Saving, previewing
+and applying need an `editor` key or role.
+
+## In the web UI
+
+Open the composer with **Compose** next to a post under the calendar of its series, or with **Compose this
+post** on one of its publications. It needs the `editor` role.
+
+- Write the base title and text, and tick the files to add. **Up**, **Down** and **Remove** order them.
+- Tick the accounts that should receive the post. Each one gets its own card with the format, an optional
+  scheduled time in the time zone of the series, and the findings for that account.
+- **Customise for this network** opens a title, a text and a media list for one account. An empty field
+  keeps the base. **Back to the base** removes them.
+- **Preview** shows each post as it would be sent, with the thread split and the counter of that network.
+  It saves nothing. The page needs no JavaScript, so counters change when you preview.
+- **Save** stores the composition. **Create drafts** saves it and applies it, then lists what was created,
+  updated, skipped and refused, with a link to each publication. Approval stays on the publication page.
+
+An item list given to an account over the REST API is shown as such and kept until you go back to the base.
 
 ## Command line
 
@@ -40,7 +58,9 @@ The exit code is `0` on success and `5` when an `ERROR` finding blocked it, incl
 other codes are those of every command: `2` usage, `3` authentication or permission, `4` unreachable,
 `1` anything else.
 
-## REST API
+## Over the REST API
+
+Saving, previewing and applying need an `editor` key.
 
 ### Save and preview
 

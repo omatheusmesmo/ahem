@@ -32,6 +32,7 @@ enum UiNotice {
     PUBLISH_REQUESTED("Publishing requested."),
     BULK_APPROVED("Approved %d publication(s)."),
     RESCHEDULED("Publication rescheduled."),
+    COMPOSITION_SAVED("Composition saved."),
     IMPORT_FINISHED("Import finished: created %d, updated %d");
 
     private final String text;
@@ -42,6 +43,10 @@ enum UiNotice {
 
     String code() {
         return name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+
+    String message() {
+        return text(code());
     }
 
     static String text(String code) {

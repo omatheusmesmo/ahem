@@ -25,6 +25,10 @@ import org.junit.jupiter.api.Test;
 import dev.omatheusmesmo.ahem.api.ApiKeyCreateRequest;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsRequest;
 import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
+import dev.omatheusmesmo.ahem.api.CompositionApplyRequest;
+import dev.omatheusmesmo.ahem.api.CompositionOverride;
+import dev.omatheusmesmo.ahem.api.CompositionRequest;
+import dev.omatheusmesmo.ahem.api.CompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.InvitationCreateRequest;
 import dev.omatheusmesmo.ahem.api.KitAccountRequest;
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
@@ -57,7 +61,8 @@ class RequestValidationMessagesTest {
             KitSeriesRequest.class, ManualMetricsRequest.class, PasswordChangeRequest.class, PostCreateRequest.class,
             PublicationCreateRequest.class, PublicationItemRequest.class, PublicationMediaRequest.class,
             PublicationScheduleRequest.class, PublicationUpdateRequest.class, RoleCeilingRequest.class,
-            SeriesCreateRequest.class);
+            SeriesCreateRequest.class, CompositionApplyRequest.class, CompositionRequest.class,
+            CompositionTargetRequest.class, CompositionOverride.class);
 
     @Test
     void everyConstraintHasItsOwnMessageThatNeverEchoesTheValue() {

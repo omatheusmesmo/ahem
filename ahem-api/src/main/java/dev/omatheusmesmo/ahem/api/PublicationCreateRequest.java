@@ -20,7 +20,9 @@ public record PublicationCreateRequest(
         OffsetDateTime scheduledAt,
         Boolean aiGenerated,
         Boolean madeForKids,
-        @NotEmpty(message = "must not be empty; give at least one entry") @Size(max = 50, message = "must have at most {max} entries") List<@Valid PublicationItemRequest> items) {
+        @NotEmpty(message = "must not be empty; give at least one entry") @Size(max = PublicationCreateRequest.MAX_ITEMS, message = "must have at most {max} entries") List<@Valid PublicationItemRequest> items) {
+
+    public static final int MAX_ITEMS = 50;
 
     public PublicationCreateRequest {
         items = items == null ? List.of() : List.copyOf(items);

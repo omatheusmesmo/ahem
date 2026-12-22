@@ -27,6 +27,7 @@ import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService.Page;
+import dev.omatheusmesmo.ahem.application.web.ComposeUiService;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Roles;
@@ -39,8 +40,11 @@ import io.vertx.ext.web.RoutingContext;
 @Path("/ui/calendar")
 public class UiCalendarResource {
 
+    private static final int MAX_POSTS_PAGE = 10_000;
+
     private final Template calendar;
     private final CalendarUiService views;
+    private final ComposeUiService composer;
     private final PublicationService publications;
     private final CalendarService calendarService;
     private final UiCsrf csrf;
@@ -52,6 +56,7 @@ public class UiCalendarResource {
     UiCalendarResource(
             @Location("ui/calendar.html") Template calendar,
             CalendarUiService views,
+            ComposeUiService composer,
             PublicationService publications,
             CalendarService calendarService,
             UiCsrf csrf,
@@ -59,6 +64,7 @@ public class UiCalendarResource {
         this.currentActor = currentActor;
         this.calendar = calendar;
         this.views = views;
+        this.composer = composer;
         this.publications = publications;
         this.calendarService = calendarService;
         this.csrf = csrf;
@@ -71,19 +77,24 @@ public class UiCalendarResource {
             @QueryParam("series") String series,
             @QueryParam("month") String month,
             @QueryParam("network") String network,
+            @QueryParam("postsPage") int postsPage,
             @QueryParam("flash") String flash) {
         UiInput.parse(() -> parseMonth(month));
-        return calendarPage(series, month, parseNetwork(network), UiNotice.text(flash), UiForm.NONE);
+        return calendarPage(series, month, parseNetwork(network), postsPage, UiNotice.text(flash), UiForm.NONE);
     }
 
-    private TemplateInstance calendarPage(String series, String month, Network network, String flash, UiForm form) {
+    private TemplateInstance calendarPage(String series, String month, Network network, int postsPage, String flash,
+            UiForm form) {
         Page page = views.build(currentActor.userId(), series, month, network);
         TemplateInstance rendered = calendar
                 .data("active", "calendar")
                 .data("flash", flash)
                 .data("form", form)
                 .data("page", page)
-                .data("networks", Network.values());
+                .data("networks", Network.values())
+                .data("posts", composer.postsOf(currentActor.userId(), page.seriesSlug(),
+                        Math.clamp(postsPage, 0, MAX_POSTS_PAGE)))
+                .data("canCompose", currentActor.roleNames().contains(Roles.EDITOR));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -118,7 +129,7 @@ public class UiCalendarResource {
         UiForm form = UiForm.of(id, UiForm.pairs("localDateTime", typed), "localDateTime", message);
         return Response.status(422)
                 .type(MediaType.TEXT_HTML)
-                .entity(calendarPage(slug, month == null ? null : month.toString(), null, null, form))
+                .entity(calendarPage(slug, month == null ? null : month.toString(), null, 0, null, form))
                 .build();
     }
 

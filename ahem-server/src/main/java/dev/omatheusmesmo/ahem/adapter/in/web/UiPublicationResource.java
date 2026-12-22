@@ -107,7 +107,8 @@ public class UiPublicationResource {
                 .data("active", "publications")
                 .data("flash", flash)
                 .data("form", form)
-                .data("page", page);
+                .data("page", page)
+                .data("canCompose", currentActor.roleNames().contains(Roles.EDITOR));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 

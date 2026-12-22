@@ -17,6 +17,17 @@ import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
 import dev.omatheusmesmo.ahem.api.CalendarDayResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
+import dev.omatheusmesmo.ahem.api.CompositionApplyRequest;
+import dev.omatheusmesmo.ahem.api.CompositionApplyResponse;
+import dev.omatheusmesmo.ahem.api.CompositionFindingResponse;
+import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
+import dev.omatheusmesmo.ahem.api.CompositionOverride;
+import dev.omatheusmesmo.ahem.api.CompositionPlannedItemResponse;
+import dev.omatheusmesmo.ahem.api.CompositionPlannedResponse;
+import dev.omatheusmesmo.ahem.api.CompositionPreviewResponse;
+import dev.omatheusmesmo.ahem.api.CompositionRequest;
+import dev.omatheusmesmo.ahem.api.CompositionResponse;
+import dev.omatheusmesmo.ahem.api.CompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.InfoResponse;
 import dev.omatheusmesmo.ahem.api.KitAccountRequest;
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
@@ -77,6 +88,18 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         CalendarDayResponse.class,
         CalendarFindingResponse.class,
         CalendarResponse.class,
+        CompositionApplyRequest.class,
+        CompositionApplyResponse.class,
+        CompositionFindingResponse.class,
+        CompositionOutcomeResponse.class,
+        CompositionOverride.class,
+        CompositionPlannedItemResponse.class,
+        CompositionPlannedResponse.class,
+        CompositionPreviewResponse.class,
+        CompositionRequest.class,
+        CompositionResponse.class,
+        CompositionTargetRequest.class,
+        CompositionProblem.class,
         InfoResponse.class,
         KitAccountRequest.class,
         KitDescriptorRequest.class,

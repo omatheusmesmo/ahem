@@ -34,6 +34,11 @@ import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
 import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
+import dev.omatheusmesmo.ahem.api.CompositionApplyRequest;
+import dev.omatheusmesmo.ahem.api.CompositionApplyResponse;
+import dev.omatheusmesmo.ahem.api.CompositionPreviewResponse;
+import dev.omatheusmesmo.ahem.api.CompositionRequest;
+import dev.omatheusmesmo.ahem.api.CompositionResponse;
 import dev.omatheusmesmo.ahem.api.InfoResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
@@ -130,6 +135,28 @@ public interface AhemApi {
             @PathParam("slug") String slug,
             @QueryParam("page") int page,
             @QueryParam("size") int size);
+
+    @GET
+    @Path("/posts/{id}/composition")
+    CompositionResponse composition(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+
+    @PUT
+    @Path("/posts/{id}/composition")
+    @Consumes(MediaType.APPLICATION_JSON)
+    CompositionResponse saveComposition(@HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id, CompositionRequest request);
+
+    @POST
+    @Path("/posts/{id}/composition/preview")
+    @Consumes(MediaType.APPLICATION_JSON)
+    CompositionPreviewResponse previewComposition(@HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id, CompositionRequest request);
+
+    @POST
+    @Path("/posts/{id}/composition/apply")
+    @Consumes(MediaType.APPLICATION_JSON)
+    CompositionApplyResponse applyComposition(@HeaderParam("Authorization") String authorization,
+            @PathParam("id") UUID id, CompositionApplyRequest request);
 
     @GET
     @Path("/publications")

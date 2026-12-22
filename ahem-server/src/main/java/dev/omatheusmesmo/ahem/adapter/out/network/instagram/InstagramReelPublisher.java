@@ -299,7 +299,7 @@ public class InstagramReelPublisher implements PublisherPort {
                 return published(media.id(), action.cycle());
             }
         }
-        if (recent.data().size() >= RECENT_MEDIA_LIMIT) {
+        if (InstagramFeedPublishing.matchMayBeBeyondPage(recent.data(), earliest, RECENT_MEDIA_LIMIT)) {
             return new StepResult.NeedsAttention(
                     "Instagram returned a full recent-media page; review the account before retrying");
         }

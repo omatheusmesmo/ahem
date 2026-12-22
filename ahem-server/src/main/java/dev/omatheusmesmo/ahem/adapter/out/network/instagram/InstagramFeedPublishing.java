@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
@@ -92,7 +93,7 @@ class InstagramFeedPublishing {
                 return published.apply(media.id());
             }
         }
-        if (recent.data().size() >= RECENT_MEDIA_LIMIT) {
+        if (matchMayBeBeyondPage(recent.data(), earliest, RECENT_MEDIA_LIMIT)) {
             return new StepResult.NeedsAttention(
                     "Instagram returned a full recent-media page; review the account before retrying");
         }
@@ -117,6 +118,27 @@ class InstagramFeedPublishing {
             return new StepResult.Retryable("Instagram has not returned the publication permalink yet");
         }
         return StepResult.Done.published(mediaId, "PUBLISHED", mediaId, response.permalink());
+    }
+
+    /**
+     * Whether a page without a match leaves open that the match is further back. A page shorter than
+     * {@code pageSize} never does. A full one does unless every entry has a readable timestamp and at
+     * least one is before {@code windowStart}. The order of the entries does not matter, because
+     * Meta documents none; a full page is only assumed to hold the newest media of the account.
+     */
+    static boolean matchMayBeBeyondPage(List<RecentMedia> page, Instant windowStart, int pageSize) {
+        if (page.size() < pageSize) {
+            return false;
+        }
+        boolean reachesPastWindow = false;
+        for (RecentMedia media : page) {
+            Instant timestamp = media == null ? null : parseTimestamp(media.timestamp());
+            if (timestamp == null) {
+                return true;
+            }
+            reachesPastWindow |= timestamp.isBefore(windowStart);
+        }
+        return !reachesPastWindow;
     }
 
     static Instant parseTimestamp(String timestamp) {

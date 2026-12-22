@@ -332,7 +332,7 @@ class InstagramCarouselPublisherIT {
                 .withQueryParam("fields", equalTo("status_code,status"))
                 .willReturn(json("{\"status_code\":\"FINISHED\"}")));
         wiremock.register(get(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
-                .willReturn(json("{\"data\":[]}")));
+                .willReturn(json(fullPageOfOlderMedia())));
         wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media_publish"))
                 .withRequestBody(containing("creation_id=image-container"))
                 .willReturn(json("{\"id\":\"image-media\"}")));
@@ -383,7 +383,7 @@ class InstagramCarouselPublisherIT {
                 .withQueryParam("fields", equalTo("status_code"))
                 .willReturn(json("{\"status_code\":\"FINISHED\"}")));
         wiremock.register(get(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
-                .willReturn(json("{\"data\":[]}")));
+                .willReturn(json(fullPageOfOlderMedia())));
         wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media_publish"))
                 .withRequestBody(containing("creation_id=carousel-container"))
                 .willReturn(json("{\"id\":\"carousel-media\"}")));
@@ -404,13 +404,18 @@ class InstagramCarouselPublisherIT {
                 .withQueryParam("fields", equalTo("status_code,status"))
                 .willReturn(json("{\"status_code\":\"FINISHED\",\"status\":\"FINISHED\"}")));
         wiremock.register(get(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
-                .willReturn(json("{\"data\":[]}")));
+                .willReturn(json(fullPageOfOlderMedia())));
         wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media_publish"))
                 .withRequestBody(containing("creation_id=reel-container"))
                 .willReturn(json("{\"id\":\"reel-media\"}")));
         wiremock.register(get(urlPathEqualTo(VERSION + "/reel-media"))
                 .withQueryParam("fields", equalTo("permalink"))
                 .willReturn(json("{\"permalink\":\"https://www.instagram.com/reel/reel-media/\"}")));
+    }
+
+    private static String fullPageOfOlderMedia() {
+        return InstagramMediaPages.page(InstagramMediaPages.entries(InstagramMediaPages.PAGE_SIZE,
+                Instant.now().minus(Duration.ofDays(1)), Duration.ofHours(1)));
     }
 
     private UUID uploadImage(String filename, byte[] image) {

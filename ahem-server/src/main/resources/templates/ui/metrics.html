@@ -6,9 +6,6 @@
   {/if}
 </div>
 
-{#if error}
-<p class="ui-alert" role="alert">{error}</p>
-{/if}
 
 <form method="get" action="/ui/metrics" class="ui-filters">
   <label>Series
@@ -126,30 +123,33 @@
               <input type="hidden" name="groupBy" value="{page.groupBy}">
               <button type="submit" class="ui-button-secondary">Collect now</button>
             </form>
-            <details class="metrics-edit-details">
+            {#let f=form.row(row.publicationId)}
+<details class="metrics-edit-details" {#if f.failed}open{/if}>
               <summary>Edit manual</summary>
               <form method="post" action="/ui/metrics/{row.publicationId}/manual" class="metrics-inline-form">
                 <input type="hidden" name="csrf-token" value="{csrfToken}">
                 <input type="hidden" name="series" value="{page.seriesSlug}">
                 <input type="hidden" name="groupBy" value="{page.groupBy}">
-                <div class="metrics-form-grid">
-                  <label>Impressions <input type="number" min="0" step="1" name="impressions" value="{row.rawImpressions}"></label>
-                  <label>Likes <input type="number" min="0" step="1" name="likes" value="{row.rawLikes}"></label>
-                  <label>Comments <input type="number" min="0" step="1" name="comments" value="{row.rawComments}"></label>
-                  <label>Reposts <input type="number" min="0" step="1" name="reposts" value="{row.rawReposts}"></label>
-                  <label>Saves <input type="number" min="0" step="1" name="saves" value="{row.rawSaves}"></label>
-                  <label>Profile visits <input type="number" min="0" step="1" name="profileVisits" value="{row.rawProfileVisits}"></label>
-                  <label>Follows <input type="number" min="0" step="1" name="follows" value="{row.rawFollows}"></label>
-                  <label>Link clicks <input type="number" min="0" step="1" name="linkClicks" value="{row.rawLinkClicks}"></label>
-                  <label>Video views <input type="number" min="0" step="1" name="videoViews" value="{row.rawVideoViews}"></label>
-                  <label>Avg watch (s) <input type="number" min="0" step="0.01" name="avgWatchSeconds" value="{row.rawAvgWatchSeconds}"></label>
+                {#if f.unplaced}<p class="ui-alert" role="alert">{f.message}</p>{/if}
+        <div class="metrics-form-grid">
+                  <label>Impressions <input type="number" min="0" step="1" name="impressions" value="{f.value('impressions', row.rawImpressions)}" {f.attributes('impressions').raw}>{#fieldError form=f name='impressions' /}</label>
+                  <label>Likes <input type="number" min="0" step="1" name="likes" value="{f.value('likes', row.rawLikes)}" {f.attributes('likes').raw}>{#fieldError form=f name='likes' /}</label>
+                  <label>Comments <input type="number" min="0" step="1" name="comments" value="{f.value('comments', row.rawComments)}" {f.attributes('comments').raw}>{#fieldError form=f name='comments' /}</label>
+                  <label>Reposts <input type="number" min="0" step="1" name="reposts" value="{f.value('reposts', row.rawReposts)}" {f.attributes('reposts').raw}>{#fieldError form=f name='reposts' /}</label>
+                  <label>Saves <input type="number" min="0" step="1" name="saves" value="{f.value('saves', row.rawSaves)}" {f.attributes('saves').raw}>{#fieldError form=f name='saves' /}</label>
+                  <label>Profile visits <input type="number" min="0" step="1" name="profileVisits" value="{f.value('profileVisits', row.rawProfileVisits)}" {f.attributes('profileVisits').raw}>{#fieldError form=f name='profileVisits' /}</label>
+                  <label>Follows <input type="number" min="0" step="1" name="follows" value="{f.value('follows', row.rawFollows)}" {f.attributes('follows').raw}>{#fieldError form=f name='follows' /}</label>
+                  <label>Link clicks <input type="number" min="0" step="1" name="linkClicks" value="{f.value('linkClicks', row.rawLinkClicks)}" {f.attributes('linkClicks').raw}>{#fieldError form=f name='linkClicks' /}</label>
+                  <label>Video views <input type="number" min="0" step="1" name="videoViews" value="{f.value('videoViews', row.rawVideoViews)}" {f.attributes('videoViews').raw}>{#fieldError form=f name='videoViews' /}</label>
+                  <label>Avg watch (s) <input type="number" min="0" step="0.01" name="avgWatchSeconds" value="{f.value('avgWatchSeconds', row.rawAvgWatchSeconds)}" {f.attributes('avgWatchSeconds').raw}>{#fieldError form=f name='avgWatchSeconds' /}</label>
                 </div>
-                <label>Note <input type="text" name="note" maxlength="500" value="{row.rawNotes}"></label>
+                <label>Note <input type="text" name="note" maxlength="500" value="{f.value('note', row.rawNotes)}" {f.attributes('note').raw}>{#fieldError form=f name='note' /}</label>
                 <div class="task-actions">
                   <button type="submit" class="ui-button-inline">Save manual</button>
                 </div>
               </form>
             </details>
+{/let}
           </td>
         </tr>
         {/for}

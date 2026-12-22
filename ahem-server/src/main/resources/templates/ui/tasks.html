@@ -1,8 +1,5 @@
 {#include ui/layout title='Tasks' active=active flash=flash}
 <h1 class="ui-title">Manual tasks</h1>
-{#if error}
-<p class="ui-alert" role="alert">{error}</p>
-{/if}
 
 {#if !page.seriesOptions.isEmpty()}
 <form method="get" action="/ui/tasks" class="ui-filters">
@@ -44,29 +41,32 @@
     <p>{task.instructions}</p>
 
     {#if task.linkedInMetrics}
-    <details class="task-metrics-details" open>
+    {#let f=form.row(task.id)}
+<details class="task-metrics-details" open>
       <summary>Enter LinkedIn numbers</summary>
       <form method="post" action="/ui/tasks/{task.id}/metrics" class="metrics-inline-form">
         <input type="hidden" name="csrf-token" value="{csrfToken}">
         <input type="hidden" name="series" value="{page.seriesSlug}">
+        {#if f.unplaced}<p class="ui-alert" role="alert">{f.message}</p>{/if}
         <div class="metrics-form-grid">
-          <label>Impressions <input type="number" min="0" step="1" name="impressions"></label>
-          <label>Likes <input type="number" min="0" step="1" name="likes"></label>
-          <label>Comments <input type="number" min="0" step="1" name="comments"></label>
-          <label>Reposts <input type="number" min="0" step="1" name="reposts"></label>
-          <label>Saves <input type="number" min="0" step="1" name="saves"></label>
-          <label>Link clicks <input type="number" min="0" step="1" name="linkClicks"></label>
-          <label>Profile visits <input type="number" min="0" step="1" name="profileVisits"></label>
-          <label>Follows <input type="number" min="0" step="1" name="follows"></label>
-          <label>Video views <input type="number" min="0" step="1" name="videoViews"></label>
-          <label>Avg watch (s) <input type="number" min="0" step="0.01" name="avgWatchSeconds"></label>
+          <label>Impressions <input type="number" min="0" step="1" name="impressions" value="{f.value('impressions', '')}" {f.attributes('impressions').raw}>{#fieldError form=f name='impressions' /}</label>
+          <label>Likes <input type="number" min="0" step="1" name="likes" value="{f.value('likes', '')}" {f.attributes('likes').raw}>{#fieldError form=f name='likes' /}</label>
+          <label>Comments <input type="number" min="0" step="1" name="comments" value="{f.value('comments', '')}" {f.attributes('comments').raw}>{#fieldError form=f name='comments' /}</label>
+          <label>Reposts <input type="number" min="0" step="1" name="reposts" value="{f.value('reposts', '')}" {f.attributes('reposts').raw}>{#fieldError form=f name='reposts' /}</label>
+          <label>Saves <input type="number" min="0" step="1" name="saves" value="{f.value('saves', '')}" {f.attributes('saves').raw}>{#fieldError form=f name='saves' /}</label>
+          <label>Link clicks <input type="number" min="0" step="1" name="linkClicks" value="{f.value('linkClicks', '')}" {f.attributes('linkClicks').raw}>{#fieldError form=f name='linkClicks' /}</label>
+          <label>Profile visits <input type="number" min="0" step="1" name="profileVisits" value="{f.value('profileVisits', '')}" {f.attributes('profileVisits').raw}>{#fieldError form=f name='profileVisits' /}</label>
+          <label>Follows <input type="number" min="0" step="1" name="follows" value="{f.value('follows', '')}" {f.attributes('follows').raw}>{#fieldError form=f name='follows' /}</label>
+          <label>Video views <input type="number" min="0" step="1" name="videoViews" value="{f.value('videoViews', '')}" {f.attributes('videoViews').raw}>{#fieldError form=f name='videoViews' /}</label>
+          <label>Avg watch (s) <input type="number" min="0" step="0.01" name="avgWatchSeconds" value="{f.value('avgWatchSeconds', '')}" {f.attributes('avgWatchSeconds').raw}>{#fieldError form=f name='avgWatchSeconds' /}</label>
         </div>
-        <label>Note <input type="text" name="note" maxlength="500"></label>
+        <label>Note <input type="text" name="note" maxlength="500" value="{f.value('note', '')}" {f.attributes('note').raw}>{#fieldError form=f name='note' /}</label>
         <div class="task-actions">
           <button type="submit" class="ui-button-inline">Save numbers</button>
         </div>
       </form>
     </details>
+{/let}
     {/if}
 
     <div class="task-actions">

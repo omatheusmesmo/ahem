@@ -37,7 +37,6 @@ import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingEnrolment;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
 import dev.omatheusmesmo.ahem.application.PageRequest;
-import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.WebSessionRepository;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
@@ -128,7 +127,7 @@ public class UiSecurityResource {
         List<SessionRow> rows = session == null ? List.of() : sessionRows(session, page);
         TemplateInstance rendered = securityTemplate
                 .data("active", "security")
-                .data("flash", flash == null || flash.isBlank() ? null : flash)
+                .data("flash", UiNotice.text(flash))
                 .data("username", session == null ? "" : session.username())
                 .data("totpEnabled", session != null && session.totpEnrolled())
                 .data("stepUpFresh", stepUp.isWebStepUpFresh())
@@ -153,13 +152,9 @@ public class UiSecurityResource {
         if (!current && !stepUp.isWebStepUpFresh()) {
             return redirectToStepUp(SECURITY_PAGE);
         }
-        try {
-            sessions.revokeOwn(session.userId(), id, session.username(), clientAddress);
-        } catch (ResourceNotFoundException unknown) {
-            return UiWebFlash.redirect(SECURITY_PAGE, "There is no such session.");
-        }
+        sessions.revokeOwn(session.userId(), id, session.username(), clientAddress);
         if (!current) {
-            return UiWebFlash.redirect(SECURITY_PAGE, "The session was signed out.");
+            return UiWebFlash.redirect(SECURITY_PAGE, UiNotice.SESSION_SIGNED_OUT);
         }
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         return Response.seeOther(URI.create(LOGIN_PAGE))

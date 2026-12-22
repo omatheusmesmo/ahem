@@ -60,7 +60,8 @@
 <form method="post" action="/ui/publication/schedule" class="ui-panel">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <input type="hidden" name="id" value="{page.id}">
-  <label>Reschedule <input type="datetime-local" name="localDateTime" required></label>
+  <label>Reschedule <input type="datetime-local" name="localDateTime" value="{form.value('localDateTime', '')}" required {form.attributes('localDateTime').raw}></label>
+  {#fieldError form=form name='localDateTime' /}
   <button type="submit">Update schedule</button>
 </form>
 {/if}

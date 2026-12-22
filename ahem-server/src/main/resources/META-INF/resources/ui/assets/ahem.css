@@ -20,6 +20,7 @@
   --color-on-band: #f6eedf;
   --color-link: #8a4b00;
   --color-cherry: #b4233f;
+  --color-menthol: #0b6f66;
   --radius: 0.625rem;
   --sidebar-width: 14rem;
 }
@@ -38,6 +39,7 @@
     --color-on-band: #f6eedf;
     --color-link: #f5b942;
     --color-cherry: #ff8fa3;
+    --color-menthol: #7adccb;
   }
 }
 
@@ -701,4 +703,17 @@ button[type="submit"].ui-button-secondary {
 
 .metrics-actions-cell {
   min-width: 12rem;
+}
+
+.ui-flash-success {
+  border-left: 4px solid var(--color-menthol);
+}
+
+.ui-field-error {
+  display: block;
+  color: var(--color-cherry);
+}
+
+[aria-invalid="true"] {
+  border-color: var(--color-cherry);
 }

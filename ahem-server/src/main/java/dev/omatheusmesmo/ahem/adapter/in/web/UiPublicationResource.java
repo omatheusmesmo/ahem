@@ -1,6 +1,12 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
-import java.net.URI;
+import java.time.DateTimeException;
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
+import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
+import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
+import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.RejectedFieldException;
+import io.quarkiverse.httpproblem.HttpProblem;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -17,7 +23,6 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
@@ -28,7 +33,6 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
-import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.DetailPage;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
@@ -44,6 +48,9 @@ import io.vertx.ext.web.RoutingContext;
 @RolesAllowed(Roles.READER)
 @Path("/ui/publication")
 public class UiPublicationResource {
+
+    private static final String STALE = "Someone else changed this publication after you opened it, so nothing was"
+            + " saved. Copy what you want to keep, then reload the page.";
 
     private final Template publication;
     private final Template publicationEdit;
@@ -87,9 +94,14 @@ public class UiPublicationResource {
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance detail(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
         DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
+        return detailPage(page, UiNotice.text(flash), UiForm.NONE);
+    }
+
+    private TemplateInstance detailPage(DetailPage page, String flash, UiForm form) {
         TemplateInstance rendered = publication
                 .data("active", "publications")
-                .data("flash", blankToNull(flash))
+                .data("flash", flash)
+                .data("form", form)
                 .data("page", page);
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
@@ -98,17 +110,29 @@ public class UiPublicationResource {
     @GET
     @Path("edit")
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance edit(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
+    public TemplateInstance edit(@QueryParam("id") UUID id) {
         DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
-        if (!page.canEdit()) {
-            throw new WebApplicationException(
-                    UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited."));
-        }
+        requireEditable(page);
+        return editPage(page, page.version(), UiForm.NONE);
+    }
+
+    private TemplateInstance editPage(DetailPage page, Long version, UiForm form) {
         TemplateInstance rendered = publicationEdit
                 .data("active", "publications")
-                .data("flash", blankToNull(flash))
+                .data("flash", null)
+                .data("form", form)
+                .data("version", version)
                 .data("page", page);
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    private static void requireEditable(DetailPage page) {
+        if (!page.canEdit()) {
+            throw ProblemType.ILLEGAL_STATUS_TRANSITION.problem()
+                    .withDetail("This publication cannot be edited.")
+                    .with("reload", "/ui/publication?id=" + page.id())
+                    .build();
+        }
     }
 
     /**
@@ -128,32 +152,48 @@ public class UiPublicationResource {
             MultivaluedMap<String, String> form) {
         csrf.require(routingContext, token);
         DetailPage current = views.detail(currentActor.userId(), id, currentActor.roleNames());
-        if (!current.canEdit()) {
-            return UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited.");
-        }
+        requireEditable(current);
         List<PublicationItem> items = mergeItems(current, form);
         Boolean ai = current.editableAi() ? aiFlagged(aiGenerated) : null;
         Boolean kids = current.youTube() ? parseMadeForKids(madeForKids) : null;
-        publications.update(currentActor.userId(), id, version, null, ai, kids, items);
-        return UiWebFlash.redirect("/ui/publication?id=" + id, "Publication updated.");
+        try {
+            publications.update(currentActor.userId(), id, version, null, ai, kids, items);
+        } catch (PreconditionFailedException | ConcurrentUpdateException stale) {
+            return refusedEdit(409, current, version, form, null, STALE);
+        } catch (RejectedFieldException rejected) {
+            return refusedEdit(422, current, version, form, rejected.field(), rejected.getMessage());
+        } catch (DomainException refused) {
+            return refusedEdit(422, current, version, form, null, refused.getMessage());
+        }
+        return UiWebFlash.redirect("/ui/publication?id=" + id, UiNotice.PUBLICATION_UPDATED);
+    }
+
+    /**
+     * The hidden version stays the one that was submitted, so that sending a stale form again cannot overwrite
+     * the change of somebody else.
+     */
+    private Response refusedEdit(int status, DetailPage current, long version,
+            MultivaluedMap<String, String> submitted, String field, String message) {
+        UiForm form = UiForm.of(current.id(), UiForm.typed(submitted), field, message);
+        return Response.status(status).type(MediaType.TEXT_HTML).entity(editPage(current, version, form)).build();
     }
 
     @GET
     @Path("confirm")
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance confirm(
-            @QueryParam("id") UUID id,
-            @QueryParam("action") String action,
-            @QueryParam("flash") String flash) {
+    public TemplateInstance confirm(@QueryParam("id") UUID id, @QueryParam("action") String action) {
+        return confirmPage(id, action, null);
+    }
+
+    private TemplateInstance confirmPage(UUID id, String action, String calendarMessage) {
         DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
-        boolean calendarBlocked = flash != null && !flash.isBlank();
         TemplateInstance rendered = actionConfirm
                 .data("active", "publications")
-                .data("flash", blankToNull(flash))
+                .data("flash", null)
                 .data("page", page)
                 .data("action", action)
-                .data("calendarBlocked", calendarBlocked)
-                .data("calendarMessage", blankToNull(flash))
+                .data("calendarBlocked", calendarMessage != null)
+                .data("calendarMessage", calendarMessage)
                 .data("stepUpFresh", stepUp.isWebStepUpFresh());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
@@ -172,46 +212,53 @@ public class UiPublicationResource {
         }
         if (requiresStepUp(action) && !stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(
-                    "/ui/publication/confirm?id=" + id + "&action=" + encodeFlash(String.valueOf(action)));
+                    "/ui/publication/confirm?id=" + id + "&action=" + encode(String.valueOf(action)));
         }
         boolean forced = force != null && force.equals("true");
         try {
             AuditActorResolver.ActorInfo actor = actorResolver.current();
             String target = id == null ? null : id.toString();
-            switch (action) {
+            UiNotice done;
+            switch (action == null ? "" : action) {
                 case "approve" -> {
                     publications.approve(currentActor.userId(), id, forced);
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
                             actor.clientAddress());
+                    done = UiNotice.APPROVED;
                 }
-                case "unapprove" -> publications.unapprove(currentActor.userId(), id);
-                case "cancel" -> publications.cancel(currentActor.userId(), id);
+                case "unapprove" -> {
+                    publications.unapprove(currentActor.userId(), id);
+                    done = UiNotice.UNAPPROVED;
+                }
+                case "cancel" -> {
+                    publications.cancel(currentActor.userId(), id);
+                    done = UiNotice.CANCELLED;
+                }
                 case "retry" -> {
                     publications.retry(currentActor.userId(), id);
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_RETRIED", target, "SUCCESS",
                             actor.clientAddress());
+                    done = UiNotice.RETRIED;
                 }
                 case "publish_now" -> {
                     publications.publishNow(currentActor.userId(), id);
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_PUBLISH_NOW", target, "SUCCESS",
                             actor.clientAddress());
+                    done = UiNotice.PUBLISH_REQUESTED;
                 }
-                default -> {
-                    return UiWebFlash.redirect("/ui/publication?id=" + id, "Unknown action.");
-                }
+                default -> throw ProblemType.INVALID_REQUEST.problem().build();
             }
-            return UiWebFlash.redirect("/ui/publication?id=" + id, "Action completed: " + action);
-        } catch (LockdownActiveException lockedDown) {
-            return UiWebFlash.redirect("/ui/publication?id=" + id, lockedDown.getMessage());
+            return UiWebFlash.redirect("/ui/publication?id=" + id, done);
+        } catch (ConcurrentUpdateException stale) {
+            throw changedMeanwhile(id);
         } catch (CalendarViolationException violation) {
             if ("approve".equals(action) && !forced) {
-                String message = encodeFlash(violation.getMessage());
-                return Response.seeOther(URI.create("/ui/publication/confirm?id="
-                        + id
-                        + "&action=approve&flash="
-                        + message)).build();
+                return Response.status(Response.Status.CONFLICT)
+                        .type(MediaType.TEXT_HTML)
+                        .entity(confirmPage(id, action, violation.getMessage()))
+                        .build();
             }
-            return UiWebFlash.redirect("/ui/publication?id=" + id, violation.getMessage());
+            throw violation;
         }
     }
 
@@ -224,9 +271,26 @@ public class UiPublicationResource {
             @FormParam("localDateTime") String localDateTime,
             @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
-        LocalDateTime slot = LocalDateTime.parse(localDateTime);
-        publications.schedule(currentActor.userId(), id, null, slot, null);
-        return UiWebFlash.redirect("/ui/publication?id=" + id, "Schedule updated.");
+        try {
+            publications.schedule(currentActor.userId(), id, null, LocalDateTime.parse(localDateTime), null);
+        } catch (DateTimeException unreadable) {
+            return refusedSchedule(id, localDateTime, "Enter a date and a time.");
+        } catch (DomainException refused) {
+            return refusedSchedule(id, localDateTime, refused.getMessage());
+        } catch (ConcurrentUpdateException stale) {
+            throw changedMeanwhile(id);
+        }
+        return UiWebFlash.redirect("/ui/publication?id=" + id, UiNotice.SCHEDULE_UPDATED);
+    }
+
+    private Response refusedSchedule(UUID id, String typed, String message) {
+        DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
+        UiForm form = UiForm.of(id, UiForm.pairs("localDateTime", typed), "localDateTime", message);
+        return Response.status(422).type(MediaType.TEXT_HTML).entity(detailPage(page, null, form)).build();
+    }
+
+    private static HttpProblem changedMeanwhile(UUID id) {
+        return ProblemType.CONCURRENT_UPDATE.problem().with("reload", "/ui/publication?id=" + id).build();
     }
 
     private List<PublicationItem> mergeItems(DetailPage current, MultivaluedMap<String, String> form) {
@@ -297,11 +361,8 @@ public class UiPublicationResource {
         return "approve".equals(action) || "publish_now".equals(action) || "retry".equals(action);
     }
 
-    private static String encodeFlash(String value) {
+    private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
-    }
 }

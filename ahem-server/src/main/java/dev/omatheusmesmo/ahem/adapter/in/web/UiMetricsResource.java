@@ -21,7 +21,6 @@ import org.jboss.resteasy.reactive.RestResponse;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.web.ManualMetricFormParser.ParsedManualMetrics;
-import dev.omatheusmesmo.ahem.application.metrics.MetricsRetryableException;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsService;
 import dev.omatheusmesmo.ahem.application.web.MetricsUiService;
 import dev.omatheusmesmo.ahem.application.web.MetricsUiService.CsvExport;
@@ -66,9 +65,8 @@ public class UiMetricsResource {
     public TemplateInstance page(
             @QueryParam("series") String series,
             @QueryParam("groupBy") String groupBy,
-            @QueryParam("flash") String flash,
-            @QueryParam("error") String error) {
-        return renderPage(series, groupBy, blankToNull(flash), blankToNull(error));
+            @QueryParam("flash") String flash) {
+        return renderPage(series, groupBy, UiNotice.text(flash), UiForm.NONE);
     }
 
     @GET
@@ -92,13 +90,8 @@ public class UiMetricsResource {
             @FormParam("groupBy") String groupBy,
             @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
-        try {
-            metricsService.collectNow(currentActor.userId(), publicationId);
-            return UiWebFlash.redirect(metricsUrl(series, groupBy), "Metrics collected.");
-        } catch (DomainException | MetricsRetryableException failure) {
-            return UiWebFlash.redirect(metricsUrl(series, groupBy),
-                    "Could not collect metrics: " + failure.getMessage());
-        }
+        metricsService.collectNow(currentActor.userId(), publicationId);
+        return UiWebFlash.redirect(metricsUrl(series, groupBy), UiNotice.METRICS_COLLECTED);
     }
 
     @RolesAllowed(Roles.EDITOR)
@@ -128,21 +121,26 @@ public class UiMetricsResource {
                     impressions, likes, comments, reposts, saves,
                     profileVisits, follows, linkClicks, videoViews, avgWatchSeconds, note);
             metricsService.saveManual(currentActor.userId(), publicationId, null, parsed.values(), parsed.note());
-            return UiWebFlash.redirect(metricsUrl(series, groupBy), "Manual metrics saved.");
+            return UiWebFlash.redirect(metricsUrl(series, groupBy), UiNotice.METRICS_SAVED);
         } catch (IllegalArgumentException | DomainException invalid) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .type(MediaType.TEXT_HTML)
-                    .entity(renderPage(series, groupBy, null, invalid.getMessage()))
+                    .entity(renderPage(series, groupBy, null, UiForm.of(publicationId,
+                            UiForm.pairs("impressions", impressions, "likes", likes, "comments", comments,
+                                    "reposts", reposts, "saves", saves, "profileVisits", profileVisits, "follows",
+                                    follows, "linkClicks", linkClicks, "videoViews", videoViews,
+                                    "avgWatchSeconds", avgWatchSeconds, "note", note),
+                            ManualMetricFormParser.fieldOf(invalid), invalid.getMessage())))
                     .build();
         }
     }
 
-    private TemplateInstance renderPage(String series, String groupBy, String flash, String error) {
+    private TemplateInstance renderPage(String series, String groupBy, String flash, UiForm form) {
         MetricsUiService.Page page = views.build(currentActor.userId(), series, groupBy);
         TemplateInstance rendered = metricsTemplate
                 .data("active", "metrics")
                 .data("flash", flash)
-                .data("error", error)
+                .data("form", form)
                 .data("page", page);
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
@@ -162,9 +160,5 @@ public class UiMetricsResource {
 
     private static String safeFilename(String slug) {
         return slug.replaceAll("[^a-zA-Z0-9._-]", "_");
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 }

@@ -1,8 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
-import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -83,7 +81,14 @@ public class UiPublicationsResource {
             @QueryParam("series") String series,
             @QueryParam("cursorCreatedAt") String cursorCreatedAt,
             @QueryParam("cursorId") String cursorId,
-            @QueryParam("flash") String flash) {
+            @QueryParam("flash") String flash,
+            @QueryParam("n") int count) {
+        if (cursorCreatedAt != null && !cursorCreatedAt.isBlank()) {
+            UiInput.parse(() -> Instant.parse(cursorCreatedAt));
+        }
+        if (cursorId != null && !cursorId.isBlank()) {
+            UiInput.parse(() -> UUID.fromString(cursorId));
+        }
         ListPage page = views.list(currentActor.userId(),
                 parseStatus(status),
                 parseNetwork(network),
@@ -93,7 +98,7 @@ public class UiPublicationsResource {
                 currentActor.roleNames());
         TemplateInstance rendered = publications
                 .data("active", "publications")
-                .data("flash", blankToNull(flash))
+                .data("flash", UiNotice.text(flash, count, 0))
                 .data("page", page)
                 .data("statuses", PublicationStatus.values())
                 .data("networks", Network.values());
@@ -103,11 +108,8 @@ public class UiPublicationsResource {
     @GET
     @Path("bulk-confirm")
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance bulkConfirmGet(
-            @QueryParam("id") List<String> ids,
-            @QueryParam("flash") String flash,
-            @QueryParam("calendarBlocked") String calendarBlocked) {
-        return renderBulkConfirm(ids, flash, "true".equals(calendarBlocked));
+    public TemplateInstance bulkConfirmGet(@QueryParam("id") List<String> ids) {
+        return renderBulkConfirm(ids, null);
     }
 
     @POST
@@ -115,7 +117,7 @@ public class UiPublicationsResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance bulkConfirmPreview(@FormParam("id") List<String> ids, @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
-        return renderBulkConfirm(ids, null, false);
+        return renderBulkConfirm(ids, null);
     }
 
     @RolesAllowed(Roles.APPROVER)
@@ -127,7 +129,7 @@ public class UiPublicationsResource {
             @FormParam("force") String force,
             @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
-        List<UUID> publicationIds = PublicationUiService.parseIds(ids.toArray(String[]::new));
+        List<UUID> publicationIds = UiInput.parse(() -> PublicationUiService.parseIds(ids.toArray(String[]::new)));
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/publications/bulk-confirm?" + idQuery(publicationIds));
         }
@@ -137,24 +139,24 @@ public class UiPublicationsResource {
             AuditActorResolver.ActorInfo actor = actorResolver.current();
             audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
                     "count=" + publicationIds.size(), "SUCCESS", actor.clientAddress());
-            return UiWebFlash.redirect("/ui/publications", "Approved " + publicationIds.size() + " publication(s).");
+            return UiWebFlash.redirect("/ui/publications", UiNotice.BULK_APPROVED, publicationIds.size());
         } catch (CalendarViolationException violation) {
-            String flash = URLEncoder.encode(violation.getMessage(), StandardCharsets.UTF_8);
-            return Response.seeOther(URI.create("/ui/publications/bulk-confirm?"
-                    + idQuery(publicationIds)
-                    + "&calendarBlocked=true&flash="
-                    + flash)).build();
+            return Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.TEXT_HTML)
+                    .entity(renderBulkConfirm(ids, violation.getMessage()))
+                    .build();
         }
     }
 
-    private TemplateInstance renderBulkConfirm(List<String> ids, String flash, boolean calendarBlocked) {
-        List<UUID> publicationIds = PublicationUiService.parseIds(ids == null ? new String[0] : ids.toArray(String[]::new));
+    private TemplateInstance renderBulkConfirm(List<String> ids, String calendarMessage) {
+        List<UUID> publicationIds = UiInput.parse(
+                () -> PublicationUiService.parseIds(ids == null ? new String[0] : ids.toArray(String[]::new)));
         List<BulkRow> rows = views.bulkRows(currentActor.userId(), publicationIds);
         TemplateInstance rendered = bulkConfirm
                 .data("active", "publications")
-                .data("flash", blankToNull(flash))
-                .data("calendarBlocked", calendarBlocked)
-                .data("calendarMessage", blankToNull(flash))
+                .data("flash", null)
+                .data("calendarBlocked", calendarMessage != null)
+                .data("calendarMessage", calendarMessage)
                 .data("rows", rows)
                 .data("ids", publicationIds)
                 .data("stepUpFresh", stepUp.isWebStepUpFresh());
@@ -171,18 +173,14 @@ public class UiPublicationsResource {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        return PublicationStatus.valueOf(raw);
+        return UiInput.parse(() -> PublicationStatus.valueOf(raw));
     }
 
     private static Network parseNetwork(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        return Network.valueOf(raw);
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
+        return UiInput.parse(() -> Network.valueOf(raw));
     }
 
 }

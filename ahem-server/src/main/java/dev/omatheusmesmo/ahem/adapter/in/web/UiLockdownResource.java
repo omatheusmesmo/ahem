@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import java.net.URI;
 import java.util.Optional;
 
@@ -81,7 +82,7 @@ public class UiLockdownResource {
         Lockdown state = lockdown.current();
         TemplateInstance rendered = lockdownTemplate
                 .data("active", "security")
-                .data("flash", flash == null || flash.isBlank() ? null : flash)
+                .data("flash", UiNotice.text(flash))
                 .data("lockedDown", state.active())
                 .data("since", state.active() ? state.enteredAt().toString() : "")
                 .data("by", state.active() ? state.enteredBy() : "")
@@ -112,7 +113,7 @@ public class UiLockdownResource {
         csrf.require(routingContext, csrfToken);
         Lockdown state = lockdown.current();
         if (!state.active()) {
-            return UiWebFlash.redirect(PAGE, "There is no lock down to lift.");
+            throw ProblemType.ILLEGAL_STATUS_TRANSITION.problem().withDetail("There is no lock down to lift.").build();
         }
         LiftCheck check = stepUp.lockdownLiftCheck(state.enteredAt());
         switch (check) {
@@ -120,7 +121,8 @@ public class UiLockdownResource {
                 return Response.seeOther(URI.create("/ui/login?lockdown=1")).build();
             }
             case ENROL_SECOND_FACTOR -> {
-                return UiWebFlash.redirect(PAGE, "Enrol an authenticator app first.");
+                throw ProblemType.SECOND_FACTOR_REQUIRED.problem().withDetail("Enrol an authenticator app first.")
+                        .build();
             }
             case STEP_UP -> {
                 return UiSecurityResource.redirectToStepUp(PAGE);

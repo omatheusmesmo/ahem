@@ -75,7 +75,7 @@ public class UiAccountsResource {
     public TemplateInstance page(@QueryParam("flash") String flash) {
         TemplateInstance rendered = accounts
                 .data("active", "accounts")
-                .data("flash", blankToNull(flash))
+                .data("flash", UiNotice.text(flash))
                 .data("page", views.snapshot());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
@@ -120,7 +120,7 @@ public class UiAccountsResource {
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id == null ? null : id.toString(),
                 "SUCCESS", actor.clientAddress());
-        return UiWebFlash.redirect("/ui/accounts", "Account disconnected.");
+        return UiWebFlash.redirect("/ui/accounts", UiNotice.ACCOUNT_DISCONNECTED);
     }
 
     private static Network parseNetwork(String raw) {
@@ -132,9 +132,5 @@ public class UiAccountsResource {
         } catch (IllegalArgumentException ignored) {
             throw new NotFoundException("Unknown network: " + raw);
         }
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 }

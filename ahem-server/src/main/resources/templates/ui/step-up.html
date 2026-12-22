@@ -10,7 +10,7 @@
     <input type="hidden" name="returnTo" value="{returnTo}">
     <label>
       <span>Verification code or recovery code</span>
-      <input name="code" autocomplete="one-time-code" required>
+      <input name="code" autocomplete="one-time-code" required {#if showError}aria-invalid="true" autofocus{/if}>
     </label>
     <button type="submit">Confirm</button>
   </form>

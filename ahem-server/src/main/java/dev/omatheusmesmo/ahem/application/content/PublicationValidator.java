@@ -22,6 +22,7 @@ import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
+import dev.omatheusmesmo.ahem.domain.RejectedFieldException;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 @ApplicationScoped
@@ -105,11 +106,11 @@ public class PublicationValidator {
     private void validateXThread(List<PublicationItem> items) {
         for (PublicationItem item : items) {
             if (item.text().isBlank() && item.media().isEmpty()) {
-                throw new DomainException("X thread item at position " + item.position() + " cannot be empty");
+                throw new RejectedFieldException("text-" + item.position(), "X thread item at position " + item.position() + " cannot be empty");
             }
             int len = XTextLength.length(item.text());
             if (len > XTextLength.MAX_LENGTH) {
-                throw new DomainException("X item at position " + item.position() + " exceeds "
+                throw new RejectedFieldException("text-" + item.position(), "X item at position " + item.position() + " exceeds "
                         + XTextLength.MAX_LENGTH + " characters (got " + len + ")");
             }
             if (item.media().size() > 4) {
@@ -121,10 +122,10 @@ public class PublicationValidator {
     private void validateLinkedInDocument(List<PublicationItem> items, List<MediaAsset> primaryAssets) {
         PublicationItem item = requireSingleItem("LINKEDIN_DOCUMENT", items);
         if (item.title() == null || item.title().isBlank()) {
-            throw new DomainException("LINKEDIN_DOCUMENT requires a non-blank title");
+            throw new RejectedFieldException("title-" + item.position(), "LINKEDIN_DOCUMENT requires a non-blank title");
         }
         if (item.text().length() > LINKEDIN_MAX_TEXT) {
-            throw new DomainException("LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
+            throw new RejectedFieldException("text-" + item.position(), "LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
         }
         long pdfCount = primaryAssets.stream().filter(a -> "application/pdf".equals(a.contentType())).count();
         if (pdfCount != 1 || primaryAssets.size() != 1) {
@@ -135,10 +136,10 @@ public class PublicationValidator {
     private void validateLinkedInPost(List<PublicationItem> items, List<MediaAsset> primaryAssets) {
         PublicationItem item = requireSingleItem("LINKEDIN_POST", items);
         if (item.text().isBlank()) {
-            throw new DomainException("LINKEDIN_POST requires a non-blank text");
+            throw new RejectedFieldException("text-" + item.position(), "LINKEDIN_POST requires a non-blank text");
         }
         if (item.text().length() > LINKEDIN_MAX_TEXT) {
-            throw new DomainException("LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
+            throw new RejectedFieldException("text-" + item.position(), "LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
         }
         if (primaryAssets.size() != item.media().size()) {
             throw new DomainException("LINKEDIN_POST accepts only PNG or JPEG images, without a thumbnail");
@@ -151,9 +152,9 @@ public class PublicationValidator {
             throw new DomainException("LINKEDIN_POST takes the alt text of the item only for a single image "
                     + "that has none of its own; set altText on each media attachment");
         }
-        requireAltTextLength(item.altText());
+        requireAltTextLength("altText-" + item.position(), item.altText());
         for (PublicationItemMedia attachment : item.media()) {
-            requireAltTextLength(attachment.altText());
+            requireAltTextLength("altText-" + item.position() + "-" + attachment.position(), attachment.altText());
         }
     }
 
@@ -167,9 +168,9 @@ public class PublicationValidator {
         }
     }
 
-    private static void requireAltTextLength(String altText) {
+    private static void requireAltTextLength(String field, String altText) {
         if (altText != null && altText.codePointCount(0, altText.length()) > LINKEDIN_MAX_ALT_TEXT) {
-            throw new DomainException("Alt text exceeds " + LINKEDIN_MAX_ALT_TEXT + " characters");
+            throw new RejectedFieldException(field, "Alt text exceeds " + LINKEDIN_MAX_ALT_TEXT + " characters");
         }
     }
 
@@ -192,11 +193,11 @@ public class PublicationValidator {
         PublicationItem item = requireSingleItem("INSTAGRAM_IMAGE", items);
         constraints.validateCaption(item.text());
         if (INSTAGRAM_MENTION.matcher(item.text()).results().count() > INSTAGRAM_MAX_MENTIONS) {
-            throw new DomainException("Caption exceeds " + INSTAGRAM_MAX_MENTIONS + " @ mentions");
+            throw new RejectedFieldException("text-" + item.position(), "Caption exceeds " + INSTAGRAM_MAX_MENTIONS + " @ mentions");
         }
         if (item.altText() != null
                 && item.altText().codePointCount(0, item.altText().length()) > INSTAGRAM_MAX_ALT_TEXT) {
-            throw new DomainException("Alt text exceeds " + INSTAGRAM_MAX_ALT_TEXT + " characters");
+            throw new RejectedFieldException("altText-" + item.position(), "Alt text exceeds " + INSTAGRAM_MAX_ALT_TEXT + " characters");
         }
         if (primaryAssets.size() != 1 || item.media().size() != 1) {
             throw new DomainException("INSTAGRAM_IMAGE requires exactly one PNG or JPEG image attachment");
@@ -252,17 +253,17 @@ public class PublicationValidator {
         PublicationItem item = requireSingleItem(label, items);
         if (requireTitle) {
             if (item.title() == null || item.title().isBlank()) {
-                throw new DomainException(label + " requires a non-blank title");
+                throw new RejectedFieldException("title-" + item.position(), label + " requires a non-blank title");
             }
             if (item.title().codePointCount(0, item.title().length()) > YOUTUBE_MAX_TITLE) {
-                throw new DomainException(label + " title exceeds " + YOUTUBE_MAX_TITLE + " characters");
+                throw new RejectedFieldException("title-" + item.position(), label + " title exceeds " + YOUTUBE_MAX_TITLE + " characters");
             }
             if (item.title().indexOf('<') >= 0 || item.title().indexOf('>') >= 0) {
-                throw new DomainException(label + " title cannot contain '<' or '>'");
+                throw new RejectedFieldException("title-" + item.position(), label + " title cannot contain '<' or '>'");
             }
         }
         if (item.text().codePointCount(0, item.text().length()) > maxText) {
-            throw new DomainException(label + " text exceeds " + maxText + " characters");
+            throw new RejectedFieldException("text-" + item.position(), label + " text exceeds " + maxText + " characters");
         }
         if (requireTitle) {
             for (PublicationItemMedia attachment : item.media()) {

@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import java.util.Map;
+import dev.omatheusmesmo.ahem.domain.RejectedFieldException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -101,7 +103,7 @@ public class UiInvitationResource {
         if (invitations.findUsable(token).isEmpty()) {
             return unusablePage();
         }
-        return Response.ok(form(token, "", "", null)).build();
+        return Response.ok(form(token, "", "", UiForm.NONE)).build();
     }
 
     @POST
@@ -117,14 +119,14 @@ public class UiInvitationResource {
             return unusablePage();
         }
         if (password == null || !password.equals(passwordConfirm)) {
-            return rejected(token, username, displayName, "The two passwords do not match.");
+            return rejected(token, username, displayName, "passwordConfirm", "The two passwords do not match.");
         }
         char[] secret = password.toCharArray();
         ChosenAccount chosen;
         try {
             chosen = invitations.choose(username, displayName, secret);
         } catch (DomainException refused) {
-            return rejected(token, username, displayName, refused.getMessage());
+            return rejected(token, username, displayName, fieldOf(refused), refused.getMessage());
         } catch (PasswordHashBusyException busy) {
             return busyResponse();
         } finally {
@@ -161,7 +163,8 @@ public class UiInvitationResource {
         } catch (InvitationUnusableException gone) {
             return unusablePage();
         } catch (DomainException refused) {
-            return rejected(token, account.username(), account.displayName(), refused.getMessage());
+            return rejected(token, account.username(), account.displayName(), fieldOf(refused),
+                    refused.getMessage());
         } catch (PasswordHashBusyException busy) {
             return busyResponse();
         }
@@ -173,15 +176,20 @@ public class UiInvitationResource {
                 .build();
     }
 
-    private TemplateInstance form(String token, String username, String displayName, String error) {
+    private TemplateInstance form(String token, String username, String displayName, UiForm form) {
         return accept.data("token", token)
                 .data("username", username == null ? "" : username)
                 .data("displayName", displayName == null ? "" : displayName)
-                .data("error", error);
+                .data("form", form);
     }
 
-    private Response rejected(String token, String username, String displayName, String error) {
-        return Response.status(422).entity(form(token, username, displayName, error)).build();
+    private Response rejected(String token, String username, String displayName, String field, String message) {
+        UiForm refused = UiForm.of("", Map.of(), field, message);
+        return Response.status(422).entity(form(token, username, displayName, refused)).build();
+    }
+
+    private static String fieldOf(DomainException refused) {
+        return refused instanceof RejectedFieldException rejected ? rejected.field() : null;
     }
 
     private TemplateInstance enrolment(String token, PendingAccount pending, boolean showError) {

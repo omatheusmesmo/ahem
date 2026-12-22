@@ -1,10 +1,11 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.time.format.DateTimeParseException;
+import java.time.DateTimeException;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
@@ -34,8 +35,6 @@ import io.vertx.ext.web.RoutingContext;
 @RolesAllowed(Roles.READER)
 @Path("/ui/calendar")
 public class UiCalendarResource {
-
-    private static final String INVALID_MONTH_MESSAGE = "Month must be a year and month, for example 2027-07.";
 
     private final Template calendar;
     private final CalendarUiService views;
@@ -70,10 +69,16 @@ public class UiCalendarResource {
             @QueryParam("month") String month,
             @QueryParam("network") String network,
             @QueryParam("flash") String flash) {
-        Page page = views.build(currentActor.userId(), series, month, parseNetwork(network));
+        UiInput.parse(() -> parseMonth(month));
+        return calendarPage(series, month, parseNetwork(network), UiNotice.text(flash), UiForm.NONE);
+    }
+
+    private TemplateInstance calendarPage(String series, String month, Network network, String flash, UiForm form) {
+        Page page = views.build(currentActor.userId(), series, month, network);
         TemplateInstance rendered = calendar
                 .data("active", "calendar")
-                .data("flash", blankToNull(flash))
+                .data("flash", flash)
+                .data("form", form)
                 .data("page", page)
                 .data("networks", Network.values());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
@@ -91,16 +96,24 @@ public class UiCalendarResource {
             @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
         String slug = series == null ? "" : series;
-        YearMonth yearMonth;
+        YearMonth yearMonth = UiInput.parse(() -> parseMonth(month));
         try {
-            yearMonth = parseMonth(month);
-        } catch (DateTimeParseException invalid) {
-            return UiWebFlash.redirect(calendarUrl(slug, null), INVALID_MONTH_MESSAGE);
+            publications.schedule(currentActor.userId(), id, null, LocalDateTime.parse(localDateTime), null);
+        } catch (DateTimeException unreadable) {
+            return refusedSlot(slug, yearMonth, id, localDateTime, "Enter a date and a time.");
+        } catch (DomainException refused) {
+            return refusedSlot(slug, yearMonth, id, localDateTime, refused.getMessage());
         }
-        LocalDateTime slot = LocalDateTime.parse(localDateTime);
-        publications.schedule(currentActor.userId(), id, null, slot, null);
         calendarService.validate(currentActor.userId(), slug, null, null);
-        return UiWebFlash.redirect(calendarUrl(slug, yearMonth), "Publication rescheduled.");
+        return UiWebFlash.redirect(calendarUrl(slug, yearMonth), UiNotice.RESCHEDULED);
+    }
+
+    private Response refusedSlot(String slug, YearMonth month, UUID id, String typed, String message) {
+        UiForm form = UiForm.of(id, UiForm.pairs("localDateTime", typed), "localDateTime", message);
+        return Response.status(422)
+                .type(MediaType.TEXT_HTML)
+                .entity(calendarPage(slug, month == null ? null : month.toString(), null, null, form))
+                .build();
     }
 
     private static YearMonth parseMonth(String raw) {
@@ -122,10 +135,6 @@ public class UiCalendarResource {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        return Network.valueOf(raw);
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
+        return UiInput.parse(() -> Network.valueOf(raw));
     }
 }

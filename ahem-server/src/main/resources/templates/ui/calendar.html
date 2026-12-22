@@ -42,7 +42,10 @@
     <input type="hidden" name="id" value="{event.id}">
     <input type="hidden" name="series" value="{page.seriesSlug}">
     <input type="hidden" name="month" value="{page.month}">
-    <label>New time <input type="datetime-local" name="localDateTime" value="{event.scheduledAt}" required></label>
+    {#let f=form.row(event.id)}
+    <label>New time <input type="datetime-local" name="localDateTime" value="{f.value('localDateTime', event.scheduledAt)}" required {f.attributes('localDateTime').raw}></label>
+    {#fieldError form=f name='localDateTime' /}
+    {/let}
     <button type="submit">Move</button>
   </form>
   {/if}

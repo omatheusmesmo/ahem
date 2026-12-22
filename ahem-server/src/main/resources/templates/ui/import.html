@@ -1,16 +1,20 @@
 {#include ui/layout title='Kit import' active=active flash=flash}
 <h1 class="ui-title">Kit import</h1>
 <form method="post" action="/ui/import/preview">
+  {#let chosen=form.value('path', '')}
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <label>Kit folder
-    <select name="path" required>
+    <select name="path" required {form.attributes('path').raw}>
       {#for folder in folders}
-      <option value="{folder}">{folder}</option>
+      <option value="{folder}" {#if folder == chosen}selected{/if}>{folder}</option>
       {/for}
     </select>
+    {#fieldError form=form name='path' /}
   </label>
-  <label>Series start date <input type="date" name="startDate" value="{defaultStartDate}" required></label>
-  <label><input type="checkbox" name="importAi" value="true"> Mark imported publications as AI-generated</label>
+  <label>Series start date <input type="date" name="startDate" value="{form.value('startDate', defaultStartDate)}" required {form.attributes('startDate').raw}>
+    {#fieldError form=form name='startDate' /}</label>
+  <label><input type="checkbox" name="importAi" value="true" {#if form.checked('importAi', false)}checked{/if}> Mark imported publications as AI-generated</label>
   <button type="submit">Preview dry run</button>
+  {/let}
 </form>
 {/include}

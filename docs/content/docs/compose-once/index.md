@@ -149,7 +149,7 @@ publication: cancel it if you no longer want it.
 
 ## How a target is built
 
-- Without a `format`, the media decide. X: a thread. LinkedIn: a video, else a PDF document, else a post.
+- Without a `format`, the media decide (see below for documents built from images). X: a thread. LinkedIn: a video, else a PDF document, else a post.
   Instagram: a Reel, a carousel or a single image. YouTube: a Short when the video fits its limits, else a
   video.
 - Each format takes the media it accepts, in order. Files that do not fit are an error, not dropped.
@@ -160,6 +160,27 @@ publication: cancel it if you no longer want it.
 - `aiGenerated` on the composition and `madeForKids` on a YouTube target are copied to the drafts.
 
 `override` replaces `title`, `text` or `media` for one target, or gives the full list of `items`.
+
+## LinkedIn documents from slides
+
+Choose `"format": "LINKEDIN_DOCUMENT"` on the LinkedIn target and give it images, and you do not have to
+upload a PDF: applying builds one, with one page per image, in the order of the media. Without a `format`,
+images still make a LinkedIn post. If the target has a PDF, that PDF is used and the images are ignored.
+A full list of `items` is taken as written, so it needs a PDF of its own.
+
+The preview only says that a document will be built. After applying, open the draft to get the media asset
+id and check the file with `GET /api/v1/media/{id}/content` before you schedule and approve it. The
+document is an ordinary media asset named `slides.pdf`. Applying again with the same slides uses the same
+asset. When you change the slides, the earlier document stays in your media until you delete it.
+
+- JPEG slides are copied into the PDF as they are. CMYK files and files rotated by their EXIF orientation
+  are refused: export them as upright RGB or greyscale.
+- PNG slides are turned into JPEG at their own size, with the background colour and quality of
+  `AHEM_MEDIA_INSTAGRAM_JPEG_*`. A PNG slide takes at most 8,000,000 pixels.
+- A document takes at most 300 pages and 100 MB (LinkedIn's limits).
+
+The preview reports all of these except two, which only show when applying: a damaged PNG, and a document
+that passes 100 MB once its PNG slides are turned into JPEG.
 
 ## Findings and limits
 

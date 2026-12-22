@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.security.proxy;
 
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -9,7 +10,8 @@ import java.util.Optional;
 public record ProxyIdentity(Optional<String> email, Optional<String> commonName) {
 
     public boolean hasEmail(String expected) {
-        return email.filter(expected::equalsIgnoreCase).isPresent();
+        return email.filter(address -> address.toLowerCase(Locale.ROOT).equals(expected.toLowerCase(Locale.ROOT)))
+                .isPresent();
     }
 
     /**

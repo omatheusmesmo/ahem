@@ -32,7 +32,7 @@ public class ProxyAssertionSettingsProducer {
         }
         if (settings.adminEmail().isEmpty()) {
             LOG.warn("Proxy assertions are verified, but ahem.security.proxy-assertion.admin-email is not set, so"
-                    + " sign-in is not bound to the proxy identity.");
+                    + " the administrator is bound to the proxy identity only if the account has an e-mail address.");
         }
         keys.refresh();
     }

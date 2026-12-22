@@ -133,7 +133,7 @@ location /public/media/ {
 
 ## Verify the Access assertion at the origin
 
-Cloudflare Access checks each visitor at the edge and adds a signed token, the assertion, to the request it forwards. Ahem can check that token itself. A route published without an Access application then stays closed, and only the identity you name can sign in. It is off by default.
+Cloudflare Access checks each visitor at the edge and adds a signed token, the assertion, to the request it forwards. Ahem can check that token itself. A route published without an Access application then stays closed, and each account can sign in only from its own identity. It is off by default.
 
 ```text
 browser -> Cloudflare Access -> Cloudflare Tunnel -> Ahem
@@ -158,7 +158,7 @@ AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL=you@example.com
 | `AHEM_SECURITY_PROXY_ASSERTION_ISSUER` | none, required | The team domain of your Zero Trust organization, `https://<team-name>.cloudflareaccess.com`. It is the `iss` claim of the assertion. |
 | `AHEM_SECURITY_PROXY_ASSERTION_AUDIENCES` | none, required | Zero Trust, **Access controls**, **Applications**, edit the application, **Additional settings**, **Application Audience (AUD) Tag**. One per application, separated by commas. |
 | `AHEM_SECURITY_PROXY_ASSERTION_PATHS` | `/ui/*,/oauth/authorize` | The paths that your Access applications cover. A trailing `/*` covers the prefix and everything below it. |
-| `AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL` | empty | The address you put in the Access allow list for yourself. |
+| `AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL` | empty | The address you put in the Access allow list for yourself, if it differs from `AHEM_ADMIN_EMAIL`. |
 | `AHEM_SECURITY_PROXY_ASSERTION_JWKS_URI` | the issuer followed by `/cdn-cgi/access/certs` | Leave it empty with Cloudflare Access. |
 | `AHEM_SECURITY_PROXY_ASSERTION_CLOCK_SKEW` | `PT30S` | Tolerated clock difference, at most `PT5M`. |
 | `AHEM_SECURITY_PROXY_ASSERTION_FETCH_TIMEOUT` | `PT5S` | Limit of one download of the keys, at most `PT30S`. |
@@ -182,11 +182,11 @@ A request with no assertion, or with one that does not verify (signature, RS256 
 Proxy assertion refused: the request reached the origin without a proxy assertion: check the Access application for this path (path /ui/login, key id '')
 ```
 
-### Binding to your identity
+### Binding sign-in to the identity
 
-With `AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL` set, the assertion at sign-in must carry that address (upper and lower case are the same). Any other identity, and a service token, is refused even with the right password, with the same message as a wrong password (or a wrong code at the second step). The audit log records `LOGIN_PROXY_MISMATCH` with both the account and the proxy identity, and the attempt does not count towards the lockout of the account. The check needs `paths` to cover `/ui/*`, and it runs at sign-in: a web session that already exists is not compared again. Use **Sign out everywhere** after you change the address.
+Each user is bound to the e-mail address of their account: the address they were invited with, or `AHEM_ADMIN_EMAIL` for the bootstrap administrator. `AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL` takes the place of that address for the bootstrap administrator, for when the Access identity differs. So the Access allow list must hold the address of every invited user. At sign-in the assertion must carry the bound address (upper and lower case are the same). Any other identity, and a service token, is refused even with the right password, with the same message as a wrong password (or a wrong code at the second step). The identity of one user never signs in as another, also when that other account has no address. The audit log records `LOGIN_PROXY_MISMATCH` with both the account and the proxy identity, and the attempt does not count towards the lockout of the account. The check needs `paths` to cover `/ui/*`, and it runs at sign-in: a web session that already exists is not compared again. Use **Sign out everywhere** after you change the address.
 
-Sign-in events name the proxy identity next to the client address, for example `password proxy=you@example.com`. Without the address, sign-in is not bound and the server logs a warning at startup.
+Sign-in events name the proxy identity next to the client address, for example `password proxy=you@example.com`. An administrator with neither address is not bound, and without `AHEM_SECURITY_PROXY_ASSERTION_ADMIN_EMAIL` the server logs a warning at startup.
 
 ### Signing keys
 

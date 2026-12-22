@@ -17,5 +17,11 @@ public interface PublicationClaimRepository {
 
     void releaseLease(UUID publicationId);
 
+    /**
+     * Releases the lease only while {@code workerId} still holds it, so that a lease another worker
+     * claimed in the meantime stays in place.
+     */
+    void releaseLease(UUID publicationId, String workerId);
+
     long countPublishedSince(UUID accountId, Instant since);
 }

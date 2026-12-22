@@ -11,13 +11,6 @@
 #
 # The Maven repository is kept in a BuildKit cache mount between builds.
 ###
-FROM quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25 AS awt-runtime-libs
-# This stage only supplies libraries to copy. The image that ships ends with USER 1001.
-# hadolint ignore=DL3002
-USER root
-RUN microdnf install -y freetype fontconfig \
-    && microdnf clean all
-
 FROM quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25 AS build
 ENV CI=true
 WORKDIR /project
@@ -36,49 +29,35 @@ RUN --mount=type=cache,target=/home/quarkus/.m2,uid=1001,gid=1001 \
     ./mvnw -B -ntp package -Dnative -DskipTests -pl ahem-server -am \
     -Dquarkus.native.container-build=false
 
-FROM quay.io/quarkus/ubi10-quarkus-micro-image:2.0
+FROM quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25 AS rootfs
+# This stage only assembles files to copy. The image that ships ends with USER 1001.
+# hadolint ignore=DL3002
+USER root
+RUN microdnf install -y freetype fontconfig \
+    && microdnf clean all
+COPY --from=build /project/ahem-server/target/*-runner /app/application
+COPY --from=build /project/ahem-server/target/*.so /app/
+COPY ahem-server/src/main/docker/healthcheck.c ahem-server/src/main/docker/assemble-rootfs.sh /src/
+RUN gcc -O2 -s -Wall -Wextra -Werror -DHOST_ENV='"QUARKUS_MANAGEMENT_HOST"' \
+        -DPORT_ENV='"QUARKUS_MANAGEMENT_PORT"' -DDEFAULT_PORT='"9000"' -o /app/healthcheck /src/healthcheck.c \
+    && bash /src/assemble-rootfs.sh /rootfs /app --awt
+
+FROM scratch
+COPY --from=rootfs /rootfs/ /
+COPY --from=rootfs --chown=1001:0 --chmod=0775 /rootfs/tmp /data
 WORKDIR /work/
-COPY --from=awt-runtime-libs \
-    /lib64/libz.so.1 \
-    /lib64/libstdc++.so.6 \
-    /lib64/libfreetype.so.6 \
-    /lib64/libgcc_s.so.1 \
-    /lib64/libbz2.so.1 \
-    /lib64/libpng16.so.16 \
-    /lib64/libm.so.6 \
-    /lib64/libexpat.so.1 \
-    /lib64/libuuid.so.1 \
-    /lib64/libxml2.so.2 \
-    /lib64/libharfbuzz.so.0 \
-    /lib64/libbrotlidec.so.1 \
-    /lib64/libbrotlicommon.so.1 \
-    /lib64/liblzma.so.5 \
-    /lib64/libglib-2.0.so.0 \
-    /lib64/libgraphite2.so.3 \
-    /lib64/
-COPY --from=awt-runtime-libs /usr/lib64/libfontconfig.so.1 /usr/lib64/
-COPY --from=awt-runtime-libs /usr/share/fonts /usr/share/fonts
-COPY --from=awt-runtime-libs /usr/share/fontconfig /usr/share/fontconfig
-COPY --from=awt-runtime-libs /usr/lib/fontconfig /usr/lib/fontconfig
-COPY --from=awt-runtime-libs /etc/fonts /etc/fonts
-RUN chown 1001 /work \
-    && chmod "g+rwX" /work \
-    && chown 1001:root /work \
-    && mkdir /data \
-    && chown 1001:root /data \
-    && chmod "g+rwX" /data
 # Program files belong to root and are read-only: the process, which runs as 1001, cannot rewrite what it executes.
 COPY --from=build --chown=root:root --chmod=0555 /project/ahem-server/target/*-runner /work/application
 COPY --from=build --chown=root:root --chmod=0444 /project/ahem-server/target/*.so /work/
 COPY --from=build --chown=root:root --chmod=0444 /project/ahem-server/target/THIRD-PARTY.txt /work/THIRD-PARTY.txt
 COPY --chown=root:root --chmod=0444 LICENSE /work/LICENSE
-COPY --chown=root:root --chmod=0555 ahem-server/src/main/docker/healthcheck.sh /work/healthcheck.sh
+COPY --from=rootfs --chown=root:root --chmod=0555 /app/healthcheck /work/healthcheck
 
 EXPOSE 8080
 VOLUME /data
 USER 1001
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=1s --retries=3 CMD ["/work/healthcheck.sh"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=1s --retries=3 CMD ["/work/healthcheck"]
 
 ENTRYPOINT ["./application", "-Dquarkus.http.host=0.0.0.0"]
 CMD ["-Xmx256m"]

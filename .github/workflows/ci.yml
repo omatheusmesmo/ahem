@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,8 +34,32 @@ jobs:
           key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
           restore-keys: |
             m2-${{ runner.os }}-${{ runner.arch }}-
-      - name: Verify
-        run: ./mvnw -B verify
+      - name: Compile, check formatting and run the unit and Quarkus tests
+        run: ./mvnw -B verify -DskipITs=true
+
+  integration-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - id: m2
+        name: Restore the Maven repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            m2-${{ runner.os }}-${{ runner.arch }}-
+      - name: Package and run the integration tests against the packaged applications
+        run: ./mvnw -B verify -Dahem.skipUnitTests=true
       - name: Save the Maven repository
         if: success() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.m2.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -44,6 +68,21 @@ jobs:
             ~/.m2/repository
             ~/.m2/wrapper
           key: ${{ steps.m2.outputs.cache-primary-key }}
+
+  verify:
+    needs: [unit-tests, integration-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require both test jobs to succeed
+        env:
+          UNIT_TESTS: ${{ needs.unit-tests.result }}
+          INTEGRATION_TESTS: ${{ needs.integration-tests.result }}
+        run: |
+          echo "unit-tests: $UNIT_TESTS, integration-tests: $INTEGRATION_TESTS"
+          [ "$UNIT_TESTS" = success ] && [ "$INTEGRATION_TESTS" = success ]
 
   changes:
     runs-on: ubuntu-latest
@@ -139,7 +178,7 @@ jobs:
           restore-keys: |
             m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Build the native executables and run the integration tests against them
-        # The verify job already runs the JVM unit tests, so this job skips them (Surefire only, Failsafe still runs).
+        # The unit-tests job already runs the JVM unit tests, so this job skips them (Surefire only, Failsafe still runs).
         run: ./mvnw -B verify -Dnative -Dquarkus.native.enable-reports=true -Dahem.skipUnitTests=true
       - name: Test image transcoding in the native container
         run: ./mvnw -B -pl ahem-server -am verify -Dnative -Dquarkus.native.reuse-existing=true -Dquarkus.container-image.build=true -Dahem.skipUnitTests=true -Dit.test=InstagramImageTranscodingIT

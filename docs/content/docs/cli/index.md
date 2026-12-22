@@ -92,6 +92,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem keys revoke` | Revoke a key |
 | `ahem audit` | Security audit events |
 | `ahem lockdown` | Pause publishing and revoke sessions and grants (`--revoke-keys`, `--status`) |
+| `ahem sessions` | List active web sessions and sign one out (administrators) |
 | `ahem admin hash-password` | Hash an admin password, without a server (`--stdin`, `--min-length`, `--username`) |
 | `ahem skill install` | Install the agent skill (`--target`, `--scope`, `--dir`, `--force`) |
 | `ahem skill show` | Print the skill (`--file`) |

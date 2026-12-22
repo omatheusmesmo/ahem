@@ -8,18 +8,22 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
+import dev.omatheusmesmo.ahem.application.security.WebSessionService;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Role;
+import dev.omatheusmesmo.ahem.domain.WebSession;
 import io.quarkus.security.identity.AuthenticationRequestContext;
 import io.quarkus.security.identity.IdentityProvider;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.quarkus.security.runtime.QuarkusPrincipal;
 import io.quarkus.security.runtime.QuarkusSecurityIdentity;
+import io.quarkus.vertx.http.runtime.security.HttpSecurityUtils;
 import io.smallrye.mutiny.Uni;
 
 /**
- * Validates the encrypted {@code ahem-session} cookie against idle/absolute timeouts and the
- * persisted {@code app_user.session_version}.
+ * Validates the encrypted {@code ahem-session} cookie against idle/absolute timeouts, the persisted
+ * {@code app_user.session_version} and the server side session, which holds the revocation and the second factor
+ * verification.
  */
 @ApplicationScoped
 public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAuthenticationRequest> {
@@ -30,12 +34,15 @@ public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAu
     private final AppUserService users;
     private final WebSecurityConfig config;
     private final Clock clock;
+    private final WebSessionService sessions;
 
     public WebSessionIdentityProvider(
             WebSessionCodec codec,
             AppUserService users,
             WebSecurityConfig config,
-            Clock clock) {
+            Clock clock,
+            WebSessionService sessions) {
+        this.sessions = sessions;
         this.codec = codec;
         this.users = users;
         this.config = config;
@@ -60,6 +67,8 @@ public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAu
         if (isExpired(info, now)) {
             return Uni.createFrom().nullItem();
         }
+        String clientAddress = ClientAddressResolver
+                .resolve(HttpSecurityUtils.getRoutingContextAttribute(request).request());
         return context.runBlocking(() -> {
             Optional<AppUser> userOpt = users.findById(info.userId());
             if (userOpt.isEmpty()) {
@@ -69,6 +78,10 @@ public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAu
             if (!user.isActive() || user.sessionVersion() != info.sessionVersion()) {
                 return null;
             }
+            Optional<WebSession> session = sessions.resume(info.sessionId(), user, clientAddress);
+            if (session.isEmpty()) {
+                return null;
+            }
             WebSessionInfo hydrated = new WebSessionInfo(
                     info.sessionId(),
                     user.id(),
@@ -76,7 +89,7 @@ public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAu
                     user.sessionVersion(),
                     info.createdAt(),
                     info.lastActiveAt(),
-                    info.lastTotpVerifiedAt(),
+                    session.get().stepUpAt(),
                     user.totpEnabled());
             QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()
                     .setPrincipal(new QuarkusPrincipal(user.username()))

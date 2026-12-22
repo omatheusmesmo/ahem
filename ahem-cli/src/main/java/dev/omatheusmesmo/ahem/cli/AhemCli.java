@@ -23,6 +23,7 @@ import dev.omatheusmesmo.ahem.cli.command.McpCommand;
 import dev.omatheusmesmo.ahem.cli.command.MediaCommand;
 import dev.omatheusmesmo.ahem.cli.command.PubCommand;
 import dev.omatheusmesmo.ahem.cli.command.SeriesCommand;
+import dev.omatheusmesmo.ahem.cli.command.SessionsCommand;
 import dev.omatheusmesmo.ahem.cli.command.SkillCommand;
 import dev.omatheusmesmo.ahem.cli.command.TasksCommand;
 import dev.omatheusmesmo.ahem.cli.command.VersionCommand;
@@ -53,7 +54,7 @@ public class AhemCli implements QuarkusApplication {
         AeshConsoleRunner.builder().commands(VersionCommand.class, InfoCommand.class, AuthCommand.class,
                 AccountsCommand.class, MediaCommand.class, SeriesCommand.class, PubCommand.class,
                 CalendarCommand.class, TasksCommand.class, AgendaCommand.class, KitCommand.class, KeysCommand.class,
-                SkillCommand.class, McpCommand.class, CompletionCommand.class).settings(
+                SessionsCommand.class, SkillCommand.class, McpCommand.class, CompletionCommand.class).settings(
                         SettingsBuilder.builder().historyFile(store.historyFile().toFile()).build())
                 .prompt("ahem> ").addExitCommand().start();
         return 0;

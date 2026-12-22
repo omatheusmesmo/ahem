@@ -83,7 +83,7 @@ public class CalendarService {
                 ZonedDateTime zoned = ZonedDateTime.of(slotDay, slotTime(draft.format(), policy), zone);
                 Publication scheduled = draft.scheduledFor(zoned.toInstant(), now)
                         .transitionTo(PublicationStatus.SCHEDULED, now);
-                publications.save(scheduled);
+                publications.save(scheduled.customizedByOwner());
                 updated++;
             }
         }

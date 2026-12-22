@@ -513,12 +513,12 @@ class YouTubePublisherTest {
         return pubId;
     }
 
-    @SuppressWarnings("unchecked")
     private List<String> manualTaskKinds(UUID pubId) {
-        return entityManager.createNativeQuery(
+        List<?> kinds = entityManager.createNativeQuery(
                 "select kind from manual_task where publication_id = :id")
                 .setParameter("id", pubId)
                 .getResultList();
+        return kinds.stream().map(String.class::cast).toList();
     }
 
     private UUID seedAccount() {

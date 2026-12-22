@@ -1,6 +1,7 @@
 # Requests sent without credentials to the packaged application, with the status each one must get.
 # Columns, separated by tabs: status, method, path. The expectations follow the path policy
 # (quarkus.http.auth.permission.* in application.properties). Change this list together with it.
+# ${name.version} in a path is replaced by that property of ahem-server/pom.xml.
 
 # permit /oauth/callback/*: reaches the resource, which refuses a callback without a state.
 400	GET	/oauth/callback/x
@@ -32,9 +33,15 @@
 200	GET	/ui/assets/ahem.css
 200	GET	/ui/assets/favicon.svg
 200	GET	/ui/assets/ahem-mark.svg
+200	GET	/ui/assets/fonts.css
 404	GET	/ui/assets/no-such-file.css
-# permit /_static/*: bundled font stylesheets.
-200	GET	/_static/@fontsource-variable/fraunces/wght.css
+# permit /_static/*: the font stylesheets and font files that fonts.css leads the sign-in page to.
+200	GET	/_static/at/fontsource-variable/fraunces/${fraunces.version}/wght.css
+200	GET	/_static/at/fontsource-variable/fraunces/${fraunces.version}/files/fraunces-latin-wght-normal.woff2
+200	GET	/_static/at/fontsource-variable/atkinson-hyperlegible-next/${atkinson-hyperlegible-next.version}/wght.css
+200	GET	/_static/at/fontsource-variable/atkinson-hyperlegible-next/${atkinson-hyperlegible-next.version}/files/atkinson-hyperlegible-next-latin-wght-normal.woff2
+200	GET	/_static/at/fontsource-variable/jetbrains-mono/${jetbrains-mono.version}/wght.css
+200	GET	/_static/at/fontsource-variable/jetbrains-mono/${jetbrains-mono.version}/files/jetbrains-mono-latin-wght-normal.woff2
 404	GET	/_static/no-such-package/file.css
 
 # api policy (API key only): every REST surface asks for a key, including the test clock that this

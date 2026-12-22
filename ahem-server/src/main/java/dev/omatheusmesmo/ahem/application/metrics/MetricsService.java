@@ -279,6 +279,7 @@ public class MetricsService {
             case LINKEDIN_VIDEO -> "video";
             case X_THREAD -> "thread";
             case INSTAGRAM_REEL -> "reel";
+            case INSTAGRAM_IMAGE -> "image";
             case YOUTUBE_SHORT -> "short";
             case YOUTUBE_VIDEO -> "long";
         };

@@ -82,6 +82,23 @@ public interface InstagramGraphApiClient {
             @FormParam("is_ai_generated") boolean aiGenerated,
             @FormParam("access_token") String accessToken);
 
+    /**
+     * A single image post container. A {@code null} {@code altText} or {@code aiGenerated} leaves the
+     * field out of the form.
+     */
+    @POST
+    @Path("/{version}/{igUserId}/media")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    MediaContainerResponse createImagePost(
+            @PathParam("version") String version,
+            @PathParam("igUserId") String igUserId,
+            @FormParam("image_url") String imageUrl,
+            @FormParam("caption") String caption,
+            @FormParam("alt_text") String altText,
+            @FormParam("is_ai_generated") Boolean aiGenerated,
+            @FormParam("access_token") String accessToken);
+
     @POST
     @Path("/{version}/{igUserId}/media")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)

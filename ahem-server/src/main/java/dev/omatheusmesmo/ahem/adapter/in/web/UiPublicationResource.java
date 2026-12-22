@@ -225,7 +225,11 @@ public class UiPublicationResource {
             } else if (title.isBlank()) {
                 title = null;
             }
-            items.add(new PublicationItem(item.id(), item.position(), title, text, item.media()));
+            String altText = routingContext.request().getFormAttribute("altText-" + item.position());
+            if (altText == null) {
+                altText = item.altText();
+            }
+            items.add(new PublicationItem(item.id(), item.position(), title, text, item.media(), altText));
         }
         return items;
     }

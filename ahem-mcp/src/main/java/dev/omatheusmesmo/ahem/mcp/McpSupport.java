@@ -259,7 +259,8 @@ public class McpSupport {
                         (item.media() == null ? List.<PublicationMediaResponse> of() : item.media()).stream()
                                 .sorted(Comparator.comparingInt(PublicationMediaResponse::position))
                                 .map(m -> new PublicationMediaDetail(m.mediaAssetId(), m.position(), m.role()))
-                                .toList()))
+                                .toList(),
+                        item.altText()))
                 .toList();
         List<PublicationStepDetail> steps = (pub.steps() == null ? List.<PublicationStepResponse> of() : pub.steps())
                 .stream()

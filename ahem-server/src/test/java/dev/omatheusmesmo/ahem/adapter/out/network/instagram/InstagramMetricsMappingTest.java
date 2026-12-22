@@ -21,6 +21,23 @@ class InstagramMetricsMappingTest {
     private final JqMapper mapper = JqMapper.create();
 
     @Test
+    void imagePostReportsNoVideoViewsOrWatchTime() {
+        String json = """
+                {"data": [
+                  {"name": "views", "values": [{"value": 10}]},
+                  {"name": "ig_reels_avg_watch_time", "values": [{"value": 900}]}
+                ]}
+                """;
+
+        MetricValues values = InstagramMetrics.mapResponse(PublicationFormat.INSTAGRAM_IMAGE,
+                mapper.fromJson(json, InsightsResponse.class), null).values();
+
+        assertEquals(10L, values.impressions());
+        assertNull(values.videoViews());
+        assertNull(values.avgWatchSeconds());
+    }
+
+    @Test
     void deserializesBothShapesAndMapsCarouselInsights() {
         String json = """
                 {

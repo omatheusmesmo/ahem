@@ -15,6 +15,11 @@
     <label>Text ({item.position})
       <textarea name="text-{item.position}" rows="8" class="ui-textarea">{item.text}</textarea>
     </label>
+    {#if page.altTextSupported}
+    <label>Alt text ({item.position})
+      <textarea name="altText-{item.position}" rows="3" maxlength="1000" class="ui-textarea">{item.altText ?: ''}</textarea>
+    </label>
+    {/if}
   </div>
   {/for}
   {#if page.editableAi}

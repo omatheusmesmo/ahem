@@ -338,6 +338,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
             itemEntity.position = item.position();
             itemEntity.title = item.title();
             itemEntity.text = item.text();
+            itemEntity.altText = item.altText();
             itemEntity.media.clear();
             for (PublicationItemMedia media : item.media()) {
                 PublicationItemMediaEmbeddable embeddable = new PublicationItemMediaEmbeddable();
@@ -357,7 +358,8 @@ class PublicationRepositoryAdapter implements PublicationRepository {
                             .sorted(Comparator.comparingInt(m -> m.position))
                             .map(m -> new PublicationItemMedia(m.mediaAssetId, m.position, m.role))
                             .toList();
-                    return new PublicationItem(item.id, item.position, item.title, item.text, media);
+                    return new PublicationItem(item.id, item.position, item.title, item.text, media,
+                            item.altText);
                 }).toList();
         return new Publication(entity.id, entity.postId, entity.accountId, entity.network, entity.format,
                 entity.status, entity.scheduledAt, entity.approvedAt, entity.publishedAt, entity.externalId,

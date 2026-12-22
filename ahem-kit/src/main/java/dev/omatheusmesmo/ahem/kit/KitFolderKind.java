@@ -8,6 +8,7 @@ enum KitFolderKind {
     LINKEDIN_VIDEO("linkedin-video", KitPublicationFormat.LINKEDIN_VIDEO),
     INSTAGRAM_CAROUSEL("instagram-carousel", KitPublicationFormat.INSTAGRAM_CAROUSEL),
     INSTAGRAM_REEL("instagram-reel", KitPublicationFormat.INSTAGRAM_REEL),
+    INSTAGRAM_IMAGE("instagram-image", KitPublicationFormat.INSTAGRAM_IMAGE),
     X_THREAD("x-thread", KitPublicationFormat.X_THREAD),
     X_POST("x-post", KitPublicationFormat.X_THREAD),
     YOUTUBE_SHORT("youtube-short", KitPublicationFormat.YOUTUBE_SHORT),

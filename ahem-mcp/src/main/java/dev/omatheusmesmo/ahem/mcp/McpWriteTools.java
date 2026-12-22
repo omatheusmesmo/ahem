@@ -89,7 +89,7 @@ public class McpWriteTools {
         });
     }
 
-    @Tool(name = "create_publication", description = "Create a new DRAFT or SCHEDULED publication for an account. Supported formats: X_THREAD, LINKEDIN_DOCUMENT, LINKEDIN_VIDEO, INSTAGRAM_CAROUSEL, INSTAGRAM_REEL, YOUTUBE_SHORT, YOUTUBE_VIDEO. Publishing requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
+    @Tool(name = "create_publication", description = "Create a new DRAFT or SCHEDULED publication for an account. Supported formats: X_THREAD, LINKEDIN_DOCUMENT, LINKEDIN_VIDEO, INSTAGRAM_CAROUSEL, INSTAGRAM_REEL, INSTAGRAM_IMAGE (one image; optional item altText, up to 1000 characters), YOUTUBE_SHORT, YOUTUBE_VIDEO. Publishing requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
     public ToolResponse createPublication(
             @ToolArg(description = "Target connected account UUID.") String accountId,
             @ToolArg(description = "Publication format enum name.") String format,
@@ -209,7 +209,7 @@ public class McpWriteTools {
                 media.add(new PublicationMediaRequest(UUID.fromString(ref.mediaAssetId().trim()), ref.position(),
                         ref.role().trim()));
             }
-            out.add(new PublicationItemRequest(item.position(), item.title(), item.text(), media));
+            out.add(new PublicationItemRequest(item.position(), item.title(), item.text(), media, item.altText()));
         }
         return out;
     }

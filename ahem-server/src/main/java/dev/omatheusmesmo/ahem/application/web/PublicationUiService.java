@@ -88,6 +88,7 @@ public class PublicationUiService {
         boolean editableAi = publication.status() == PublicationStatus.DRAFT
                 || publication.status() == PublicationStatus.SCHEDULED;
         boolean youTube = publication.network() == Network.YOUTUBE;
+        boolean altTextSupported = publication.format() == PublicationFormat.INSTAGRAM_IMAGE;
         boolean canEdit = actions.contains("edit");
         boolean canSchedule = actions.contains("schedule");
         return new DetailPage(
@@ -110,7 +111,8 @@ public class PublicationUiService {
                 actions,
                 youTube,
                 canEdit,
-                canSchedule);
+                canSchedule,
+                altTextSupported);
     }
 
     @Transactional
@@ -143,7 +145,7 @@ public class PublicationUiService {
         Integer xLength = format == PublicationFormat.X_THREAD ? XTextLength.length(item.text()) : null;
         Integer xMax = format == PublicationFormat.X_THREAD ? XTextLength.MAX_LENGTH : null;
         List<MediaRow> media = item.media().stream().map(this::toMedia).toList();
-        return new ItemRow(item.position(), item.title(), item.text(), xLength, xMax, media);
+        return new ItemRow(item.position(), item.title(), item.text(), item.altText(), xLength, xMax, media);
     }
 
     private MediaRow toMedia(PublicationItemMedia attachment) {
@@ -260,13 +262,15 @@ public class PublicationUiService {
             List<String> actions,
             boolean youTube,
             boolean canEdit,
-            boolean canSchedule) {
+            boolean canSchedule,
+            boolean altTextSupported) {
     }
 
     public record ItemRow(
             int position,
             String title,
             String text,
+            String altText,
             Integer xLength,
             Integer xMax,
             List<MediaRow> media) {

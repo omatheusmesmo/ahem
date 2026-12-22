@@ -10,6 +10,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.net.URI;
@@ -239,6 +240,105 @@ class InstagramCarouselPublisherIT {
                 .withQueryParam("fields", equalTo("status_code,status")));
         wiremock.verify(1, postRequestedFor(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media_publish"))
                 .withRequestBody(containing("creation_id=reel-container")));
+    }
+
+    @Test
+    void publishesSingleImageWithAltTextInPackagedApplication() throws Exception {
+        String instagramUserId = "ig-image-" + UUID.randomUUID();
+        stubOAuth(instagramUserId);
+        String authorizationUrl = ApiKeys.asAdmin()
+                .when().post("/api/v1/accounts/connect/instagram")
+                .then().statusCode(200)
+                .extract().path("authorizationUrl");
+        Map<String, String> authorizationQuery = parseQuery(URI.create(authorizationUrl));
+
+        given()
+                .queryParam("code", "image-auth-code")
+                .queryParam("state", authorizationQuery.get("state"))
+                .redirects().follow(false)
+                .when().get("/oauth/callback/instagram")
+                .then().statusCode(303);
+
+        String accountIdRaw = ApiKeys.withKey(ApiKeys.secretWith("reader"))
+                .queryParam("size", 100)
+                .when().get("/api/v1/accounts")
+                .then().statusCode(200)
+                .extract().path("find { it.externalId == '" + instagramUserId + "' }.id");
+        accountId = UUID.fromString(accountIdRaw);
+
+        UUID image = uploadImage("single.png", MediaFixtures.transparentPng(1082, 1080));
+        stubGraphImagePublishing(instagramUserId);
+        List<Map<String, Object>> media = List.of(Map.of("mediaAssetId", image, "position", 0, "role", "PRIMARY"));
+
+        ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "accountId", accountId,
+                        "format", "INSTAGRAM_IMAGE",
+                        "items", List.of(Map.of(
+                                "position", 0,
+                                "text", "Too long alt text",
+                                "altText", "a".repeat(1001),
+                                "media", media))))
+                .when().post("/api/v1/publications")
+                .then().statusCode(400);
+
+        publicationId = UUID.fromString(ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "accountId", accountId,
+                        "format", "INSTAGRAM_IMAGE",
+                        "items", List.of(Map.of(
+                                "position", 0,
+                                "text", "Native image integration",
+                                "altText", "A transparent square",
+                                "media", media))))
+                .when().post("/api/v1/publications")
+                .then().statusCode(201)
+                .extract().path("id"));
+
+        ApiKeys.withKey(ApiKeys.secretWith("editor"))
+                .contentType(ContentType.JSON)
+                .body(Map.of("scheduledAt", Instant.now().plus(Duration.ofHours(1)).toString()))
+                .when().post("/api/v1/publications/" + publicationId + "/schedule")
+                .then().statusCode(200);
+        ApiKeys.withKey(ApiKeys.secretWith("approver"))
+                .when().post("/api/v1/publications/" + publicationId + "/approve")
+                .then().statusCode(200);
+        makePublicationDue(publicationId);
+
+        awaitPublicationStatus(publicationId);
+        ApiKeys.withKey(ApiKeys.secretWith("reader"))
+                .when().get("/api/v1/publications/" + publicationId)
+                .then().statusCode(200)
+                .body("status", is("PUBLISHED"))
+                .body("permalink", is("https://www.instagram.com/p/image-media/"))
+                .body("items[0].altText", is("A transparent square"));
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
+                .withRequestBody(containing("image_url="))
+                .withRequestBody(containing("alt_text=" + encoded("A transparent square"))));
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media_publish"))
+                .withRequestBody(containing("creation_id=image-container")));
+    }
+
+    private void stubGraphImagePublishing(String instagramUserId) {
+        wiremock.register(get(urlPathEqualTo(VERSION + "/" + instagramUserId + "/content_publishing_limit"))
+                .willReturn(json("{\"data\":[{\"quota_usage\":0,\"config\":{\"quota_total\":100,"
+                        + "\"quota_duration\":86400}}]}")));
+        wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
+                .withRequestBody(containing("single.jpg"))
+                .willReturn(json("{\"id\":\"image-container\"}")));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/image-container"))
+                .withQueryParam("fields", equalTo("status_code,status"))
+                .willReturn(json("{\"status_code\":\"FINISHED\"}")));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
+                .willReturn(json("{\"data\":[]}")));
+        wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media_publish"))
+                .withRequestBody(containing("creation_id=image-container"))
+                .willReturn(json("{\"id\":\"image-media\"}")));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/image-media"))
+                .withQueryParam("fields", equalTo("permalink"))
+                .willReturn(json("{\"permalink\":\"https://www.instagram.com/p/image-media/\"}")));
     }
 
     private void stubOAuth(String instagramUserId) {

@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -28,6 +29,9 @@ public class PublicationValidator {
 
     private static final int LINKEDIN_MAX_TEXT = 3000;
     private static final int INSTAGRAM_MAX_TEXT = 2200;
+    private static final int INSTAGRAM_MAX_MENTIONS = 20;
+    private static final int INSTAGRAM_MAX_ALT_TEXT = 1000;
+    private static final Pattern INSTAGRAM_MENTION = Pattern.compile("(?<![\\p{L}\\p{N}_.])@[\\p{L}\\p{N}_]");
     private static final int YOUTUBE_MAX_TITLE = 100;
     private static final int YOUTUBE_MAX_DESCRIPTION = 5000;
     private static final long YOUTUBE_MAX_THUMBNAIL_BYTES = 50L * 1024 * 1024;
@@ -77,6 +81,7 @@ public class PublicationValidator {
             totalMedia += item.media().size();
         }
         constraints.validateItemCount(totalMedia);
+        requireAltTextSupport(format, items);
 
         List<MediaAsset> primaryAssets = new ArrayListAssets().resolveAndValidate(items, constraints, format);
         switch (format) {
@@ -85,6 +90,7 @@ public class PublicationValidator {
             case LINKEDIN_VIDEO -> validateVideoFormat("LINKEDIN_VIDEO", items, LINKEDIN_MAX_TEXT, false, primaryAssets);
             case INSTAGRAM_CAROUSEL -> validateInstagramCarousel(items, primaryAssets, constraints);
             case INSTAGRAM_REEL -> validateInstagramReel(items, primaryAssets, constraints);
+            case INSTAGRAM_IMAGE -> validateInstagramImage(items, primaryAssets, constraints);
             case YOUTUBE_SHORT -> validateVideoFormat("YOUTUBE_SHORT", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
             case YOUTUBE_VIDEO -> validateVideoFormat("YOUTUBE_VIDEO", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
         }
@@ -131,6 +137,33 @@ public class PublicationValidator {
             if (!"image/png".equals(asset.contentType()) && !"image/jpeg".equals(asset.contentType())) {
                 throw new DomainException("INSTAGRAM_CAROUSEL accepts only PNG or JPEG images");
             }
+        }
+    }
+
+    private void validateInstagramImage(List<PublicationItem> items, List<MediaAsset> primaryAssets,
+            MediaConstraints constraints) {
+        PublicationItem item = requireSingleItem("INSTAGRAM_IMAGE", items);
+        constraints.validateCaption(item.text());
+        if (INSTAGRAM_MENTION.matcher(item.text()).results().count() > INSTAGRAM_MAX_MENTIONS) {
+            throw new DomainException("Caption exceeds " + INSTAGRAM_MAX_MENTIONS + " @ mentions");
+        }
+        if (item.altText() != null
+                && item.altText().codePointCount(0, item.altText().length()) > INSTAGRAM_MAX_ALT_TEXT) {
+            throw new DomainException("Alt text exceeds " + INSTAGRAM_MAX_ALT_TEXT + " characters");
+        }
+        if (primaryAssets.size() != 1 || item.media().size() != 1) {
+            throw new DomainException("INSTAGRAM_IMAGE requires exactly one PNG or JPEG image attachment");
+        }
+        MediaAsset image = primaryAssets.getFirst();
+        InstagramImagePolicy.validateDimensions(image.width(), image.height());
+        if ("image/jpeg".equals(image.contentType())) {
+            InstagramImagePolicy.validateJpeg(image.width(), image.height(), image.sizeBytes());
+        }
+    }
+
+    private static void requireAltTextSupport(PublicationFormat format, List<PublicationItem> items) {
+        if (format != PublicationFormat.INSTAGRAM_IMAGE && items.stream().anyMatch(item -> item.altText() != null)) {
+            throw new DomainException("Alt text is only supported for INSTAGRAM_IMAGE; remove it from " + format);
         }
     }
 

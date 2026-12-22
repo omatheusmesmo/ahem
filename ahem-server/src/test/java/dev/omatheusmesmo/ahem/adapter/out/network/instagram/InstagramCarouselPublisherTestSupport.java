@@ -7,16 +7,12 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static io.restassured.RestAssured.given;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -35,7 +31,6 @@ import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.client.WireMock;
@@ -64,7 +59,6 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
-import io.restassured.response.Response;
 
 abstract class InstagramCarouselPublisherTestSupport {
 
@@ -140,43 +134,6 @@ abstract class InstagramCarouselPublisherTestSupport {
         accountId = null;
     }
 
-    @Test
-    void twoSlideCarouselKeepsSignedJpegAvailableWhilePublishing() {
-        List<UUID> assets = uploadImages(2);
-        String caption = "Two slide AI carousel " + UUID.randomUUID();
-        UUID publicationId = createPublication(caption, true, assets);
-        List<String> childIds = List.of("child-1", "child-2");
-        stubSuccessfulCarousel(publicationId, assets, childIds, true, "carousel-1", "media-1",
-                "https://www.instagram.com/p/media-1/");
-        stubChildStatusSequence(childIds.getFirst(), List.of("IN_PROGRESS", "FINISHED"));
-
-        assertEquals(1, dispatcher.dispatchDue("instagram-test"));
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(publicationId).orElseThrow().status());
-
-        String imageUrl = formValue(childRequests().getFirst(), "image_url");
-        assertTrue(imageUrl.startsWith("http://localhost:8080/public/media/"));
-        Response mediaResponse = given().when().get(URI.create(imageUrl).getPath());
-        mediaResponse.then().statusCode(200).contentType("image/jpeg");
-        byte[] jpeg = mediaResponse.asByteArray();
-        assertEquals(0xFF, jpeg[0] & 0xFF);
-        assertEquals(0xD8, jpeg[1] & 0xFF);
-
-        clock.advance(Duration.ofSeconds(2));
-        assertEquals(1, dispatcher.dispatchDue("instagram-test"));
-
-        Publication published = publications.findById(publicationId).orElseThrow();
-        assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
-        assertEquals("media-1", published.externalId());
-        assertEquals("https://www.instagram.com/p/media-1/", published.permalink());
-        assertEquals(2, childRequests().size());
-        childRequests().forEach(request -> assertTrue(request.getBodyAsString().contains("is_ai_generated=true")));
-        wiremock.verify(postRequestedFor(urlPathEqualTo(MEDIA_PATH))
-                .withRequestBody(containing("media_type=CAROUSEL"))
-                .withRequestBody(containing("is_ai_generated=true")));
-        wiremock.verify(1, postRequestedFor(urlPathEqualTo(PUBLISH_PATH))
-                .withRequestBody(containing("creation_id=carousel-1")));
-    }
-
     UUID seedAccount() {
         UUID id = UUID.randomUUID();
         accounts.save(new SocialAccount(id, Network.INSTAGRAM, IG_USER_ID, "@publisher", "Publisher",
@@ -234,6 +191,19 @@ abstract class InstagramCarouselPublisherTestSupport {
         UUID id = UUID.randomUUID();
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, null, caption, attachments);
         Publication publication = Publication.draft(id, null, accountId, PublicationFormat.INSTAGRAM_CAROUSEL,
+                aiGenerated, List.of(item), T0)
+                .scheduledFor(T0, T0)
+                .transitionTo(PublicationStatus.SCHEDULED, T0)
+                .transitionTo(PublicationStatus.APPROVED, T0);
+        publications.save(publication);
+        return id;
+    }
+
+    UUID createImagePublication(String caption, boolean aiGenerated, UUID assetId, String altText) {
+        UUID id = UUID.randomUUID();
+        PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, null, caption,
+                List.of(new PublicationItemMedia(assetId, 0, MediaRole.PRIMARY)), altText);
+        Publication publication = Publication.draft(id, null, accountId, PublicationFormat.INSTAGRAM_IMAGE,
                 aiGenerated, List.of(item), T0)
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)

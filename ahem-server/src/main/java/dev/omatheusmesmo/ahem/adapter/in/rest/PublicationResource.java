@@ -249,7 +249,8 @@ public class PublicationResource {
                         item.text(),
                         item.media().stream()
                                 .map(m -> new PublicationMediaResponse(m.mediaAssetId(), m.position(), m.role().name()))
-                                .toList()))
+                                .toList(),
+                        item.altText()))
                 .toList();
         List<PublicationStepResponse> stepResponses = steps.stream()
                 .map(step -> new PublicationStepResponse(
@@ -293,7 +294,8 @@ public class PublicationResource {
             List<PublicationItemMedia> media = req.media().stream()
                     .map(PublicationResource::toDomainMedia)
                     .toList();
-            return new PublicationItem(UUID.randomUUID(), req.position(), req.title(), req.text(), media);
+            return new PublicationItem(UUID.randomUUID(), req.position(), req.title(), req.text(), media,
+                    req.altText());
         }).toList();
     }
 

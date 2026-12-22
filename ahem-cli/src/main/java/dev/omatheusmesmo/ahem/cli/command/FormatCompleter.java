@@ -13,6 +13,7 @@ public class FormatCompleter extends ValuesCompleter {
             "LINKEDIN_VIDEO",
             "INSTAGRAM_CAROUSEL",
             "INSTAGRAM_REEL",
+            "INSTAGRAM_IMAGE",
             "YOUTUBE_SHORT",
             "YOUTUBE_VIDEO");
 

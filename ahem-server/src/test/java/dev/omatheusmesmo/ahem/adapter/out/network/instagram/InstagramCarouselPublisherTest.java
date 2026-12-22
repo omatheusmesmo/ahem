@@ -8,11 +8,13 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -37,12 +39,50 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.restassured.response.Response;
 
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "instagram-graph")
 @TestProfile(InstagramCarouselPublisherTest.InstagramPublisherProfile.class)
 class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSupport {
+
+    @Test
+    void twoSlideCarouselKeepsSignedJpegAvailableWhilePublishing() {
+        List<UUID> assets = uploadImages(2);
+        String caption = "Two slide AI carousel " + UUID.randomUUID();
+        UUID publicationId = createPublication(caption, true, assets);
+        List<String> childIds = List.of("child-1", "child-2");
+        stubSuccessfulCarousel(publicationId, assets, childIds, true, "carousel-1", "media-1",
+                "https://www.instagram.com/p/media-1/");
+        stubChildStatusSequence(childIds.getFirst(), List.of("IN_PROGRESS", "FINISHED"));
+
+        assertEquals(1, dispatcher.dispatchDue("instagram-test"));
+        assertEquals(PublicationStatus.PUBLISHING, publications.findById(publicationId).orElseThrow().status());
+
+        String imageUrl = formValue(childRequests().getFirst(), "image_url");
+        assertTrue(imageUrl.startsWith("http://localhost:8080/public/media/"));
+        Response mediaResponse = given().when().get(URI.create(imageUrl).getPath());
+        mediaResponse.then().statusCode(200).contentType("image/jpeg");
+        byte[] jpeg = mediaResponse.asByteArray();
+        assertEquals(0xFF, jpeg[0] & 0xFF);
+        assertEquals(0xD8, jpeg[1] & 0xFF);
+
+        clock.advance(Duration.ofSeconds(2));
+        assertEquals(1, dispatcher.dispatchDue("instagram-test"));
+
+        Publication published = publications.findById(publicationId).orElseThrow();
+        assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
+        assertEquals("media-1", published.externalId());
+        assertEquals("https://www.instagram.com/p/media-1/", published.permalink());
+        assertEquals(2, childRequests().size());
+        childRequests().forEach(request -> assertTrue(request.getBodyAsString().contains("is_ai_generated=true")));
+        wiremock.verify(postRequestedFor(urlPathEqualTo(MEDIA_PATH))
+                .withRequestBody(containing("media_type=CAROUSEL"))
+                .withRequestBody(containing("is_ai_generated=true")));
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(PUBLISH_PATH))
+                .withRequestBody(containing("creation_id=carousel-1")));
+    }
 
     @Test
     void nineSlidesPreserveOrderAndOmitAiDisclosureWhenUnflagged() {

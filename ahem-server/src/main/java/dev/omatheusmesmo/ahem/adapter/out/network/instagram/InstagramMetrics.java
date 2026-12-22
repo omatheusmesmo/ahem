@@ -86,7 +86,8 @@ public class InstagramMetrics implements MetricsPort {
 
     @Override
     public Set<PublicationFormat> formats() {
-        return Set.of(PublicationFormat.INSTAGRAM_CAROUSEL, PublicationFormat.INSTAGRAM_REEL);
+        return Set.of(PublicationFormat.INSTAGRAM_CAROUSEL, PublicationFormat.INSTAGRAM_REEL,
+                PublicationFormat.INSTAGRAM_IMAGE);
     }
 
     @Override

@@ -35,6 +35,9 @@ public class PublicationItemEntity extends PanacheEntityBase {
     @Column(nullable = false, columnDefinition = "text")
     public String text;
 
+    @Column(name = "alt_text", length = 1000)
+    public String altText;
+
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "publication_item_media", joinColumns = @JoinColumn(name = "item_id"))
     public List<PublicationItemMediaEmbeddable> media = new ArrayList<>();

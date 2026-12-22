@@ -30,7 +30,8 @@ public final class McpModels {
             @Min(0) int position,
             @Size(max = 255) String title,
             @NotNull String text,
-            List<@Valid MediaInput> media) {
+            List<@Valid MediaInput> media,
+            @Size(max = 1000) String altText) {
 
         public ItemInput {
             media = media == null ? List.of() : List.copyOf(media);
@@ -149,7 +150,8 @@ public final class McpModels {
             int position,
             String title,
             String text,
-            List<PublicationMediaDetail> media) {
+            List<PublicationMediaDetail> media,
+            String altText) {
     }
 
     public record PublicationStepDetail(

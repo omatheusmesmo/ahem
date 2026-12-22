@@ -100,6 +100,7 @@ final class MetricsChartSvg {
             case "video" -> "#0A66C2";
             case "thread" -> "#6B4E71";
             case "reel" -> "#C13584";
+            case "image" -> "#C97B0E";
             case "short" -> "#B4233F";
             case "long" -> "#2E7D6F";
             default -> "#5B4F60";

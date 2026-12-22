@@ -37,6 +37,8 @@ public final class MediaConstraintPolicy {
                 300 * MB, Set.of("video/mp4", "video/quicktime", "image/png", "image/jpeg"), null, null,
                 3_000L, 900_000L, 2, 2200, 30, 1920, Set.of("H264", "HEVC"), Set.of("AAC"), 23.0, 60.0,
                 48_000, Set.of(1, 2)));
+        map.put(PublicationFormat.INSTAGRAM_IMAGE, new MediaConstraints(
+                30 * MB, Set.of("image/png", "image/jpeg"), 0.8, 1.91, null, null, 1, 2200, 30));
         map.put(PublicationFormat.YOUTUBE_SHORT, new MediaConstraints(
                 2 * GB, Set.of("video/mp4", "image/png", "image/jpeg"), null, 1.0, 1_000L, 180_000L, 2));
         map.put(PublicationFormat.YOUTUBE_VIDEO, new MediaConstraints(

@@ -14,6 +14,7 @@
 <article class="ui-panel">
   {#if item.title}<h3>{item.title}</h3>{/if}
   <pre class="ui-pre">{item.text}</pre>
+  {#if item.altText}<p class="ui-muted">Alt text: {item.altText}</p>{/if}
   {#if item.xLength != null}
   <p class="ui-muted">X length: {item.xLength} / {item.xMax}</p>
   {/if}
@@ -21,7 +22,7 @@
   <div class="media-preview">
     <p class="ui-muted">{m.role} · {m.contentType}</p>
     {#if m.image}
-    <img src="{m.contentUrl}" alt="" class="media-image">
+    <img src="{m.contentUrl}" alt="{item.altText ?: ''}" class="media-image">
     {#else if m.video}
     <video controls preload="metadata" src="{m.contentUrl}" class="media-video"></video>
     {#if m.durationMs != null}<p class="ui-muted">Duration: {m.durationMs} ms</p>{/if}

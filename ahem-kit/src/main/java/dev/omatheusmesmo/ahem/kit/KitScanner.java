@@ -20,6 +20,7 @@ public final class KitScanner {
     private static final Pattern NETWORK_FOLDER = Pattern.compile("^(\\d+)-(.+)$");
     private static final Pattern NUMBERED_FILE = Pattern.compile("^(\\d+)-(.+)$");
     private static final Pattern SLIDE_FILE = Pattern.compile("^slide-(\\d+)\\.(png|jpe?g)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern IMAGE_FILE = Pattern.compile("(?i)image\\.(png|jpe?g)");
 
     private KitScanner() {
     }
@@ -174,6 +175,7 @@ public final class KitScanner {
             case LINKEDIN_VIDEO -> parseSingleTextVideo(seriesRoot, networkDir, "post.txt", "video.mp4", problems);
             case INSTAGRAM_CAROUSEL -> parseInstagramCarousel(seriesRoot, networkDir, problems);
             case INSTAGRAM_REEL -> parseSingleTextVideo(seriesRoot, networkDir, "caption.txt", "reel.mp4", problems);
+            case INSTAGRAM_IMAGE -> parseInstagramImage(seriesRoot, networkDir, problems);
             case YOUTUBE_SHORT -> parseYoutube(seriesRoot, networkDir, "short.mp4", true, problems);
             case YOUTUBE -> parseYoutube(seriesRoot, networkDir, "video.mp4", false, problems);
             case X_THREAD -> parseXThread(seriesRoot, networkDir, problems);
@@ -253,6 +255,35 @@ public final class KitScanner {
             media.add(KitFiles.mediaRef(seriesRoot, slide));
         }
         return Optional.of(List.of(new KitItemDescriptor(0, null, text, media)));
+    }
+
+    private static Optional<List<KitItemDescriptor>> parseInstagramImage(
+            Path seriesRoot,
+            Path dir,
+            List<KitProblem> problems) throws IOException {
+        Path caption = dir.resolve("caption.txt");
+        if (!Files.exists(caption)) {
+            problems.add(missingFile(seriesRoot, caption));
+            return Optional.empty();
+        }
+        List<Path> images;
+        try (var files = Files.list(dir)) {
+            images = files.filter(Files::isRegularFile)
+                    .filter(path -> IMAGE_FILE.matcher(path.getFileName().toString()).matches())
+                    .sorted()
+                    .toList();
+        }
+        if (images.size() != 1) {
+            problems.add(new KitProblem(
+                    images.isEmpty() ? KitProblemKind.MISSING_FILE : KitProblemKind.INVALID_LAYOUT,
+                    KitFiles.relativePath(seriesRoot, dir),
+                    "INSTAGRAM_IMAGE needs exactly one image.png, image.jpg or image.jpeg"));
+            return Optional.empty();
+        }
+        Path altTxt = dir.resolve("alt.txt");
+        String altText = Files.exists(altTxt) ? KitFiles.readText(altTxt) : null;
+        return Optional.of(List.of(new KitItemDescriptor(0, null, KitFiles.readText(caption),
+                List.of(KitFiles.mediaRef(seriesRoot, images.getFirst())), altText)));
     }
 
     private static Optional<List<KitItemDescriptor>> parseYoutube(

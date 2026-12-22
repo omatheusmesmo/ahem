@@ -412,7 +412,7 @@ public final class CompositionEngine {
             if (limits.format() == PublicationFormat.X_THREAD && used.size() > 1
                     && used.stream().anyMatch(CompositionEngine::isVideo)) {
                 findings.add(CompositionFinding.warning(target.accountId(), "media",
-                        "X shows either up to four photos or one video in a post, not both."));
+                        "X may refuse a post that carries a video together with other media."));
             }
         }
 

@@ -15,5 +15,5 @@ public record CompositionOverride(
         @Size(max = 255) String title,
         @Size(max = 50000) String text,
         @Size(max = 20) List<@NotNull UUID> media,
-        @Size(max = PublicationCreateRequest.MAX_ITEMS) List<@NotNull @Valid PublicationItemRequest> items) {
+        @Size(min = 1, max = PublicationCreateRequest.MAX_ITEMS) List<@NotNull @Valid PublicationItemRequest> items) {
 }

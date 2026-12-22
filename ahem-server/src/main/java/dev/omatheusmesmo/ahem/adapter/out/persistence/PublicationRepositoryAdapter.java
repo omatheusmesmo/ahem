@@ -17,10 +17,9 @@ import java.util.stream.Collectors;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.PersistenceException;
 import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
-
-import org.hibernate.exception.ConstraintViolationException;
 
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
@@ -71,9 +70,12 @@ class PublicationRepositoryAdapter implements PublicationRepository {
             publications.persistAndFlush(entity);
         } catch (OptimisticLockException stale) {
             throw new ConcurrentUpdateException("Publication", publication.id());
-        } catch (ConstraintViolationException duplicate) {
-            if (!COMPOSED_ACCOUNT_INDEX.equals(duplicate.getConstraintName())) {
-                throw duplicate;
+        } catch (PersistenceException failure) {
+            boolean raced = ConstraintViolations.in(failure)
+                    .filter(violation -> COMPOSED_ACCOUNT_INDEX.equals(violation.getConstraintName()))
+                    .isPresent();
+            if (!raced) {
+                throw failure;
             }
             throw new ConcurrentUpdateException("Publication", publication.id());
         }

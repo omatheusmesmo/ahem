@@ -8,9 +8,8 @@ import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
-
-import org.hibernate.exception.ConstraintViolationException;
 
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.port.CompositionRepository;
@@ -23,6 +22,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 class CompositionRepositoryAdapter implements CompositionRepository {
 
     private static final String WHAT = "Composition of post";
+    private static final String PRIMARY_KEY = "post_composition_pkey";
     private static final String OWNED_POST = "select count(p) from PostEntity p, SeriesEntity s"
             + " where p.id = :post and s.id = p.seriesId and s.ownerUserId = :owner";
 
@@ -72,7 +72,13 @@ class CompositionRepositoryAdapter implements CompositionRepository {
         entity.updatedAt = now;
         try {
             compositions.persistAndFlush(entity);
-        } catch (ConstraintViolationException raced) {
+        } catch (PersistenceException failure) {
+            boolean raced = ConstraintViolations.in(failure)
+                    .filter(violation -> PRIMARY_KEY.equals(violation.getConstraintName()))
+                    .isPresent();
+            if (!raced) {
+                throw failure;
+            }
             throw new ConcurrentUpdateException(WHAT, composition.postId());
         }
         return toDomain(entity);

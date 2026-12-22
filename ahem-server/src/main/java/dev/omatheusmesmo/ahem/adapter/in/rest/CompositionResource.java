@@ -91,7 +91,8 @@ public class CompositionResource {
     @Path("/apply")
     @Consumes(MediaType.APPLICATION_JSON)
     @RolesAllowed(Roles.EDITOR)
-    public CompositionApplyResponse apply(@PathParam("id") UUID postId, CompositionApplyRequest request) {
+    public CompositionApplyResponse apply(@PathParam("id") UUID postId,
+            @Valid CompositionApplyRequest request) {
         boolean onlyValid = request != null && Boolean.TRUE.equals(request.onlyValid());
         var result = compositions.apply(currentActor.userId(), postId, onlyValid);
         return new CompositionApplyResponse(

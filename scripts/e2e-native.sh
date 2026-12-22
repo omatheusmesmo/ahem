@@ -526,6 +526,33 @@ fi
 "$cli_bin" pub get "$linkedin_post_id" | grep -q '"status":"PUBLISHED"' \
   || fail_isolation "the publication of the first user changed"
 
+log "Checking with the native CLI that the first user sees nothing of the second"
+series_status=$(curl -sS -o "$tmp_dir/second.out" -w '%{http_code}' -X POST \
+  -H "Authorization: Bearer $second_key" -H "Content-Type: application/json" \
+  -d '{"slug":"e2e-second-series","title":"Second user series"}' "$base_url/api/v1/series") || true
+if [ "$series_status" != "201" ] && [ "$series_status" != "200" ]; then
+  fail_isolation "the second user could not create a series: HTTP $series_status"
+fi
+as_second series list > "$tmp_dir/second.out"
+grep -q 'e2e-second-series' "$tmp_dir/second.out" || fail_isolation "the second user does not see their own series"
+"$cli_bin" series list > "$tmp_dir/first.out"
+if grep -q 'e2e-second-series' "$tmp_dir/first.out"; then
+  fail_isolation "the administrator lists a series of the second user"
+fi
+if "$cli_bin" series get e2e-second-series > "$tmp_dir/second.out" 2>&1; then
+  fail_isolation "the administrator read a series of the second user"
+fi
+grep -q '"status":404' "$tmp_dir/second.out" || fail_isolation "expected HTTP 404 for a series of another user"
+
+log "Running the native CLI commands for users, developer apps and settings"
+"$cli_bin" admin users list > "$tmp_dir/first.out"
+grep -q 'e2e-second' "$tmp_dir/first.out" || fail_isolation "admin users list does not show the second user"
+"$cli_bin" admin invitations list >/dev/null
+"$cli_bin" me network-apps list >/dev/null
+"$cli_bin" me settings show | grep -q 'webhookConfigured' || fail_isolation "me settings show did not answer"
+"$cli_bin" me settings set --x-monthly-budget 10 | grep -q '"xMonthlyBudgetUsd":10' \
+  || fail_isolation "me settings set did not store the budget"
+
 if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
   log "Starting native ahem-mcp and verifying Streamable HTTP MCP session"
   AHEM_MCP_HTTP_PORT="$mcp_port" AHEM_MCP_SERVER_URL="$base_url" \
@@ -585,11 +612,21 @@ if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
   second_tool whoami '{}'
   grep -q 'e2e-second' "$tmp_dir/second.out" || fail_isolation "MCP whoami did not answer for the second user"
   second_tool list_publications '{}'
+  grep -qE 'items[^a-z0-9]{1,6}\[\]' "$tmp_dir/second.out" \
+    || fail_isolation "MCP list_publications did not answer an empty list"
   if grep -q "PUBLISHED\|$linkedin_post_id" "$tmp_dir/second.out"; then
     fail_isolation "MCP list_publications shows rows of the first user"
   fi
   second_tool get_publication "{\"id\":\"$linkedin_post_id\"}"
   grep -q 'HTTP 404' "$tmp_dir/second.out" || fail_isolation "MCP get_publication did not answer 404"
+  second_tool cancel_publication "{\"id\":\"$linkedin_post_id\"}"
+  grep -q 'HTTP 404' "$tmp_dir/second.out" || fail_isolation "MCP cancel_publication did not answer 404"
+  second_tool schedule_publication "{\"id\":\"$linkedin_post_id\",\"scheduledAt\":\"2100-01-05T10:00:00Z\"}"
+  grep -q 'HTTP 404' "$tmp_dir/second.out" || fail_isolation "MCP schedule_publication did not answer 404"
+  second_tool update_publication "{\"id\":\"$linkedin_post_id\",\"expectedVersion\":1,\"aiGenerated\":false}"
+  grep -q 'HTTP 404' "$tmp_dir/second.out" || fail_isolation "MCP update_publication did not answer 404"
+  "$cli_bin" pub get "$linkedin_post_id" | grep -q '"status":"PUBLISHED"' \
+    || fail_isolation "the second user changed the publication of the first"
 
   kill "$mcp_pid" 2>/dev/null || true
   wait "$mcp_pid" 2>/dev/null || true

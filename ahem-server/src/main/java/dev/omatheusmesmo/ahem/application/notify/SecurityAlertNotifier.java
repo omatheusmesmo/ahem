@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -55,6 +56,7 @@ public class SecurityAlertNotifier {
     private static final Set<String> PUBLICATION_ACTIONS = Set.of("PUBLICATION_APPROVED", "PUBLICATION_APPROVED_DUE",
             "PUBLICATION_PUBLISH_NOW", "PUBLICATION_RETRIED");
     private static final String PROXY_MISMATCH = "LOGIN_PROXY_MISMATCH";
+    private static final String KIT_IMPORTED = "KIT_IMPORTED";
     private static final Set<String> FAILED_SIGN_INS = Set.of("LOGIN_FAILED", "LOGIN_TOTP_FAILED", ACCOUNT_LOCKED,
             PROXY_MISMATCH);
     private static final Set<String> KNOWN_NAMES = Set.of(ACCOUNT_LOCKED, REPEATED_FAILURES, NEW_ADDRESS,
@@ -65,7 +67,7 @@ public class SecurityAlertNotifier {
             "PUBLICATION_APPROVED", "PUBLICATION_BULK_APPROVED", "PUBLICATION_PUBLISH_NOW", "PUBLICATION_RETRIED",
             "RETENTION_PURGE", "LOCKDOWN_ENTERED", "LOCKDOWN_LIFTED", "USER_ROLE_CHANGED", "USER_DISABLED", "USER_ENABLED",
             "INVITATION_CREATED", "INVITATION_ACCEPTED", "INVITATION_REVOKED", "PASSWORD_CHANGED",
-            "PASSWORD_CHANGE_FAILED", "PUBLICATION_APPROVED_DUE", "KIT_IMPORTED", STEP_UP_NEW_ADDRESS);
+            "PASSWORD_CHANGE_FAILED", "PUBLICATION_APPROVED_DUE", KIT_IMPORTED, STEP_UP_NEW_ADDRESS);
     private static final Pattern NAME = Pattern.compile("[A-Z0-9_]{1,64}");
     private static final Pattern ADDRESS = Pattern.compile("[0-9A-Fa-f:.]{2,45}");
     private static final Pattern ID = Pattern
@@ -199,7 +201,7 @@ public class SecurityAlertNotifier {
     private SecurityAlertPayload payload(String alert, AuditEvent event) {
         String address = event.clientAddress();
         String from = address != null && ADDRESS.matcher(address).matches() ? address : "an unknown address";
-        UUID publicationId = publicationOf(event);
+        Optional<Publication> publication = operatorPublication(event);
         return new SecurityAlertPayload(
                 EVENT_NAME,
                 alert,
@@ -209,9 +211,9 @@ public class SecurityAlertNotifier {
                 event.exportedActor(),
                 event.actorType(),
                 ownerOf(event),
-                event.target(),
-                publicationId == null ? null : publicationId.toString(),
-                publicationId == null ? null : titleOf(publicationId, event),
+                targetOf(event),
+                publicationId(event),
+                publication.map(found -> titleOf(found, event)).orElse(null),
                 event.outcome(),
                 address,
                 event.at(),
@@ -226,18 +228,65 @@ public class SecurityAlertNotifier {
         return UUID.fromString(target);
     }
 
-    private String titleOf(UUID publicationId, AuditEvent event) {
-        try {
-            return publications.findById(publicationId)
-                    .map(Publication::postId)
-                    .flatMap(posts::findById)
-                    .map(Post::title)
-                    .orElse(null);
-        } catch (RuntimeException unreadable) {
-            LOG.warnf("Security alert for audit event %s is sent without the title: %s", event.id(),
-                    unreadable.getClass().getSimpleName());
+    private static String publicationId(AuditEvent event) {
+        UUID id = publicationOf(event);
+        return id == null ? null : id.toString();
+    }
+
+    /**
+     * The webhook belongs to the operator, so the series slug another user imported does not reach it.
+     */
+    private String targetOf(AuditEvent event) {
+        if (KIT_IMPORTED.equals(event.action()) && !belongsToOperator(event.actorUserId(), event)) {
             return null;
         }
+        return event.target();
+    }
+
+    /**
+     * Only a publication of an instance administrator: nobody else's content reaches the operator webhook.
+     */
+    private Optional<Publication> operatorPublication(AuditEvent event) {
+        UUID id = publicationOf(event);
+        if (id == null) {
+            return Optional.empty();
+        }
+        try {
+            return publications.findByIdAcrossOwners(id)
+                    .filter(publication -> belongsToOperator(publication.ownerId(), event));
+        } catch (RuntimeException unreadable) {
+            warnUnreadable("the title", event, unreadable);
+            return Optional.empty();
+        }
+    }
+
+    private boolean belongsToOperator(UUID userId, AuditEvent event) {
+        if (userId == null) {
+            return false;
+        }
+        try {
+            return users.findById(userId).filter(AppUser::isInstanceAdmin).isPresent();
+        } catch (RuntimeException unreadable) {
+            warnUnreadable("the content of its owner", event, unreadable);
+            return false;
+        }
+    }
+
+    private String titleOf(Publication publication, AuditEvent event) {
+        if (publication.postId() == null) {
+            return null;
+        }
+        try {
+            return posts.findById(publication.ownerId(), publication.postId()).map(Post::title).orElse(null);
+        } catch (RuntimeException unreadable) {
+            warnUnreadable("the title", event, unreadable);
+            return null;
+        }
+    }
+
+    private static void warnUnreadable(String missing, AuditEvent event, RuntimeException unreadable) {
+        LOG.warnf("Security alert for audit event %s is sent without %s: %s", event.id(), missing,
+                unreadable.getClass().getSimpleName());
     }
 
     private String ownerOf(AuditEvent event) {

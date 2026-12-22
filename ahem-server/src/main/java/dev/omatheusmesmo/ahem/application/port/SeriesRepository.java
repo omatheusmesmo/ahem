@@ -11,9 +11,9 @@ public interface SeriesRepository {
 
     Series save(Series series);
 
-    Optional<Series> findById(UUID id);
+    Optional<Series> findById(UUID ownerId, UUID id);
 
-    Optional<Series> findBySlug(String slug);
+    Optional<Series> findBySlug(UUID ownerId, String slug);
 
-    List<Series> list(PageRequest page);
+    List<Series> list(UUID ownerId, PageRequest page);
 }

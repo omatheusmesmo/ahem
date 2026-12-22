@@ -86,7 +86,7 @@ public class UiPublicationsResource {
             @QueryParam("cursorCreatedAt") String cursorCreatedAt,
             @QueryParam("cursorId") String cursorId,
             @QueryParam("flash") String flash) {
-        ListPage page = views.list(
+        ListPage page = views.list(currentActor.userId(),
                 parseStatus(status),
                 parseNetwork(network),
                 series,
@@ -140,7 +140,8 @@ public class UiPublicationsResource {
         }
         boolean forced = force != null && force.equals("true");
         try {
-            BulkApproval approval = publicationsService.bulkApprove(publicationIds, null, null, null, forced);
+            BulkApproval approval = publicationsService.bulkApprove(currentActor.userId(), publicationIds, null, null, null,
+                    forced);
             AuditActorResolver.ActorInfo actor = actorResolver.current();
             audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
                     "count=" + publicationIds.size(), "SUCCESS", actor.clientAddress());
@@ -158,7 +159,7 @@ public class UiPublicationsResource {
 
     private TemplateInstance renderBulkConfirm(List<String> ids, String flash, boolean calendarBlocked) {
         List<UUID> publicationIds = PublicationUiService.parseIds(ids == null ? new String[0] : ids.toArray(String[]::new));
-        List<BulkRow> rows = views.bulkRows(publicationIds);
+        List<BulkRow> rows = views.bulkRows(currentActor.userId(), publicationIds);
         TemplateInstance rendered = bulkConfirm
                 .data("active", "publications")
                 .data("flash", blankToNull(flash))

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -40,17 +41,17 @@ public class KitImportUiService {
         }
     }
 
-    public KitImportResponse dryRun(String relativePath, String startDate, boolean importAi) {
+    public KitImportResponse dryRun(UUID ownerId, String relativePath, String startDate, boolean importAi) {
         try {
-            return importer.importPath(relativePath, LocalDate.parse(startDate), true, importAi);
+            return importer.importPath(ownerId, relativePath, LocalDate.parse(startDate), true, importAi);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
     }
 
-    public KitImportResponse run(String relativePath, String startDate, boolean importAi) {
+    public KitImportResponse run(UUID ownerId, String relativePath, String startDate, boolean importAi) {
         try {
-            return importer.importPath(relativePath, LocalDate.parse(startDate), false, importAi);
+            return importer.importPath(ownerId, relativePath, LocalDate.parse(startDate), false, importAi);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }

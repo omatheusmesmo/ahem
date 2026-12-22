@@ -16,6 +16,9 @@ public class SeriesEntity extends PanacheEntityBase {
     @Id
     public UUID id;
 
+    @Column(name = "owner_user_id", nullable = false, updatable = false)
+    public UUID ownerUserId;
+
     @Column(nullable = false, length = 128)
     public String slug;
 

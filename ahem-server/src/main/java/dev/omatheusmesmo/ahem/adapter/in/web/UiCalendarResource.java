@@ -19,6 +19,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService;
@@ -43,6 +44,8 @@ public class UiCalendarResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
+    private final CurrentActor currentActor;
+
     @Inject
     UiCalendarResource(
             @Location("ui/calendar.html") Template calendar,
@@ -50,7 +53,8 @@ public class UiCalendarResource {
             PublicationService publications,
             CalendarService calendarService,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.calendar = calendar;
         this.views = views;
         this.publications = publications;
@@ -66,7 +70,7 @@ public class UiCalendarResource {
             @QueryParam("month") String month,
             @QueryParam("network") String network,
             @QueryParam("flash") String flash) {
-        Page page = views.build(series, month, parseNetwork(network));
+        Page page = views.build(currentActor.userId(), series, month, parseNetwork(network));
         TemplateInstance rendered = calendar
                 .data("active", "calendar")
                 .data("flash", blankToNull(flash))
@@ -96,8 +100,8 @@ public class UiCalendarResource {
             return UiWebFlash.redirect(calendarUrl(slug, null), INVALID_MONTH_MESSAGE);
         }
         LocalDateTime slot = LocalDateTime.parse(localDateTime);
-        publications.schedule(id, null, slot, null);
-        calendarService.validate(slug, null, null);
+        publications.schedule(currentActor.userId(), id, null, slot, null);
+        calendarService.validate(currentActor.userId(), slug, null, null);
         return UiWebFlash.redirect(calendarUrl(slug, yearMonth), "Publication rescheduled.");
     }
 

@@ -145,7 +145,7 @@ public class LinkedInPostPublisher implements PublisherPort {
         if (index >= images.size()) {
             return new StepResult.Fatal("LinkedIn image upload index out of range: " + index);
         }
-        File file = imageFile(images.get(index).mediaAssetId());
+        File file = imageFile(publication.ownerId(), images.get(index).mediaAssetId());
         SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
         InitializeImageUploadRequest request = new InitializeImageUploadRequest(
                 new InitializeImageUploadInner(account.externalId()));
@@ -258,8 +258,8 @@ public class LinkedInPostPublisher implements PublisherPort {
         return result;
     }
 
-    private File imageFile(UUID mediaAssetId) {
-        MediaAsset asset = mediaAssets.findById(mediaAssetId)
+    private File imageFile(UUID ownerId, UUID mediaAssetId) {
+        MediaAsset asset = mediaAssets.findById(ownerId, mediaAssetId)
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + mediaAssetId));
         return mediaStore.resolve(asset.storagePath())
                 .map(Path::toFile)

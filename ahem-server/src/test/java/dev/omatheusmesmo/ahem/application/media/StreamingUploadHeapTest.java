@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,7 +45,7 @@ class StreamingUploadHeapTest {
         Path root = Path.of(args[0]);
         byte[] header = MediaFixtures.mp4Header(1080, 1920, 1000, 10_000);
         FilesystemMediaStore store = new FilesystemMediaStore(root);
-        StoredMedia stored = store.store(new SyntheticMp4Stream(header, THREE_HUNDRED_MEGABYTES));
+        StoredMedia stored = store.store(UUID.randomUUID(), new SyntheticMp4Stream(header, THREE_HUNDRED_MEGABYTES));
         if (stored.sizeBytes() != THREE_HUNDRED_MEGABYTES) {
             throw new AssertionError("Unexpected size " + stored.sizeBytes());
         }

@@ -85,7 +85,7 @@ public class YouTubeMetricsReconfirmationJob {
     public ReconfirmationResult reconfirmStaleSnapshots() {
         Instant now = clock.instant();
         Instant cutoff = now.minus(RETENTION_WINDOW);
-        List<MetricSnapshot> stale = snapshots.findStaleApiSnapshotsByNetwork(
+        List<MetricSnapshot> stale = snapshots.findStaleApiSnapshotsByNetworkAcrossOwners(
                 Network.YOUTUBE, cutoff, metricsConfig.batchSize());
         if (stale.isEmpty()) {
             return new ReconfirmationResult(0, 0);
@@ -104,9 +104,9 @@ public class YouTubeMetricsReconfirmationJob {
         for (Map.Entry<UUID, List<UUID>> entry : snapshotIdsByPublication.entrySet()) {
             UUID publicationId = entry.getKey();
             List<UUID> snapshotIds = entry.getValue();
-            Optional<Publication> found = publications.findById(publicationId);
+            Optional<Publication> found = publications.findByIdAcrossOwners(publicationId);
             if (found.isEmpty() || found.get().externalId() == null || found.get().externalId().isBlank()) {
-                purged += snapshots.deleteNonManualByPublication(publicationId);
+                purged += snapshots.deleteNonManualByPublicationAcrossOwners(publicationId);
                 continue;
             }
             Publication publication = found.get();
@@ -123,14 +123,14 @@ public class YouTubeMetricsReconfirmationJob {
             } catch (OAuthProviderException | IllegalStateException revokedOrMissing) {
                 LOG.warnf("Purging YouTube snapshots for account %s after failed reconfirmation: %s",
                         accountId, revokedOrMissing.getClass().getSimpleName());
-                purged += snapshots.deleteNonManualByAccount(accountId);
+                purged += snapshots.deleteNonManualByAccountAcrossOwners(accountId);
                 purgedAccounts.add(accountId);
                 continue;
             } catch (WebApplicationException failure) {
                 if (errors.isAuthError(failure)) {
                     LOG.warnf("Purging YouTube snapshots for account %s after HTTP %d reconfirmation failure",
                             accountId, failure.getResponse().getStatus());
-                    purged += snapshots.deleteNonManualByAccount(accountId);
+                    purged += snapshots.deleteNonManualByAccountAcrossOwners(accountId);
                     purgedAccounts.add(accountId);
                     continue;
                 }
@@ -141,7 +141,7 @@ public class YouTubeMetricsReconfirmationJob {
                 }
                 int status = failure.getResponse().getStatus();
                 if (status == 404 || status == 410) {
-                    purged += snapshots.deleteNonManualByPublication(publicationId);
+                    purged += snapshots.deleteNonManualByPublicationAcrossOwners(publicationId);
                 } else {
                     LOG.warnf("Skipping YouTube snapshot reconfirmation for publication %s after HTTP %d",
                             publicationId, status);
@@ -153,10 +153,10 @@ public class YouTubeMetricsReconfirmationJob {
                     youtubeConfig.quota().videosListCost(), now);
 
             if (response == null || response.items() == null || response.items().isEmpty()) {
-                purged += snapshots.deleteNonManualByPublication(publicationId);
+                purged += snapshots.deleteNonManualByPublicationAcrossOwners(publicationId);
                 continue;
             }
-            reconfirmed += snapshots.markReconfirmed(snapshotIds, now);
+            reconfirmed += snapshots.markReconfirmedAcrossOwners(snapshotIds, now);
         }
 
         return new ReconfirmationResult(reconfirmed, purged);

@@ -18,7 +18,11 @@ Ahem started as a single-operator service: one web user, global API keys, and no
 - A request for another user's row answers `404` with the same problem body as a missing row. It is never `403`.
 - The acting user comes from the credential: the web session, the owner of the API key, or the owner of the OAuth grant. A request never names the user it acts for.
 
-Delivery is in parts. Part 1 (this ADR and issue #143) covers users, roles, invitations, API keys, OAuth grants and codes, and web sessions. **Social accounts, series, posts, publications, media, tasks and metrics stay shared by every user until parts 2 and 3 give them owners.** An operator should not invite somebody who must not see the existing content before then. An invited `approver` can also approve and publish it to the connected accounts.
+Delivery is in parts. Part 1 (issue #143) covers users, roles, invitations, API keys, OAuth grants and codes, and web sessions. Part 2 (issue #144) gives series, posts, publications, media, manual tasks and metrics an owner; the existing content goes to the bootstrap administrator. **Social accounts stay shared by every user until part 3 (issue #145) gives them owners**, together with what hangs on them: the daily publishing caps, the X budget, the YouTube quota and pending OAuth authorizations. A user with `approver` can publish their own content to a connected account, never somebody else's content.
+
+A publication uses only the series, posts and media of its owner, and the publishing engine reads them as that owner. The instance webhook (`AHEM_NOTIFY_WEBHOOK_URL`) belongs to the operator, so it reports only publications of an instance administrator until users have their own.
+
+`POST /api/v1/kits/import-path` and the Import page read one directory of the server, so they are for credentials of an instance administrator, and the content they import is the administrator's. Other users send the kit descriptor to `POST /api/v1/kits/import` after uploading their media. A directory per user was rejected: the server would have to manage who may write into each, and nobody but the operator has file access to it.
 
 ### Roles
 

@@ -9,7 +9,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
  * Body of a security alert. {@code text} is built from the alert name and the client address only, because chat
  * services render it as markup. {@code actorUser} is the user who owns the API key or OAuth grant that acted, and
  * {@code null} for any other actor. {@code publicationId} and {@code title}, the title of its post, are {@code null}
- * unless the event is about one publication. No post text is ever included.
+ * unless the event is about one publication. {@code title} is also {@code null} for a publication of a user who is
+ * not an instance administrator, and {@code target} is {@code null} when such a user imports a kit. No post text is
+ * ever included.
  */
 @JqMapped
 @RegisterForReflection

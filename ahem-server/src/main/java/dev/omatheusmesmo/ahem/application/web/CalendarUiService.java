@@ -52,8 +52,8 @@ public class CalendarUiService {
     }
 
     @Transactional
-    public Page build(String seriesSlug, String month, Network networkFilter) {
-        List<Series> allSeries = seriesService.list(PageRequest.first(100));
+    public Page build(UUID ownerId, String seriesSlug, String month, Network networkFilter) {
+        List<Series> allSeries = seriesService.list(ownerId, PageRequest.first(100));
         String selected = seriesSlug == null || seriesSlug.isBlank()
                 ? (allSeries.isEmpty() ? "" : allSeries.getFirst().slug())
                 : seriesSlug;
@@ -75,14 +75,14 @@ public class CalendarUiService {
         }
         LocalDate from = yearMonth.atDay(1);
         LocalDate to = yearMonth.atEndOfMonth();
-        CalendarView view = calendar.calendar(selected, from, to);
-        Series series = seriesRepository.findBySlug(selected).orElseThrow();
+        CalendarView view = calendar.calendar(ownerId, selected, from, to);
+        Series series = seriesRepository.findBySlug(ownerId, selected).orElseThrow();
         ZoneId zone = series.timezone();
         List<EventRow> events = new ArrayList<>();
         for (Map.Entry<LocalDate, List<UUID>> entry : view.days().entrySet()) {
             LocalDate day = entry.getKey();
             for (UUID id : entry.getValue()) {
-                publications.findById(id).ifPresent(publication -> {
+                publications.findById(ownerId, id).ifPresent(publication -> {
                     if (networkFilter != null && publication.network() != networkFilter) {
                         return;
                     }
@@ -131,7 +131,8 @@ public class CalendarUiService {
         if (publication.postId() == null) {
             return "Publication " + publication.id();
         }
-        return posts.findById(publication.postId()).map(Post::title).orElse("Publication " + publication.id());
+        return posts.findById(publication.ownerId(), publication.postId()).map(Post::title)
+                .orElse("Publication " + publication.id());
     }
 
     private static FindingRow toFinding(CalendarFinding finding) {

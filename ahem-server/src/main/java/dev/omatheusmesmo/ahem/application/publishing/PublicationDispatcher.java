@@ -20,6 +20,7 @@ import jakarta.enterprise.event.Observes;
 
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.application.media.MediaOwnerDirectoryMigration;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.domain.Network;
 import io.quarkus.runtime.ShutdownEvent;
@@ -49,9 +50,12 @@ public class PublicationDispatcher {
     private final AtomicInteger dispatchesInProgress = new AtomicInteger(0);
     private final Map<UUID, String> heldLeases = new ConcurrentHashMap<>();
 
+    private final MediaOwnerDirectoryMigration mediaMigration;
+
     public PublicationDispatcher(PublicationClaimRepository claimRepository, PublicationStepExecutor executor,
             SchedulerConfig schedulerConfig, ApprovalConfig approvalConfig, ResilienceConfig resilienceConfig,
-            DispatcherHeartbeat heartbeat, Clock clock) {
+            DispatcherHeartbeat heartbeat, Clock clock, MediaOwnerDirectoryMigration mediaMigration) {
+        this.mediaMigration = mediaMigration;
         this.claimRepository = claimRepository;
         this.executor = executor;
         this.schedulerConfig = schedulerConfig;
@@ -110,13 +114,13 @@ public class PublicationDispatcher {
     }
 
     private int claimAndRun(String workerId) {
-        if (shuttingDown.get()) {
+        if (shuttingDown.get() || !mediaMigration.isFinished()) {
             return 0;
         }
         Instant now = clock.instant();
         Instant leaseUntil = now.plus(schedulerConfig.leaseDuration());
         boolean includeScheduledWithoutApproval = !approvalConfig.required();
-        List<UUID> claimed = claimRepository.claimDuePublications(now, includeScheduledWithoutApproval, workerId,
+        List<UUID> claimed = claimRepository.claimDuePublicationsAcrossOwners(now, includeScheduledWithoutApproval, workerId,
                 leaseUntil, schedulerConfig.batchSize());
         if (claimed.isEmpty()) {
             return 0;

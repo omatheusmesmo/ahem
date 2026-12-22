@@ -74,21 +74,21 @@ public class PublicationService {
     }
 
     @Transactional
-    public PublicationDetail create(UUID postId, UUID accountId, PublicationFormat format, Instant scheduledAt,
+    public PublicationDetail create(UUID ownerId, UUID postId, UUID accountId, PublicationFormat format, Instant scheduledAt,
             boolean aiGenerated, List<PublicationItem> items) {
-        return create(postId, accountId, format, scheduledAt, aiGenerated, null, items);
+        return create(ownerId, postId, accountId, format, scheduledAt, aiGenerated, null, items);
     }
 
     @Transactional
-    public PublicationDetail create(UUID postId, UUID accountId, PublicationFormat format, Instant scheduledAt,
+    public PublicationDetail create(UUID ownerId, UUID postId, UUID accountId, PublicationFormat format, Instant scheduledAt,
             boolean aiGenerated, Boolean madeForKids, List<PublicationItem> items) {
         validator.requireMatchingAccount(accountId, format);
-        validator.requirePostIfPresent(postId);
+        validator.requirePostIfPresent(ownerId, postId);
         validator.requireFutureSchedule(scheduledAt);
-        validator.validateContent(format, items);
+        validator.validateContent(ownerId, format, items);
 
         Instant now = clock.instant();
-        Publication draft = Publication.draft(UUID.randomUUID(), postId, accountId, format, aiGenerated, items, now);
+        Publication draft = Publication.draft(UUID.randomUUID(), ownerId, postId, accountId, format, aiGenerated, items, now);
         if (madeForKids != null) {
             draft = draft.withMadeForKids(madeForKids, now);
         }
@@ -100,25 +100,25 @@ public class PublicationService {
         return new PublicationDetail(saved, List.of());
     }
 
-    public SearchPage search(Filter filter, Cursor cursor, int size) {
-        return publications.search(filter, cursor, size);
+    public SearchPage search(UUID ownerId, Filter filter, Cursor cursor, int size) {
+        return publications.search(ownerId, filter, cursor, size);
     }
 
-    public PublicationDetail getDetail(UUID id) {
-        Publication publication = requirePublication(id);
-        return new PublicationDetail(publication, steps.findByPublication(id));
+    public PublicationDetail getDetail(UUID ownerId, UUID id) {
+        Publication publication = requirePublication(ownerId, id);
+        return new PublicationDetail(publication, steps.findByPublication(ownerId, id));
     }
 
     @Transactional
-    public PublicationDetail update(UUID id, long expectedVersion, Instant scheduledAt, Boolean aiGenerated,
+    public PublicationDetail update(UUID ownerId, UUID id, long expectedVersion, Instant scheduledAt, Boolean aiGenerated,
             List<PublicationItem> items) {
-        return update(id, expectedVersion, scheduledAt, aiGenerated, null, items);
+        return update(ownerId, id, expectedVersion, scheduledAt, aiGenerated, null, items);
     }
 
     @Transactional
-    public PublicationDetail update(UUID id, long expectedVersion, Instant scheduledAt, Boolean aiGenerated,
+    public PublicationDetail update(UUID ownerId, UUID id, long expectedVersion, Instant scheduledAt, Boolean aiGenerated,
             Boolean madeForKids, List<PublicationItem> items) {
-        Publication current = requirePublication(id);
+        Publication current = requirePublication(ownerId, id);
         if (current.version() == null || current.version() != expectedVersion) {
             throw new PreconditionFailedException(
                     "Publication " + id + " is at version " + current.version() + ", expected " + expectedVersion);
@@ -130,7 +130,7 @@ public class PublicationService {
         Instant now = clock.instant();
         Publication updated = current;
         if (items != null) {
-            validator.validateContent(updated.format(), items);
+            validator.validateContent(ownerId, updated.format(), items);
             updated = updated.withItems(items, now);
         }
         if (scheduledAt != null) {
@@ -150,15 +150,16 @@ public class PublicationService {
         }
         try {
             Publication saved = publications.save(updated);
-            return new PublicationDetail(saved, steps.findByPublication(id));
+            return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
         } catch (ConcurrentUpdateException stale) {
             throw new PreconditionFailedException(stale.getMessage());
         }
     }
 
     @Transactional
-    public PublicationDetail schedule(UUID id, Instant explicitInstant, LocalDateTime localDateTime, String zone) {
-        Publication current = requirePublication(id);
+    public PublicationDetail schedule(UUID ownerId, UUID id, Instant explicitInstant, LocalDateTime localDateTime,
+            String zone) {
+        Publication current = requirePublication(ownerId, id);
         Instant target = resolveScheduleInstant(current, explicitInstant, localDateTime, zone);
         validator.requireFutureSchedule(target);
 
@@ -168,59 +169,60 @@ public class PublicationService {
             updated = updated.transitionTo(PublicationStatus.SCHEDULED, now);
         }
         Publication saved = publications.save(updated);
-        return new PublicationDetail(saved, steps.findByPublication(id));
+        return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
     @Transactional
-    public PublicationDetail approve(UUID id, boolean force) {
-        Publication current = requirePublication(id);
+    public PublicationDetail approve(UUID ownerId, UUID id, boolean force) {
+        Publication current = requirePublication(ownerId, id);
         calendar.assertApprovable(current, force);
         Instant now = clock.instant();
         Publication saved = publications.save(current.transitionTo(PublicationStatus.APPROVED, now));
-        return new PublicationDetail(saved, steps.findByPublication(id));
+        return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
     @Transactional
-    public PublicationDetail unapprove(UUID id) {
-        Publication current = requirePublication(id);
+    public PublicationDetail unapprove(UUID ownerId, UUID id) {
+        Publication current = requirePublication(ownerId, id);
         Instant now = clock.instant();
         if (current.unapprovalWouldSend(approval.required(), publishing.gracePeriod(), now)) {
             throw new DomainException("This publication is due and needs no approval, so unapproving it would "
                     + "publish it at once. Cancel it instead.");
         }
         Publication saved = publications.save(current.transitionTo(PublicationStatus.SCHEDULED, now));
-        return new PublicationDetail(saved, steps.findByPublication(id));
+        return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
     @Transactional
-    public PublicationDetail cancel(UUID id) {
-        Publication current = requirePublication(id);
+    public PublicationDetail cancel(UUID ownerId, UUID id) {
+        Publication current = requirePublication(ownerId, id);
         Instant now = clock.instant();
         Publication saved = publications.save(current.transitionTo(PublicationStatus.CANCELLED, now));
-        return new PublicationDetail(saved, steps.findByPublication(id));
+        return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
     @Transactional
-    public PublicationDetail retry(UUID id) {
+    public PublicationDetail retry(UUID ownerId, UUID id) {
         lockdown.requirePublishingAllowed();
-        Publication current = requirePublication(id);
+        Publication current = requirePublication(ownerId, id);
         Instant now = clock.instant();
         Publication saved = publications.save(current.retry(now));
-        steps.resetFailedSteps(id, now);
-        return new PublicationDetail(saved, steps.findByPublication(id));
+        steps.resetFailedSteps(ownerId, id, now);
+        return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
     @Transactional
-    public PublicationDetail publishNow(UUID id) {
+    public PublicationDetail publishNow(UUID ownerId, UUID id) {
         lockdown.requirePublishingAllowed();
-        Publication current = requirePublication(id);
+        Publication current = requirePublication(ownerId, id);
         Instant now = clock.instant();
         Publication saved = publications.save(current.publishNow(now));
-        return new PublicationDetail(saved, steps.findByPublication(id));
+        return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
     @Transactional
-    public BulkApproval bulkApprove(List<UUID> ids, String seriesSlug, Instant from, Instant to, boolean force) {
+    public BulkApproval bulkApprove(UUID ownerId, List<UUID> ids, String seriesSlug, Instant from, Instant to,
+            boolean force) {
         boolean hasIds = ids != null && !ids.isEmpty();
         boolean hasSeries = seriesSlug != null && !seriesSlug.isBlank();
         if (hasIds == hasSeries) {
@@ -230,16 +232,17 @@ public class PublicationService {
         List<Publication> approved = new ArrayList<>();
         if (hasIds) {
             for (UUID id : ids) {
-                Publication current = requirePublication(id);
+                Publication current = requirePublication(ownerId, id);
                 calendar.assertApprovable(current, force);
                 approved.add(publications.save(current.transitionTo(PublicationStatus.APPROVED, now)));
             }
             return BulkApproval.of(approved);
         }
-        seriesRepository.findBySlug(seriesSlug)
+        seriesRepository.findBySlug(ownerId, seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
-        List<Publication> candidates = publications.findScheduledForBulkApprove(seriesSlug, from, to, BULK_APPROVE_LIMIT);
-        calendar.assertSeriesBulkApprovable(seriesSlug,
+        List<Publication> candidates = publications.findScheduledForBulkApprove(ownerId, seriesSlug, from, to,
+                BULK_APPROVE_LIMIT);
+        calendar.assertSeriesBulkApprovable(ownerId, seriesSlug,
                 candidates.stream().map(Publication::id).toList(),
                 force);
         for (Publication candidate : candidates) {
@@ -248,8 +251,8 @@ public class PublicationService {
         return BulkApproval.of(approved);
     }
 
-    private Publication requirePublication(UUID id) {
-        return publications.findById(id)
+    private Publication requirePublication(UUID ownerId, UUID id) {
+        return publications.findById(ownerId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no publication " + id));
     }
 
@@ -274,7 +277,7 @@ public class PublicationService {
             }
         }
         if (publication.postId() != null) {
-            OptionalPostZone postZone = findSeriesZone(publication.postId());
+            OptionalPostZone postZone = findSeriesZone(publication.ownerId(), publication.postId());
             if (postZone.zone() != null) {
                 return postZone.zone();
             }
@@ -282,9 +285,9 @@ public class PublicationService {
         return ZoneOffset.UTC;
     }
 
-    private OptionalPostZone findSeriesZone(UUID postId) {
-        return posts.findById(postId)
-                .flatMap((Post post) -> seriesRepository.findById(post.seriesId()))
+    private OptionalPostZone findSeriesZone(UUID ownerId, UUID postId) {
+        return posts.findById(ownerId, postId)
+                .flatMap((Post post) -> seriesRepository.findById(ownerId, post.seriesId()))
                 .map((Series s) -> new OptionalPostZone(s.timezone()))
                 .orElse(new OptionalPostZone(null));
     }

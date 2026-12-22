@@ -52,29 +52,29 @@ public class CalendarService {
         this.clock = clock;
     }
 
-    public CalendarView calendar(String seriesSlug, LocalDate from, LocalDate to) {
-        SeriesContext context = loadSeriesContext(seriesSlug, from, to);
+    public CalendarView calendar(UUID ownerId, String seriesSlug, LocalDate from, LocalDate to) {
+        SeriesContext context = loadSeriesContext(ownerId, seriesSlug, from, to);
         List<CalendarFinding> findings = validate(context);
         Map<LocalDate, List<UUID>> days = groupByLocalDay(context);
         return new CalendarView(days, findings);
     }
 
-    public List<CalendarFinding> validate(String seriesSlug, LocalDate from, LocalDate to) {
-        return validate(loadSeriesContext(seriesSlug, from, to));
+    public List<CalendarFinding> validate(UUID ownerId, String seriesSlug, LocalDate from, LocalDate to) {
+        return validate(loadSeriesContext(ownerId, seriesSlug, from, to));
     }
 
     @Transactional
-    public int applyDefaultSlots(String seriesSlug, LocalDate startDate) {
-        Series series = seriesRepository.findBySlug(seriesSlug)
+    public int applyDefaultSlots(UUID ownerId, String seriesSlug, LocalDate startDate) {
+        Series series = seriesRepository.findBySlug(ownerId, seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
-        List<Post> ordered = posts.listAllBySeries(series.id());
+        List<Post> ordered = posts.listAllBySeries(ownerId, series.id());
         CalendarEvaluationPolicy policy = policyMapper.evaluationPolicy();
         ZoneId zone = series.timezone();
         Instant now = clock.instant();
         int updated = 0;
         for (Post post : ordered) {
             LocalDate day = startDate.plusDays(post.ordinal() - 1L);
-            List<Publication> drafts = publications.findByPost(post.id(), PageRequest.first(100))
+            List<Publication> drafts = publications.findByPost(ownerId, post.id(), PageRequest.first(100))
                     .stream()
                     .filter(p -> p.status() == PublicationStatus.DRAFT && p.scheduledAt() == null)
                     .toList();
@@ -94,21 +94,21 @@ public class CalendarService {
         if (force || publication.postId() == null) {
             return;
         }
-        String seriesSlug = seriesSlugForPost(publication.postId());
+        String seriesSlug = seriesSlugForPost(publication.ownerId(), publication.postId());
         if (seriesSlug == null) {
             return;
         }
-        List<CalendarFinding> blocking = errorsInvolvingPublication(seriesSlug, publication.id());
+        List<CalendarFinding> blocking = errorsInvolvingPublication(publication.ownerId(), seriesSlug, publication.id());
         if (!blocking.isEmpty()) {
             throw new CalendarViolationException(blocking.getFirst().message(), blocking);
         }
     }
 
-    public void assertSeriesBulkApprovable(String seriesSlug, List<UUID> publicationIds, boolean force) {
+    public void assertSeriesBulkApprovable(UUID ownerId, String seriesSlug, List<UUID> publicationIds, boolean force) {
         if (force) {
             return;
         }
-        List<CalendarFinding> all = validate(seriesSlug, null, null);
+        List<CalendarFinding> all = validate(ownerId, seriesSlug, null, null);
         for (UUID id : publicationIds) {
             List<CalendarFinding> blocking = all.stream()
                     .filter(f -> f.severity() == FindingSeverity.ERROR && f.publicationIds().contains(id))
@@ -129,16 +129,16 @@ public class CalendarService {
                 clock.instant());
     }
 
-    private List<CalendarFinding> errorsInvolvingPublication(String seriesSlug, UUID publicationId) {
-        return validate(seriesSlug, null, null).stream()
+    private List<CalendarFinding> errorsInvolvingPublication(UUID ownerId, String seriesSlug, UUID publicationId) {
+        return validate(ownerId, seriesSlug, null, null).stream()
                 .filter(f -> f.severity() == FindingSeverity.ERROR && f.publicationIds().contains(publicationId))
                 .toList();
     }
 
-    private SeriesContext loadSeriesContext(String seriesSlug, LocalDate from, LocalDate to) {
-        Series series = seriesRepository.findBySlug(seriesSlug)
+    private SeriesContext loadSeriesContext(UUID ownerId, String seriesSlug, LocalDate from, LocalDate to) {
+        Series series = seriesRepository.findBySlug(ownerId, seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
-        List<Post> ordered = posts.listAllBySeries(series.id());
+        List<Post> ordered = posts.listAllBySeries(ownerId, series.id());
         LocalDate rangeStart = from;
         LocalDate rangeEnd = to;
         ZoneId zone = series.timezone();
@@ -153,7 +153,7 @@ public class CalendarService {
                         .filter(date -> date != null)
                         .toList();
                 if (planned.isEmpty()) {
-                    List<LocalDate> scheduledDays = publications.findScheduledBySeries(seriesSlug, null, null)
+                    List<LocalDate> scheduledDays = publications.findScheduledBySeries(ownerId, seriesSlug, null, null)
                             .stream()
                             .map(p -> p.scheduledAt().atZone(zone).toLocalDate())
                             .toList();
@@ -177,7 +177,7 @@ public class CalendarService {
         }
         Instant instantFrom = rangeStart.atStartOfDay(zone).toInstant();
         Instant instantTo = rangeEnd.plusDays(1).atStartOfDay(zone).minusNanos(1).toInstant();
-        List<Publication> rows = publications.findScheduledBySeries(seriesSlug, instantFrom, instantTo);
+        List<Publication> rows = publications.findScheduledBySeries(ownerId, seriesSlug, instantFrom, instantTo);
         List<CalendarScheduledPublication> scheduled = rows.stream()
                 .map(CalendarService::toScheduled)
                 .toList();
@@ -205,9 +205,9 @@ public class CalendarService {
         return grouped;
     }
 
-    private String seriesSlugForPost(UUID postId) {
-        return posts.findById(postId)
-                .flatMap(post -> seriesRepository.findById(post.seriesId()))
+    private String seriesSlugForPost(UUID ownerId, UUID postId) {
+        return posts.findById(ownerId, postId)
+                .flatMap(post -> seriesRepository.findById(ownerId, post.seriesId()))
                 .map(Series::slug)
                 .orElse(null);
     }

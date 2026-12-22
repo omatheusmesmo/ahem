@@ -31,7 +31,9 @@
       <a href="/ui/audit" class="{#if active == 'audit'}is-active{/if}">Audit</a>
       <a href="/ui/admin/users" class="{#if active == 'users'}is-active{/if}">Users</a>
       {/if}
-      <a href="/ui/import" class="{#if active == 'import'}is-active{/if}">Import</a>
+      {#if cdi:uiNav.canImportKitPaths}
+        <a href="/ui/import" class="{#if active == 'import'}is-active{/if}">Import</a>
+      {/if}
       <a href="/ui/tasks" class="{#if active == 'tasks'}is-active{/if}">Tasks{#let openTasks=cdi:uiNav.openTaskCount}{#if openTasks > 0} <span class="ui-nav-badge">{openTasks}</span>{/if}{/let}</a>
       <a href="/ui/agenda" class="{#if active == 'agenda'}is-active{/if}">Agenda</a>
       <a href="/ui/metrics" class="{#if active == 'metrics'}is-active{/if}">Metrics</a>

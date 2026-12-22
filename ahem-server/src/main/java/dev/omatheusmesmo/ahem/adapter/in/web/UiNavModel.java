@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Named;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -17,7 +18,10 @@ public class UiNavModel {
 
     private final SecurityIdentity identity;
 
-    UiNavModel(ManualTasks manualTasks, SecurityIdentity identity) {
+    private final CurrentActor currentActor;
+
+    UiNavModel(ManualTasks manualTasks, SecurityIdentity identity, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.identity = identity;
         this.manualTasks = manualTasks;
     }
@@ -27,6 +31,11 @@ public class UiNavModel {
     }
 
     public long openTaskCount() {
-        return manualTasks.countOpen();
+        return identity.isAnonymous() ? 0 : manualTasks.countOpen(currentActor.userId());
+    }
+
+    /** Path import reads the server kit directory, so only an instance administrator is offered it. */
+    public boolean canImportKitPaths() {
+        return !identity.isAnonymous() && currentActor.ownerIsInstanceAdmin();
     }
 }

@@ -53,6 +53,7 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -249,7 +250,7 @@ class LockdownSwitchTest {
         executor.execute(id, "lockdown-test");
 
         assertEquals(1, publisher.callsFor(id).size());
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(id).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(id).orElseThrow().status());
     }
 
     private UUID approvedPublication() {
@@ -257,7 +258,8 @@ class LockdownSwitchTest {
         String handle = "lockdown-" + UUID.randomUUID();
         UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, handle, "@lockdown", "Lockdown",
                 AccountStatus.ACTIVE, now, now)).id();
-        Publication draft = Publication.draft(UUID.randomUUID(), null, account, PublicationFormat.X_THREAD, false,
+        Publication draft = Publication.draft(UUID.randomUUID(), Owners.admin(), null, account, PublicationFormat.X_THREAD,
+                false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Lock down body")), now);
         return publications.save(draft.scheduledFor(now, now)
                 .transitionTo(PublicationStatus.SCHEDULED, now)

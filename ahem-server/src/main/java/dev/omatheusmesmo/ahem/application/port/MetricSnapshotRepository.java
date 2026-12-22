@@ -10,21 +10,21 @@ import dev.omatheusmesmo.ahem.domain.Network;
 
 public interface MetricSnapshotRepository {
 
-    MetricSnapshot save(MetricSnapshot snapshot);
+    MetricSnapshot save(UUID ownerId, MetricSnapshot snapshot);
 
-    List<MetricSnapshot> findByPublication(UUID publicationId);
+    List<MetricSnapshot> findByPublication(UUID ownerId, UUID publicationId);
 
-    List<MetricSnapshot> findByPublications(Collection<UUID> publicationIds);
+    List<MetricSnapshot> findByPublications(UUID ownerId, Collection<UUID> publicationIds);
 
     /**
      * Deletes API-collected and unavailable snapshots belonging to publications of {@code accountId}
      * while preserving {@code MANUAL} entries entered by the maintainer.
      */
-    int deleteNonManualByAccount(UUID accountId);
+    int deleteNonManualByAccountAcrossOwners(UUID accountId);
 
-    int deleteNonManualByPublication(UUID publicationId);
+    int deleteNonManualByPublicationAcrossOwners(UUID publicationId);
 
-    List<MetricSnapshot> findStaleApiSnapshotsByNetwork(Network network, Instant cutoff, int limit);
+    List<MetricSnapshot> findStaleApiSnapshotsByNetworkAcrossOwners(Network network, Instant cutoff, int limit);
 
-    int markReconfirmed(Collection<UUID> snapshotIds, Instant reconfirmedAt);
+    int markReconfirmedAcrossOwners(Collection<UUID> snapshotIds, Instant reconfirmedAt);
 }

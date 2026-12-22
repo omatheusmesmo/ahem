@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.UUID;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -13,8 +14,10 @@ import jakarta.enterprise.event.Observes;
 
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStatusChanged;
+import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 
@@ -34,10 +37,12 @@ public class WebhookNotifier {
 
     private final SignedWebhook webhook;
     private final PublicationRepository publications;
+    private final AppUserRepository users;
 
-    public WebhookNotifier(SignedWebhook webhook, PublicationRepository publications) {
+    public WebhookNotifier(SignedWebhook webhook, PublicationRepository publications, AppUserRepository users) {
         this.webhook = webhook;
         this.publications = publications;
+        this.users = users;
     }
 
     void onStatusChanged(@Observes PublicationStatusChanged event) {
@@ -48,10 +53,15 @@ public class WebhookNotifier {
             return;
         }
         try {
-            Optional<Publication> found = publications.findById(event.publicationId());
-            String network = found.map(pub -> pub.network().name()).orElse(null);
-            String permalink = found.map(Publication::permalink).orElse(null);
-            String reason = found.map(Publication::failureReason).map(WebhookNotifier::truncate).orElse(null);
+            Optional<Publication> found = publications.findByIdAcrossOwners(event.publicationId())
+                    .filter(publication -> belongsToOperator(publication.ownerId()));
+            if (found.isEmpty()) {
+                return;
+            }
+            Publication publication = found.get();
+            String network = publication.network().name();
+            String permalink = publication.permalink();
+            String reason = truncate(publication.failureReason());
             webhook.send(EVENT_NAME, new WebhookPayload(
                     EVENT_NAME,
                     text(event.to(), network),
@@ -66,6 +76,11 @@ public class WebhookNotifier {
             LOG.warnf("Webhook delivery failed for publication %s: %s", event.publicationId(),
                     failure.getClass().getSimpleName());
         }
+    }
+
+    /** The webhook belongs to the operator, so nobody else's permalinks or failure reasons reach it. */
+    private boolean belongsToOperator(UUID ownerId) {
+        return users.findById(ownerId).filter(AppUser::isInstanceAdmin).isPresent();
     }
 
     private static String text(PublicationStatus status, String network) {

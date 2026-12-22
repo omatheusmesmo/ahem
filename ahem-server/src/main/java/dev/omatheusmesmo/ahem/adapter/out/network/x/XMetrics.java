@@ -145,7 +145,7 @@ public class XMetrics implements MetricsPort {
     private List<String> resolveThreadIds(Publication publication) {
         LinkedHashSet<String> ids = new LinkedHashSet<>();
         List<IndexedPostId> stepIds = new ArrayList<>();
-        for (PublicationStep step : steps.findByPublication(publication.id())) {
+        for (PublicationStep step : steps.findByPublication(publication.ownerId(), publication.id())) {
             if (step.status() != PublicationStepStatus.DONE || step.externalRef() == null
                     || step.externalRef().isBlank()) {
                 continue;

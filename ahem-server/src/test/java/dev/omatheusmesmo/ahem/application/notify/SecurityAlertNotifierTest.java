@@ -66,7 +66,10 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.AuditLogCleanup;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.TestUsers;
+import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
@@ -150,7 +153,9 @@ class SecurityAlertNotifierTest {
         nextWindow();
         String actor = "alert-" + UUID.randomUUID();
 
-        AuditEvent event = record(actor, action, target);
+        AuditEvent event = "KIT_IMPORTED".equals(action)
+                ? audit.recordFor(Owners.admin(), actor, "web", action, target, "SUCCESS", ADDRESS)
+                : record(actor, action, target);
 
         LoggedRequest request = await(alert, event);
         String body = request.getBodyAsString();
@@ -316,6 +321,36 @@ class SecurityAlertNotifierTest {
     }
 
     @Test
+    void anotherUsersPublicationIsAlertedWithoutItsTitle() {
+        TestUser other = TestUsers.create("approver");
+        String title = "Private title " + UUID.randomUUID();
+        UUID publication = publication(other.id(), title, "Private body", Instant.now().plus(Duration.ofDays(30)));
+
+        AuditEvent event = audit.recordFor(other.id(), other.username(), "web", "PUBLICATION_PUBLISH_NOW",
+                publication.toString(), "SUCCESS", ADDRESS);
+
+        String body = await("PUBLICATION_PUBLISH_NOW", event).getBodyAsString();
+        assertEquals(publication.toString(), JqValues.parse(body).getField("publicationId").asText());
+        assertFalse(body.contains(title), "The operator sees the title of another user's post");
+    }
+
+    @Test
+    void anotherUsersKitImportIsAlertedWithoutItsSlug() {
+        TestUser other = TestUsers.create("editor");
+        String slug = "private-kit-" + UUID.randomUUID().toString().substring(0, 8);
+
+        TestUsers.withBearer(other.authorize("editor").accessToken())
+                .contentType(ContentType.JSON)
+                .body(Map.of("descriptor", Map.of("series", Map.of("slug", slug, "title", "Private series")),
+                        "startDate", "2028-03-01", "dryRun", false))
+                .when().post("/api/v1/kits/import")
+                .then().statusCode(200);
+
+        String body = awaitMatching(alertAbout("KIT_IMPORTED", "actorUser", other.username())).getBodyAsString();
+        assertFalse(body.contains(slug), "The operator sees the series slug of another user");
+    }
+
+    @Test
     void approverConsentIsAuditedAndAlerted() {
         String redirect = "http://127.0.0.1:8765/callback";
         String challenge = PkceVerifier.computeChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
@@ -414,14 +449,18 @@ class SecurityAlertNotifierTest {
     }
 
     private UUID publication(String title, String text, Instant slot) {
+        return publication(Owners.admin(), title, text, slot);
+    }
+
+    private UUID publication(UUID owner, String title, String text, Instant slot) {
         Instant now = Instant.now();
         UUID id = UUID.randomUUID();
-        Series series = seriesRepository.save(new Series(UUID.randomUUID(), "alerts-" + id, "Alerts",
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), owner, "alerts-" + id, "Alerts",
                 ZoneOffset.UTC));
-        Post post = posts.save(new Post(UUID.randomUUID(), series.id(), 1, "alert", title, null));
+        Post post = posts.save(owner, new Post(UUID.randomUUID(), series.id(), 1, "alert", title, null));
         UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "alerts-" + id, "@alerts-" + id,
                 "Alerts", AccountStatus.ACTIVE, now, now)).id();
-        Publication scheduled = Publication.draft(id, post.id(), account, PublicationFormat.X_THREAD, false,
+        Publication scheduled = Publication.draft(id, owner, post.id(), account, PublicationFormat.X_THREAD, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, text)), now)
                 .scheduledFor(slot, now)
                 .transitionTo(PublicationStatus.SCHEDULED, now);

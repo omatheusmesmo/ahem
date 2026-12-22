@@ -38,7 +38,7 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
 
 `text` holds the alert name and the address only, so that nothing typed by a visitor is rendered by a chat service. Treat `actor`, `target` and `title` as untrusted text.
 
-An alert about one publication (`PUBLICATION_PUBLISH_NOW`, `PUBLICATION_APPROVED_DUE`, and `PUBLICATION_APPROVED` or `PUBLICATION_RETRIED` if you add them) carries its id in `publicationId` and the title of its post in `title`. No alert carries post text, a token or a code.
+An alert about one publication (`PUBLICATION_PUBLISH_NOW`, `PUBLICATION_APPROVED_DUE`, and `PUBLICATION_APPROVED` or `PUBLICATION_RETRIED` if you add them) carries its id in `publicationId` and, when the publication belongs to an instance administrator, the title of its post in `title`. The webhook belongs to the operator, so the titles of other users stay out of it, and a `KIT_IMPORTED` alert for another user has no `target`. No alert carries post text, a token or a code.
 
 When an API key or an OAuth grant acted, `actor` is the name of the key or of the OAuth client, which its owner chose and which can copy somebody else's. `actorUser` then holds the user name of the owner; it is `null` otherwise. The audit page shows the same name next to the actor.
 

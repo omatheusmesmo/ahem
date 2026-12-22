@@ -123,7 +123,7 @@ class MediaConstraintsTest {
             Double maxFrameRate,
             Integer audioSampleRate,
             Integer audioChannels) {
-        return new MediaAsset(UUID.randomUUID(), "a".repeat(64), "clip.mp4", contentType, sizeBytes,
+        return new MediaAsset(UUID.randomUUID(), UUID.randomUUID(), "a".repeat(64), "clip.mp4", contentType, sizeBytes,
                 width, height, durationMs, "aa/aa/" + "a".repeat(64), Instant.now(), videoCodec, audioCodec,
                 frameRate, minFrameRate, maxFrameRate, audioSampleRate, audioChannels);
     }

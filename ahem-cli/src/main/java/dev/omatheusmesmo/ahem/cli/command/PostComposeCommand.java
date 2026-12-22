@@ -17,6 +17,7 @@ import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
 import dev.omatheusmesmo.ahem.api.CompositionPreviewResponse;
 import dev.omatheusmesmo.ahem.api.CompositionRequest;
 import dev.omatheusmesmo.ahem.api.CompositionResponse;
+import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.CompositionBlockedException;
 import dev.omatheusmesmo.ahem.cli.Session;
@@ -158,7 +159,7 @@ public class PostComposeCommand extends AhemCommand {
                     new CompositionApplyRequest(onlyValid)));
         } catch (CompositionBlockedException blocked) {
             print(session, new CompositionApplyResponse(List.of(), List.of(), List.of(), blocked.refused(),
-                    blocked.findings()));
+                    blocked.findings().stream().map(KitCompositionFindingResponse::finding).toList()));
             throw blocked;
         }
         print(session, response);

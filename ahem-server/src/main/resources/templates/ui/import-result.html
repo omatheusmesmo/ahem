@@ -16,6 +16,16 @@
   {/for}
 </ul>
 
+{#if !response.compositionFindings.isEmpty()}
+<h2>Composition findings</h2>
+<ul class="ui-list">
+  {#for f in response.compositionFindings}
+  <li>{f.postKitFolder} · {f.severity} · {f.field} · {f.message}</li>
+  {/for}
+</ul>
+{#if dryRun}<p class="ui-muted">An error here means the import is refused and nothing is written.</p>{/if}
+{/if}
+
 <h2>Calendar findings</h2>
 {#if response.calendarFindings.isEmpty()}
 <p class="ui-muted">No findings.</p>

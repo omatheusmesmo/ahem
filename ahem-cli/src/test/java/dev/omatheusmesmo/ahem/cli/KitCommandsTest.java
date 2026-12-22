@@ -103,6 +103,37 @@ class KitCommandsTest {
     }
 
     @Test
+    void kitImportSendsTheCompositionOfTheManifestAndUploadsItsMedia(QuarkusMainLauncher launcher)
+            throws IOException {
+        Path post = Files.createDirectories(ROOT.resolve("02-composed"));
+        Files.writeString(post.resolve("cover.png"), "png-bytes");
+        Files.writeString(ROOT.resolve("ahem.json"), """
+                {"posts":[{"folder":"02-composed","composition":{"text":"Once","media":["cover.png"],
+                "targets":[{"network":"x","media":[]}]}}]}
+                """);
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/media")).willReturn(aResponse().withStatus(404)));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/media")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"id\":\"11111111-1111-1111-1111-111111111111\",\"sha256\":\"00\"}")));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import"))
+                .willReturn(aResponse().withStatus(422).withHeader("Content-Type", "application/problem+json")
+                        .withBody("{\"title\":\"Unprocessable Content\",\"status\":422,\"refused\":[],"
+                                + "\"findings\":[{\"postKitFolder\":\"02-composed\",\"severity\":\"ERROR\","
+                                + "\"field\":\"text\",\"message\":\"Composition says no.\"}]}")));
+
+        LaunchResult result = launcher.launch("kit", "import", ROOT.toString(), "--server", server, "--api-key",
+                "ahm_test");
+
+        assertEquals(5, result.exitCode(), result::getErrorOutput);
+        assertTrue(result.getOutput().contains("Composition says no."), result::getOutput);
+        wiremock.verify(2, postRequestedFor(urlPathEqualTo("/api/v1/media")));
+        wiremock.verify(postRequestedFor(urlPathEqualTo("/api/v1/kits/import"))
+                .withRequestBody(containing("\"composition\":{"))
+                .withRequestBody(containing("\"text\":\"Once\""))
+                .withRequestBody(containing("\"media\":[]")));
+    }
+
+    @Test
     void kitScanPrintsTheDescriptorAndSendsNoRequest(QuarkusMainLauncher launcher) {
         LaunchResult result = launcher.launch("kit", "scan", ROOT.toString());
 

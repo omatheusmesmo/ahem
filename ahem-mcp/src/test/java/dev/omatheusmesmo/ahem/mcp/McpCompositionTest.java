@@ -139,6 +139,30 @@ class McpCompositionTest {
         wiremock.verifyThat(0, putRequestedFor(urlPathEqualTo(COMPOSITION)));
     }
 
+    @Test
+    void importKitReturnsTheCompositionFindingsThatRefusedIt() {
+        wiremock.register(post(urlPathEqualTo("/api/v1/kits/import-path")).willReturn(aResponse()
+                .withStatus(422)
+                .withHeader("Content-Type", "application/problem+json")
+                .withBody("""
+                        {"title":"Unprocessable Content","status":422,"refused":[],
+                        "findings":[{"postKitFolder":"01-launch","severity":"ERROR","field":"text","limit":280,
+                        "found":300,"excess":20,"message":"Too long: 300 of 280."}]}
+                        """)));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("import_kit", Map.of("path", "demo"), response -> {
+                        assertTrue(response.isError());
+                        JsonObject finding = new JsonObject(firstText(response)).getJsonArray("findings")
+                                .getJsonObject(0);
+                        assertEquals("01-launch", finding.getString("postKitFolder"));
+                        assertEquals(280, finding.getInteger("limit"));
+                    })
+                    .thenAssertResults();
+        }
+    }
+
     private static ResponseDefinitionBuilder jsonResponse(int status, String body) {
         return aResponse().withStatus(status).withHeader("Content-Type", "application/json").withBody(body);
     }

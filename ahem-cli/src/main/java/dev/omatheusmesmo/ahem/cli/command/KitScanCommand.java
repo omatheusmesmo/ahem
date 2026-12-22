@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Argument;
@@ -12,6 +13,8 @@ import org.aesh.command.option.Mixin;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.kit.KitAccountBinding;
+import dev.omatheusmesmo.ahem.kit.KitCompositionDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitCompositionTarget;
 import dev.omatheusmesmo.ahem.kit.KitDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitItemDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitMediaRef;
@@ -19,7 +22,6 @@ import dev.omatheusmesmo.ahem.kit.KitPostDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitProblem;
 import dev.omatheusmesmo.ahem.kit.KitPublicationDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitScanResult;
-import dev.omatheusmesmo.ahem.kit.KitScanner;
 import dev.omatheusmesmo.ahem.kit.KitSeriesDescriptor;
 
 @CommandDefinition(name = "scan", description = "Scan a local kit and print its descriptor")
@@ -41,7 +43,7 @@ public class KitScanCommand extends AhemCommand {
         Path root = Path.of(requireDirectory());
         KitScanResult result;
         try {
-            result = KitScanner.scan(root);
+            result = LocalKit.scan(root);
         } catch (IOException e) {
             throw CliException.usage("Cannot scan kit: " + e.getMessage());
         }
@@ -82,6 +84,18 @@ public class KitScanCommand extends AhemCommand {
         out.put("plannedDate", post.plannedDate() == null ? null : post.plannedDate().toString());
         out.put("aiGenerated", post.aiGenerated());
         out.put("publications", post.publications().stream().map(KitScanCommand::toPublicationMap).toList());
+        if (post.composition() != null) {
+            out.put("composition", toCompositionMap(post.composition()));
+        }
+        return out;
+    }
+
+    private static Map<String, Object> toCompositionMap(KitCompositionDescriptor composition) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("title", composition.title());
+        out.put("text", composition.text());
+        out.put("media", composition.media().stream().map(KitScanCommand::toMediaMap).toList());
+        out.put("networks", composition.targets().stream().map(KitCompositionTarget::network).toList());
         return out;
     }
 
@@ -144,6 +158,11 @@ public class KitScanCommand extends AhemCommand {
             for (KitPublicationDescriptor publication : post.publications()) {
                 System.out.println("  publication  " + publication.format().name() + "  " + publication.kitFolder()
                         + "  items=" + publication.items().size());
+            }
+            if (post.composition() != null) {
+                System.out.println("  composition  " + post.composition().targets().stream()
+                        .map(KitCompositionTarget::network)
+                        .collect(Collectors.joining(",")));
             }
         }
         for (KitProblem problem : result.problems()) {

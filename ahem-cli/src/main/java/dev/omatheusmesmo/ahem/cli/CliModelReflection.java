@@ -30,6 +30,9 @@ import dev.omatheusmesmo.ahem.api.CompositionResponse;
 import dev.omatheusmesmo.ahem.api.CompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.InfoResponse;
 import dev.omatheusmesmo.ahem.api.KitAccountRequest;
+import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
+import dev.omatheusmesmo.ahem.api.KitCompositionRequest;
+import dev.omatheusmesmo.ahem.api.KitCompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
@@ -66,6 +69,7 @@ import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.kit.KitManifest;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 @RegisterForReflection(targets = {
@@ -102,6 +106,15 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         CompositionProblem.class,
         InfoResponse.class,
         KitAccountRequest.class,
+        KitCompositionFindingResponse.class,
+        KitCompositionRequest.class,
+        KitCompositionTargetRequest.class,
+        KitManifest.class,
+        KitManifest.KitManifestSeries.class,
+        KitManifest.KitManifestPost.class,
+        KitManifest.KitManifestPublication.class,
+        KitManifest.KitManifestComposition.class,
+        KitManifest.KitManifestTarget.class,
         KitDescriptorRequest.class,
         KitImportPathRequest.class,
         KitImportPublicationResult.class,

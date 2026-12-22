@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -151,6 +152,63 @@ class KitScannerTest {
 
         assertTrue(KitScanner.scan(root).problems().stream()
                 .anyMatch(p -> p.kind() == KitProblemKind.INVALID_LAYOUT && p.message().contains("alt-2.txt")));
+    }
+
+    @Test
+    void readsTheFilesOfAComposition(@TempDir Path root) throws IOException {
+        Path post = Files.createDirectories(root.resolve("post-01"));
+        Files.writeString(post.resolve("post.md"), "Base text");
+        Files.writeString(post.resolve("cover.png"), "png");
+
+        KitScanResult result = KitScanner.scan(root, composed("post.md", List.of("cover.png")));
+
+        assertTrue(result.problems().isEmpty(), () -> result.problems().toString());
+        KitCompositionDescriptor composition = result.descriptor().posts().getFirst().composition();
+        assertEquals("Base text", composition.text());
+        assertEquals("post-01/cover.png", composition.media().getFirst().relativePath());
+        assertNull(composition.targets().getFirst().media());
+    }
+
+    @Test
+    void neverReadsAFileOutsideTheKit(@TempDir Path dir) throws IOException {
+        Path root = Files.createDirectories(dir.resolve("kit"));
+        Path post = Files.createDirectories(root.resolve("post-01"));
+        Path secret = Files.writeString(dir.resolve("secret.txt"), "not for posting");
+        Files.createSymbolicLink(post.resolve("link.txt"), secret);
+
+        for (String file : List.of("../../secret.txt", secret.toString(), "link.txt")) {
+            KitScanResult result = KitScanner.scan(root, composed(file, List.of()));
+
+            assertNull(result.descriptor().posts().getFirst().composition(), file);
+            assertTrue(result.problems().stream().anyMatch(p -> p.message().contains("outside the kit")), file);
+        }
+    }
+
+    @Test
+    void reportsAMissingFileAndAPostWithBothForms(@TempDir Path root) throws IOException {
+        Path post = Files.createDirectories(root.resolve("post-01"));
+
+        KitScanResult missing = KitScanner.scan(root, composed("post.md", List.of()));
+
+        assertNull(missing.descriptor().posts().getFirst().composition());
+        assertTrue(missing.problems().stream().anyMatch(p -> p.kind() == KitProblemKind.MISSING_FILE));
+
+        Path folder = Files.createDirectories(post.resolve("1-x-post"));
+        Files.writeString(folder.resolve("post.txt"), "Explicit");
+        Files.writeString(post.resolve("post.md"), "Base");
+
+        KitScanResult both = KitScanner.scan(root, composed("post.md", List.of()));
+
+        assertNull(both.descriptor().posts().getFirst().composition());
+        assertEquals(1, both.descriptor().posts().getFirst().publications().size());
+        assertTrue(both.problems().stream().anyMatch(p -> p.message().contains("not both")));
+    }
+
+    private static KitManifest composed(String textFile, List<String> media) {
+        var target = new KitManifest.KitManifestTarget("x", null, null, null, null, null, null, null, null, null);
+        var composition = new KitManifest.KitManifestComposition(null, null, textFile, media, List.of(target));
+        var post = new KitManifest.KitManifestPost("post-01", null, null, null, composition);
+        return new KitManifest(null, Map.of(), List.of(post));
     }
 
     private static Path linkedInPostFolder(Path root) throws IOException {

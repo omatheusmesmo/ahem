@@ -1,6 +1,8 @@
 {#include ui/layout title='Enrol TOTP' active=active flash=flash}
-<h1 class="ui-title">{#if enrolled}Replace authenticator app{#else}Enrol authenticator app{/if}</h1>
-<section class="ui-panel">
+<div class="ui-page-header">
+  <h1 class="ui-title">{#if enrolled}Replace authenticator app{#else}Enrol authenticator app{/if}</h1>
+</div>
+<section class="ui-panel ui-narrow">
   {#if required}
   <p>Two-factor authentication is required on this server before accessing other pages.</p>
   {/if}

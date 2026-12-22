@@ -37,6 +37,9 @@ final class ProxyClientFilter implements ClientRequestFilter, ClientResponseFilt
 
     @Override
     public void filter(ClientRequestContext request, ClientResponseContext response) {
+        if (response.getHeaders() == null) {
+            return;
+        }
         connection.traceResponse(response.getStatus());
         ProxyRefusal.detect(response.getStatus(), response.getHeaderString(HttpHeaders.CONTENT_TYPE),
                 response.getHeaderString(HttpHeaders.LOCATION), false)

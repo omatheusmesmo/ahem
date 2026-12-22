@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.github.tomakehurst.wiremock.http.Fault;
 
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.test.junit.main.LaunchResult;
@@ -184,6 +185,28 @@ class AhemCliTest {
         assertEquals(4, result.exitCode());
         assertEquals("", result.getOutput());
         assertEquals("Server unreachable", read(result.getErrorOutput(), ErrorOutput.class).title());
+    }
+
+    @Test
+    void droppedConnectionExitsWithUnreachableCode(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/info"))
+                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+        LaunchResult result = launcher.launch("info", "--server", server, "--api-key", "ahm_key");
+
+        assertEquals(4, result.exitCode());
+        assertEquals("Server unreachable", read(result.getErrorOutput(), ErrorOutput.class).title());
+    }
+
+    @Test
+    void errorBodyThatIsNotAProblemIsNotPrinted(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/info")).willReturn(aResponse().withStatus(500)
+                .withHeader("Content-Type", "application/json").withBody("{\"error\":\"other-service\"}")));
+
+        LaunchResult result = launcher.launch("info", "--server", server, "--api-key", "ahm_key");
+
+        assertEquals(1, result.exitCode());
+        assertFalse(result.getErrorOutput().contains("other-service"), result.getErrorOutput());
     }
 
     @Test

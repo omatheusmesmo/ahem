@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.cli;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.function.UnaryOperator;
 
 import org.aesh.AeshConsoleRunner;
 import org.aesh.AeshRuntimeRunner;
@@ -25,6 +26,7 @@ import dev.omatheusmesmo.ahem.cli.command.SeriesCommand;
 import dev.omatheusmesmo.ahem.cli.command.SessionsCommand;
 import dev.omatheusmesmo.ahem.cli.command.TasksCommand;
 import dev.omatheusmesmo.ahem.cli.command.VersionCommand;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.runtime.QuarkusApplication;
 import io.quarkus.runtime.annotations.QuarkusMain;
 
@@ -33,12 +35,25 @@ public class AhemCli implements QuarkusApplication {
 
     private final SettingsStore store;
 
-    public AhemCli(SettingsStore store) {
+    private final JqMapper mapper;
+
+    public AhemCli(SettingsStore store, JqMapper mapper) {
         this.store = store;
+        this.mapper = mapper;
     }
 
     @Override
     public int run(String... args) throws IOException {
+        try {
+            return dispatch(args);
+        } catch (RuntimeException | Error failure) {
+            boolean verbose = Arrays.asList(args).contains("--verbose") || Arrays.asList(args).contains("-v");
+            return CliFailures.report(new CliOutput(mapper, false, false), failure, verbose,
+                    UnaryOperator.identity());
+        }
+    }
+
+    private int dispatch(String[] args) throws IOException {
         if (args.length == 0 && System.console() != null && System.console().isTerminal()) {
             return interactive();
         }

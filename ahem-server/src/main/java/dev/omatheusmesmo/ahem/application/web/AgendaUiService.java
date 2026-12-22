@@ -35,8 +35,8 @@ public class AgendaUiService {
     }
 
     @Transactional
-    public Page build(String seriesSlug, String rawLang) {
-        List<Series> allSeries = seriesService.list(PageRequest.first(100));
+    public Page build(UUID ownerId, String seriesSlug, String rawLang) {
+        List<Series> allSeries = seriesService.list(ownerId, PageRequest.first(100));
         AgendaLanguage language = AgendaLanguage.parse(rawLang, agendaConfig.defaultLang());
         String selected = resolveSeriesSlug(seriesSlug, allSeries);
         if (selected.isBlank()) {
@@ -50,7 +50,7 @@ public class AgendaUiService {
                     List.of());
         }
 
-        AgendaView view = agendaService.build(selected, language.code());
+        AgendaView view = agendaService.build(ownerId, selected, language.code());
         List<DayRow> days = view.days().stream()
                 .map(day -> toDayRow(day, view.language()))
                 .toList();
@@ -66,10 +66,10 @@ public class AgendaUiService {
     }
 
     @Transactional
-    public MarkdownExport exportMarkdown(String seriesSlug, String rawLang) {
-        List<Series> allSeries = seriesService.list(PageRequest.first(100));
+    public MarkdownExport exportMarkdown(UUID ownerId, String seriesSlug, String rawLang) {
+        List<Series> allSeries = seriesService.list(ownerId, PageRequest.first(100));
         String selected = resolveSeriesSlug(seriesSlug, allSeries);
-        AgendaView view = agendaService.build(selected, rawLang);
+        AgendaView view = agendaService.build(ownerId, selected, rawLang);
         String markdown = AgendaMarkdownRenderer.render(view);
         return new MarkdownExport(view.seriesSlug(), markdown);
     }

@@ -58,6 +58,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 
 abstract class InstagramCarouselPublisherTestSupport {
@@ -130,7 +131,7 @@ abstract class InstagramCarouselPublisherTestSupport {
                         .setParameter("id", accountId).executeUpdate();
             });
         }
-        uploadedMedia.forEach(mediaService::delete);
+        uploadedMedia.forEach(id -> mediaService.delete(Owners.admin(), id));
         accountId = null;
     }
 
@@ -149,7 +150,7 @@ abstract class InstagramCarouselPublisherTestSupport {
             if (!ImageIO.write(image, "png", output)) {
                 throw new IllegalStateException("PNG writer is unavailable");
             }
-            MediaService.UploadOutcome uploaded = mediaService.upload(
+            MediaService.UploadOutcome uploaded = mediaService.upload(Owners.admin(),
                     new ByteArrayInputStream(output.toByteArray()), "slide-" + marker + ".png");
             uploadedMedia.add(uploaded.asset().id());
             uploadedFilenames.put(uploaded.asset().id(), "slide-" + marker + ".jpg");
@@ -170,14 +171,14 @@ abstract class InstagramCarouselPublisherTestSupport {
     }
 
     UUID uploadReelVideo() {
-        MediaService.UploadOutcome uploaded = mediaService.upload(
+        MediaService.UploadOutcome uploaded = mediaService.upload(Owners.admin(),
                 new ByteArrayInputStream(MediaFixtures.mp4Header(1080, 1920, 1000, 30_000)), "reel.mp4");
         uploadedMedia.add(uploaded.asset().id());
         return uploaded.asset().id();
     }
 
     UUID uploadReelCover() {
-        MediaService.UploadOutcome uploaded = mediaService.upload(
+        MediaService.UploadOutcome uploaded = mediaService.upload(Owners.admin(),
                 new ByteArrayInputStream(MediaFixtures.transparentPng(1080, 1920)), "reel-cover.png");
         uploadedMedia.add(uploaded.asset().id());
         return uploaded.asset().id();
@@ -190,7 +191,7 @@ abstract class InstagramCarouselPublisherTestSupport {
         }
         UUID id = UUID.randomUUID();
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, null, caption, attachments);
-        Publication publication = Publication.draft(id, null, accountId, PublicationFormat.INSTAGRAM_CAROUSEL,
+        Publication publication = Publication.draft(id, Owners.admin(), null, accountId, PublicationFormat.INSTAGRAM_CAROUSEL,
                 aiGenerated, List.of(item), T0)
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)
@@ -203,7 +204,7 @@ abstract class InstagramCarouselPublisherTestSupport {
         UUID id = UUID.randomUUID();
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, null, caption,
                 List.of(new PublicationItemMedia(assetId, 0, MediaRole.PRIMARY)), altText);
-        Publication publication = Publication.draft(id, null, accountId, PublicationFormat.INSTAGRAM_IMAGE,
+        Publication publication = Publication.draft(id, Owners.admin(), null, accountId, PublicationFormat.INSTAGRAM_IMAGE,
                 aiGenerated, List.of(item), T0)
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)
@@ -220,7 +221,7 @@ abstract class InstagramCarouselPublisherTestSupport {
         }
         UUID id = UUID.randomUUID();
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, null, caption, attachments);
-        Publication publication = Publication.draft(id, null, accountId, PublicationFormat.INSTAGRAM_REEL,
+        Publication publication = Publication.draft(id, Owners.admin(), null, accountId, PublicationFormat.INSTAGRAM_REEL,
                 aiGenerated, List.of(item), T0)
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)
@@ -334,7 +335,7 @@ abstract class InstagramCarouselPublisherTestSupport {
     }
 
     String issueUrl(UUID assetId, UUID publicationId) {
-        return publicMediaLinks.issue(assetId, publicationId, Duration.ofHours(25),
+        return publicMediaLinks.issue(Owners.admin(), assetId, publicationId, Duration.ofHours(25),
                 MediaVariantService.INSTAGRAM_JPEG_VARIANT).url().toString();
     }
 

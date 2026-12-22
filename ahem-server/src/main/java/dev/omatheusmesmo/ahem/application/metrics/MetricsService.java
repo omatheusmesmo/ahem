@@ -74,13 +74,13 @@ public class MetricsService {
         this.clock = clock;
     }
 
-    public List<MetricSnapshot> listSnapshots(UUID publicationId) {
-        requirePublication(publicationId);
-        return snapshots.findByPublication(publicationId);
+    public List<MetricSnapshot> listSnapshots(UUID ownerId, UUID publicationId) {
+        requirePublication(ownerId, publicationId);
+        return snapshots.findByPublication(ownerId, publicationId);
     }
 
-    public MetricSnapshot collectNow(UUID publicationId) {
-        Publication publication = requirePublication(publicationId);
+    public MetricSnapshot collectNow(UUID ownerId, UUID publicationId) {
+        Publication publication = requirePublication(ownerId, publicationId);
         if (publication.status() != PublicationStatus.PUBLISHED) {
             throw new DomainException("Metrics can only be collected for PUBLISHED publications, current status is "
                     + publication.status());
@@ -89,8 +89,9 @@ public class MetricsService {
     }
 
     @Transactional
-    public MetricSnapshot saveManual(UUID publicationId, Integer hoursAfterPublish, MetricValues values, String note) {
-        Publication publication = requirePublication(publicationId);
+    public MetricSnapshot saveManual(UUID ownerId, UUID publicationId, Integer hoursAfterPublish, MetricValues values,
+            String note) {
+        Publication publication = requirePublication(ownerId, publicationId);
         Instant now = clock.instant();
         MetricSnapshot snapshot = new MetricSnapshot(
                 UUID.randomUUID(),
@@ -100,18 +101,18 @@ public class MetricsService {
                 values,
                 MetricSource.MANUAL,
                 normalizeNote(note));
-        MetricSnapshot saved = snapshots.save(snapshot);
+        MetricSnapshot saved = snapshots.save(ownerId, snapshot);
         if (publication.network() == Network.LINKEDIN) {
-            manualTasks.closeOpenLinkedInMetrics(publicationId);
+            manualTasks.closeOpenLinkedInMetrics(ownerId, publicationId);
         }
         return saved;
     }
 
-    public SeriesMetricsResponse seriesMetrics(String seriesSlug) {
-        Series series = seriesRepository.findBySlug(seriesSlug)
+    public SeriesMetricsResponse seriesMetrics(UUID ownerId, String seriesSlug) {
+        Series series = seriesRepository.findBySlug(ownerId, seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
         int mainHours = collectionJob.mainCheckpointHours();
-        List<Publication> published = publications.findPublishedBySeries(seriesSlug);
+        List<Publication> published = publications.findPublishedBySeries(ownerId, seriesSlug);
         if (published.isEmpty()) {
             return new SeriesMetricsResponse(
                     series.slug(),
@@ -122,13 +123,13 @@ public class MetricsService {
         }
 
         Map<UUID, Post> postById = new HashMap<>();
-        for (Post post : posts.listAllBySeries(series.id())) {
+        for (Post post : posts.listAllBySeries(ownerId, series.id())) {
             postById.put(post.id(), post);
         }
 
         List<UUID> publicationIds = published.stream().map(Publication::id).toList();
         Map<UUID, List<MetricSnapshot>> snapshotsByPublication = new HashMap<>();
-        for (MetricSnapshot snapshot : snapshots.findByPublications(publicationIds)) {
+        for (MetricSnapshot snapshot : snapshots.findByPublications(ownerId, publicationIds)) {
             snapshotsByPublication.computeIfAbsent(snapshot.publicationId(), ignored -> new ArrayList<>())
                     .add(snapshot);
         }
@@ -188,14 +189,14 @@ public class MetricsService {
                 rows);
     }
 
-    public String seriesMetricsCsv(String seriesSlug) {
-        return MetricsCsv.format(seriesMetrics(seriesSlug).rows());
+    public String seriesMetricsCsv(UUID ownerId, String seriesSlug) {
+        return MetricsCsv.format(seriesMetrics(ownerId, seriesSlug).rows());
     }
 
-    public MetricsComparisonResponse compare(String seriesSlug, String rawGroupBy) {
+    public MetricsComparisonResponse compare(UUID ownerId, String seriesSlug, String rawGroupBy) {
         String groupBy = normalizeGroupBy(rawGroupBy);
         Function<SeriesMetricRowResponse, String> classifier = classifierFor(groupBy);
-        SeriesMetricsResponse summary = seriesMetrics(seriesSlug);
+        SeriesMetricsResponse summary = seriesMetrics(ownerId, seriesSlug);
 
         Map<String, List<SeriesMetricRowResponse>> grouped = new LinkedHashMap<>();
         for (SeriesMetricRowResponse row : summary.rows()) {
@@ -344,8 +345,8 @@ public class MetricsService {
         return note;
     }
 
-    private Publication requirePublication(UUID publicationId) {
-        return publications.findById(publicationId)
+    private Publication requirePublication(UUID ownerId, UUID publicationId) {
+        return publications.findById(ownerId, publicationId)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no publication " + publicationId));
     }
 

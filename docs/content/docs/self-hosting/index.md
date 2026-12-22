@@ -38,7 +38,7 @@ PostgreSQL sits on an internal Compose network with no route out, and only `ahem
 
 `deploy/compose.yaml` defines two named volumes:
 
-- `ahem-data` mounted at `/data`: holds content-addressed media under `/data/media` (`ab/cd/<sha256>`), temporary multipart uploads under `/data/media/.uploads`, and optional kit directories under `/data/kits`.
+- `ahem-data` mounted at `/data`: holds content-addressed media under `/data/media` (`<user id>/ab/cd/<sha256>`), temporary multipart uploads under `/data/media/.uploads`, and optional kit directories under `/data/kits`.
 - `ahem-postgres` mounted at `/var/lib/postgresql`: holds the PostgreSQL 18 data directory.
 
 On a single-board computer with small eMMC or SD storage, bind-mount `/data` (or configure Docker's data root) onto an SSD or NVMe drive. Large video uploads and multipart staging files are streamed from disk, so keeping `/data` off slow flash avoids wear and out-of-space failures.
@@ -167,7 +167,7 @@ Finally, clear `AHEM_BOOTSTRAP_API_KEY=` in `deploy/.env`. Until you do, the ser
 Ahem separates authentication mechanisms by path:
 
 - `/oauth/callback/*`, `/public/media/*`, and the `/ui/login` page are reachable without credentials. Health (`/q/health/*`) is not on the public port at all: it is served on the management interface, which is never published.
-- `/api/*`, `/mcp/*`, and `/q/openapi` accept only an API key (`Authorization: Bearer ahm_...`).
+- `/api/*` and `/q/openapi` accept only an API key (`Authorization: Bearer ahm_...`). The server has no `/mcp`: that path belongs to the separate [MCP server](#run-the-mcp-server), which takes the same keys.
 - `/ui/*` accepts only the form session cookie (`ahem-session`).
 - Everything else is denied by default.
 
@@ -232,7 +232,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY` | required | HMAC-SHA256 key signing temporary public media URLs. |
 | `AHEM_REQUEST_MAX_BODY_SIZE` | `1M` | Largest request body on every route except `POST /api/v1/media`. Larger bodies, and chunked bodies without a `Content-Length`, get `413 Payload Too Large`. |
 | `AHEM_PUBLIC_MEDIA_TTL` | `PT15M` | ISO-8601 lifetime for signed public media URLs. Reel video and cover links use 25 hours while publishing. |
-| `AHEM_IMAGE` | `ahem:dev` | Container image tag in Compose. |
+| `AHEM_IMAGE` | `ghcr.io/omatheusmesmo/ahem:dev` | Container image in Compose. |
 | `AHEM_HTTP_BIND` | `127.0.0.1` | Host interface binding in Compose. |
 | `AHEM_HTTP_PORT` | `8080` | Host port mapping in Compose. |
 | `AHEM_EGRESS_SUBNET` | `172.30.251.0/28` | Subnet of the Compose network with a way out. The [firewall rules](/docs/self-hosting/network-isolation/#block-the-home-network) name it. |
@@ -286,11 +286,11 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `AHEM_MEDIA_ROOT` | `/data/media` | Content-addressed media root directory. |
+| `AHEM_MEDIA_ROOT` | `/data/media` | Content-addressed media root directory, one subdirectory per user. |
 | `AHEM_MEDIA_UPLOADS_DIR` | `/data/media/.uploads` | Temporary multipart and upload staging directory. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | `#RRGGBB` fill color used when flattening transparent PNGs to JPEG for Instagram. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality (0 to 1) for Instagram variants. |
-| `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports (not passed through Compose by default; add to `deploy/compose.yaml` if overriding). |
+| `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports, which only the instance administrator can run (not passed through Compose by default; add to `deploy/compose.yaml` if overriding). |
 
 ### Publishing engine, caps, and calendar
 
@@ -484,7 +484,7 @@ Every image that the publish workflow pushes to `ghcr.io/omatheusmesmo/ahem` is 
 
 The digest that matters is the **index digest** (also called the manifest digest). It identifies the multi-platform image, and `docker pull` resolves it to the image for your platform. Pin the index digest in `deploy/.env`. The platform digests are only needed to read the SBOM of one platform.
 
-Commands below work for the `dev` tag (built from `main`) and for a release tag such as `1.0.0`. Replace `<tag>` with the tag you check.
+Commands below work for the `dev` tag (built from `main`) and for a release tag such as `0.1.0`. Replace `<tag>` with the tag you check.
 
 ### Step 1: find the index digest
 
@@ -496,7 +496,7 @@ The result starts with `sha256:`. Use it as `<digest>` in the following steps, s
 
 ### Step 2: verify the cosign signature
 
-The identity is the workflow run that built the image. It is `refs/heads/main` for `dev`, and `refs/tags/v<version>` for a release, for example `refs/tags/v1.0.0`. The issuer is the GitHub Actions OIDC issuer for every image.
+The identity is the workflow run that built the image. It is `refs/heads/main` for `dev`, and `refs/tags/v<version>` for a release, for example `refs/tags/v0.1.0`. The issuer is the GitHub Actions OIDC issuer for every image.
 
 ```shell
 cosign verify \
@@ -525,7 +525,7 @@ gh attestation verify oci://ghcr.io/omatheusmesmo/ahem@<digest> --repo omatheusm
   | jq '.[0].verificationResult.statement.predicate' > ahem-maven.cdx.json
 ```
 
-List the components with `jq -r '.components[] | "\(.name) \(.version)"' ahem-maven.cdx.json`. Check that list against new advisories with any scanner that reads CycloneDX JSON, for example `trivy sbom ahem-maven.cdx.json`.
+The file also records the libraries used only while building, marked with the CycloneDX scope `excluded`. List the components that ship in the server with `jq -r '.components[] | select(.scope != "excluded") | "\(.name) \(.version)"' ahem-maven.cdx.json`. Check that list against new advisories with any scanner that reads CycloneDX JSON, for example `trivy sbom ahem-maven.cdx.json`.
 
 ### Step 5: read the SBOM of one platform image
 
@@ -576,4 +576,4 @@ This repository's Renovate configuration does not update `deploy/.env`, so move 
 
 Flyway applies new database migrations automatically on startup, and Hibernate validates the schema before serving requests. Keep `AHEM_VAULT_KEYS_*` and `AHEM_PUBLIC_MEDIA_SIGNING_KEY` unchanged across normal upgrades.
 
-The migrations of the pre-release builds were squashed into a single `V1__initial_schema.sql` for `v1.0.0`. A database created by a pre-release build cannot be upgraded in place: start `v1.0.0` on a fresh database. From `v1.0.0` on, every schema change is a new migration.
+The migrations `V1` to `V20` of early development builds were squashed into a single `V1__initial_schema.sql`. A database created with that old chain cannot be upgraded in place: start on a fresh database. Since then, every schema change is a new migration.

@@ -37,6 +37,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
@@ -103,7 +104,7 @@ class WebhookNotifierTest {
         UUID pubId = insertApproved(accountId);
 
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
 
         List<LoggedRequest> requests = publicationWebhooks();
         assertEquals(1, requests.size());
@@ -127,12 +128,12 @@ class WebhookNotifierTest {
         UUID pubId = insertApproved(accountId);
 
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
 
         UUID attentionId = insertApproved(accountId);
         fakePublisher.scriptFor(attentionId).failStepAlways(0, new StepResult.NeedsAttention("Token expired"));
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.NEEDS_ATTENTION, publications.findById(attentionId).orElseThrow().status());
+        assertEquals(PublicationStatus.NEEDS_ATTENTION, publications.findByIdAcrossOwners(attentionId).orElseThrow().status());
 
         List<LoggedRequest> requests = publicationWebhooks();
         assertEquals(2, requests.size());
@@ -146,7 +147,7 @@ class WebhookNotifierTest {
 
     private UUID insertApproved(UUID ownerAccountId) {
         UUID pubId = UUID.randomUUID();
-        Publication pub = Publication.draft(pubId, null, ownerAccountId, PublicationFormat.X_THREAD, false,
+        Publication pub = Publication.draft(pubId, Owners.admin(), null, ownerAccountId, PublicationFormat.X_THREAD, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Webhook body")), T0)
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)

@@ -29,9 +29,10 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
 
     @Override
     @Transactional
-    public MetricSnapshot save(MetricSnapshot snapshot) {
+    public MetricSnapshot save(UUID ownerId, MetricSnapshot snapshot) {
         MetricSnapshotEntity entity = new MetricSnapshotEntity();
         entity.id = snapshot.id();
+        entity.ownerUserId = ownerId;
         entity.publicationId = snapshot.publicationId();
         entity.capturedAt = snapshot.capturedAt();
         entity.reconfirmedAt = snapshot.capturedAt();
@@ -55,24 +56,27 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
 
     @Override
     @Transactional
-    public List<MetricSnapshot> findByPublication(UUID publicationId) {
-        return snapshots.list("publicationId", Sort.by("capturedAt").and("id"), publicationId).stream()
+    public List<MetricSnapshot> findByPublication(UUID ownerId, UUID publicationId) {
+        return snapshots.list("publicationId = ?1 and ownerUserId = ?2", Sort.by("capturedAt").and("id"),
+                publicationId, ownerId).stream()
                 .map(MetricSnapshotRepositoryAdapter::toDomain)
                 .toList();
     }
 
     @Override
     @Transactional
-    public List<MetricSnapshot> findByPublications(Collection<UUID> publicationIds) {
+    public List<MetricSnapshot> findByPublications(UUID ownerId, Collection<UUID> publicationIds) {
         if (publicationIds == null || publicationIds.isEmpty()) {
             return List.of();
         }
         return entityManager.createQuery("""
                 select m from MetricSnapshotEntity m
                 where m.publicationId in :publicationIds
+                  and m.ownerUserId = :owner
                 order by m.capturedAt asc, m.id asc
                 """, MetricSnapshotEntity.class)
                 .setParameter("publicationIds", publicationIds)
+                .setParameter("owner", ownerId)
                 .getResultList().stream()
                 .map(MetricSnapshotRepositoryAdapter::toDomain)
                 .toList();
@@ -80,7 +84,7 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
 
     @Override
     @Transactional
-    public int deleteNonManualByAccount(UUID accountId) {
+    public int deleteNonManualByAccountAcrossOwners(UUID accountId) {
         return entityManager.createQuery("""
                 delete from MetricSnapshotEntity m
                 where m.source <> :manual
@@ -95,7 +99,7 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
 
     @Override
     @Transactional
-    public int deleteNonManualByPublication(UUID publicationId) {
+    public int deleteNonManualByPublicationAcrossOwners(UUID publicationId) {
         return entityManager.createQuery("""
                 delete from MetricSnapshotEntity m
                 where m.source <> :manual
@@ -108,7 +112,7 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
 
     @Override
     @Transactional
-    public List<MetricSnapshot> findStaleApiSnapshotsByNetwork(Network network, Instant cutoff, int limit) {
+    public List<MetricSnapshot> findStaleApiSnapshotsByNetworkAcrossOwners(Network network, Instant cutoff, int limit) {
         return entityManager.createQuery("""
                 select m from MetricSnapshotEntity m
                 where m.source = :api
@@ -129,7 +133,7 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
 
     @Override
     @Transactional
-    public int markReconfirmed(Collection<UUID> snapshotIds, Instant reconfirmedAt) {
+    public int markReconfirmedAcrossOwners(Collection<UUID> snapshotIds, Instant reconfirmedAt) {
         if (snapshotIds == null || snapshotIds.isEmpty()) {
             return 0;
         }

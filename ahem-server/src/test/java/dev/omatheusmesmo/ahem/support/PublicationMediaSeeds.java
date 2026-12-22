@@ -26,8 +26,8 @@ public final class PublicationMediaSeeds {
             account.executeUpdate();
         }
         try (PreparedStatement publication = db.prepareStatement(
-                "insert into publication (id, account_id, network, format, status, version, created_at, updated_at)"
-                        + " values (?, ?, 'X', 'X_THREAD', ?, 0, ?, ?)")) {
+                "insert into publication (owner_user_id, id, account_id, network, format, status, version, created_at, updated_at)"
+                        + " values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, 'X', 'X_THREAD', ?, 0, ?, ?)")) {
             publication.setObject(1, publicationId);
             publication.setObject(2, accountId);
             publication.setString(3, status);

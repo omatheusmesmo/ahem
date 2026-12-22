@@ -27,6 +27,7 @@ import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -50,7 +51,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         stubPermalink("reel-media", "https://www.instagram.com/reel/reel-media/");
 
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
-        Publication processing = publications.findById(publicationId).orElseThrow();
+        Publication processing = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHING, processing.status(), processing.failureReason());
 
         LoggedRequest create = reelCreateRequests().getFirst();
@@ -76,7 +77,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
             assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
         }
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals("reel-media", published.externalId());
         assertEquals("https://www.instagram.com/reel/reel-media/", published.permalink());
@@ -105,7 +106,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         assertTrue(create.getBodyAsString().contains("share_to_feed=false"));
         assertFalse(create.getBodyAsString().contains("cover_url"));
         assertFalse(create.getBodyAsString().contains("is_ai_generated"));
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
     }
 
     @Test
@@ -147,11 +148,11 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
         clock.advance(Duration.ofSeconds(1));
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
         clock.advance(Duration.ofSeconds(8));
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals("retry-media", published.externalId());
         assertEquals(1, reelCreateRequests().size());
@@ -193,7 +194,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         clock.advance(Duration.ofSeconds(1));
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
 
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
         assertEquals(2, reelCreateRequests().size());
         assertTrue(reelCreateRequests().getFirst().getBodyAsString().contains("is_ai_generated=true"));
         assertFalse(reelCreateRequests().getLast().getBodyAsString().contains("is_ai_generated"));
@@ -205,7 +206,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
                 .getSingleResult();
         assertEquals("https://www.instagram.com/reel/fallback-media/", link);
 
-        manualTasks.open(publicationId, "INSTAGRAM_AI_LABEL", "Turn on the AI label on this Reel",
+        manualTasks.open(Owners.admin(), publicationId, "INSTAGRAM_AI_LABEL", "Turn on the AI label on this Reel",
                 "Open this Reel on Instagram and turn on the AI-generated content label.", link);
         assertEquals(1L, manualTaskCount(publicationId));
     }
@@ -222,7 +223,8 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
 
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
 
-        assertEquals(PublicationStatus.NEEDS_ATTENTION, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.NEEDS_ATTENTION,
+                publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
         assertEquals(1, reelCreateRequests().size());
         assertEquals(0L, manualTaskCountByKind(publicationId, "INSTAGRAM_AI_LABEL"));
         assertEquals(1L, manualTaskCountByKind(publicationId, "NEEDS_ATTENTION"));
@@ -241,7 +243,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         clock.advance(Duration.ofSeconds(1));
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
 
-        Publication failed = publications.findById(publicationId).orElseThrow();
+        Publication failed = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, failed.status());
         assertTrue(failed.failureReason().contains("2207009"));
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
@@ -262,7 +264,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
             assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
         }
 
-        Publication needsAttention = publications.findById(publicationId).orElseThrow();
+        Publication needsAttention = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, needsAttention.status());
         assertTrue(needsAttention.failureReason().contains("five-minute"));
         assertEquals(5, wiremock.findAll(getRequestedFor(urlPathEqualTo(VERSION + "/slow-container"))).size());
@@ -285,7 +287,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         clock.advance(Duration.ofSeconds(1));
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals("existing-reel", published.externalId());
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
@@ -306,7 +308,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         clock.advance(Duration.ofSeconds(1));
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals("silent-reel", published.externalId());
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
@@ -340,7 +342,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         clock.advance(Duration.ofSeconds(1));
         assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
 
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
         assertEquals(2, reelCreateRequests().size());
         wiremock.verify(2, getRequestedFor(urlPathEqualTo(VERSION + "/" + IG_USER_ID + "/content_publishing_limit")));
         wiremock.verify(1, postRequestedFor(urlPathEqualTo(PUBLISH_PATH))

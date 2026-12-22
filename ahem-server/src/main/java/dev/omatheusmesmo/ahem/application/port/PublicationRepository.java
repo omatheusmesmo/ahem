@@ -23,34 +23,42 @@ public interface PublicationRepository {
      */
     Publication save(Publication publication);
 
-    Optional<Publication> findById(UUID id);
+    Optional<Publication> findById(UUID ownerId, UUID id);
 
-    List<Publication> findByIds(Collection<UUID> ids);
+    /** For the dispatcher and other background work only. */
+    Optional<Publication> findByIdAcrossOwners(UUID id);
+
+    List<Publication> findByIds(UUID ownerId, Collection<UUID> ids);
 
     /**
      * Publications of a post ordered by creation time.
      */
-    List<Publication> findByPost(UUID postId, PageRequest page);
+    List<Publication> findByPost(UUID ownerId, UUID postId, PageRequest page);
 
-    SearchPage search(Filter filter, Cursor cursor, int size);
+    /**
+     * Publications the composition of a post produced, at most one per account.
+     */
+    List<Publication> findComposedByPost(UUID ownerId, UUID postId);
 
-    List<Publication> findScheduledForBulkApprove(String seriesSlug, Instant from, Instant to, int limit);
+    SearchPage search(UUID ownerId, Filter filter, Cursor cursor, int size);
 
-    List<Publication> findScheduledBySeries(String seriesSlug, Instant from, Instant to);
+    List<Publication> findScheduledForBulkApprove(UUID ownerId, String seriesSlug, Instant from, Instant to, int limit);
 
-    List<Publication> findPublishedBySeries(String seriesSlug);
+    List<Publication> findScheduledBySeries(UUID ownerId, String seriesSlug, Instant from, Instant to);
 
-    List<Publication> findPublishedDueForCheckpoint(int checkpointHours, Instant cutoff, int limit);
+    List<Publication> findPublishedBySeries(UUID ownerId, String seriesSlug);
 
-    EnumMap<PublicationStatus, Long> countByStatus();
+    List<Publication> findPublishedDueForCheckpointAcrossOwners(int checkpointHours, Instant cutoff, int limit);
 
-    List<Publication> findNextScheduled(Instant from, int limit);
+    EnumMap<PublicationStatus, Long> countByStatus(UUID ownerId);
+
+    List<Publication> findNextScheduled(UUID ownerId, Instant from, int limit);
 
     /**
      * Sums {@code estimated_cost_usd} for publications on {@code network} whose {@code created_at}
      * falls in {@code [monthStart, monthEnd)} and whose status is not {@code CANCELLED}.
      */
-    BigDecimal sumEstimatedCostUsdForNetworkMonth(Network network, Instant monthStart, Instant monthEnd,
+    BigDecimal sumEstimatedCostUsdForNetworkMonthAcrossOwners(Network network, Instant monthStart, Instant monthEnd,
             UUID excludePublicationId);
 
     record Filter(
@@ -74,5 +82,5 @@ public interface PublicationRepository {
      *
      * @return how many publications changed
      */
-    int holdDue(Instant now, String reason);
+    int holdDueAcrossOwners(Instant now, String reason);
 }

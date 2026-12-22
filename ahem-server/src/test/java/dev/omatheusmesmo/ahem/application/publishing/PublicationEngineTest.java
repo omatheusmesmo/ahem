@@ -40,6 +40,7 @@ import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.FakePublisher.RecordedCall;
 import dev.omatheusmesmo.ahem.support.FakePublisher.SimulatedCrashError;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.StatusChangeRecorder;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
@@ -103,13 +104,13 @@ class PublicationEngineTest {
         int claimed = dispatcher.dispatchDue();
 
         assertEquals(1, claimed);
-        Publication done = publications.findById(pubId).orElseThrow();
+        Publication done = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, done.status());
         assertEquals("x-post-" + pubId, done.externalId());
         assertEquals("https://x.test/user/status/" + pubId, done.permalink());
         assertEquals(T0, done.publishedAt());
 
-        List<PublicationStep> storedSteps = steps.findByPublication(pubId);
+        List<PublicationStep> storedSteps = steps.findByPublication(Owners.admin(), pubId);
         assertEquals(3, storedSteps.size());
         assertEquals(List.of("upload-media", "create-post", "reply-link"),
                 storedSteps.stream().map(PublicationStep::action).toList());
@@ -139,18 +140,18 @@ class PublicationEngineTest {
         }
         assertNotNull(crash);
 
-        List<PublicationStep> midSteps = steps.findByPublication(pubId);
+        List<PublicationStep> midSteps = steps.findByPublication(Owners.admin(), pubId);
         assertEquals(PublicationStepStatus.DONE, midSteps.get(0).status());
         assertEquals(PublicationStepStatus.IN_PROGRESS, midSteps.get(1).status());
         assertEquals(PublicationStepStatus.PENDING, midSteps.get(2).status());
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
 
         assertEquals(0, dispatcher.dispatchDue());
 
         clock.advance(Duration.ofMinutes(3));
         assertEquals(1, dispatcher.dispatchDue());
 
-        Publication finished = publications.findById(pubId).orElseThrow();
+        Publication finished = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, finished.status());
         assertEquals(List.of(0, 1, 1, 2),
                 fakePublisher.callsFor(pubId).stream().map(RecordedCall::position).toList());
@@ -163,9 +164,9 @@ class PublicationEngineTest {
 
         assertEquals(1, dispatcher.dispatchDue());
 
-        Publication finished = publications.findById(pubId).orElseThrow();
+        Publication finished = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, finished.status());
-        List<PublicationStep> stored = steps.findByPublication(pubId);
+        List<PublicationStep> stored = steps.findByPublication(Owners.admin(), pubId);
         assertEquals(List.of("init-video", "part-1", "finalize"), stored.stream().map(PublicationStep::action).toList());
         assertEquals(List.of(0, 1, 2), fakePublisher.callsFor(pubId).stream().map(RecordedCall::position).toList());
     }
@@ -177,8 +178,8 @@ class PublicationEngineTest {
                 new StepResult.Retryable("rate limited", Duration.ofSeconds(30)));
 
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(recoveringId).orElseThrow().status());
-        PublicationStep step1 = steps.findByPublication(recoveringId).get(1);
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(recoveringId).orElseThrow().status());
+        PublicationStep step1 = steps.findByPublication(Owners.admin(), recoveringId).get(1);
         assertEquals(PublicationStepStatus.WAITING, step1.status());
         assertEquals(1, step1.attempts());
         assertEquals(T0.plusSeconds(30), step1.nextAttemptAt());
@@ -188,26 +189,26 @@ class PublicationEngineTest {
 
         clock.advance(Duration.ofSeconds(15));
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(recoveringId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(recoveringId).orElseThrow().status());
 
         UUID failingId = insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0.plusSeconds(31));
         fakePublisher.scriptFor(failingId).failStepAlways(1, new StepResult.Retryable("503 upstream down"));
 
         clock.advance(Duration.ofSeconds(1));
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(failingId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(failingId).orElseThrow().status());
 
         clock.advance(Duration.ofMinutes(1));
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(failingId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(failingId).orElseThrow().status());
 
         clock.advance(Duration.ofMinutes(1));
         assertEquals(1, dispatcher.dispatchDue());
-        Publication failed = publications.findById(failingId).orElseThrow();
+        Publication failed = publications.findByIdAcrossOwners(failingId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, failed.status());
         assertEquals("503 upstream down", failed.failureReason());
-        assertEquals(3, steps.findByPublication(failingId).get(1).attempts());
-        assertEquals(PublicationStepStatus.FAILED, steps.findByPublication(failingId).get(1).status());
+        assertEquals(3, steps.findByPublication(Owners.admin(), failingId).get(1).attempts());
+        assertEquals(PublicationStepStatus.FAILED, steps.findByPublication(Owners.admin(), failingId).get(1).status());
     }
 
     @Test
@@ -216,17 +217,17 @@ class PublicationEngineTest {
         fakePublisher.scriptFor(successId).waitStepNTimes(1, 2, Duration.ofSeconds(10));
 
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(1, steps.findByPublication(successId).get(1).waitCount());
-        assertEquals(0, steps.findByPublication(successId).get(1).attempts());
+        assertEquals(1, steps.findByPublication(Owners.admin(), successId).get(1).waitCount());
+        assertEquals(0, steps.findByPublication(Owners.admin(), successId).get(1).attempts());
 
         clock.advance(Duration.ofSeconds(10));
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(2, steps.findByPublication(successId).get(1).waitCount());
-        assertEquals(0, steps.findByPublication(successId).get(1).attempts());
+        assertEquals(2, steps.findByPublication(Owners.admin(), successId).get(1).waitCount());
+        assertEquals(0, steps.findByPublication(Owners.admin(), successId).get(1).attempts());
 
         clock.advance(Duration.ofSeconds(10));
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(successId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(successId).orElseThrow().status());
 
         UUID tooLongId = insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0.plusSeconds(30));
         fakePublisher.scriptFor(tooLongId).failStepAlways(1, new StepResult.Wait(Duration.ofSeconds(5)));
@@ -238,7 +239,7 @@ class PublicationEngineTest {
         clock.advance(Duration.ofSeconds(5));
         assertEquals(1, dispatcher.dispatchDue());
 
-        Publication failed = publications.findById(tooLongId).orElseThrow();
+        Publication failed = publications.findByIdAcrossOwners(tooLongId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, failed.status());
         assertTrue(failed.failureReason().contains("maximum wait"));
     }
@@ -249,7 +250,7 @@ class PublicationEngineTest {
         fakePublisher.scriptFor(fatalId).failStepAlways(0, new StepResult.Fatal("Duplicate post rejected by X"));
 
         assertEquals(1, dispatcher.dispatchDue());
-        Publication fatal = publications.findById(fatalId).orElseThrow();
+        Publication fatal = publications.findByIdAcrossOwners(fatalId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, fatal.status());
         assertEquals("Duplicate post rejected by X", fatal.failureReason());
         assertEquals(1, fakePublisher.callsFor(fatalId).size());
@@ -258,7 +259,7 @@ class PublicationEngineTest {
         fakePublisher.scriptFor(attentionId).failStepAlways(0, new StepResult.NeedsAttention("Insufficient credits"));
 
         assertEquals(1, dispatcher.dispatchDue());
-        Publication attention = publications.findById(attentionId).orElseThrow();
+        Publication attention = publications.findByIdAcrossOwners(attentionId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, attention.status());
         assertEquals("Insufficient credits", attention.failureReason());
         assertEquals(1, fakePublisher.callsFor(attentionId).size());
@@ -273,7 +274,7 @@ class PublicationEngineTest {
 
         assertEquals(1, dispatcher.dispatchDue());
 
-        Publication publication = publications.findById(publicationId).orElseThrow();
+        Publication publication = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, publication.status());
         assertTrue(publication.failureReason().contains("Native AWT image support is unavailable"));
         assertEquals(1, fakePublisher.callsFor(publicationId).size());
@@ -287,12 +288,12 @@ class PublicationEngineTest {
                 PublicationStatus.SCHEDULED, T0.minusSeconds(10));
 
         assertEquals(0, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.DRAFT, publications.findById(draftId).orElseThrow().status());
-        assertEquals(PublicationStatus.SCHEDULED, publications.findById(scheduledId).orElseThrow().status());
+        assertEquals(PublicationStatus.DRAFT, publications.findByIdAcrossOwners(draftId).orElseThrow().status());
+        assertEquals(PublicationStatus.SCHEDULED, publications.findByIdAcrossOwners(scheduledId).orElseThrow().status());
 
         UUID lateId = insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0.minus(Duration.ofHours(3)));
         assertEquals(1, dispatcher.dispatchDue());
-        Publication late = publications.findById(lateId).orElseThrow();
+        Publication late = publications.findByIdAcrossOwners(lateId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, late.status());
         assertTrue(late.failureReason().contains("lateness"));
         assertTrue(fakePublisher.callsFor(lateId).isEmpty());
@@ -300,11 +301,11 @@ class PublicationEngineTest {
         for (int i = 0; i < 3; i++) {
             UUID capPub = insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0);
             assertEquals(1, dispatcher.dispatchDue());
-            assertEquals(PublicationStatus.PUBLISHED, publications.findById(capPub).orElseThrow().status());
+            assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(capPub).orElseThrow().status());
         }
         UUID overCapId = insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0);
         assertEquals(1, dispatcher.dispatchDue());
-        Publication overCap = publications.findById(overCapId).orElseThrow();
+        Publication overCap = publications.findByIdAcrossOwners(overCapId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, overCap.status());
         assertTrue(overCap.failureReason().contains("Daily publishing cap"));
         assertTrue(fakePublisher.callsFor(overCapId).isEmpty());
@@ -343,11 +344,11 @@ class PublicationEngineTest {
         }
 
         assertEquals(1, concurrentExecutions.get());
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
-        assertEquals(PublicationStatus.APPROVED, publications.findById(secondPubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.APPROVED, publications.findByIdAcrossOwners(secondPubId).orElseThrow().status());
 
         assertEquals(1, dispatcher.dispatchDue("worker-2"));
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(secondPubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(secondPubId).orElseThrow().status());
     }
 
     @Test
@@ -357,7 +358,7 @@ class PublicationEngineTest {
             UUID pubId = insertApproved(igAccountId, Network.INSTAGRAM, PublicationFormat.INSTAGRAM_CAROUSEL, T0);
 
             assertEquals(1, dispatcher.dispatchDue());
-            Publication attention = publications.findById(pubId).orElseThrow();
+            Publication attention = publications.findByIdAcrossOwners(pubId).orElseThrow();
             assertEquals(PublicationStatus.NEEDS_ATTENTION, attention.status());
             assertTrue(attention.failureReason().contains("No publisher configured"));
         } finally {
@@ -379,7 +380,7 @@ class PublicationEngineTest {
     UUID insertWithStatus(UUID accountId, Network network, PublicationFormat format, PublicationStatus status,
             Instant scheduledAt) {
         UUID pubId = UUID.randomUUID();
-        Publication draft = Publication.draft(pubId, null, accountId, format, false,
+        Publication draft = Publication.draft(pubId, Owners.admin(), null, accountId, format, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Post body")), T0);
         Publication moved = draft;
         if (scheduledAt != null) {

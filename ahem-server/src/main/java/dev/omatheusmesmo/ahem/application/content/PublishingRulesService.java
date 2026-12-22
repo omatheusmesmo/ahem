@@ -74,28 +74,19 @@ public class PublishingRulesService {
     private static FormatRulesResponse formatRules(PublicationFormat format) {
         MediaConstraints constraints = MediaConstraintPolicy.forFormat(format);
         return new FormatRulesResponse(format.name(), format != PublicationFormat.X_THREAD,
-                textRules(format, constraints), mediaRules(format, constraints));
+                textRules(format), mediaRules(format, constraints));
     }
 
-    private static TextRulesResponse textRules(PublicationFormat format, MediaConstraints constraints) {
-        Integer hashtags = constraints.maxHashtags();
-        return switch (format) {
-            case X_THREAD -> new TextRulesResponse(XTextLength.MAX_LENGTH, XTextLength.URL_WEIGHT, false, null,
-                    hashtags, null, null);
-            case LINKEDIN_DOCUMENT -> new TextRulesResponse(PublicationValidator.LINKEDIN_MAX_TEXT, null, true, null,
-                    hashtags, null, null);
-            case LINKEDIN_VIDEO -> new TextRulesResponse(PublicationValidator.LINKEDIN_MAX_TEXT, null, false, null,
-                    hashtags, null, null);
-            case LINKEDIN_POST -> new TextRulesResponse(PublicationValidator.LINKEDIN_MAX_TEXT, null, false, null,
-                    hashtags, null, PublicationValidator.LINKEDIN_MAX_ALT_TEXT);
-            case INSTAGRAM_CAROUSEL, INSTAGRAM_REEL -> new TextRulesResponse(constraints.maxCaptionCharacters(), null,
-                    false, null, hashtags, null, null);
-            case INSTAGRAM_IMAGE -> new TextRulesResponse(constraints.maxCaptionCharacters(), null, false, null,
-                    hashtags, PublicationValidator.INSTAGRAM_MAX_MENTIONS,
-                    PublicationValidator.INSTAGRAM_MAX_ALT_TEXT);
-            case YOUTUBE_SHORT, YOUTUBE_VIDEO -> new TextRulesResponse(PublicationValidator.YOUTUBE_MAX_DESCRIPTION,
-                    null, true, PublicationValidator.YOUTUBE_MAX_TITLE, hashtags, null, null);
+    private static TextRulesResponse textRules(PublicationFormat format) {
+        FormatLimits limits = FormatLimits.of(format);
+        Integer urlWeight = format == PublicationFormat.X_THREAD ? XTextLength.URL_WEIGHT : null;
+        Integer altText = switch (format) {
+            case LINKEDIN_POST -> PublicationValidator.LINKEDIN_MAX_ALT_TEXT;
+            case INSTAGRAM_IMAGE -> PublicationValidator.INSTAGRAM_MAX_ALT_TEXT;
+            default -> null;
         };
+        return new TextRulesResponse(limits.maxText(), urlWeight, limits.titleRequired(), limits.maxTitle(),
+                limits.maxHashtags(), limits.maxMentions(), altText);
     }
 
     private static MediaRulesResponse mediaRules(PublicationFormat format, MediaConstraints constraints) {
@@ -113,7 +104,7 @@ public class PublishingRulesService {
         }
         return new MediaRulesResponse(
                 constraints.maxItems(),
-                format == PublicationFormat.X_THREAD ? PublicationValidator.X_MAX_MEDIA_PER_ITEM : null,
+                FormatLimits.of(format).maxMediaPerItem(),
                 constraints.maxSizeBytes(),
                 feedImage ? InstagramImagePolicy.MAX_FILE_SIZE_BYTES : null,
                 sorted(constraints.acceptedContentTypes()),

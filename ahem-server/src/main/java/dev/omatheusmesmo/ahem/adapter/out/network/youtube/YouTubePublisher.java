@@ -148,8 +148,8 @@ public class YouTubePublisher implements PublisherPort {
         if (validationError != null) {
             return new StepResult.Fatal(validationError);
         }
-        MediaAsset video = requirePrimaryVideo(item);
-        Optional<MediaAsset> thumbnail = findThumbnail(item);
+        MediaAsset video = requirePrimaryVideo(publication.ownerId(), item);
+        Optional<MediaAsset> thumbnail = findThumbnail(publication.ownerId(), item);
         if (thumbnail.isPresent() && thumbnail.get().sizeBytes() > MAX_THUMBNAIL_BYTES) {
             return new StepResult.Fatal("YouTube thumbnail exceeds 50 MiB limit");
         }
@@ -213,7 +213,7 @@ public class YouTubePublisher implements PublisherPort {
 
     private StepResult uploadBytes(StepContext context) throws IOException {
         YouTubeUploadSession session = loadSession(context);
-        MediaAsset video = mediaAssets.findById(session.mediaAssetId())
+        MediaAsset video = mediaAssets.findById(context.publication().ownerId(), session.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + session.mediaAssetId()));
         Path mediaFile = mediaStore.resolve(video.storagePath())
                 .orElseThrow(() -> new IllegalStateException("Media file missing for asset " + video.id()));
@@ -317,7 +317,7 @@ public class YouTubePublisher implements PublisherPort {
 
         String permalink = permalink(publication.format(), videoId);
         if (publication.madeForKids() == null) {
-            context.manualTasks().open(
+            context.manualTasks().open(context.publication().ownerId(),
                     publication.id(),
                     MADE_FOR_KIDS_TASK_KIND,
                     "Set Made for Kids designation on YouTube",
@@ -337,7 +337,7 @@ public class YouTubePublisher implements PublisherPort {
         if (videoId == null || videoId.isBlank()) {
             return new StepResult.Fatal("YouTube video id is missing for thumbnail upload");
         }
-        MediaAsset thumbnail = mediaAssets.findById(session.thumbnailAssetId())
+        MediaAsset thumbnail = mediaAssets.findById(context.publication().ownerId(), session.thumbnailAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing thumbnail asset "
                         + session.thumbnailAssetId()));
         Path thumbnailFile = mediaStore.resolve(thumbnail.storagePath())
@@ -540,21 +540,21 @@ public class YouTubePublisher implements PublisherPort {
                 .orElseThrow(() -> new IllegalStateException("YouTube publication requires one item"));
     }
 
-    private MediaAsset requirePrimaryVideo(PublicationItem item) {
+    private MediaAsset requirePrimaryVideo(UUID ownerId, PublicationItem item) {
         PublicationItemMedia ref = item.media().stream()
                 .filter(media -> media.role() == MediaRole.PRIMARY)
                 .sorted(Comparator.comparingInt(PublicationItemMedia::position))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("YouTube publication requires one primary video"));
-        return mediaAssets.findById(ref.mediaAssetId())
+        return mediaAssets.findById(ownerId, ref.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + ref.mediaAssetId()));
     }
 
-    private Optional<MediaAsset> findThumbnail(PublicationItem item) {
+    private Optional<MediaAsset> findThumbnail(UUID ownerId, PublicationItem item) {
         return item.media().stream()
                 .filter(media -> media.role() == MediaRole.THUMBNAIL)
                 .findFirst()
-                .flatMap(ref -> mediaAssets.findById(ref.mediaAssetId()));
+                .flatMap(ref -> mediaAssets.findById(ownerId, ref.mediaAssetId()));
     }
 
     private static String permalink(PublicationFormat format, String videoId) {

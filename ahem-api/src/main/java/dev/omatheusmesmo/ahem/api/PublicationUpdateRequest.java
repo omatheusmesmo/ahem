@@ -14,7 +14,7 @@ public record PublicationUpdateRequest(
         OffsetDateTime scheduledAt,
         Boolean aiGenerated,
         Boolean madeForKids,
-        @Size(max = 50) List<@Valid PublicationItemRequest> items) {
+        @Size(max = PublicationCreateRequest.MAX_ITEMS) List<@Valid PublicationItemRequest> items) {
 
     public PublicationUpdateRequest(
             OffsetDateTime scheduledAt,

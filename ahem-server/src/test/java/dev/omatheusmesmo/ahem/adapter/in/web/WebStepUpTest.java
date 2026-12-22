@@ -46,6 +46,7 @@ import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -316,17 +317,17 @@ class WebStepUpTest {
         Instant now = Instant.now();
         UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@step",
                 "Step-up", AccountStatus.ACTIVE, now, now)).id();
-        Series series = seriesRepository.save(new Series(UUID.randomUUID(), slug, "Step-up series",
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Step-up series",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
         LocalDate day = LocalDate.of(2031, 1, 1).plusDays(DAY_OFFSET.incrementAndGet());
-        Post post = posts.save(new Post(UUID.randomUUID(), series.id(), 1, "p1", "Step-up headline", day));
+        Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Step-up headline", day));
         Instant slot = day.atTime(12, 0).atZone(series.timezone()).toInstant();
-        Publication draft = Publication.draft(UUID.randomUUID(), post.id(), account, PublicationFormat.X_THREAD,
+        Publication draft = Publication.draft(UUID.randomUUID(), Owners.admin(), post.id(), account, PublicationFormat.X_THREAD,
                 false, List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Step-up body")), now);
         return publications.save(draft.scheduledFor(slot, now).transitionTo(PublicationStatus.SCHEDULED, now));
     }
 
     private PublicationStatus status(UUID id) {
-        return publications.findById(id).orElseThrow().status();
+        return publications.findByIdAcrossOwners(id).orElseThrow().status();
     }
 }

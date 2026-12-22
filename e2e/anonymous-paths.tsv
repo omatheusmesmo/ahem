@@ -61,10 +61,7 @@
 401	POST-JSON	/api/v1/admin/vault/rotate
 401	GET	/api/v1/test/clock
 401	GET	/api/no-such-path
-# api policy: MCP paths and the OpenAPI document ask for a key.
-401	GET	/mcp
-401	POST-JSON	/mcp
-401	GET	/mcp/anything
+# api policy: the OpenAPI document asks for a key.
 401	GET	/q/openapi
 
 # ui policy (form session): every other page, static file or action redirects to sign-in.
@@ -110,3 +107,7 @@
 401	GET	/oauth/unknown
 401	GET	/oauth/callbackx
 401	GET	/public/other
+# everything-else policy (deny): the server has no MCP route, MCP is the separate ahem-mcp process.
+401	GET	/mcp
+401	POST-JSON	/mcp
+401	GET	/mcp/anything

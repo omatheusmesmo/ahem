@@ -42,20 +42,20 @@ public class AgendaService {
         this.agendaConfig = agendaConfig;
     }
 
-    public AgendaView build(String seriesSlug, String rawLang) {
+    public AgendaView build(UUID ownerId, String seriesSlug, String rawLang) {
         AgendaLanguage language = AgendaLanguage.parse(rawLang, agendaConfig.defaultLang());
-        Series series = seriesRepository.findBySlug(seriesSlug)
+        Series series = seriesRepository.findBySlug(ownerId, seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
 
         Map<UUID, String> postTitles = new HashMap<>();
-        for (Post post : posts.listAllBySeries(series.id())) {
+        for (Post post : posts.listAllBySeries(ownerId, series.id())) {
             postTitles.put(post.id(), post.title());
         }
 
-        List<Publication> scheduled = publications.findScheduledBySeries(seriesSlug, null, null);
+        List<Publication> scheduled = publications.findScheduledBySeries(ownerId, seriesSlug, null, null);
         List<UUID> publicationIds = scheduled.stream().map(Publication::id).toList();
         Map<UUID, List<ManualTask>> openTasksByPublication = new HashMap<>();
-        for (ManualTask task : manualTasks.findOpenByPublicationIds(publicationIds)) {
+        for (ManualTask task : manualTasks.findOpenByPublicationIds(ownerId, publicationIds)) {
             openTasksByPublication.computeIfAbsent(task.publicationId(), ignored -> new ArrayList<>()).add(task);
         }
 

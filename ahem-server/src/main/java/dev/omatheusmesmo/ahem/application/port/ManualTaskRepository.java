@@ -11,17 +11,17 @@ import dev.omatheusmesmo.ahem.domain.ManualTaskStatus;
 
 public interface ManualTaskRepository {
 
-    ManualTask openIfAbsent(ManualTask task);
+    ManualTask openIfAbsent(UUID ownerId, ManualTask task);
 
-    Optional<ManualTask> findById(UUID id);
+    Optional<ManualTask> findById(UUID ownerId, UUID id);
 
-    Optional<ManualTask> findByPublicationAndKind(UUID publicationId, String kind);
+    Optional<ManualTask> findByPublicationAndKind(UUID ownerId, UUID publicationId, String kind);
 
-    ManualTask save(ManualTask task);
+    ManualTask save(UUID ownerId, ManualTask task);
 
-    List<ManualTask> list(ManualTaskStatus status, String seriesSlug, PageRequest page);
+    List<ManualTask> list(UUID ownerId, ManualTaskStatus status, String seriesSlug, PageRequest page);
 
-    List<ManualTask> findOpenByPublicationIds(Collection<UUID> publicationIds);
+    List<ManualTask> findOpenByPublicationIds(UUID ownerId, Collection<UUID> publicationIds);
 
-    long countOpen();
+    long countOpen(UUID ownerId);
 }

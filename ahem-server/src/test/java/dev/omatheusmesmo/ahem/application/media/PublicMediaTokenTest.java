@@ -5,9 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.jupiter.api.Test;
 
@@ -17,13 +23,15 @@ class PublicMediaTokenTest {
 
     @Test
     void roundTripKeepsTheSignedClaims() {
+        UUID ownerId = UUID.randomUUID();
         UUID assetId = UUID.randomUUID();
         UUID publicationId = UUID.randomUUID();
         Instant expiresAt = Instant.parse("2026-06-01T12:15:00Z");
 
-        String token = PublicMediaToken.sign(KEY, assetId, publicationId, expiresAt, "jpeg");
+        String token = PublicMediaToken.sign(KEY, ownerId, assetId, publicationId, expiresAt, "jpeg");
         PublicMediaToken.Claims claims = PublicMediaToken.verify(PublicMediaToken.keyBytes(KEY), token).orElseThrow();
 
+        assertEquals(ownerId, claims.ownerId());
         assertEquals(assetId, claims.assetId());
         assertEquals(publicationId, claims.publicationId());
         assertEquals(expiresAt, claims.expiresAt());
@@ -33,9 +41,10 @@ class PublicMediaTokenTest {
 
     @Test
     void tamperedPayloadOrMacIsRejectedWithoutADatabase() {
+        UUID ownerId = UUID.randomUUID();
         UUID assetId = UUID.randomUUID();
         UUID publicationId = UUID.randomUUID();
-        String token = PublicMediaToken.sign(KEY, assetId, publicationId, Instant.parse("2026-06-01T12:15:00Z"), null);
+        String token = PublicMediaToken.sign(KEY, ownerId, assetId, publicationId, Instant.parse("2026-06-01T12:15:00Z"), null);
         byte[] key = PublicMediaToken.keyBytes(KEY);
 
         assertTrue(PublicMediaToken.verify(key, token).isPresent());
@@ -46,8 +55,22 @@ class PublicMediaTokenTest {
     }
 
     @Test
+    void aCorrectlySignedTokenOfTheFormerVersionIsRefused() throws GeneralSecurityException {
+        byte[] key = PublicMediaToken.keyBytes(KEY);
+        byte[] payload = ("1\n" + UUID.randomUUID() + "\n" + UUID.randomUUID() + "\n4102444800000\n")
+                .getBytes(StandardCharsets.UTF_8);
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(key, "HmacSHA256"));
+        Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+
+        String token = encoder.encodeToString(payload) + "." + encoder.encodeToString(mac.doFinal(payload));
+
+        assertTrue(PublicMediaToken.verify(key, token).isEmpty());
+    }
+
+    @Test
     void nonCanonicalBase64UrlTrailingBitsAreRejected() {
-        String token = PublicMediaToken.sign(KEY, UUID.randomUUID(), UUID.randomUUID(),
+        String token = PublicMediaToken.sign(KEY, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 Instant.parse("2026-06-01T12:15:00Z"), null);
         String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
         int lastCharacterIndex = alphabet.indexOf(token.charAt(token.length() - 1));

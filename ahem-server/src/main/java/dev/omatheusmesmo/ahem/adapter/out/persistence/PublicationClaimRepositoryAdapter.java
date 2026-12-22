@@ -68,7 +68,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
 
     @Override
     @Transactional
-    public List<UUID> claimDuePublications(Instant now, boolean includeScheduledWithoutApproval, String workerId,
+    public List<UUID> claimDuePublicationsAcrossOwners(Instant now, boolean includeScheduledWithoutApproval, String workerId,
             Instant leaseUntil, int limit) {
         if (limit <= 0) {
             return List.of();
@@ -158,7 +158,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
 
     @Override
     @Transactional
-    public long countPublishedSince(UUID accountId, Instant since) {
+    public long countPublishedOnAccountAcrossOwners(UUID accountId, Instant since) {
         return entityManager.createQuery("""
                 select count(p)
                 from PublicationEntity p

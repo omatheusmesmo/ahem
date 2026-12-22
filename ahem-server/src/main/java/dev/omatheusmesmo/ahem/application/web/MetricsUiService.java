@@ -43,8 +43,8 @@ public class MetricsUiService {
     }
 
     @Transactional
-    public Page build(String seriesSlug, String rawGroupBy) {
-        List<Series> allSeries = seriesService.list(PageRequest.first(100));
+    public Page build(UUID ownerId, String seriesSlug, String rawGroupBy) {
+        List<Series> allSeries = seriesService.list(ownerId, PageRequest.first(100));
         String selected = resolveSeriesSlug(seriesSlug, allSeries);
         String groupBy = rawGroupBy == null || rawGroupBy.isBlank() ? DEFAULT_GROUP_BY : rawGroupBy.strip();
         if (selected.isBlank()) {
@@ -62,13 +62,13 @@ public class MetricsUiService {
                     List.of());
         }
 
-        SeriesMetricsResponse summary = metricsService.seriesMetrics(selected);
-        MetricsComparisonResponse comparison = metricsService.compare(selected, groupBy);
+        SeriesMetricsResponse summary = metricsService.seriesMetrics(ownerId, selected);
+        MetricsComparisonResponse comparison = metricsService.compare(ownerId, selected, groupBy);
 
         List<UUID> publicationIds = summary.rows().stream()
                 .map(SeriesMetricRowResponse::publicationId)
                 .toList();
-        Set<UUID> manualPublications = findManualPublications(publicationIds, summary.checkpointHours());
+        Set<UUID> manualPublications = findManualPublications(ownerId, publicationIds, summary.checkpointHours());
 
         List<ComparisonCard> cards = comparison.groups().stream()
                 .map(MetricsUiService::toComparisonCard)
@@ -96,19 +96,19 @@ public class MetricsUiService {
     }
 
     @Transactional
-    public CsvExport exportCsv(String seriesSlug) {
-        List<Series> allSeries = seriesService.list(PageRequest.first(100));
+    public CsvExport exportCsv(UUID ownerId, String seriesSlug) {
+        List<Series> allSeries = seriesService.list(ownerId, PageRequest.first(100));
         String selected = resolveSeriesSlug(seriesSlug, allSeries);
-        String csv = metricsService.seriesMetricsCsv(selected);
+        String csv = metricsService.seriesMetricsCsv(ownerId, selected);
         return new CsvExport(selected, csv);
     }
 
-    private Set<UUID> findManualPublications(List<UUID> publicationIds, int checkpointHours) {
+    private Set<UUID> findManualPublications(UUID ownerId, List<UUID> publicationIds, int checkpointHours) {
         if (publicationIds.isEmpty()) {
             return Set.of();
         }
         Set<UUID> manual = new HashSet<>();
-        for (MetricSnapshot snapshot : snapshots.findByPublications(publicationIds)) {
+        for (MetricSnapshot snapshot : snapshots.findByPublications(ownerId, publicationIds)) {
             if (snapshot.source() == MetricSource.MANUAL
                     && (snapshot.hoursAfterPublish() == null || snapshot.hoursAfterPublish() == checkpointHours)) {
                 manual.add(snapshot.publicationId());

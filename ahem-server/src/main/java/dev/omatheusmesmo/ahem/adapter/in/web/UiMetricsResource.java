@@ -19,6 +19,7 @@ import jakarta.ws.rs.core.Response;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.web.ManualMetricFormParser.ParsedManualMetrics;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsRetryableException;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsService;
@@ -43,13 +44,16 @@ public class UiMetricsResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
+    private final CurrentActor currentActor;
+
     @Inject
     UiMetricsResource(
             @Location("ui/metrics.html") Template metricsTemplate,
             MetricsUiService views,
             MetricsService metricsService,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.metricsTemplate = metricsTemplate;
         this.views = views;
         this.metricsService = metricsService;
@@ -71,7 +75,7 @@ public class UiMetricsResource {
     @Path("csv")
     @Produces(CSV_MEDIA_TYPE)
     public RestResponse<String> downloadCsv(@QueryParam("series") String series) {
-        CsvExport export = views.exportCsv(series);
+        CsvExport export = views.exportCsv(currentActor.userId(), series);
         String filename = "metrics-" + safeFilename(export.seriesSlug()) + ".csv";
         return RestResponse.ResponseBuilder.ok(export.content(), CSV_MEDIA_TYPE)
                 .header("Content-Disposition", "attachment; filename=\"" + filename + "\"")
@@ -91,7 +95,7 @@ public class UiMetricsResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         try {
-            metricsService.collectNow(publicationId);
+            metricsService.collectNow(currentActor.userId(), publicationId);
             return UiWebFlash.redirect(metricsUrl(series, groupBy), "Metrics collected.");
         } catch (DomainException | MetricsRetryableException failure) {
             return UiWebFlash.redirect(metricsUrl(series, groupBy),
@@ -127,7 +131,7 @@ public class UiMetricsResource {
             ParsedManualMetrics parsed = ManualMetricFormParser.parse(
                     impressions, likes, comments, reposts, saves,
                     profileVisits, follows, linkClicks, videoViews, avgWatchSeconds, note);
-            metricsService.saveManual(publicationId, null, parsed.values(), parsed.note());
+            metricsService.saveManual(currentActor.userId(), publicationId, null, parsed.values(), parsed.note());
             return UiWebFlash.redirect(metricsUrl(series, groupBy), "Manual metrics saved.");
         } catch (IllegalArgumentException | DomainException invalid) {
             return Response.status(Response.Status.BAD_REQUEST)
@@ -138,7 +142,7 @@ public class UiMetricsResource {
     }
 
     private TemplateInstance renderPage(String series, String groupBy, String flash, String error) {
-        MetricsUiService.Page page = views.build(series, groupBy);
+        MetricsUiService.Page page = views.build(currentActor.userId(), series, groupBy);
         TemplateInstance rendered = metricsTemplate
                 .data("active", "metrics")
                 .data("flash", flash)

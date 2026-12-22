@@ -39,7 +39,7 @@ class SeriesAgendaResourceIT {
 
         try (Connection db = database()) {
             try (PreparedStatement stmt = db.prepareStatement(
-                    "insert into series (id, slug, title, timezone) values (?, ?, ?, ?)")) {
+                    "insert into series (owner_user_id, id, slug, title, timezone) values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?)")) {
                 stmt.setObject(1, seriesId);
                 stmt.setString(2, slug);
                 stmt.setString(3, "IT Agenda Series");
@@ -63,11 +63,12 @@ class SeriesAgendaResourceIT {
                 stmt.setTimestamp(5, Timestamp.from(now));
                 stmt.executeUpdate();
             }
-            try (PreparedStatement stmt = db.prepareStatement("""
-                    insert into publication (id, post_id, account_id, network, format, status, scheduled_at,
-                        published_at, permalink, ai_generated, version, created_at, updated_at)
-                    values (?, ?, ?, 'X', 'X_THREAD', 'PUBLISHED', ?, ?, 'https://x.test/it/1', false, 0, ?, ?)
-                    """)) {
+            try (PreparedStatement stmt = db.prepareStatement(
+                    """
+                            insert into publication (owner_user_id, id, post_id, account_id, network, format, status, scheduled_at,
+                                published_at, permalink, ai_generated, version, created_at, updated_at)
+                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, 'X', 'X_THREAD', 'PUBLISHED', ?, ?, 'https://x.test/it/1', false, 0, ?, ?)
+                            """)) {
                 stmt.setObject(1, pubId);
                 stmt.setObject(2, postId);
                 stmt.setObject(3, accountId);
@@ -77,10 +78,11 @@ class SeriesAgendaResourceIT {
                 stmt.setTimestamp(7, Timestamp.from(now));
                 stmt.executeUpdate();
             }
-            try (PreparedStatement stmt = db.prepareStatement("""
-                    insert into manual_task (id, publication_id, kind, title, instructions, link, status, created_at)
-                    values (?, ?, 'MANUAL_CHECK', 'Verify post', 'Check link preview', 'https://x.test/it/1', 'OPEN', ?)
-                    """)) {
+            try (PreparedStatement stmt = db.prepareStatement(
+                    """
+                            insert into manual_task (owner_user_id, id, publication_id, kind, title, instructions, link, status, created_at)
+                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, 'MANUAL_CHECK', 'Verify post', 'Check link preview', 'https://x.test/it/1', 'OPEN', ?)
+                            """)) {
                 stmt.setObject(1, taskId);
                 stmt.setObject(2, pubId);
                 stmt.setTimestamp(3, Timestamp.from(now));

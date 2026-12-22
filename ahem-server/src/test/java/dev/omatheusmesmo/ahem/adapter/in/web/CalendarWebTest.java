@@ -28,6 +28,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ExtractableResponse;
@@ -57,13 +58,15 @@ class CalendarWebTest {
         Instant now = Instant.now();
         UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@cal",
                 "Cal", AccountStatus.ACTIVE, now, now)).id();
-        Series series = seriesRepository.save(new Series(UUID.randomUUID(), slug, "Calendar seed",
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Calendar seed",
                 ZoneId.of("America/Sao_Paulo")));
-        Post post = posts.save(new Post(UUID.randomUUID(), series.id(), 1, "p1", "Cal headline",
+        Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Cal headline",
                 LocalDate.of(2027, 7, 1)));
         Instant slot = ZonedDateTime.of(2027, 7, 15, 10, 0, 0, 0, series.timezone()).toInstant();
-        Publication pub = Publication.draft(UUID.randomUUID(), post.id(), xAccount, PublicationFormat.X_THREAD, false,
-                List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Calendar body")), now)
+        Publication pub = Publication
+                .draft(UUID.randomUUID(), Owners.admin(), post.id(), xAccount, PublicationFormat.X_THREAD,
+                        false,
+                        List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Calendar body")), now)
                 .scheduledFor(slot, now)
                 .transitionTo(PublicationStatus.SCHEDULED, now);
         publications.save(pub);

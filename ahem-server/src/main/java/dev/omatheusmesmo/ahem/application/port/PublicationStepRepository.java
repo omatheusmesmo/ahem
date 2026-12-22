@@ -8,11 +8,11 @@ import dev.omatheusmesmo.ahem.domain.PublicationStep;
 
 public interface PublicationStepRepository {
 
-    List<PublicationStep> findByPublication(UUID publicationId);
+    List<PublicationStep> findByPublication(UUID ownerId, UUID publicationId);
 
     PublicationStep save(PublicationStep step);
 
     void saveAll(List<PublicationStep> steps);
 
-    void resetFailedSteps(UUID publicationId, Instant now);
+    void resetFailedSteps(UUID ownerId, UUID publicationId, Instant now);
 }

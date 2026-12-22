@@ -58,7 +58,8 @@ class LockdownTest {
     }
 
     private static Publication publication(Instant approvedAt, Instant scheduledAt) {
-        return new Publication(UUID.randomUUID(), null, UUID.randomUUID(), Network.X, PublicationFormat.X_THREAD,
+        return new Publication(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), Network.X,
+                PublicationFormat.X_THREAD,
                 PublicationStatus.APPROVED, scheduledAt, approvedAt, null, null, null, null, false, null, List.of(),
                 0L, BEFORE, BEFORE);
     }

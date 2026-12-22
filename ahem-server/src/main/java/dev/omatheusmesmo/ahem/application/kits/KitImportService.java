@@ -112,17 +112,19 @@ public class KitImportService {
 
     @Transactional
     public KitImportResponse importDescriptor(
+            UUID ownerId,
             KitDescriptorRequest request,
             LocalDate startDate,
             boolean dryRun,
             Boolean importAiGenerated,
             Path mediaRoot) {
         KitDescriptor descriptor = KitDescriptors.fromRequest(request);
-        return importInternal(descriptor, startDate, dryRun, importAiGenerated, mediaRoot, List.of());
+        return importInternal(ownerId, descriptor, startDate, dryRun, importAiGenerated, mediaRoot, List.of());
     }
 
     @Transactional
-    public KitImportResponse importPath(String relativePath, LocalDate startDate, boolean dryRun, Boolean importAiGenerated)
+    public KitImportResponse importPath(UUID ownerId, String relativePath, LocalDate startDate, boolean dryRun,
+            Boolean importAiGenerated)
             throws IOException {
         Path root = Path.of(kitsConfig.root()).toAbsolutePath().normalize();
         Path seriesRoot = KitPaths.resolveUnderRoot(root, relativePath);
@@ -132,10 +134,11 @@ public class KitImportService {
         KitDescriptor descriptor = scan.descriptor();
         List<KitProblem> combined = new ArrayList<>(problems);
         combined.addAll(scan.problems());
-        return importInternal(descriptor, startDate, dryRun, importAiGenerated, seriesRoot, combined);
+        return importInternal(ownerId, descriptor, startDate, dryRun, importAiGenerated, seriesRoot, combined);
     }
 
     private KitImportResponse importInternal(
+            UUID ownerId,
             KitDescriptor descriptor,
             LocalDate startDate,
             boolean dryRun,
@@ -146,8 +149,9 @@ public class KitImportService {
             throw new DomainException("startDate is required when posts have no planned date in the manifest");
         }
         KitSeriesDescriptor seriesDescriptor = descriptor.series();
-        Series series = seriesRepository.findBySlug(seriesDescriptor.slug())
+        Series series = seriesRepository.findBySlug(ownerId, seriesDescriptor.slug())
                 .orElseGet(() -> seriesService.create(
+                        ownerId,
                         seriesDescriptor.slug(),
                         seriesDescriptor.title(),
                         seriesDescriptor.timezone()));
@@ -165,16 +169,17 @@ public class KitImportService {
             if (plannedDate == null) {
                 plannedDate = startDate.plusDays(postDescriptor.ordinal() - 1L);
             }
-            Post post = resolvePost(series, postDescriptor, plannedDate, now);
+            Post post = resolvePost(ownerId, series, postDescriptor, plannedDate, now);
             for (KitPublicationDescriptor publicationDescriptor : postDescriptor.publications()) {
                 PublicationFormat format = PublicationFormat.valueOf(publicationDescriptor.format().name());
                 SocialAccount account = resolveAccount(format.network(), accountHandles);
                 Optional<KitImportLink> existingLink = kitLinks.find(
+                        ownerId,
                         series.id(),
                         postDescriptor.kitFolder(),
                         publicationDescriptor.kitFolder());
                 if (existingLink.isPresent()) {
-                    Publication existing = publications.findById(existingLink.get().publicationId()).orElseThrow();
+                    Publication existing = publications.findById(ownerId, existingLink.get().publicationId()).orElseThrow();
                     if (existing.status() != PublicationStatus.DRAFT && existing.status() != PublicationStatus.SCHEDULED) {
                         skipped.add(new KitImportSkippedResult(
                                 existing.id(),
@@ -201,6 +206,7 @@ public class KitImportService {
                     continue;
                 }
                 Publication draft = newPublication(
+                        ownerId,
                         post.id(),
                         account.id(),
                         format,
@@ -214,7 +220,7 @@ public class KitImportService {
                         mediaRoot,
                         now);
                 Publication saved = publications.save(draft);
-                kitLinks.save(new KitImportLink(
+                kitLinks.save(ownerId, new KitImportLink(
                         UUID.randomUUID(),
                         series.id(),
                         postDescriptor.kitFolder(),
@@ -225,19 +231,19 @@ public class KitImportService {
             }
         }
 
-        List<CalendarFinding> findings = calendarService.validate(series.slug(), null, null);
+        List<CalendarFinding> findings = calendarService.validate(ownerId, series.slug(), null, null);
         if (dryRun) {
             markRollback();
         }
         return KitDescriptors.toResponse(created, updated, skipped, scanProblems, findings);
     }
 
-    private Post resolvePost(Series series, KitPostDescriptor descriptor, LocalDate plannedDate, Instant now) {
-        Optional<UUID> linked = kitLinks.findPostIdByKitFolder(series.id(), descriptor.kitFolder());
+    private Post resolvePost(UUID ownerId, Series series, KitPostDescriptor descriptor, LocalDate plannedDate, Instant now) {
+        Optional<UUID> linked = kitLinks.findPostIdByKitFolder(ownerId, series.id(), descriptor.kitFolder());
         if (linked.isPresent()) {
-            return posts.findById(linked.get()).orElseThrow();
+            return posts.findById(ownerId, linked.get()).orElseThrow();
         }
-        if (posts.findBySeriesAndOrdinal(series.id(), descriptor.ordinal()).isPresent()) {
+        if (posts.findBySeriesAndOrdinal(ownerId, series.id(), descriptor.ordinal()).isPresent()) {
             throw new DomainException(
                     "Post ordinal " + descriptor.ordinal() + " already exists in series " + series.slug());
         }
@@ -248,10 +254,12 @@ public class KitImportService {
                 descriptor.slug(),
                 descriptor.title(),
                 plannedDate);
-        return posts.save(post);
+        series.requireOwnedBy(ownerId);
+        return posts.save(ownerId, post);
     }
 
     private Publication newPublication(
+            UUID ownerId,
             UUID postId,
             UUID accountId,
             PublicationFormat format,
@@ -264,11 +272,12 @@ public class KitImportService {
             LocalDate plannedDate,
             Path mediaRoot,
             Instant now) {
-        List<PublicationItem> items = toItems(publicationDescriptor, mediaRoot);
+        List<PublicationItem> items = toItems(ownerId, publicationDescriptor, mediaRoot);
         boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, publicationDescriptor, importAiGenerated);
-        publicationValidator.validateContent(format, items);
+        publicationValidator.validateContent(ownerId, format, items);
         Publication draft = Publication.draft(
                 UUID.randomUUID(),
+                ownerId,
                 postId,
                 accountId,
                 format,
@@ -295,9 +304,9 @@ public class KitImportService {
             LocalDate plannedDate,
             Path mediaRoot,
             Instant now) {
-        List<PublicationItem> items = toItems(publicationDescriptor, mediaRoot);
+        List<PublicationItem> items = toItems(existing.ownerId(), publicationDescriptor, mediaRoot);
         boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, publicationDescriptor, importAiGenerated);
-        publicationValidator.validateContent(format, items);
+        publicationValidator.validateContent(existing.ownerId(), format, items);
         Instant scheduledAt = scheduleInstant(publicationDescriptor, format, plannedDate, zone, policy);
         Publication updated = existing.withItems(items, now).withAiGenerated(aiGenerated, now);
         if (scheduledAt != null) {
@@ -309,13 +318,13 @@ public class KitImportService {
         return updated;
     }
 
-    private List<PublicationItem> toItems(KitPublicationDescriptor publicationDescriptor, Path mediaRoot) {
+    private List<PublicationItem> toItems(UUID ownerId, KitPublicationDescriptor publicationDescriptor, Path mediaRoot) {
         List<PublicationItem> items = new ArrayList<>();
         for (KitItemDescriptor itemDescriptor : publicationDescriptor.items()) {
             List<PublicationItemMedia> mediaRefs = new ArrayList<>();
             int mediaPosition = 0;
             for (KitMediaRef ref : itemDescriptor.media()) {
-                UUID mediaId = resolveMedia(ref, mediaRoot);
+                UUID mediaId = resolveMedia(ownerId, ref, mediaRoot);
                 MediaRole role = ref.fileName() != null
                         && ref.fileName().toLowerCase(Locale.ROOT).startsWith("thumbnail.")
                                 ? MediaRole.THUMBNAIL
@@ -333,13 +342,13 @@ public class KitImportService {
         return items;
     }
 
-    private UUID resolveMedia(KitMediaRef ref, Path mediaRoot) {
-        return media.findBySha256(ref.sha256())
-                .orElseGet(() -> ingestMedia(ref, mediaRoot))
+    private UUID resolveMedia(UUID ownerId, KitMediaRef ref, Path mediaRoot) {
+        return media.findBySha256(ownerId, ref.sha256())
+                .orElseGet(() -> ingestMedia(ownerId, ref, mediaRoot))
                 .id();
     }
 
-    private dev.omatheusmesmo.ahem.domain.MediaAsset ingestMedia(KitMediaRef ref, Path mediaRoot) {
+    private dev.omatheusmesmo.ahem.domain.MediaAsset ingestMedia(UUID ownerId, KitMediaRef ref, Path mediaRoot) {
         if (mediaRoot == null) {
             throw new DomainException("Media sha256 " + ref.sha256() + " is not uploaded yet");
         }
@@ -349,7 +358,7 @@ public class KitImportService {
             throw new DomainException("Media file is missing in the kit: " + ref.relativePath());
         }
         try (InputStream content = Files.newInputStream(file)) {
-            return media.upload(content, ref.fileName()).asset();
+            return media.upload(ownerId, content, ref.fileName()).asset();
         } catch (IOException failure) {
             throw new DomainException("Could not read kit media " + ref.relativePath() + ": " + failure.getMessage());
         }

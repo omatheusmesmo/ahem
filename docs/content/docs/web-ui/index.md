@@ -107,7 +107,9 @@ For LinkedIn numbers that Ahem cannot read, a task with a form appears on **Task
 ## Accounts and import
 
 **Accounts** shows the connected accounts and when their access expires. Only an instance administrator
-can connect or disconnect one. See [Networks](/docs/networks/) for the setup.
+can connect or disconnect one. For a network that is not ready, the administrator sees which settings are
+missing and the callback URL to register. See [Networks](/docs/networks/) for the setup. While no account
+is connected, the **Dashboard** says so and shows the next step.
 
 **Import** appears when your account may import folders that are on the server. It previews a
 [content kit](/docs/kit-format/) before anything is created.

@@ -14,5 +14,6 @@ public record AuditEventResponse(
         String action,
         String target,
         String outcome,
-        String clientAddress) {
+        String clientAddress,
+        UUID actorUserId) {
 }

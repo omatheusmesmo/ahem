@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
@@ -20,6 +21,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
@@ -29,11 +31,13 @@ import dev.omatheusmesmo.ahem.application.web.PublicationUiService.BulkRow;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.ListPage;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @Path("/ui/publications")
 public class UiPublicationsResource {
 
@@ -46,6 +50,7 @@ public class UiPublicationsResource {
     private final AuditActorResolver actorResolver;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
+    private final CurrentActor currentActor;
 
     @Inject
     UiPublicationsResource(
@@ -57,7 +62,9 @@ public class UiPublicationsResource {
             AuditService audit,
             AuditActorResolver actorResolver,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext,
+            CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.publications = publications;
         this.bulkConfirm = bulkConfirm;
         this.views = views;
@@ -84,7 +91,7 @@ public class UiPublicationsResource {
                 series,
                 cursorCreatedAt,
                 cursorId,
-                UiWebRoles.admin());
+                currentActor.roleNames());
         TemplateInstance rendered = publications
                 .data("active", "publications")
                 .data("flash", blankToNull(flash))
@@ -115,6 +122,7 @@ public class UiPublicationsResource {
         return renderBulkConfirm(ids, null, false);
     }
 
+    @RolesAllowed(Roles.APPROVER)
     @POST
     @Path("bulk-approve")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)

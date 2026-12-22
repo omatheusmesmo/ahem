@@ -28,6 +28,7 @@ import jakarta.ws.rs.core.MediaType;
 import org.jboss.resteasy.reactive.RestResponse;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.ApiKeyCreateRequest;
 import dev.omatheusmesmo.ahem.api.ApiKeyCreatedResponse;
@@ -39,10 +40,11 @@ import dev.omatheusmesmo.ahem.application.security.CreatedApiKey;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
 import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.domain.Roles;
+import io.quarkus.security.ForbiddenException;
 
 @Path("/api/v1/api-keys")
 @Produces(MediaType.APPLICATION_JSON)
-@RolesAllowed(Roles.ADMIN)
+@RolesAllowed(Roles.READER)
 public class ApiKeyResource {
 
     private final ApiKeyService apiKeys;
@@ -50,11 +52,15 @@ public class ApiKeyResource {
     private final AuditService audit;
     private final AuditActorResolver actorResolver;
 
+    private final CurrentActor currentActor;
+
     public ApiKeyResource(
+            CurrentActor currentActor,
             ApiKeyService apiKeys,
             StepUpGuard stepUp,
             AuditService audit,
             AuditActorResolver actorResolver) {
+        this.currentActor = currentActor;
         this.apiKeys = apiKeys;
         this.stepUp = stepUp;
         this.audit = audit;
@@ -66,11 +72,14 @@ public class ApiKeyResource {
     public RestResponse<ApiKeyCreatedResponse> create(
             @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode,
             @Valid @NotNull ApiKeyCreateRequest request) {
+        requireKeyManager();
         Set<Role> roles = request.roles().stream().map(Role::fromRoleName).collect(Collectors.toSet());
-        if (roles.contains(Role.APPROVER) || roles.contains(Role.ADMIN)) {
+        requireNoEscalation(roles);
+        if (!currentActor.ownerIsInstanceAdmin() || roles.contains(Role.APPROVER) || roles.contains(Role.ADMIN)) {
             stepUp.requireRestStepUp(totpCode);
         }
-        CreatedApiKey created = apiKeys.create(request.name().strip(), roles, request.expiresAt());
+        CreatedApiKey created = apiKeys.create(currentActor.userId(), request.name().strip(), roles,
+                request.expiresAt());
         ApiKey apiKey = created.apiKey();
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "API_KEY_CREATED", apiKey.id().toString(), "SUCCESS",
@@ -85,18 +94,44 @@ public class ApiKeyResource {
     @GET
     public List<ApiKeyResponse> list(@QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
-        return apiKeys.list(new PageRequest(page, size)).stream().map(ApiKeyResource::toResponse).toList();
+        requireKeyManager();
+        return apiKeys.list(currentActor.userId(), new PageRequest(page, size)).stream()
+                .map(ApiKeyResource::toResponse)
+                .toList();
     }
 
     @DELETE
     @Path("/{id}")
-    public void revoke(@PathParam("id") UUID id) {
-        if (!apiKeys.revoke(id)) {
+    public void revoke(@HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode, @PathParam("id") UUID id) {
+        requireKeyManager();
+        if (!currentActor.ownerIsInstanceAdmin()) {
+            stepUp.requireRestStepUp(totpCode);
+        }
+        if (!apiKeys.revoke(currentActor.userId(), id)) {
             throw new NotFoundException("There is no API key " + id);
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "API_KEY_REVOKED", id.toString(), "SUCCESS",
                 actor.clientAddress());
+    }
+
+    /**
+     * Keys of an instance administrator are managed with an {@code admin} key only, as before users existed. A
+     * user has no {@code admin} key and manages their own keys with any of their credentials, behind a TOTP code.
+     */
+    private void requireKeyManager() {
+        if (currentActor.ownerIsInstanceAdmin() && !currentActor.isInstanceAdmin()) {
+            throw new ForbiddenException();
+        }
+    }
+
+    private void requireNoEscalation(Set<Role> requested) {
+        boolean allowed = requested.stream().allMatch(role -> role == Role.ADMIN
+                ? currentActor.isInstanceAdmin()
+                : currentActor.roles().contains(role));
+        if (!allowed) {
+            throw new ForbiddenException("A key cannot carry more than the credential that creates it");
+        }
     }
 
     private static ApiKeyResponse toResponse(ApiKey apiKey) {

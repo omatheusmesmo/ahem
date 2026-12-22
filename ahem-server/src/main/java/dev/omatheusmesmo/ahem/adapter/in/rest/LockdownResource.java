@@ -14,11 +14,13 @@ import jakarta.ws.rs.core.MediaType;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.ApiKeyIdentityProvider;
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.api.LockdownRequest;
 import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
 import dev.omatheusmesmo.ahem.domain.Roles;
+import io.quarkus.security.ForbiddenException;
 import io.quarkus.security.identity.SecurityIdentity;
 
 /**
@@ -31,8 +33,11 @@ public class LockdownResource {
     private final LockdownService lockdown;
     private final AuditActorResolver actorResolver;
     private final SecurityIdentity identity;
+    private final CurrentActor currentActor;
 
-    public LockdownResource(LockdownService lockdown, AuditActorResolver actorResolver, SecurityIdentity identity) {
+    public LockdownResource(LockdownService lockdown, AuditActorResolver actorResolver, SecurityIdentity identity,
+            CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.lockdown = lockdown;
         this.actorResolver = actorResolver;
         this.identity = identity;
@@ -41,11 +46,14 @@ public class LockdownResource {
     @GET
     @RolesAllowed(Roles.READER)
     public LockdownResponse status() {
+        if (!currentActor.ownerIsInstanceAdmin()) {
+            throw new ForbiddenException();
+        }
         return toResponse(lockdown.current());
     }
 
     @POST
-    @RolesAllowed(Roles.ADMIN)
+    @RolesAllowed(Roles.INSTANCE_ADMIN)
     @Consumes(MediaType.APPLICATION_JSON)
     public LockdownResponse enter(@Valid @NotNull LockdownRequest request) {
         AuditActorResolver.ActorInfo actor = actorResolver.current();

@@ -28,4 +28,8 @@ public interface RetentionConfig {
 
     @WithDefault("500")
     int maxUnusedClients();
+
+    /** How long an invitation stays listed after it expired, whether it was used, revoked or not. */
+    @WithDefault("P30D")
+    Duration invitations();
 }

@@ -12,17 +12,19 @@
       <p><strong>{account.displayName}</strong> ({account.handle})</p>
       <p class="ui-muted">Status: {account.accountStatus} · Health: {account.healthStatus}</p>
       <p class="ui-muted">Access expires: {account.accessExpiresAt ?: 'n/a'} · Refresh: {account.refreshExpiresAt ?: 'n/a'}</p>
+      {#if cdi:uiNav.instanceAdmin}
       <form method="get" action="/ui/accounts/disconnect-confirm" class="inline-form">
         <input type="hidden" name="id" value="{account.id}">
         <button type="submit" class="ui-button-secondary">Disconnect…</button>
       </form>
+      {/if}
     </li>
     {/for}
   </ul>
   {/if}
-  {#if panel.connectEnabled}
+  {#if panel.connectEnabled && cdi:uiNav.instanceAdmin}
   <p><a class="ui-button" href="/ui/accounts/connect/{panel.network}">Connect {panel.network}</a></p>
-  {#else}
+  {#else if !panel.connectEnabled}
   <p class="ui-muted">Connect is disabled in configuration for this network.</p>
   {/if}
   {#if panel.network == 'YOUTUBE'}

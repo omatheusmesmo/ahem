@@ -225,6 +225,20 @@ class LockdownSwitchTest {
     }
 
     @Test
+    void administratorActionsOnUsersNeedTheSecondFactorOfTheAdministrator() {
+        String path = "/api/v1/admin/users/" + UUID.randomUUID();
+        for (String action : new String[] { "/disable", "/enable" }) {
+            ApiKeys.asAdmin().when().post(path + action)
+                    .then().statusCode(403).body("type", equalTo("urn:ahem:problem:step-up-required"));
+        }
+        ApiKeys.asAdmin()
+                .contentType("application/json")
+                .body(Map.of("email", "step-up-" + UUID.randomUUID() + "@example.org", "role", "reader"))
+                .when().post("/api/v1/admin/invitations")
+                .then().statusCode(403).body("type", equalTo("urn:ahem:problem:step-up-required"));
+    }
+
+    @Test
     void noStepStartsAfterTheLockDownIsEntered() {
         UUID id = approvedPublication();
         publisher.scriptFor(id).intercept(0, context -> {
@@ -251,17 +265,18 @@ class LockdownSwitchTest {
     }
 
     private String authorize(String clientId) {
-        return oauthServer.issueAuthorizationCode(clientId, REDIRECT_URI, CHALLENGE, "S256", null, Role.READER);
+        return oauthServer.issueAuthorizationCode(users.bootstrapAdmin().orElseThrow().id(), clientId, REDIRECT_URI, CHALLENGE,
+                "S256", null, Role.READER);
     }
 
     private void lift() {
-        AppUser admin = users.findPrimaryUser().orElseThrow();
+        AppUser admin = users.bootstrapAdmin().orElseThrow();
         lockdown.lift(admin.id(), admin.sessionVersion(), admin.username(), "127.0.0.1");
     }
 
     private String mintRecoveryCode() {
         String code = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
-        AppUser admin = users.findPrimaryUser().orElseThrow();
+        AppUser admin = users.bootstrapAdmin().orElseThrow();
         recoveryCodes.save(new RecoveryCode(UUID.randomUUID(), admin.id(), hasher.hash(code.toCharArray()), null,
                 Instant.now()));
         return code;

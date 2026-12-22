@@ -22,7 +22,7 @@ import dev.omatheusmesmo.ahem.domain.Roles;
 
 @Path("/api/v1/admin/vault")
 @Produces(MediaType.APPLICATION_JSON)
-@RolesAllowed(Roles.ADMIN)
+@RolesAllowed(Roles.INSTANCE_ADMIN)
 public class VaultAdminResource {
 
     private final CredentialVault vault;

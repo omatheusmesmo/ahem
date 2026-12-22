@@ -37,6 +37,16 @@ curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://127.0.0.1:8080/ap
 
 PostgreSQL is on an internal network with no route out. Only `ahem` also joins a network with a way out. See [Network isolation](../docs/content/docs/self-hosting/network-isolation.md) for the outbound destinations and the firewall rules that keep the server off your home network.
 
+## MCP server
+
+The `ahem-mcp` service starts only with the `mcp` profile and publishes no port unless you add `deploy/compose.mcp-port.yaml`:
+
+```shell
+docker compose -f deploy/compose.yaml -f deploy/compose.mcp-port.yaml --profile mcp up -d
+```
+
+See [Run the MCP server](../docs/content/docs/self-hosting/index.md#run-the-mcp-server).
+
 ## Database roles
 
 By default the server uses `POSTGRES_USER` for everything. Set `AHEM_DB_RUNTIME_USER` and `AHEM_DB_RUNTIME_PASSWORD` to have it connect as a role that cannot run DDL or rewrite the audit log, created by `postgres/10-runtime-role.sh`. See [Database roles](../docs/content/docs/self-hosting/database-roles.md), including the steps for an existing installation.
@@ -107,6 +117,12 @@ To install a specific version or directory:
 AHEM_VERSION=1.0.0 INSTALL_DIR=/usr/local/bin bash deploy/install-cli.sh
 ```
 
+To install the development build of `main` (the rolling `dev` pre-release):
+
+```shell
+bash deploy/install-cli.sh dev
+```
+
 After installation, check the version, commit, source URL and licence:
 
 ```shell
@@ -121,7 +137,7 @@ Ahem is licensed under `AGPL-3.0-only`. The corresponding source URL is exposed 
 - The web UI footer (both authenticated shell and sign-in page)
 - `ahem version --verbose` (`sourceUrl`, `commit` and `license`)
 
-Dependency licences are shipped inside the server container at `/work/THIRD-PARTY.txt`. The repository licence is at `/work/LICENSE` (when built from the root `Dockerfile`) and in the CLI release archive.
+Dependency licences are shipped inside the server container at `/work/THIRD-PARTY.txt`. The repository licence is at `/work/LICENSE` (when built from the root `Dockerfile`) and in the CLI release archive. The MCP image and archive carry their dependency licences in `THIRD-PARTY.txt`.
 
 ## Platform terms and operational checklist
 

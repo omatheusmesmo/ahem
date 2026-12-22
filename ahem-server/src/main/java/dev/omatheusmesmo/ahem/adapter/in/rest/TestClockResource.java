@@ -27,7 +27,7 @@ import io.quarkus.arc.properties.IfBuildProperty;
  */
 @Path("/api/v1/test/clock")
 @Produces(MediaType.APPLICATION_JSON)
-@RolesAllowed(Roles.ADMIN)
+@RolesAllowed(Roles.INSTANCE_ADMIN)
 @IfBuildProperty(name = "ahem.test.clock-control.enabled", stringValue = "true")
 public class TestClockResource {
 

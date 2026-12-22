@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaBucket;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
@@ -107,6 +109,50 @@ class AccountChannelTest {
 
         SocialAccount again = connect(owner, Network.X, channel);
         assertEquals(1, claims.countPublishedOnAccountAcrossOwners(again.id(), now.minusSeconds(60)));
+    }
+
+    @Test
+    void reconnectingAChannelKeepsTheQuotaItAlreadyUsed() {
+        String channel = "UC_again_" + UUID.randomUUID();
+        UUID owner = TestUsers.create("approver").id();
+        SocialAccount account = connect(owner, channel);
+        publish(owner, account.id(), PublicationFormat.YOUTUBE_SHORT);
+        LocalDate day = LocalDate.of(2031, 4, 1);
+        quota.recordUsage(account.id(), day, YouTubeQuotaBucket.UPLOADS, 4, Instant.now());
+
+        assertTrue(accountService.delete(owner, account.id()));
+
+        assertEquals(4, quota.usageFor(connect(owner, channel).id(), day, YouTubeQuotaBucket.UPLOADS));
+    }
+
+    @Test
+    void disconnectingLinkedInForgetsThePublicationAtTheNetworkAndStoresNoLateToken() {
+        UUID owner = TestUsers.create("approver").id();
+        SocialAccount account = connect(owner, Network.LINKEDIN, "urn:li:person:" + UUID.randomUUID());
+        UUID publicationId = publish(owner, account.id(), PublicationFormat.LINKEDIN_DOCUMENT);
+
+        assertTrue(accountService.delete(owner, account.id()));
+
+        Publication kept = publications.findByIdAcrossOwners(publicationId).orElseThrow();
+        assertNull(kept.externalId());
+        assertNull(kept.permalink());
+        accountService.storeRefreshedTokens(account.id(),
+                new OAuthTokens(Secret.of("made-up-late-access"), null, null, null));
+        assertTrue(vault.read(account.id(), CredentialKind.ACCESS_TOKEN).isEmpty());
+    }
+
+    private UUID publish(UUID owner, UUID accountId, PublicationFormat format) {
+        Instant now = Instant.now();
+        UUID publicationId = UUID.randomUUID();
+        publications.save(Publication
+                .draft(publicationId, owner, null, accountId, format, false,
+                        List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Body")), now)
+                .scheduledFor(now, now)
+                .transitionTo(PublicationStatus.SCHEDULED, now)
+                .transitionTo(PublicationStatus.APPROVED, now)
+                .transitionTo(PublicationStatus.PUBLISHING, now)
+                .published("urn:li:share:" + publicationId, "https://example.test/" + publicationId, now));
+        return publicationId;
     }
 
     private SocialAccount connect(UUID owner, String channel) {

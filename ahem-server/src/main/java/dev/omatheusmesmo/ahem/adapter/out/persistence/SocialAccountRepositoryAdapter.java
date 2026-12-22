@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
@@ -118,6 +119,9 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
             accounts.delete(entity);
             return true;
         }
+        if (entity.network == Network.LINKEDIN) {
+            forgetPublicationsAtTheNetwork(id);
+        }
         Instant now = clock.instant();
         entity.externalId = DISCONNECTED_PREFIX + sha256(entity.externalId) + ":" + entity.id;
         entity.handle = "";
@@ -127,6 +131,20 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
         entity.disconnectedAt = now;
         entity.updatedAt = now;
         return true;
+    }
+
+    /** LinkedIn publication URNs and permalinks go with the account (ADR 0002). */
+    private void forgetPublicationsAtTheNetwork(UUID accountId) {
+        PublicationStepEntity.update("externalRef = null, state = null where publicationId in "
+                + "(select p.id from PublicationEntity p where p.accountId = ?1)", accountId);
+        PublicationEntity.update("externalId = null, permalink = null where accountId = ?1", accountId);
+    }
+
+    @Override
+    @Transactional
+    public boolean lockConnected(UUID id) {
+        SocialAccountEntity entity = accounts.findById(id, LockModeType.PESSIMISTIC_WRITE);
+        return entity != null && entity.disconnectedAt == null;
     }
 
     private static String sha256(String value) {

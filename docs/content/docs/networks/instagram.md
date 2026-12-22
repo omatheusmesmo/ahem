@@ -121,6 +121,14 @@ In a series kit, the folder suffix is `instagram-image` and it holds `caption.tx
 
 Insights are the same as for a carousel (`AHEM_NETWORKS_INSTAGRAM_INSIGHTS_CAROUSEL_METRICS`): `views`, `reach`, `likes`, `comments`, `shares`, `saved`, `total_interactions`, `profile_visits` and `follows`. Watch time exists for Reels only. The post counts against the same publishing quota and daily cap as carousels and Reels.
 
+## Duplicate check before publishing
+
+Before `media_publish`, Ahem reads the account's recent media once (`GET /{ig-user-id}/media` with `limit=100`) to see whether an earlier attempt already published this publication. A post with the same caption, dated within 5 minutes of the moment the container was ready, is adopted instead of published twice.
+
+Without such a post, Ahem publishes. The exception is a full page of 100 entries that does not reach back to the start of that window, or that has an entry without a readable timestamp: a matching post could be further back, so the publication is marked `NeedsAttention` and you check the account before retrying. The number of posts on the account does not matter otherwise.
+
+Meta's [IG User Media reference](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media), read on 2026-12-21, documents that the edge returns at most the 10,000 most recently created media. It states neither the order of the results nor the maximum `limit`. Ahem does not depend on the order within the page, and assumes that the first page holds the newest media.
+
 ## Compliance rules (ADR 0002)
 
 - **Mandatory human approval**: `AHEM_APPROVAL_REQUIRED=false` never bypasses approval for Instagram. Both `PublicationDispatcher` and `PublicationStepTransactions` enforce `APPROVED` status unconditionally for Instagram.

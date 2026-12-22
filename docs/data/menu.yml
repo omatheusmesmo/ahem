@@ -9,6 +9,8 @@ items:
     children:
       - title: Public access
         url: /docs/self-hosting/public-access/
+      - title: Network isolation
+        url: /docs/self-hosting/network-isolation/
       - title: Hardened deployment
         url: /docs/self-hosting/hardened-deployment/
       - title: Vault Transit

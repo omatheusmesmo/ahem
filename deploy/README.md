@@ -33,11 +33,16 @@ docker compose -f deploy/compose.yaml exec ahem /work/healthcheck.sh && echo rea
 curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://127.0.0.1:8080/api/v1/info
 ```
 
+## Networks
+
+PostgreSQL is on an internal network with no route out. Only `ahem` also joins a network with a way out. See [Network isolation](../docs/content/docs/self-hosting/network-isolation.md) for the outbound destinations and the firewall rules that keep the server off your home network.
+
 ## Upgrading
 
 1. Back up the database, media volume and `deploy/.env` (see below).
 2. Update `AHEM_IMAGE` in `deploy/.env` to the new release tag.
-3. Pull and restart:
+3. Coming from a stack without the `backend` network, run `docker compose -f deploy/compose.yaml down` once (without `-v`, which deletes the data).
+4. Pull and restart:
 
 ```shell
 docker compose -f deploy/compose.yaml pull

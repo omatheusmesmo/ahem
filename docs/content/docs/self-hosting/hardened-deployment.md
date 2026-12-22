@@ -120,6 +120,10 @@ Two Cloudflare features are not used here:
 - **Access managed OAuth** (changelog of 2026-03-20) lets Access act as an OAuth server for non-browser clients. Cloudflare made it opt-in because it changes the 401 responses of applications that run their own OAuth server, which Ahem does. Keep it off for the Ahem application until issue #139 settles how the two fit. The result for a hosted MCP client is that it is not supported behind Access today. Either keep `/mcp` private, or accept the public OAuth endpoints as the only layer. Accepting them means any client on the internet can reach the sign-in endpoints of Ahem.
 - **Access mTLS** requires an Enterprise or pay-as-you-go Zero Trust plan, and it is not part of the Free plan. Zone-level mTLS with a Cloudflare-managed certificate authority is available on every plan, but this page does not set it up.
 
+## What the containers can reach
+
+The overlay does not stop `ahem` or `cloudflared` from connecting to your home network. Add the firewall rules in [Network isolation](/docs/self-hosting/network-isolation/), which cover the subnets of both.
+
 ## What outsiders can learn
 
 - **DNS.** The hostname is public. Its DNS record is a proxied CNAME to `<TUNNEL_UUID>.cfargotunnel.com`, and that record does not reveal your home address.

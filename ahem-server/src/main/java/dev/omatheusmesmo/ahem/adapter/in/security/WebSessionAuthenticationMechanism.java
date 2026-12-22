@@ -8,6 +8,7 @@ import java.util.Set;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
+import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.identity.IdentityProviderManager;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.quarkus.security.identity.request.AuthenticationRequest;
@@ -18,6 +19,7 @@ import io.quarkus.vertx.http.runtime.security.HttpSecurityUtils;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.http.Cookie;
 import io.vertx.core.http.CookieSameSite;
+import io.vertx.core.http.HttpHeaders;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.ext.web.RoutingContext;
 
@@ -51,17 +53,19 @@ public class WebSessionAuthenticationMechanism implements HttpAuthenticationMech
         }
         WebSessionAuthenticationRequest request = new WebSessionAuthenticationRequest(cookie.getValue());
         HttpSecurityUtils.setRoutingContextAttribute(request, context);
-        return identityProviders.authenticate(request).onItem().invoke(identity -> {
-            if (identity == null) {
-                context.put(EXPIRED_FLAG, Boolean.TRUE);
-                clearSessionCookie(context);
-                return;
-            }
-            WebSessionInfo info = identity.getAttribute(WebSessionIdentityProvider.SESSION_INFO_ATTRIBUTE);
-            if (info != null) {
-                maybeSlideIdleTimeout(context, info);
-            }
-        });
+        return identityProviders.authenticate(request)
+                .onFailure(AuthenticationFailedException.class).recoverWithNull()
+                .onItem().invoke(identity -> {
+                    if (identity == null) {
+                        context.put(EXPIRED_FLAG, Boolean.TRUE);
+                        clearSessionCookieUnlessReplaced(context);
+                        return;
+                    }
+                    WebSessionInfo info = identity.getAttribute(WebSessionIdentityProvider.SESSION_INFO_ATTRIBUTE);
+                    if (info != null) {
+                        maybeSlideIdleTimeout(context, info);
+                    }
+                });
     }
 
     @Override
@@ -114,6 +118,23 @@ public class WebSessionAuthenticationMechanism implements HttpAuthenticationMech
                 .setSameSite(CookieSameSite.STRICT)
                 .setMaxAge(maxAge);
         context.response().addCookie(cookie);
+    }
+
+    /**
+     * Removes the cookie when the response is written, unless the request has issued a new session by then: a
+     * cookie added now would be sent after the new one and undo the sign-in.
+     */
+    private static void clearSessionCookieUnlessReplaced(RoutingContext context) {
+        context.addHeadersEndHandler(ignored -> {
+            if (!issuesSessionCookie(context)) {
+                clearSessionCookie(context);
+            }
+        });
+    }
+
+    private static boolean issuesSessionCookie(RoutingContext context) {
+        return context.response().headers().getAll(HttpHeaders.SET_COOKIE).stream()
+                .anyMatch(header -> header.startsWith(WebSessionCodec.SESSION_COOKIE + "="));
     }
 
     private static void clearSessionCookie(RoutingContext context) {

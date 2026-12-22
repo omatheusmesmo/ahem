@@ -136,6 +136,7 @@ class CompositionResourceTest {
                 .body("findings.find { it.field == 'scheduledAt' }.message", containsString("2020-01-01T00:00:00Z"));
 
         editor().body(composition("Text", List.of(), target(first, Map.of()))).put(url).then().statusCode(200);
+        editor().post(url + "/preview").then().statusCode(200).body("publications[0].items.text", equalTo(List.of("Text")));
         apply(url).body("created", hasSize(1));
         editor().body(composition("Text", List.of(), target(second, Map.of()))).put(url).then().statusCode(200);
         editor().body(Map.of()).post(url + "/apply").then().statusCode(422)

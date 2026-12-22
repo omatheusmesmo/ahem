@@ -3,7 +3,6 @@ package dev.omatheusmesmo.ahem.adapter.out.network.linkedin;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -168,7 +167,7 @@ public class LinkedInDocumentPublisher implements PublisherPort {
         Path mediaFile = mediaStore.resolve(asset.storagePath()).orElseThrow(
                 () -> new IllegalStateException("Media file missing for asset " + asset.id()));
         File uploadFile = copyToUploads(mediaFile, asset);
-        String uploadUrl = resolveUploadUrl(initStep.state());
+        String uploadUrl = LinkedInUploadUrls.resolve(initStep.state(), linkedInApiBaseUrl);
         UUID accountId = context.publication().accountId();
         auth.call(accountId, authorization -> {
             RestResponse<Void> uploaded = uploadClient.upload(uploadUrl, authorization, uploadFile);
@@ -238,19 +237,6 @@ public class LinkedInDocumentPublisher implements PublisherPort {
                 .orElseThrow(() -> new IllegalStateException("LinkedIn document post requires one PDF"));
         return mediaAssets.findById(ref.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + ref.mediaAssetId()));
-    }
-
-    private String resolveUploadUrl(String uploadUrl) {
-        URI remote = URI.create(uploadUrl);
-        if (!"api.linkedin.com".equalsIgnoreCase(remote.getHost())) {
-            return uploadUrl;
-        }
-        URI base = URI.create(linkedInApiBaseUrl);
-        String path = remote.getRawPath() == null ? "" : remote.getRawPath();
-        if (remote.getRawQuery() != null) {
-            path = path + "?" + remote.getRawQuery();
-        }
-        return base.resolve(path).toString();
     }
 
     private File copyToUploads(Path mediaFile, MediaAsset asset) throws IOException {

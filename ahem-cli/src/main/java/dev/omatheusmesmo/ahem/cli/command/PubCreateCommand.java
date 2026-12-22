@@ -41,8 +41,9 @@ public class PubCreateCommand extends AhemCommand {
     @Option(name = "title-file", description = "Optional path to the post title file")
     String titleFile;
 
-    @Option(name = "alt-text-file", description = "Optional path to the image alt text (INSTAGRAM_IMAGE only)")
-    String altTextFile;
+    @OptionList(name = "alt-text-file", description = "Optional alt text files: one for a single image "
+            + "(INSTAGRAM_IMAGE, LINKEDIN_POST), or one for each --media image of a LINKEDIN_POST, in order")
+    List<String> altTextFiles;
 
     @OptionList(name = "media", description = "Media file paths to upload and attach")
     List<String> media;
@@ -63,16 +64,20 @@ public class PubCreateCommand extends AhemCommand {
         }
         String text = readFile(textFile, "--text-file");
         String title = titleFile == null || titleFile.isBlank() ? null : readFile(titleFile, "--title-file").strip();
-        String altText = altTextFile == null || altTextFile.isBlank() ? null
-                : readFile(altTextFile, "--alt-text-file").strip();
+        List<String> altTexts = readAltTexts(altTextFiles);
         List<Path> mediaPaths = resolveMediaPaths(media);
+        if (altTexts.size() > 1 && altTexts.size() != mediaPaths.size()) {
+            throw CliException.usage("Pass one --alt-text-file, or one for each --media file");
+        }
+        String altText = altTexts.size() == 1 ? altTexts.getFirst() : null;
 
         List<PublicationMediaRequest> attachments = new ArrayList<>();
         int position = 0;
         for (Path path : mediaPaths) {
             MediaAssetResponse asset = session.api().call(session.settings(),
                     (api, auth) -> api.upload(auth, path.toFile()));
-            attachments.add(new PublicationMediaRequest(asset.id(), position++, "PRIMARY"));
+            String mediaAltText = altTexts.size() > 1 ? altTexts.get(position) : null;
+            attachments.add(new PublicationMediaRequest(asset.id(), position++, "PRIMARY", mediaAltText));
         }
 
         PublicationCreateRequest request = new PublicationCreateRequest(
@@ -93,6 +98,17 @@ public class PubCreateCommand extends AhemCommand {
         } catch (IllegalArgumentException | NullPointerException e) {
             throw CliException.usage("Invalid account id: " + value);
         }
+    }
+
+    private static List<String> readAltTexts(List<String> files) throws CliException {
+        if (files == null) {
+            return List.of();
+        }
+        List<String> texts = new ArrayList<>();
+        for (String file : files) {
+            texts.add(readFile(file, "--alt-text-file").strip());
+        }
+        return texts;
     }
 
     private static String readFile(String file, String flag) throws CliException {

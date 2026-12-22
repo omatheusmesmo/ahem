@@ -23,7 +23,8 @@ public final class McpModels {
     public record MediaInput(
             @NotBlank String mediaAssetId,
             @Min(0) int position,
-            @NotBlank String role) {
+            @NotBlank String role,
+            @Size(max = 1000) String altText) {
     }
 
     public record ItemInput(
@@ -142,7 +143,8 @@ public final class McpModels {
     public record PublicationMediaDetail(
             UUID mediaAssetId,
             int position,
-            String role) {
+            String role,
+            String altText) {
     }
 
     public record PublicationItemDetail(

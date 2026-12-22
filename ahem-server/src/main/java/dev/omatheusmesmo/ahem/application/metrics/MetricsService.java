@@ -277,6 +277,7 @@ public class MetricsService {
         return switch (format) {
             case INSTAGRAM_CAROUSEL, LINKEDIN_DOCUMENT -> "carousel";
             case LINKEDIN_VIDEO -> "video";
+            case LINKEDIN_POST -> "post";
             case X_THREAD -> "thread";
             case INSTAGRAM_REEL -> "reel";
             case INSTAGRAM_IMAGE -> "image";

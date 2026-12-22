@@ -176,8 +176,12 @@ public class ApiGateway {
                     : body.isBlank() ? null : truncate(connection.proxy().redact(body.strip()));
             return new CliException(exitCode, status, response.getStatusInfo().getReasonPhrase(), detail, null);
         }
-        return new CliException(exitCode, status, connection.proxy().redact(problem.title()),
-                connection.proxy().redact(detailOf(problem)), problem.instance());
+        String title = connection.proxy().redact(problem.title());
+        String detail = connection.proxy().redact(detailOf(problem));
+        if (StepUpRequiredCliException.PROBLEM_TYPE.equals(problem.type())) {
+            return new StepUpRequiredCliException(status, title, detail, problem.instance());
+        }
+        return new CliException(exitCode, status, title, detail, problem.instance());
     }
 
     private static String readBody(Response response) {

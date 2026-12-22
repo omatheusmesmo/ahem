@@ -91,6 +91,8 @@ Ports and adapters inside `ahem-server`. Packages under `dev.omatheusmesmo.ahem`
 - `adapter.out.proxyassertion`: signing keys of the identity-aware proxy.
 - `adapter.out.proxyassertion`: download of the signing keys of an identity-aware proxy.
 
+Web UI templates run under `script-src 'none'; style-src 'self'`: no scripts, `<style>` blocks or `style` attributes. `ahem.css` holds the design tokens; rules take their colours from them (network brand colours and surfaces that stay dark in both schemes are the exceptions). Icons live in the `icons.svg` sprite and are drawn with `{#icon name='...' /}`; a status and a network always go through `{#status value=... /}` and `{#network value=... /}`. A new screen is added to `UiScreensWebTest`.
+
 The `domain` and `application` packages never import adapter packages. Adapters depend inward, never on each other.
 
 ## Code rules

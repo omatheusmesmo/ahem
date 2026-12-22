@@ -149,6 +149,7 @@ public class PublicationService {
         } else {
             updated = withXEstimatedCost(updated, updated.items(), now);
         }
+        updated = updated.customizedByOwner();
         try {
             Publication saved = publications.save(updated);
             return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
@@ -169,7 +170,7 @@ public class PublicationService {
         if (updated.status() == PublicationStatus.DRAFT) {
             updated = updated.transitionTo(PublicationStatus.SCHEDULED, now);
         }
-        Publication saved = publications.save(updated);
+        Publication saved = publications.save(updated.customizedByOwner());
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 

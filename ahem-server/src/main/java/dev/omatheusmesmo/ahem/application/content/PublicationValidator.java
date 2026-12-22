@@ -27,15 +27,10 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 @ApplicationScoped
 public class PublicationValidator {
 
-    private static final int LINKEDIN_MAX_TEXT = 3000;
     private static final int LINKEDIN_MAX_ALT_TEXT = 1000;
     private static final long LINKEDIN_IMAGE_PIXEL_LIMIT = 36_152_320L;
-    private static final int INSTAGRAM_MAX_TEXT = 2200;
-    private static final int INSTAGRAM_MAX_MENTIONS = 20;
     private static final int INSTAGRAM_MAX_ALT_TEXT = 1000;
     private static final Pattern INSTAGRAM_MENTION = Pattern.compile("(?<![\\p{L}\\p{N}_.])@[\\p{L}\\p{N}_]");
-    private static final int YOUTUBE_MAX_TITLE = 100;
-    private static final int YOUTUBE_MAX_DESCRIPTION = 5000;
     private static final long YOUTUBE_MAX_THUMBNAIL_BYTES = 50L * 1024 * 1024;
 
     private final SocialAccountRepository accounts;
@@ -89,16 +84,12 @@ public class PublicationValidator {
         switch (format) {
             case X_THREAD -> validateXThread(items);
             case LINKEDIN_DOCUMENT -> validateLinkedInDocument(items, primaryAssets);
-            case LINKEDIN_VIDEO ->
-                validateVideoFormat(ownerId, "LINKEDIN_VIDEO", items, LINKEDIN_MAX_TEXT, false, primaryAssets);
+            case LINKEDIN_VIDEO -> validateVideoFormat(ownerId, format, items, primaryAssets);
             case LINKEDIN_POST -> validateLinkedInPost(items, primaryAssets);
             case INSTAGRAM_CAROUSEL -> validateInstagramCarousel(items, primaryAssets, constraints);
             case INSTAGRAM_REEL -> validateInstagramReel(ownerId, items, primaryAssets, constraints);
             case INSTAGRAM_IMAGE -> validateInstagramImage(items, primaryAssets, constraints);
-            case YOUTUBE_SHORT ->
-                validateVideoFormat(ownerId, "YOUTUBE_SHORT", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
-            case YOUTUBE_VIDEO ->
-                validateVideoFormat(ownerId, "YOUTUBE_VIDEO", items, YOUTUBE_MAX_DESCRIPTION, true, primaryAssets);
+            case YOUTUBE_SHORT, YOUTUBE_VIDEO -> validateVideoFormat(ownerId, format, items, primaryAssets);
         }
     }
 
@@ -112,8 +103,10 @@ public class PublicationValidator {
                 throw new DomainException("X item at position " + item.position() + " exceeds "
                         + XTextLength.MAX_LENGTH + " characters (got " + len + ")");
             }
-            if (item.media().size() > 4) {
-                throw new DomainException("X item at position " + item.position() + " allows at most 4 media items");
+            int maxMedia = FormatLimits.of(PublicationFormat.X_THREAD).maxMediaPerItem();
+            if (item.media().size() > maxMedia) {
+                throw new DomainException(
+                        "X item at position " + item.position() + " allows at most " + maxMedia + " media items");
             }
         }
     }
@@ -123,9 +116,7 @@ public class PublicationValidator {
         if (item.title() == null || item.title().isBlank()) {
             throw new DomainException("LINKEDIN_DOCUMENT requires a non-blank title");
         }
-        if (item.text().length() > LINKEDIN_MAX_TEXT) {
-            throw new DomainException("LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
-        }
+        requireLinkedInCommentary(PublicationFormat.LINKEDIN_DOCUMENT, item);
         long pdfCount = primaryAssets.stream().filter(a -> "application/pdf".equals(a.contentType())).count();
         if (pdfCount != 1 || primaryAssets.size() != 1) {
             throw new DomainException("LINKEDIN_DOCUMENT requires exactly one PDF attachment");
@@ -137,9 +128,7 @@ public class PublicationValidator {
         if (item.text().isBlank()) {
             throw new DomainException("LINKEDIN_POST requires a non-blank text");
         }
-        if (item.text().length() > LINKEDIN_MAX_TEXT) {
-            throw new DomainException("LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
-        }
+        requireLinkedInCommentary(PublicationFormat.LINKEDIN_POST, item);
         if (primaryAssets.size() != item.media().size()) {
             throw new DomainException("LINKEDIN_POST accepts only PNG or JPEG images, without a thumbnail");
         }
@@ -154,6 +143,13 @@ public class PublicationValidator {
         requireAltTextLength(item.altText());
         for (PublicationItemMedia attachment : item.media()) {
             requireAltTextLength(attachment.altText());
+        }
+    }
+
+    private static void requireLinkedInCommentary(PublicationFormat format, PublicationItem item) {
+        FormatLimits limits = FormatLimits.of(format);
+        if (limits.textUnit().measure(item.text()) > limits.maxText()) {
+            throw new DomainException("LinkedIn commentary exceeds " + limits.maxText() + " characters");
         }
     }
 
@@ -177,8 +173,9 @@ public class PublicationValidator {
             MediaConstraints constraints) {
         PublicationItem item = requireSingleItem("INSTAGRAM_CAROUSEL", items);
         constraints.validateCaption(item.text());
-        if (primaryAssets.isEmpty() || primaryAssets.size() > 10) {
-            throw new DomainException("INSTAGRAM_CAROUSEL requires between 1 and 10 image attachments");
+        if (primaryAssets.isEmpty() || primaryAssets.size() > constraints.maxItems()) {
+            throw new DomainException(
+                    "INSTAGRAM_CAROUSEL requires between 1 and " + constraints.maxItems() + " image attachments");
         }
         for (MediaAsset asset : primaryAssets) {
             if (!"image/png".equals(asset.contentType()) && !"image/jpeg".equals(asset.contentType())) {
@@ -191,8 +188,9 @@ public class PublicationValidator {
             MediaConstraints constraints) {
         PublicationItem item = requireSingleItem("INSTAGRAM_IMAGE", items);
         constraints.validateCaption(item.text());
-        if (INSTAGRAM_MENTION.matcher(item.text()).results().count() > INSTAGRAM_MAX_MENTIONS) {
-            throw new DomainException("Caption exceeds " + INSTAGRAM_MAX_MENTIONS + " @ mentions");
+        int maxMentions = FormatLimits.of(PublicationFormat.INSTAGRAM_IMAGE).maxMentions();
+        if (mentions(item.text()) > maxMentions) {
+            throw new DomainException("Caption exceeds " + maxMentions + " @ mentions");
         }
         if (item.altText() != null
                 && item.altText().codePointCount(0, item.altText().length()) > INSTAGRAM_MAX_ALT_TEXT) {
@@ -206,6 +204,10 @@ public class PublicationValidator {
         if ("image/jpeg".equals(image.contentType())) {
             InstagramImagePolicy.validateJpeg(image.width(), image.height(), image.sizeBytes());
         }
+    }
+
+    public static long mentions(String caption) {
+        return INSTAGRAM_MENTION.matcher(caption).results().count();
     }
 
     private static void requireAltTextSupport(PublicationFormat format, List<PublicationItem> items) {
@@ -247,22 +249,25 @@ public class PublicationValidator {
         }
     }
 
-    private void validateVideoFormat(UUID ownerId, String label, List<PublicationItem> items, int maxText, boolean requireTitle,
+    private void validateVideoFormat(UUID ownerId, PublicationFormat format, List<PublicationItem> items,
             List<MediaAsset> primaryAssets) {
+        String label = format.name();
+        FormatLimits limits = FormatLimits.of(format);
+        boolean requireTitle = limits.titleRequired();
         PublicationItem item = requireSingleItem(label, items);
         if (requireTitle) {
             if (item.title() == null || item.title().isBlank()) {
                 throw new DomainException(label + " requires a non-blank title");
             }
-            if (item.title().codePointCount(0, item.title().length()) > YOUTUBE_MAX_TITLE) {
-                throw new DomainException(label + " title exceeds " + YOUTUBE_MAX_TITLE + " characters");
+            if (TextUnit.CODE_POINTS.measure(item.title()) > limits.maxTitle()) {
+                throw new DomainException(label + " title exceeds " + limits.maxTitle() + " characters");
             }
             if (item.title().indexOf('<') >= 0 || item.title().indexOf('>') >= 0) {
                 throw new DomainException(label + " title cannot contain '<' or '>'");
             }
         }
-        if (item.text().codePointCount(0, item.text().length()) > maxText) {
-            throw new DomainException(label + " text exceeds " + maxText + " characters");
+        if (limits.textUnit().measure(item.text()) > limits.maxText()) {
+            throw new DomainException(label + " text exceeds " + limits.maxText() + " characters");
         }
         if (requireTitle) {
             for (PublicationItemMedia attachment : item.media()) {

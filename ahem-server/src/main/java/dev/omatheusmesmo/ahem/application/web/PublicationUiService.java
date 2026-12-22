@@ -126,7 +126,8 @@ public class PublicationUiService {
                 canSchedule,
                 altTextSupported,
                 mediaAltTextSupported,
-                cancelWindow(publication, context.zone()));
+                cancelWindow(publication, context.zone()),
+                publication.postId());
     }
 
     private String cancelWindow(Publication publication, ZoneId zone) {
@@ -304,7 +305,8 @@ public class PublicationUiService {
             boolean canSchedule,
             boolean altTextSupported,
             boolean mediaAltTextSupported,
-            String cancelWindow) {
+            String cancelWindow,
+            UUID postId) {
     }
 
     public record ItemRow(

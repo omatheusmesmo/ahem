@@ -21,6 +21,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.ProxyAssertionFilter;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitService;
@@ -103,7 +104,8 @@ public class UiLoginResource {
         char[] passwordChars = password == null ? new char[0] : password.toCharArray();
         PasswordResult result;
         try {
-            result = users.verifyPassword(username, passwordChars, clientAddress);
+            result = users.verifyPassword(username, passwordChars, clientAddress,
+                    ProxyAssertionFilter.identity(routingContext));
         } catch (PasswordHashBusyException busy) {
             return busyResponse(clientAddress);
         } finally {
@@ -163,7 +165,8 @@ public class UiLoginResource {
                     .build();
         }
         PendingChallenge challenge = challengeOpt.get();
-        Optional<AppUser> verified = users.verifySecondFactor(challenge.userId(), code, clientAddress);
+        Optional<AppUser> verified = users.verifySecondFactor(challenge.userId(), code, clientAddress,
+                ProxyAssertionFilter.identity(routingContext));
         if (verified.isEmpty()) {
             return Response.status(Response.Status.FOUND)
                     .location(URI.create("/ui/login/totp?error=1"))

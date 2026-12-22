@@ -26,6 +26,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 
 import dev.omatheusmesmo.ahem.application.security.TotpCodec;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.QrSvgReader;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -110,6 +111,8 @@ class TotpSecurityTest {
         enrollCsrf = extractSingle(CSRF_PATTERN, enrollHtml);
         base32Secret = extractSingle(SECRET_PATTERN, enrollHtml);
         activeSecret = TotpCodec.decodeBase32(base32Secret);
+        assertEquals(TotpCodec.otpauthUri("Ahem", SecurityTestResource.ADMIN_USERNAME, base32Secret),
+                QrSvgReader.decode(enrollHtml));
         baseStep = stableTotpStep();
     }
 

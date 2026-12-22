@@ -56,6 +56,8 @@ See [Database roles](/docs/self-hosting/database-roles/) for the two role setup.
 | `AHEM_ADMIN_PASSWORD_HASH` | empty | Argon2id hash of the administrator password. Nobody can sign in while it is empty. | Before the first start. Keep the single quotes. | yes |
 | `AHEM_ADMIN_EMAIL` | empty | E-mail of the administrator, stored while the account has none. | When you use an identity-aware proxy. | yes |
 | `AHEM_INVITATIONS_TTL` | `P7D` | How long an invitation link works (PT5M to P30D). | To give people more or less time. | yes |
+| `AHEM_USERS_DELETION_RETRY_EVERY` | `1m` | How often an unfinished user deletion is tried again. See [Users and invitations](/docs/self-hosting/users/). | Rarely. | override |
+| `AHEM_USERS_DELETION_REVOCATION_DEADLINE` | `24h` | How long a deletion waits for an unavailable vault before it removes a token without revoking it at the network. | Rarely. | override |
 | `AHEM_SESSION_ENCRYPTION_KEY` | required | Encrypts the web session cookie. At least 32 characters. | Changing it signs everyone out. | yes |
 | `AHEM_SESSION_ENCRYPTION_KEY_FILE` | empty | File with that key. | With Docker secrets. | yes |
 

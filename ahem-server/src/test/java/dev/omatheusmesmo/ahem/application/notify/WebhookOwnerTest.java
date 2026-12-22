@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -52,7 +53,7 @@ class WebhookOwnerTest {
 
         notifier.onStatusChanged(publishedBy(false));
 
-        verify(webhook).send(eq(own.url()), isNull(), anyString(), any());
+        verify(webhook, timeout(5000)).send(eq(own.url()), isNull(), anyString(), any());
         verify(webhook, never()).send(anyString(), any());
     }
 

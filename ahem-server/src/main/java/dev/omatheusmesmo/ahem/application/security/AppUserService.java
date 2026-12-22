@@ -442,11 +442,6 @@ public class AppUserService {
      * copied cookie stops working as soon as the version moves on.
      */
     @Transactional
-    public void revokeWebSessions(UUID userId) {
-        users.findById(userId).ifPresent(user -> users.save(user.withIncrementedSessionVersion(clock.instant())));
-    }
-
-    @Transactional
     public void signOutEverywhere(UUID userId, String actor, String clientAddress) {
         users.findById(userId).ifPresent(user -> {
             users.save(user.withIncrementedSessionVersion(clock.instant()));

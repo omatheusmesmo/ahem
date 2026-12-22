@@ -7,16 +7,22 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
@@ -30,16 +36,21 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingEnrolment;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.port.WebSessionRepository;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolment;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolmentConfirmation;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
+import dev.omatheusmesmo.ahem.application.security.WebSessionService;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.core.http.Cookie;
 import io.vertx.ext.web.RoutingContext;
 
@@ -52,6 +63,9 @@ public class UiSecurityResource {
     private static final String TOTP_PAGE = "/ui/security/totp";
     private static final String STEP_UP_PATH = "/ui/security/step-up";
     private static final String LOGIN_PAGE = "/ui/login";
+    private static final String SECURITY_PAGE = "/ui/security";
+    private static final int SESSIONS_PER_PAGE = 50;
+    private static final int MAX_PAGE = 100_000;
 
     private final Template securityTemplate;
     private final Template totpEnrollTemplate;
@@ -68,6 +82,7 @@ public class UiSecurityResource {
     private final Clock clock;
     private final RoutingContext routingContext;
     private final LockdownService lockdown;
+    private final WebSessionService sessions;
 
     @Inject
     UiSecurityResource(
@@ -85,7 +100,9 @@ public class UiSecurityResource {
             AuditService audit,
             Clock clock,
             RoutingContext routingContext,
-            LockdownService lockdown) {
+            LockdownService lockdown,
+            WebSessionService sessions) {
+        this.sessions = sessions;
         this.securityTemplate = securityTemplate;
         this.totpEnrollTemplate = totpEnrollTemplate;
         this.totpRecoveryTemplate = totpRecoveryTemplate;
@@ -105,8 +122,10 @@ public class UiSecurityResource {
 
     @GET
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance page(@QueryParam("flash") String flash) {
+    public TemplateInstance page(@QueryParam("flash") String flash,
+            @QueryParam("page") @DefaultValue("0") @Min(0) @Max(MAX_PAGE) int page) {
         WebSessionInfo session = stepUp.currentSession();
+        List<SessionRow> rows = session == null ? List.of() : sessionRows(session, page);
         TemplateInstance rendered = securityTemplate
                 .data("active", "security")
                 .data("flash", flash == null || flash.isBlank() ? null : flash)
@@ -114,8 +133,49 @@ public class UiSecurityResource {
                 .data("totpEnabled", session != null && session.totpEnrolled())
                 .data("stepUpFresh", stepUp.isWebStepUpFresh())
                 .data("lockedDown", lockdown.current().active())
+                .data("sessions", rows)
+                .data("hasNewer", page > 0)
+                .data("newerPage", Math.max(0, page - 1))
+                .data("hasOlder", rows.size() == SESSIONS_PER_PAGE)
+                .data("olderPage", page + 1)
                 .data("lastTotpVerifiedAt", session == null ? null : session.lastTotpVerifiedAt());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    @POST
+    @Path("/sessions/{id}/sign-out")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response signOutSession(@PathParam("id") UUID id, @FormParam("csrf-token") String csrfToken) {
+        if (!csrf.valid(routingContext, csrfToken)) {
+            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
+        }
+        WebSessionInfo session = stepUp.currentSession();
+        String clientAddress = ClientAddressResolver.resolve(routingContext.request());
+        boolean current = sessions.isCurrent(id, session.sessionId());
+        if (!current && !stepUp.isWebStepUpFresh()) {
+            return redirectToStepUp(SECURITY_PAGE);
+        }
+        try {
+            sessions.revokeOwn(session.userId(), id, session.username(), clientAddress);
+        } catch (ResourceNotFoundException unknown) {
+            return UiWebFlash.redirect(SECURITY_PAGE, "There is no such session.");
+        }
+        if (!current) {
+            return UiWebFlash.redirect(SECURITY_PAGE, "The session was signed out.");
+        }
+        boolean secure = WebSessionCodec.isSecureRequest(routingContext);
+        return Response.seeOther(URI.create(LOGIN_PAGE))
+                .cookie(codec.clearSessionCookie(secure), codec.clearChallengeCookie(secure))
+                .build();
+    }
+
+    private List<SessionRow> sessionRows(WebSessionInfo current, int page) {
+        return sessions.list(Optional.of(current.userId()), new PageRequest(page, SESSIONS_PER_PAGE)).stream()
+                .map(WebSessionRepository.Listed::session)
+                .map(row -> new SessionRow(row.id(), sessions.isSessionOf(row, current.sessionId()),
+                        row.createdAt(), row.lastSeenAt(), row.signInAddress(), row.lastSeenAddress(),
+                        row.userAgent()))
+                .toList();
     }
 
     @GET
@@ -199,6 +259,7 @@ public class UiSecurityResource {
         if (confirmed.isEmpty()) {
             return Response.seeOther(URI.create(TOTP_PAGE + "?error=1")).build();
         }
+        sessions.carryOver(session.sessionId(), confirmed.get().sessionVersion(), clientAddress);
         Instant now = clock.instant();
         String refreshed = codec.encodeSession(session.withTotpReplaced(confirmed.get().sessionVersion(), now));
         int maxAge = (int) Math.max(60L, config.session().absoluteTimeout().toSeconds());
@@ -246,6 +307,7 @@ public class UiSecurityResource {
             return Response.seeOther(URI.create("/ui/security/step-up?error=1&returnTo="
                     + URLEncoder.encode(safeTarget, StandardCharsets.UTF_8))).build();
         }
+        sessions.recordStepUp(session.sessionId(), clientAddress);
         Instant now = clock.instant();
         String refreshed = codec.encodeSession(session.withTotpVerified(now, session.totpEnrolled()));
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
@@ -306,6 +368,11 @@ public class UiSecurityResource {
 
     private int maxAgeSeconds() {
         return (int) ENROLMENT_TTL.toSeconds();
+    }
+
+    @RegisterForReflection
+    public record SessionRow(UUID id, boolean current, Instant createdAt, Instant lastSeenAt, String signInAddress,
+            String lastSeenAddress, String userAgent) {
     }
 
     static Response redirectToStepUp(String returnTo) {

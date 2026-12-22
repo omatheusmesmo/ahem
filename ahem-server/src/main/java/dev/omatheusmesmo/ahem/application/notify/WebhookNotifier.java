@@ -5,19 +5,23 @@ import java.security.GeneralSecurityException;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 
 import org.jboss.logging.Logger;
 
-import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStatusChanged;
-import dev.omatheusmesmo.ahem.domain.AppUser;
+import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 
@@ -34,53 +38,86 @@ public class WebhookNotifier {
     private static final Logger LOG = Logger.getLogger(WebhookNotifier.class);
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final int MAX_REASON_LENGTH = 500;
+    private static final int USER_QUEUE_CAPACITY = 100;
 
+    private final ThreadPoolExecutor userDeliveries = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(USER_QUEUE_CAPACITY), Thread.ofVirtual().name("ahem-webhook-", 0).factory());
     private final SignedWebhook webhook;
     private final PublicationRepository publications;
-    private final AppUserRepository users;
+    private final UserSettingsService settings;
 
-    public WebhookNotifier(SignedWebhook webhook, PublicationRepository publications, AppUserRepository users) {
+    public WebhookNotifier(SignedWebhook webhook, PublicationRepository publications,
+            UserSettingsService settings) {
         this.webhook = webhook;
         this.publications = publications;
-        this.users = users;
+        this.settings = settings;
     }
 
     void onStatusChanged(@Observes PublicationStatusChanged event) {
         if (!shouldNotify(event.to())) {
             return;
         }
-        if (!webhook.isConfigured()) {
-            return;
-        }
         try {
-            Optional<Publication> found = publications.findByIdAcrossOwners(event.publicationId())
-                    .filter(publication -> belongsToOperator(publication.ownerId()));
+            Optional<Publication> found = publications.findByIdAcrossOwners(event.publicationId());
             if (found.isEmpty()) {
                 return;
             }
             Publication publication = found.get();
+            Optional<UserSettingsService.Webhook> own = settings.webhook(publication.ownerId());
+            if (own.isEmpty() && !usesInstanceWebhook(publication.ownerId())) {
+                return;
+            }
             String network = publication.network().name();
-            String permalink = publication.permalink();
-            String reason = truncate(publication.failureReason());
-            webhook.send(EVENT_NAME, new WebhookPayload(
+            WebhookPayload payload = new WebhookPayload(
                     EVENT_NAME,
                     text(event.to(), network),
                     event.publicationId().toString(),
                     event.to().name(),
                     event.from() != null ? event.from().name() : null,
                     network,
-                    permalink,
-                    reason,
-                    event.at()));
+                    publication.permalink(),
+                    truncate(publication.failureReason()),
+                    event.at());
+            if (own.isPresent()) {
+                enqueue(own.get(), payload);
+            } else {
+                webhook.send(EVENT_NAME, payload);
+            }
         } catch (RuntimeException failure) {
             LOG.warnf("Webhook delivery failed for publication %s: %s", event.publicationId(),
                     failure.getClass().getSimpleName());
         }
     }
 
-    /** The webhook belongs to the operator, so nobody else's permalinks or failure reasons reach it. */
-    private boolean belongsToOperator(UUID ownerId) {
-        return users.findById(ownerId).filter(AppUser::isInstanceAdmin).isPresent();
+    /** An address chosen by a user may be slow, and must not hold up publishing. */
+    private void enqueue(UserSettingsService.Webhook target, WebhookPayload payload) {
+        try {
+            userDeliveries.execute(() -> deliver(target, payload));
+        } catch (RejectedExecutionException full) {
+            LOG.warnf("Webhook for publication %s dropped, the queue is full", payload.publicationId());
+        }
+    }
+
+    private void deliver(UserSettingsService.Webhook target, WebhookPayload payload) {
+        try {
+            webhook.send(target.url(), target.secret(), EVENT_NAME, payload);
+        } catch (RuntimeException failure) {
+            LOG.warnf("Webhook delivery failed for publication %s: %s", payload.publicationId(),
+                    failure.getClass().getSimpleName());
+        }
+    }
+
+    @PreDestroy
+    void close() {
+        userDeliveries.shutdown();
+    }
+
+    /**
+     * The instance webhook belongs to the operator, so nobody else's permalinks or failure reasons reach it. It also
+     * serves the operator's publications while they set no webhook of their own.
+     */
+    boolean usesInstanceWebhook(UUID ownerId) {
+        return webhook.isConfigured() && settings.isOperator(ownerId);
     }
 
     private static String text(PublicationStatus status, String network) {

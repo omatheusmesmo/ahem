@@ -12,6 +12,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.XReadCostRepository;
+import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
 
@@ -21,16 +22,19 @@ public class XBudgetGuard {
     private final PublicationRepository publications;
     private final XReadCostRepository readCosts;
     private final XNetworkPricingConfig pricing;
+    private final UserSettingsService settings;
     private final Clock clock;
 
     XBudgetGuard(
             PublicationRepository publications,
             XReadCostRepository readCosts,
             XNetworkPricingConfig pricing,
+            UserSettingsService settings,
             Clock clock) {
         this.publications = publications;
         this.readCosts = readCosts;
         this.pricing = pricing;
+        this.settings = settings;
         this.clock = clock;
     }
 
@@ -38,11 +42,11 @@ public class XBudgetGuard {
         if (publication.network() != Network.X) {
             return Optional.empty();
         }
-        Optional<BigDecimal> budget = pricing.monthlyBudget();
+        Optional<BigDecimal> budget = budgetOf(publication.ownerId());
         if (budget.isEmpty() || publication.estimatedCostUsd() == null) {
             return Optional.empty();
         }
-        BigDecimal spent = monthlySpend(clock.instant(), publication.id());
+        BigDecimal spent = monthlySpend(publication.ownerId(), clock.instant(), publication.id());
         BigDecimal projected = spent.add(publication.estimatedCostUsd());
         if (projected.compareTo(budget.get()) > 0) {
             return Optional.of("X monthly budget (" + budget.get() + " USD) would be exceeded (projected "
@@ -51,12 +55,12 @@ public class XBudgetGuard {
         return Optional.empty();
     }
 
-    public Optional<String> budgetExceededReasonForRead(BigDecimal readCost) {
-        Optional<BigDecimal> budget = pricing.monthlyBudget();
+    public Optional<String> budgetExceededReasonForRead(UUID ownerId, BigDecimal readCost) {
+        Optional<BigDecimal> budget = budgetOf(ownerId);
         if (budget.isEmpty() || readCost == null) {
             return Optional.empty();
         }
-        BigDecimal spent = monthlySpend(clock.instant(), null);
+        BigDecimal spent = monthlySpend(ownerId, clock.instant(), null);
         BigDecimal projected = spent.add(readCost);
         if (projected.compareTo(budget.get()) > 0) {
             return Optional.of("X budget exhausted");
@@ -64,13 +68,18 @@ public class XBudgetGuard {
         return Optional.empty();
     }
 
-    private BigDecimal monthlySpend(Instant now, UUID excludePublicationId) {
+    /** The budget the user set, or else the one of the instance, which then applies to each user on their own. */
+    private Optional<BigDecimal> budgetOf(UUID ownerId) {
+        return settings.xMonthlyBudget(ownerId).or(pricing::monthlyBudget);
+    }
+
+    private BigDecimal monthlySpend(UUID ownerId, Instant now, UUID excludePublicationId) {
         YearMonth month = YearMonth.from(now.atZone(ZoneOffset.UTC));
         Instant monthStart = month.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
         Instant monthEnd = month.plusMonths(1).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        BigDecimal publicationSpend = publications.sumEstimatedCostUsdForNetworkMonthAcrossOwners(
-                Network.X, monthStart, monthEnd, excludePublicationId);
-        BigDecimal readSpend = readCosts.sumCostUsd(monthStart, monthEnd);
+        BigDecimal publicationSpend = publications.sumEstimatedCostUsdForNetworkMonth(
+                ownerId, Network.X, monthStart, monthEnd, excludePublicationId);
+        BigDecimal readSpend = readCosts.sumCostUsd(ownerId, monthStart, monthEnd);
         return publicationSpend.add(readSpend);
     }
 }

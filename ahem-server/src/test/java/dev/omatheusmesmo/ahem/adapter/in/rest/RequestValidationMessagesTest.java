@@ -4,12 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.metadata.BeanDescriptor;
 import jakarta.validation.metadata.ConstraintDescriptor;
 import jakarta.validation.metadata.ContainerElementTypeDescriptor;
@@ -41,6 +45,8 @@ import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.RoleCeilingRequest;
 import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
+import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+import dev.omatheusmesmo.ahem.kit.KitPublicationFormat;
 
 class RequestValidationMessagesTest {
 
@@ -73,6 +79,19 @@ class RequestValidationMessagesTest {
         assertEquals(List.of(), messages.stream()
                 .filter(message -> message.startsWith("{jakarta.") || message.contains("validatedValue"))
                 .toList());
+    }
+
+    @Test
+    void theAcceptedFormatsFollowTheirEnums() throws NoSuchFieldException {
+        Pattern kit = KitPublicationRequest.class.getDeclaredField("format").getAnnotation(Pattern.class);
+        assertEquals(names(KitPublicationFormat.values(), "|"), kit.regexp());
+        assertEquals("must be one of " + names(KitPublicationFormat.values(), ", "), kit.message());
+        NotBlank publication = PublicationCreateRequest.class.getDeclaredField("format").getAnnotation(NotBlank.class);
+        assertEquals("is required: one of " + names(PublicationFormat.values(), ", "), publication.message());
+    }
+
+    private static String names(Enum<?>[] values, String separator) {
+        return Arrays.stream(values).map(Enum::name).collect(Collectors.joining(separator));
     }
 
     private static void collect(List<String> messages, Set<ConstraintDescriptor<?>> constraints) {

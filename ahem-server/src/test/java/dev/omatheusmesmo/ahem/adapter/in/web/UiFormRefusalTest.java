@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -30,7 +29,6 @@ import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
-import dev.omatheusmesmo.ahem.domain.ManualTask;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -40,14 +38,13 @@ import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.Owners;
-import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 /**
- * The refusals that need seeded rows or the server log, so they run in the JVM only.
+ * The form refusals on the JVM, with the one that needs the server log.
  */
 @QuarkusTest
-class UiFormRefusalTest {
+class UiFormRefusalTest extends UiFormRefusalAssertions {
 
     private static final String SESSION_COOKIE = "ahem-session";
     private static final Pattern ERROR_ID = Pattern.compile("errorId: <code>([0-9a-f-]{36})</code>");
@@ -105,134 +102,8 @@ class UiFormRefusalTest {
         }
     }
 
-    @Test
-    void aRefusedEditKeepsTheTypedTextAndNamesTheField() {
-        Publication publication = seed(PublicationStatus.SCHEDULED);
-        String session = login();
-        String typed = "typed-" + "x".repeat(300);
-
-        given().cookie(SESSION_COOKIE, session)
-                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
-                .formParam("id", publication.id().toString())
-                .formParam("version", publication.version().toString())
-                .formParam("text-0", typed)
-                .when().post("/ui/publication/edit")
-                .then().statusCode(422)
-                .body(containsString(typed))
-                .body(containsString("aria-invalid=\"true\""))
-                .body(containsString("exceeds"));
-    }
-
-    @Test
-    void aStaleEditSaysSomebodyElseChangedItAndKeepsTheSubmittedVersion() {
-        Publication publication = seed(PublicationStatus.SCHEDULED);
-        String session = login();
-        long stale = publication.version() + 7;
-
-        given().cookie(SESSION_COOKIE, session)
-                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
-                .formParam("id", publication.id().toString())
-                .formParam("version", Long.toString(stale))
-                .formParam("text-0", "my unsaved words")
-                .when().post("/ui/publication/edit")
-                .then().statusCode(409)
-                .body(containsString("my unsaved words"))
-                .body(containsString("Someone else changed this publication"))
-                .body(containsString("Reload the saved version"))
-                .body(containsString("name=\"version\" value=\"" + stale + "\""));
-    }
-
-    @Test
-    void aScheduleWithoutATimeIsRefusedAtTheField() {
-        Publication publication = seed(PublicationStatus.SCHEDULED);
-        String session = login();
-
-        given().cookie(SESSION_COOKIE, session)
-                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
-                .formParam("id", publication.id().toString())
-                .when().post("/ui/publication/schedule")
-                .then().statusCode(422)
-                .body(containsString("Enter a date and a time."));
-    }
-
-    @Test
-    void aSlotInThePastIsShownBesideTheTypedTime() {
-        Publication publication = seed(PublicationStatus.SCHEDULED);
-        String session = login();
-
-        given().cookie(SESSION_COOKIE, session)
-                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
-                .formParam("id", publication.id().toString())
-                .formParam("localDateTime", "2001-02-03T04:05")
-                .when().post("/ui/publication/schedule")
-                .then().statusCode(422)
-                .body(containsString("value=\"2001-02-03T04:05\""))
-                .body(containsString("Scheduled time must be in the future"));
-    }
-
-    @Test
-    void aRefusedMetricKeepsEveryTypedNumber() {
-        Publication publication = seed(PublicationStatus.PUBLISHED);
-        String session = login();
-
-        given().cookie(SESSION_COOKIE, session)
-                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
-                .formParam("series", slugOf(publication))
-                .formParam("likes", "41")
-                .formParam("saves", "-3")
-                .when().post("/ui/metrics/" + publication.id() + "/manual")
-                .then().statusCode(400)
-                .contentType(containsString("text/html"))
-                .body(containsString("saves must be a non-negative integer."))
-                .body(containsString("value=\"41\""))
-                .body(containsString("value=\"-3\""));
-    }
-
-    @Test
-    void aRefusedCalendarMoveKeepsTheTypedTimeBesideTheEvent() {
-        Publication publication = seed(PublicationStatus.SCHEDULED);
-        String session = login();
-        String slug = slugOf(publication);
-
-        given().cookie(SESSION_COOKIE, session)
-                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
-                .formParam("id", publication.id().toString())
-                .formParam("series", slug)
-                .formParam("month", YearMonth.from(publication.scheduledAt().atZone(ZoneId.of(Series.DEFAULT_TIMEZONE)))
-                        .toString())
-                .formParam("localDateTime", "2001-02-03T04:05")
-                .when().post("/ui/calendar/reschedule")
-                .then().statusCode(422)
-                .body(containsString("value=\"2001-02-03T04:05\""))
-                .body(containsString("aria-invalid=\"true\""))
-                .body(containsString("Scheduled time must be in the future"));
-    }
-
-    @Test
-    void aRefusedTaskMetricKeepsTheTypedNumbers() {
-        Publication publication = seed(PublicationStatus.PUBLISHED);
-        ManualTask task = manualTasks.openLinkedInMetrics(Owners.admin(), publication.id(),
-                "https://linkedin.test/posts/form");
-        String session = login();
-
-        given().cookie(SESSION_COOKIE, session)
-                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
-                .formParam("series", slugOf(publication))
-                .formParam("likes", "41")
-                .formParam("saves", "-3")
-                .when().post("/ui/tasks/" + task.id() + "/metrics")
-                .then().statusCode(400)
-                .body(containsString("value=\"41\""))
-                .body(containsString("aria-invalid=\"true\""))
-                .body(containsString("saves must be a non-negative integer."));
-    }
-
-    private String slugOf(Publication publication) {
-        UUID seriesId = posts.findById(Owners.admin(), publication.postId()).orElseThrow().seriesId();
-        return seriesRepository.findById(Owners.admin(), seriesId).orElseThrow().slug();
-    }
-
-    private Publication seed(PublicationStatus status) {
+    @Override
+    protected Seeded seed(PublicationStatus status) {
         String slug = "ui-form-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@form", "Form",
@@ -246,15 +117,12 @@ class UiFormRefusalTest {
                 status == PublicationStatus.PUBLISHED ? now : null, null, null, null, false, null, null,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Body", List.of(), null)), null, now,
                 now)).id();
-        return publications.findById(Owners.admin(), id).orElseThrow();
+        Publication saved = publications.findById(Owners.admin(), id).orElseThrow();
+        return new Seeded(id, saved.version(), saved.scheduledAt(), slug);
     }
 
-    private static String login() {
-        return given().redirects().follow(false)
-                .formParam("j_username", SecurityTestResource.ADMIN_USERNAME)
-                .formParam("j_password", SecurityTestResource.ADMIN_PASSWORD)
-                .when().post("/ui/j_security_check")
-                .then().statusCode(302)
-                .extract().cookie(SESSION_COOKIE);
+    @Override
+    protected UUID openTask(UUID publicationId) {
+        return manualTasks.openLinkedInMetrics(Owners.admin(), publicationId, "https://linkedin.test/posts/form").id();
     }
 }

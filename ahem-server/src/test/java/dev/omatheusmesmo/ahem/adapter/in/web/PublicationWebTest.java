@@ -23,6 +23,7 @@ import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -42,6 +43,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
 
+@AcrossOwners
 @QuarkusTest
 class PublicationWebTest {
 

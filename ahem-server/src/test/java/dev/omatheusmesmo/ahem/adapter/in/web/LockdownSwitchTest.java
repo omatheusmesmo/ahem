@@ -39,6 +39,7 @@ import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.IssuedTokens;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthProtocolException;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -67,6 +68,7 @@ import io.restassured.response.Response;
  * database of {@link WebStepUpTest}, and every test ends with the lock down row back to "never locked down" and the
  * bootstrap key usable again.
  */
+@AcrossOwners
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "x-api")

@@ -23,6 +23,8 @@ public class RateLimitFilter {
     private static final String POST = "POST";
     private static final String UI_LOGIN_SUBMIT = "/ui/j_security_check";
     private static final String UI_TOTP_SUBMIT = "/ui/login/totp";
+    private static final String UI_INVITATION = "/ui/invitation";
+    private static final String UI_INVITATION_CONFIRM = "/ui/invitation/confirm";
     private static final String UI_LOGIN_PREFIX = "/ui/login";
     private static final String UI_SESSION_EXPIRED = "/ui/session-expired";
     private static final String OAUTH_TOKEN_PATH = "/oauth/token";
@@ -57,7 +59,7 @@ public class RateLimitFilter {
         }
         String method = context.request().method().name();
         String address = ClientAddressPrefixResolver.groupedKey(ClientAddressResolver.resolve(context.request()));
-        if (POST.equals(method) && (UI_LOGIN_SUBMIT.equals(path) || UI_TOTP_SUBMIT.equals(path))) {
+        if (POST.equals(method) && isCredentialSubmission(path)) {
             enforce(context, RateLimitBuckets.UI_LOGIN, address, RateLimitBuckets.UI_LOGIN_INSTANCE);
         } else if (GET.equals(method) && isAnonymousUiPage(path)) {
             enforce(context, RateLimitBuckets.UI_ANONYMOUS, address, null);
@@ -163,7 +165,12 @@ public class RateLimitFilter {
     }
 
     private static boolean isAnonymousUiPage(String path) {
-        return path.startsWith(UI_LOGIN_PREFIX) || UI_SESSION_EXPIRED.equals(path);
+        return path.startsWith(UI_LOGIN_PREFIX) || UI_SESSION_EXPIRED.equals(path) || UI_INVITATION.equals(path);
+    }
+
+    private static boolean isCredentialSubmission(String path) {
+        return UI_LOGIN_SUBMIT.equals(path) || UI_TOTP_SUBMIT.equals(path) || UI_INVITATION.equals(path)
+                || UI_INVITATION_CONFIRM.equals(path);
     }
 
     private static boolean isApiPath(String path) {

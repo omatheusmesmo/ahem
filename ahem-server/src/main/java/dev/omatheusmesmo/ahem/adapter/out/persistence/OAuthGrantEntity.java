@@ -17,6 +17,9 @@ public class OAuthGrantEntity extends PanacheEntityBase {
     @Id
     public UUID id;
 
+    @Column(name = "owner_user_id", nullable = false)
+    public UUID ownerUserId;
+
     @Column(name = "client_id", nullable = false, length = 128)
     public String clientId;
 

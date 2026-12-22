@@ -4,13 +4,16 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
@@ -18,6 +21,8 @@ import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthServerMetadata;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthTokenResponse;
 import dev.omatheusmesmo.ahem.cli.Settings.AuthMode;
 import dev.omatheusmesmo.ahem.cli.Settings.OAuthSession;
+import dev.omatheusmesmo.ahem.client.ProxyRefusal;
+import dev.omatheusmesmo.ahem.client.Secret;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.arc.Unremovable;
 import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
@@ -30,42 +35,57 @@ public class ApiGateway {
     private static final int MAX_RAW_DETAIL = 500;
 
     private final OAuthClient oauthClient;
+    private final Connections connections;
     private final SettingsStore store;
     private final Clock clock;
     private final JqMapper mapper;
 
-    public ApiGateway(OAuthClient oauthClient, SettingsStore store, Clock clock, JqMapper mapper) {
+    public ApiGateway(OAuthClient oauthClient, Connections connections, SettingsStore store, Clock clock,
+            JqMapper mapper) {
         this.oauthClient = oauthClient;
+        this.connections = connections;
         this.store = store;
         this.clock = clock;
         this.mapper = mapper;
     }
 
     public <T> T call(Settings settings, BiFunction<AhemApi, String, T> request) throws CliException {
+        ServerConnection connection = connections.open(settings);
         boolean refreshed = false;
         String token = settings.apiKey();
         if (settings.authMode() == AuthMode.OAUTH && settings.oauth() != null) {
             OAuthSession session = settings.oauth();
             if (session.refreshToken() != null && (token == null || isExpiringSoon(session.expiresAt()))) {
-                token = refreshAndPersist(settings.server(), session).accessToken();
+                token = refreshAndPersist(connection, session).accessToken();
                 refreshed = true;
             }
         }
-        AhemApi api = QuarkusRestClientBuilder.newBuilder().baseUri(URI.create(settings.server())).build(AhemApi.class);
         try {
-            return execute(api, settings.server(), token, request);
+            return send(connection, token, request);
         } catch (CliException failure) {
             if (failure.status() == 401
+                    && !(failure instanceof ProxyRefusedCliException)
                     && !refreshed
                     && settings.authMode() == AuthMode.OAUTH
                     && settings.oauth() != null
                     && settings.oauth().refreshToken() != null) {
-                String renewed = refreshAndPersist(settings.server(), settings.oauth()).accessToken();
-                return execute(api, settings.server(), renewed, request);
+                String renewed = refreshAndPersist(connection, settings.oauth()).accessToken();
+                return send(connection, renewed, request);
             }
             throw failure;
-        } finally {
-            close(api);
+        }
+    }
+
+    private <T> T send(ServerConnection connection, String token, BiFunction<AhemApi, String, T> request)
+            throws CliException {
+        Map<String, Secret> headers = connection.proxyHeaders();
+        try {
+            return execute(connection, headers, token, request);
+        } catch (ProxyRefusedCliException refused) {
+            if (!refused.retryable() || !connection.proxy().expire(headers)) {
+                throw refused;
+            }
+            return execute(connection, connection.proxyHeaders(), token, request);
         }
     }
 
@@ -83,13 +103,15 @@ public class ApiGateway {
         return !expiresAt.isAfter(clock.instant().plus(REFRESH_SKEW));
     }
 
-    private OAuthTokenResponse refreshAndPersist(String server, OAuthSession session) throws CliException {
+    private OAuthTokenResponse refreshAndPersist(ServerConnection connection, OAuthSession session)
+            throws CliException {
         OAuthTokenResponse response;
         try {
-            OAuthServerMetadata metadata = oauthClient.discover(server);
-            response = oauthClient.refresh(metadata.tokenEndpoint(), session.clientId(), session.refreshToken());
+            OAuthServerMetadata metadata = oauthClient.discover(connection);
+            response = oauthClient.refresh(connection, metadata.tokenEndpoint(), session.clientId(),
+                    session.refreshToken());
         } catch (CliException failure) {
-            if (failure.exitCode() == CliException.UNREACHABLE) {
+            if (failure.exitCode() == CliException.UNREACHABLE || failure instanceof ProxyRefusedCliException) {
                 throw failure;
             }
             throw new CliException(CliException.AUTHENTICATION, failure.status() == 0 ? 401 : failure.status(),
@@ -118,29 +140,44 @@ public class ApiGateway {
         return response;
     }
 
-    private <T> T execute(AhemApi api, String server, String token, BiFunction<AhemApi, String, T> request)
-            throws CliException {
+    private <T> T execute(ServerConnection connection, Map<String, Secret> headers, String token,
+            BiFunction<AhemApi, String, T> request) throws CliException {
         String authorization = token == null ? null : "Bearer " + token;
+        AhemApi api = QuarkusRestClientBuilder.newBuilder()
+                .baseUri(URI.create(connection.server()))
+                .followRedirects(false)
+                .register(new ProxyClientFilter(connection, headers), Priorities.USER + 100)
+                .build(AhemApi.class);
         try {
             return request.apply(api, authorization);
         } catch (WebApplicationException e) {
-            throw fromResponse(e);
+            throw fromResponse(connection, e);
         } catch (ProcessingException e) {
-            throw new CliException(CliException.UNREACHABLE, 0, "Server unreachable", server);
+            ProxyRefusal refusal = ProxyRefusedException.in(e);
+            if (refusal != null) {
+                throw connection.refused(refusal);
+            }
+            throw new CliException(CliException.UNREACHABLE, 0, "Server unreachable", connection.server());
+        } finally {
+            close(api);
         }
     }
 
-    private CliException fromResponse(WebApplicationException e) {
+    private CliException fromResponse(ServerConnection connection, WebApplicationException e) {
         Response response = e.getResponse();
         int status = response.getStatus();
         int exitCode = status == 401 || status == 403 ? CliException.AUTHENTICATION : CliException.FAILURE;
         String body = readBody(response);
         ProblemResponse problem = parseProblem(body);
         if (problem == null) {
-            String detail = body.isBlank() ? null : truncate(body.strip());
+            boolean html = ProxyRefusal.isHtml(response.getHeaderString(HttpHeaders.CONTENT_TYPE))
+                    || body.stripLeading().startsWith("<");
+            String detail = html ? "The server answered with an HTML page"
+                    : body.isBlank() ? null : truncate(connection.proxy().redact(body.strip()));
             return new CliException(exitCode, status, response.getStatusInfo().getReasonPhrase(), detail, null);
         }
-        return new CliException(exitCode, status, problem.title(), detailOf(problem), problem.instance());
+        return new CliException(exitCode, status, connection.proxy().redact(problem.title()),
+                connection.proxy().redact(detailOf(problem)), problem.instance());
     }
 
     private static String readBody(Response response) {

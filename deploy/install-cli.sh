@@ -21,7 +21,14 @@ case "$machine" in
     ;;
 esac
 
-if [ "$VERSION" = "latest" ]; then
+if [ "$VERSION" = "dev" ]; then
+  archive=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/tags/dev" | python3 -I -c '
+import json, re, sys
+pattern = re.compile(r"ahem-cli-dev-[0-9a-f]+-linux-" + sys.argv[1] + r"\.tar\.gz")
+print(next(a["name"] for a in json.load(sys.stdin)["assets"] if pattern.fullmatch(a["name"])))
+' "$arch")
+  base_url="https://github.com/${REPO}/releases/download/dev"
+elif [ "$VERSION" = "latest" ]; then
   VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | python3 -c '
 import json, sys
 tag = json.load(sys.stdin)["tag_name"]
@@ -31,8 +38,10 @@ else
   VERSION="${VERSION#v}"
 fi
 
-archive="ahem-cli-${VERSION}-${os}-${arch}.tar.gz"
-base_url="https://github.com/${REPO}/releases/download/v${VERSION}"
+if [ "$VERSION" != "dev" ]; then
+  archive="ahem-cli-${VERSION}-${os}-${arch}.tar.gz"
+  base_url="https://github.com/${REPO}/releases/download/v${VERSION}"
+fi
 
 tmpdir=$(mktemp -d)
 cleanup() {

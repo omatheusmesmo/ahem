@@ -32,6 +32,7 @@ class OAuthGrantRepositoryAdapter implements OAuthGrantRepository {
             entity = new OAuthGrantEntity();
             entity.id = grant.id();
             entity.createdAt = grant.createdAt();
+            entity.ownerUserId = grant.ownerUserId();
         }
         entity.clientId = grant.clientId();
         entity.clientName = grant.clientName();
@@ -46,14 +47,21 @@ class OAuthGrantRepositoryAdapter implements OAuthGrantRepository {
 
     @Override
     @Transactional
-    public Optional<OAuthGrant> findById(UUID id) {
+    public Optional<OAuthGrant> findByTokenGrantId(UUID id) {
         return grants.findByIdOptional(id).map(OAuthGrantRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional
-    public List<OAuthGrant> findAll(PageRequest page) {
-        return grants.findAll(Sort.descending("createdAt").and("id"))
+    public Optional<OAuthGrant> findByIdAndOwner(UUID id, UUID ownerUserId) {
+        return grants.find("id = ?1 and ownerUserId = ?2", id, ownerUserId).firstResultOptional()
+                .map(OAuthGrantRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public List<OAuthGrant> findByOwner(UUID ownerUserId, PageRequest page) {
+        return grants.find("ownerUserId", Sort.descending("createdAt").and("id"), ownerUserId)
                 .page(Page.of(page.page(), page.size()))
                 .stream()
                 .map(OAuthGrantRepositoryAdapter::toDomain)
@@ -83,8 +91,21 @@ class OAuthGrantRepositoryAdapter implements OAuthGrantRepository {
         return true;
     }
 
+    @Override
+    @Transactional
+    public void revokeAll(Instant revokedAt, String reason) {
+        grants.update("revokedAt = ?1, revocationReason = ?2 where revokedAt is null", revokedAt, reason);
+    }
+
+    @Override
+    @Transactional
+    public int revokeAllForOwner(UUID ownerUserId, Instant revokedAt, String reason) {
+        return grants.update("revokedAt = ?1, revocationReason = ?2 where revokedAt is null and ownerUserId = ?3",
+                revokedAt, reason, ownerUserId);
+    }
+
     private static OAuthGrant toDomain(OAuthGrantEntity entity) {
-        return new OAuthGrant(entity.id, entity.clientId, entity.clientName, Role.valueOf(entity.role),
+        return new OAuthGrant(entity.id, entity.ownerUserId, entity.clientId, entity.clientName, Role.valueOf(entity.role),
                 entity.resource, entity.createdAt, entity.lastUsedAt, entity.revokedAt, entity.revocationReason);
     }
 }

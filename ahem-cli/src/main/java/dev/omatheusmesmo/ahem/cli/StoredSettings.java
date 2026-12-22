@@ -14,40 +14,41 @@ public record StoredSettings(
         String refreshToken,
         String expiresAt,
         String clientId,
-        String role) {
+        String role,
+        StoredProxy proxy) {
 
     public static StoredSettings empty() {
-        return new StoredSettings(null, null, null, null, null, null, null, null, null, null, null);
+        return new StoredSettings(null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public StoredSettings withServer(String value) {
         return new StoredSettings(value, apiKey, output, pretty, noColor, defaultSeries,
-                accessToken, refreshToken, expiresAt, clientId, role);
+                accessToken, refreshToken, expiresAt, clientId, role, proxy);
     }
 
     public StoredSettings withApiKey(String value) {
         return new StoredSettings(server, value, output, pretty, noColor, defaultSeries,
-                accessToken, refreshToken, expiresAt, clientId, role);
+                accessToken, refreshToken, expiresAt, clientId, role, proxy);
     }
 
     public StoredSettings withOutput(String value) {
         return new StoredSettings(server, apiKey, value, pretty, noColor, defaultSeries,
-                accessToken, refreshToken, expiresAt, clientId, role);
+                accessToken, refreshToken, expiresAt, clientId, role, proxy);
     }
 
     public StoredSettings withPretty(Boolean value) {
         return new StoredSettings(server, apiKey, output, value, noColor, defaultSeries,
-                accessToken, refreshToken, expiresAt, clientId, role);
+                accessToken, refreshToken, expiresAt, clientId, role, proxy);
     }
 
     public StoredSettings withNoColor(Boolean value) {
         return new StoredSettings(server, apiKey, output, pretty, value, defaultSeries,
-                accessToken, refreshToken, expiresAt, clientId, role);
+                accessToken, refreshToken, expiresAt, clientId, role, proxy);
     }
 
     public StoredSettings withDefaultSeries(String value) {
         return new StoredSettings(server, apiKey, output, pretty, noColor, value,
-                accessToken, refreshToken, expiresAt, clientId, role);
+                accessToken, refreshToken, expiresAt, clientId, role, proxy);
     }
 
     public StoredSettings withOAuth(
@@ -57,7 +58,12 @@ public record StoredSettings(
             String newClientId,
             String newRole) {
         return new StoredSettings(server, apiKey, output, pretty, noColor, defaultSeries,
-                newAccessToken, newRefreshToken, newExpiresAt, newClientId, newRole);
+                newAccessToken, newRefreshToken, newExpiresAt, newClientId, newRole, proxy);
+    }
+
+    public StoredSettings withProxy(StoredProxy value) {
+        return new StoredSettings(server, apiKey, output, pretty, noColor, defaultSeries,
+                accessToken, refreshToken, expiresAt, clientId, role, value);
     }
 
     public StoredSettings clearOAuth() {

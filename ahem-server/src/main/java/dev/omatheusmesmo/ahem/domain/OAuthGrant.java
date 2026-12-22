@@ -10,6 +10,7 @@ import java.util.UUID;
  */
 public record OAuthGrant(
         UUID id,
+        UUID ownerUserId,
         String clientId,
         String clientName,
         Role role,
@@ -21,6 +22,7 @@ public record OAuthGrant(
 
     public OAuthGrant {
         Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(ownerUserId, "ownerUserId");
         Objects.requireNonNull(clientId, "clientId");
         Objects.requireNonNull(clientName, "clientName");
         Objects.requireNonNull(role, "role");
@@ -33,7 +35,8 @@ public record OAuthGrant(
 
     public OAuthGrant revoked(Instant now, String reason) {
         return isRevoked() ? this
-                : new OAuthGrant(id, clientId, clientName, role, resource, createdAt, lastUsedAt, now, reason);
+                : new OAuthGrant(id, ownerUserId, clientId, clientName, role, resource, createdAt, lastUsedAt, now,
+                        reason);
     }
 
     public Set<Role> grantedRoles() {

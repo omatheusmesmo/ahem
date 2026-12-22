@@ -24,6 +24,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Filter;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.SearchPage;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
@@ -48,9 +49,11 @@ public class PublicationService {
     private final Clock clock;
     private final XCostEstimator xCostEstimator;
 
+    private final LockdownService lockdown;
+
     PublicationService(PublicationRepository publications, PublicationStepRepository steps, PostRepository posts,
             SeriesRepository seriesRepository, PublicationValidator validator, CalendarService calendar, Clock clock,
-            XCostEstimator xCostEstimator) {
+            XCostEstimator xCostEstimator, LockdownService lockdown) {
         this.publications = publications;
         this.steps = steps;
         this.posts = posts;
@@ -59,6 +62,7 @@ public class PublicationService {
         this.calendar = calendar;
         this.clock = clock;
         this.xCostEstimator = xCostEstimator;
+        this.lockdown = lockdown;
     }
 
     @Transactional
@@ -186,6 +190,7 @@ public class PublicationService {
 
     @Transactional
     public PublicationDetail retry(UUID id) {
+        lockdown.requirePublishingAllowed();
         Publication current = requirePublication(id);
         Instant now = clock.instant();
         Publication saved = publications.save(current.retry(now));
@@ -195,6 +200,7 @@ public class PublicationService {
 
     @Transactional
     public PublicationDetail publishNow(UUID id) {
+        lockdown.requirePublishingAllowed();
         Publication current = requirePublication(id);
         Instant now = clock.instant();
         Publication saved = publications.save(current.publishNow(now));

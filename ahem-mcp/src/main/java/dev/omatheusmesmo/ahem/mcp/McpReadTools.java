@@ -54,7 +54,7 @@ public class McpReadTools {
         return support.execute(() -> {
             support.requireValidPage(page, size);
             String auth = support.authorizationHeader();
-            List<AccountSummary> accounts = serverClient.accountHealth(auth, page, size).stream()
+            List<AccountSummary> accounts = support.call(() -> serverClient.accountHealth(auth, page, size)).stream()
                     .map(McpReadTools::toAccountSummary)
                     .toList();
             return support.ok(accounts);
@@ -68,7 +68,7 @@ public class McpReadTools {
         return support.execute(() -> {
             support.requireValidPage(page, size);
             String auth = support.authorizationHeader();
-            List<SeriesSummary> series = serverClient.listSeries(auth, page, size).stream()
+            List<SeriesSummary> series = support.call(() -> serverClient.listSeries(auth, page, size)).stream()
                     .map(s -> new SeriesSummary(s.id(), s.slug(), s.title(), s.timezone()))
                     .toList();
             return support.ok(series);
@@ -85,9 +85,9 @@ public class McpReadTools {
             LocalDate fromDate = support.parseOptionalDate(from, "from");
             LocalDate toDate = support.parseOptionalDate(to, "to");
             String auth = support.authorizationHeader();
-            SeriesResponse seriesInfo = serverClient.getSeries(auth, slug);
+            SeriesResponse seriesInfo = support.call(() -> serverClient.getSeries(auth, slug));
             ZoneId zone = parseZone(seriesInfo.timezone());
-            CalendarResponse calendar = serverClient.calendar(auth, slug, fromDate, toDate);
+            CalendarResponse calendar = support.call(() -> serverClient.calendar(auth, slug, fromDate, toDate));
 
             Set<UUID> ids = new LinkedHashSet<>();
             for (CalendarDayResponse day : calendar.days()) {
@@ -95,7 +95,7 @@ public class McpReadTools {
             }
             Map<UUID, PublicationResponse> byId = new LinkedHashMap<>();
             for (UUID id : ids) {
-                byId.put(id, serverClient.getPublication(auth, id));
+                byId.put(id, support.call(() -> serverClient.getPublication(auth, id)));
             }
             List<CalendarDaySummary> days = new ArrayList<>();
             for (CalendarDayResponse day : calendar.days()) {
@@ -126,7 +126,8 @@ public class McpReadTools {
             LocalDate fromDate = support.parseOptionalDate(from, "from");
             LocalDate toDate = support.parseOptionalDate(to, "to");
             String auth = support.authorizationHeader();
-            List<CalendarFindingSummary> findings = toFindings(serverClient.validateCalendar(auth, slug, fromDate, toDate));
+            List<CalendarFindingSummary> findings = toFindings(
+                    support.call(() -> serverClient.validateCalendar(auth, slug, fromDate, toDate)));
             int errors = (int) findings.stream().filter(f -> "ERROR".equals(f.severity())).count();
             int warnings = (int) findings.stream().filter(f -> "WARNING".equals(f.severity())).count();
             int infos = (int) findings.stream().filter(f -> "INFO".equals(f.severity())).count();
@@ -150,8 +151,8 @@ public class McpReadTools {
             UUID parsedAccountId = support.parseOptionalUuid(accountId, "accountId");
             String seriesSlug = support.blankToNull(series);
             ZoneId zone = seriesSlug == null ? ZoneId.of("UTC")
-                    : parseZone(serverClient.getSeries(auth, seriesSlug).timezone());
-            PublicationPageResponse page = serverClient.listPublications(
+                    : parseZone(support.call(() -> serverClient.getSeries(auth, seriesSlug)).timezone());
+            PublicationPageResponse page = support.call(() -> serverClient.listPublications(
                     auth,
                     support.blankToNull(status),
                     support.blankToNull(network),
@@ -160,7 +161,7 @@ public class McpReadTools {
                     support.blankToNull(from),
                     support.blankToNull(to),
                     support.blankToNull(cursor),
-                    size);
+                    size));
             List<PublicationSummary> items = page.items().stream()
                     .map(pub -> support.toSummary(pub, zone))
                     .toList();
@@ -174,7 +175,7 @@ public class McpReadTools {
         return support.execute(() -> {
             UUID publicationId = support.parseRequiredUuid(id, "id");
             String auth = support.authorizationHeader();
-            PublicationResponse publication = serverClient.getPublication(auth, publicationId);
+            PublicationResponse publication = support.call(() -> serverClient.getPublication(auth, publicationId));
             return support.ok(support.toDetail(publication, ZoneId.of("UTC")));
         });
     }
@@ -191,10 +192,10 @@ public class McpReadTools {
             }
             String auth = support.authorizationHeader();
             if (slug != null) {
-                return support.ok(serverClient.seriesMetrics(auth, slug));
+                return support.ok(support.call(() -> serverClient.seriesMetrics(auth, slug)));
             }
             UUID parsedId = support.parseRequiredUuid(pubRaw, "publicationId");
-            return support.ok(serverClient.publicationMetrics(auth, parsedId));
+            return support.ok(support.call(() -> serverClient.publicationMetrics(auth, parsedId)));
         });
     }
 
@@ -207,12 +208,12 @@ public class McpReadTools {
         return support.execute(() -> {
             support.requireValidPage(page, size);
             String auth = support.authorizationHeader();
-            return support.ok(serverClient.listTasks(
+            return support.ok(support.call(() -> serverClient.listTasks(
                     auth,
                     support.blankToNull(status),
                     support.blankToNull(series),
                     page,
-                    size));
+                    size)));
         });
     }
 
@@ -223,7 +224,7 @@ public class McpReadTools {
         return support.execute(() -> {
             String slug = support.requireNonBlank(series, "series");
             String auth = support.authorizationHeader();
-            return support.ok(serverClient.agenda(auth, slug, support.blankToNull(lang)));
+            return support.ok(support.call(() -> serverClient.agenda(auth, slug, support.blankToNull(lang))));
         });
     }
 
@@ -234,9 +235,14 @@ public class McpReadTools {
         return support.execute(() -> {
             support.requireValidPage(page, size);
             String auth = support.authorizationHeader();
-            List<AuditEventResponse> events = serverClient.listAuditEvents(auth, page, size);
+            List<AuditEventResponse> events = support.call(() -> serverClient.listAuditEvents(auth, page, size));
             return support.ok(events);
         });
+    }
+
+    @Tool(name = "get_lockdown_status", description = "Report whether the instance is locked down, which pauses all publishing. Read only: an agent can neither enter nor lift a lock down. While it is active, tell the human instead of retrying.", annotations = @Tool.Annotations(readOnlyHint = true))
+    public ToolResponse getLockdownStatus() {
+        return support.execute(() -> support.ok(serverClient.lockdown(support.authorizationHeader())));
     }
 
     private static AccountSummary toAccountSummary(AccountHealthResponse account) {

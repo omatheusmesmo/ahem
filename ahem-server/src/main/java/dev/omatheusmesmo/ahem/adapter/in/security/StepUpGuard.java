@@ -21,6 +21,7 @@ public class StepUpGuard {
     public static final String TOTP_HEADER = "X-Ahem-Totp";
 
     private final SecurityIdentity identity;
+    private final CurrentActor currentActor;
     private final AppUserService users;
     private final WebSecurityConfig config;
     private final AuditActorResolver actorResolver;
@@ -28,11 +29,13 @@ public class StepUpGuard {
 
     public StepUpGuard(
             SecurityIdentity identity,
+            CurrentActor currentActor,
             AppUserService users,
             WebSecurityConfig config,
             AuditActorResolver actorResolver,
             Clock clock) {
         this.identity = identity;
+        this.currentActor = currentActor;
         this.users = users;
         this.config = config;
         this.actorResolver = actorResolver;
@@ -73,6 +76,26 @@ public class StepUpGuard {
         return isVerifiedWithinWindow(session.lastTotpVerifiedAt());
     }
 
+    /**
+     * Decides whether the current web session may lift a lock down: it was signed in after the lock down started,
+     * the account has a second factor, and that factor was verified within {@code step-up.max-age}. Fails closed
+     * without a web session. An account without a second factor has to enrol one first.
+     */
+    public LiftCheck lockdownLiftCheck(Instant enteredAt) {
+        WebSessionInfo session = currentSession();
+        if (session == null || session.createdAt().toEpochMilli() < enteredAt.toEpochMilli()) {
+            return LiftCheck.SIGN_IN_AGAIN;
+        }
+        if (!users.findById(session.userId()).map(AppUser::totpEnabled).orElse(false)) {
+            return LiftCheck.ENROL_SECOND_FACTOR;
+        }
+        Instant verifiedAt = session.lastTotpVerifiedAt();
+        if (!isVerifiedWithinWindow(verifiedAt) || verifiedAt.toEpochMilli() < enteredAt.toEpochMilli()) {
+            return LiftCheck.STEP_UP;
+        }
+        return LiftCheck.ALLOWED;
+    }
+
     private boolean isVerifiedWithinWindow(Instant verifiedAt) {
         if (verifiedAt == null) {
             return false;
@@ -102,12 +125,12 @@ public class StepUpGuard {
     }
 
     /**
-     * Enforces step-up on REST endpoints when TOTP is enrolled on the server. Callers must provide a
-     * valid 6-digit TOTP code in the {@code X-Ahem-Totp} header.
+     * Enforces step-up on REST endpoints when the owner of the credential has TOTP enrolled. Callers must provide
+     * a valid 6-digit TOTP code of that owner in the {@code X-Ahem-Totp} header.
      */
     public void requireRestStepUp(String totpHeader) {
-        Optional<AppUser> primary = users.findPrimaryUser();
-        if (primary.isEmpty() || !primary.get().totpEnabled()) {
+        Optional<AppUser> owner = users.findById(currentActor.userId());
+        if (owner.isEmpty() || !owner.get().totpEnabled()) {
             return;
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
@@ -115,11 +138,18 @@ public class StepUpGuard {
             throw new StepUpRequiredException(
                     "Step-up authentication required: provide a valid TOTP code in the " + TOTP_HEADER + " header.");
         }
-        boolean verified = users.verifyRestStepUpCode(primary.get().id(), totpHeader, credentialOf(actor),
+        boolean verified = users.verifyRestStepUpCode(owner.get().id(), totpHeader, credentialOf(actor),
                 actor.actor(), actor.actorType(), actor.clientAddress());
         if (!verified) {
             throw new StepUpRequiredException(
                     "Step-up authentication failed: the TOTP code in " + TOTP_HEADER + " was not accepted.");
         }
+    }
+
+    public enum LiftCheck {
+        ALLOWED,
+        SIGN_IN_AGAIN,
+        ENROL_SECOND_FACTOR,
+        STEP_UP
     }
 }

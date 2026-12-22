@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.cli.OAuthClient.ClientRegistrationResponse;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthServerMetadata;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthTokenResponse;
 import dev.omatheusmesmo.ahem.cli.Settings.AuthMode;
+import dev.omatheusmesmo.ahem.client.ProxyCredentials;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 
 class OAuthCliUnitTest {
@@ -142,21 +143,23 @@ class OAuthCliUnitTest {
                 .willReturn(aResponse().withStatus(200)));
 
         OAuthClient client = new OAuthClient(MAPPER);
-        OAuthServerMetadata meta = client.discover(server);
-        ClientRegistrationResponse reg = client.register(meta.registrationEndpoint(), "ahem-cli",
+        ServerConnection connection = new ServerConnection(server, ProxyCredentials.none(), false);
+        OAuthServerMetadata meta = client.discover(connection);
+        ClientRegistrationResponse reg = client.register(connection, meta.registrationEndpoint(), "ahem-cli",
                 "http://127.0.0.1:8765/callback");
         assertEquals("ahc_cli", reg.clientId());
 
-        OAuthTokenResponse exchanged = client.exchangeCode(meta.tokenEndpoint(), reg.clientId(), "ahcode_abc",
+        OAuthTokenResponse exchanged = client.exchangeCode(connection, meta.tokenEndpoint(), reg.clientId(), "ahcode_abc",
                 "http://127.0.0.1:8765/callback", "verifier");
         assertEquals("aht_one", exchanged.accessToken());
         assertEquals("ahr_one", exchanged.refreshToken());
 
-        OAuthTokenResponse refreshed = client.refresh(meta.tokenEndpoint(), reg.clientId(), exchanged.refreshToken());
+        OAuthTokenResponse refreshed = client.refresh(connection, meta.tokenEndpoint(), reg.clientId(),
+                exchanged.refreshToken());
         assertEquals("aht_two", refreshed.accessToken());
         assertEquals("ahr_two", refreshed.refreshToken());
 
-        assertTrue(client.revoke(meta.revocationEndpoint(), reg.clientId(), refreshed.refreshToken()));
+        assertTrue(client.revoke(connection, meta.revocationEndpoint(), reg.clientId(), refreshed.refreshToken()));
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/oauth/revoke"))
                 .withRequestBody(containing("token=ahr_two")));
     }

@@ -33,19 +33,33 @@ public class SettingsStore {
         this.mapper = mapper;
     }
 
+    /**
+     * Empty when there is no file or it is not a configuration. Parsing is strict on purpose: the
+     * lenient {@code fromJson} of the mapper accepts truncated text and plain words.
+     */
     public Optional<StoredSettings> read() {
         Path file = configFile();
         if (!Files.isRegularFile(file)) {
             return Optional.empty();
         }
         try {
-            return Optional.of(mapper.fromJson(Files.readAllBytes(file), StoredSettings.class));
+            return Optional.ofNullable(mapper.fromJsonStrict(Files.readAllBytes(file), StoredSettings.class));
         } catch (IOException | RuntimeException e) {
             return Optional.empty();
         }
     }
 
+    /** Fails when the file exists but is not a configuration, instead of ignoring or replacing it. */
+    public void requireReadable() throws CliException {
+        Path file = configFile();
+        if (hasContent(file) && read().isEmpty()) {
+            throw new CliException(CliException.FAILURE, 0, "Cannot read the configuration file",
+                    file + " is not a valid CLI configuration; fix it or remove it with ahem auth clear");
+        }
+    }
+
     public void write(StoredSettings settings) throws CliException {
+        requireReadable();
         Path file = configFile();
         Path temp = null;
         try {
@@ -68,6 +82,14 @@ public class SettingsStore {
                 }
             }
             throw new CliException(CliException.FAILURE, 0, "Cannot write the configuration file", file.toString());
+        }
+    }
+
+    private static boolean hasContent(Path file) {
+        try {
+            return Files.isRegularFile(file) && Files.size(file) > 0;
+        } catch (IOException unreadable) {
+            return true;
         }
     }
 

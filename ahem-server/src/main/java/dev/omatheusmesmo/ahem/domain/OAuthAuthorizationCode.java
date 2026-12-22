@@ -10,6 +10,7 @@ import java.util.UUID;
  */
 public record OAuthAuthorizationCode(
         UUID id,
+        UUID ownerUserId,
         String codeHash,
         String clientId,
         String redirectUri,
@@ -23,6 +24,7 @@ public record OAuthAuthorizationCode(
 
     public OAuthAuthorizationCode {
         Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(ownerUserId, "ownerUserId");
         Objects.requireNonNull(codeHash, "codeHash");
         Objects.requireNonNull(clientId, "clientId");
         Objects.requireNonNull(redirectUri, "redirectUri");

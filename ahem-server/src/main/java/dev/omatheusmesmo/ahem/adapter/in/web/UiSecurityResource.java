@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Optional;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -33,13 +34,16 @@ import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolment;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolmentConfirmation;
+import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.vertx.core.http.Cookie;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @RequestScoped
 @Path("/ui/security")
 public class UiSecurityResource {
@@ -63,6 +67,7 @@ public class UiSecurityResource {
     private final AuditService audit;
     private final Clock clock;
     private final RoutingContext routingContext;
+    private final LockdownService lockdown;
 
     @Inject
     UiSecurityResource(
@@ -79,7 +84,8 @@ public class UiSecurityResource {
             RateLimitResponseWriter writer,
             AuditService audit,
             Clock clock,
-            RoutingContext routingContext) {
+            RoutingContext routingContext,
+            LockdownService lockdown) {
         this.securityTemplate = securityTemplate;
         this.totpEnrollTemplate = totpEnrollTemplate;
         this.totpRecoveryTemplate = totpRecoveryTemplate;
@@ -94,6 +100,7 @@ public class UiSecurityResource {
         this.audit = audit;
         this.clock = clock;
         this.routingContext = routingContext;
+        this.lockdown = lockdown;
     }
 
     @GET
@@ -106,6 +113,7 @@ public class UiSecurityResource {
                 .data("username", session == null ? "" : session.username())
                 .data("totpEnabled", session != null && session.totpEnrolled())
                 .data("stepUpFresh", stepUp.isWebStepUpFresh())
+                .data("lockedDown", lockdown.current().active())
                 .data("lastTotpVerifiedAt", session == null ? null : session.lastTotpVerifiedAt());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }

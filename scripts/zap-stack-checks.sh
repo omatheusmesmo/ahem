@@ -46,8 +46,13 @@ login_status=$(curl -sS -o /dev/null -D "$tmp_dir/login-headers" -w '%{http_code
   --data-urlencode "j_username=$admin_user" --data-urlencode "j_password=$admin_pass" \
   "$base_url/ui/j_security_check")
 session=$(sed -n 's/^[Ss]et-[Cc]ookie:[[:space:]]*ahem-session=\([^;[:space:]]*\).*/\1/p' "$tmp_dir/login-headers" | head -1)
+login_header() {
+  sed -n "s/^$1:[[:space:]]*//Ip" "$tmp_dir/login-headers" | tr -d '\r' | head -1
+}
+
 if [ -z "$session" ]; then
-  echo "[zap] sign-in gave no session cookie (HTTP $login_status)" >&2
+  echo "[zap] FAILED: POST /ui/j_security_check gave no session cookie: HTTP $login_status," \
+    "Location '$(login_header Location)', Retry-After '$(login_header Retry-After)'" >&2
   exit 1
 fi
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
@@ -59,31 +64,40 @@ session_status() {
     | curl -sS -K - -o /dev/null -w '%{http_code}' "$base_url/ui/dashboard"
 }
 
-if [ "$(session_status)" != "200" ]; then
-  echo "[zap] the session cookie does not open the dashboard" >&2
+dashboard_status=$(session_status)
+if [ "$dashboard_status" != "200" ]; then
+  echo "[zap] FAILED: the session cookie of HTTP $login_status, Location '$(login_header Location)'," \
+    "does not open /ui/dashboard: HTTP $dashboard_status" >&2
   exit 1
 fi
 
-url_count=0
+require_url() {
+  local name="$1" path="$2"
+  if ! grep -Fxqs -- "$target$path" "$report_dir/$name/urls.txt"; then
+    echo "[zap] FAILED: the $name scan never reached $path" >&2
+    failures+=("$name scan did not reach $path")
+  fi
+}
 
 scan() {
   local name="$1" path="$2" dir="$report_dir/$1" status=0 gate=0
   shift 2
   rm -rf "$dir"
   mkdir -p "$dir"
-  cp "$rules_file" "$dir/rules.tsv"
+  cp "$rules_file" "$repo_root/e2e/zap/hooks.py" "$dir/"
   chmod 0777 "$dir"
-  chmod 0644 "$dir/rules.tsv"
+  chmod 0644 "$dir/rules.tsv" "$dir/hooks.py"
 
   log "ZAP baseline scan: $name"
-  docker run --rm --network "container:$server_cid" -v "$dir:/zap/wrk:rw" "$@" "$zap_image" \
+  docker run --rm --network "container:$server_cid" -v "$dir:/zap/wrk:rw" \
+    -e "AHEM_ZAP_SPIDER_URL=$target$path" -e PYTHONDONTWRITEBYTECODE=1 "$@" "$zap_image" \
     zap-baseline.py -t "$target$path" -c rules.tsv -J report.json -r report.html \
-    -m 5 -T 15 -I --autooff \
+    -m 5 -T 15 -I --autooff --hook=/zap/wrk/hooks.py \
     -z '-config spider.postform=false -config anticsrf.tokens.token(0).name=csrf-token -config anticsrf.tokens.token(0).enabled=true' \
     2>&1 | tee "$dir/zap.log" || status=$?
 
-  url_count=$(sed -n 's/^Total of \([0-9][0-9]*\) URLs$/\1/p' "$dir/zap.log" | tail -1)
-  url_count=${url_count:-0}
+  log "URLs seen by the $name scan:"
+  cat "$dir/urls.txt" 2>/dev/null || echo "[zap] no URL list: the hooks did not run" >&2
 
   if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
     echo "[zap] FAILED: the $name scan did not finish (exit $status)" >&2
@@ -97,17 +111,15 @@ scan() {
 }
 
 scan unauthenticated /ui/login
-anonymous_urls=$url_count
+require_url unauthenticated /ui/assets/fonts.css
 
 export ZAP_AUTH_HEADER_VALUE="ahem-session=$session"
 scan authenticated /ui/dashboard \
   -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER=Cookie -e ZAP_AUTH_HEADER_SITE=localhost
 unset ZAP_AUTH_HEADER_VALUE
 
-if [ "$url_count" -le "$anonymous_urls" ]; then
-  echo "[zap] FAILED: the signed-in scan saw $url_count URLs, the anonymous one $anonymous_urls" >&2
-  failures+=("signed-in scan did not reach the signed-in pages")
-fi
+require_url authenticated /ui/publications
+require_url authenticated /ui/accounts
 if [ "$(session_status)" != "200" ]; then
   echo "[zap] FAILED: the session ended during the scan" >&2
   failures+=("session ended during the scan")

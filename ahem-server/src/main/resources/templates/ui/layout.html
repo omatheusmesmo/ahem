@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{title} · \\ahem</title>
   <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/_static/@fontsource-variable/fraunces/wght.css">
-  <link rel="stylesheet" href="/_static/@fontsource-variable/atkinson-hyperlegible-next/wght.css">
-  <link rel="stylesheet" href="/_static/@fontsource-variable/jetbrains-mono/wght.css">
+  <link rel="stylesheet" href="/ui/assets/fonts.css">
   <link rel="stylesheet" href="/ui/assets/ahem.css">
 </head>
 <body class="ui-shell">
@@ -29,7 +27,10 @@
       <a href="/ui/accounts" class="{#if active == 'accounts'}is-active{/if}">Accounts</a>
       <a href="/ui/access" class="{#if active == 'access'}is-active{/if}">Access</a>
       <a href="/ui/security" class="{#if active == 'security'}is-active{/if}">Security</a>
+      {#if cdi:uiNav.instanceAdmin}
       <a href="/ui/audit" class="{#if active == 'audit'}is-active{/if}">Audit</a>
+      <a href="/ui/admin/users" class="{#if active == 'users'}is-active{/if}">Users</a>
+      {/if}
       <a href="/ui/import" class="{#if active == 'import'}is-active{/if}">Import</a>
       <a href="/ui/tasks" class="{#if active == 'tasks'}is-active{/if}">Tasks{#let openTasks=cdi:uiNav.openTaskCount}{#if openTasks > 0} <span class="ui-nav-badge">{openTasks}</span>{/if}{/let}</a>
       <a href="/ui/agenda" class="{#if active == 'agenda'}is-active{/if}">Agenda</a>

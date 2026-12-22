@@ -4,6 +4,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
@@ -22,11 +23,13 @@ import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.application.web.TasksUiService;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.ManualTask;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.vertx.ext.web.RoutingContext;
 
+@RolesAllowed(Roles.READER)
 @Path("/ui/tasks")
 public class UiTasksResource {
 
@@ -62,6 +65,7 @@ public class UiTasksResource {
         return renderPage(series, blankToNull(flash), blankToNull(error));
     }
 
+    @RolesAllowed(Roles.EDITOR)
     @POST
     @Path("{id}/complete")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
@@ -76,6 +80,7 @@ public class UiTasksResource {
         return UiWebFlash.redirect(tasksUrl(series), "Task marked as done.");
     }
 
+    @RolesAllowed(Roles.EDITOR)
     @POST
     @Path("{id}/dismiss")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
@@ -90,6 +95,7 @@ public class UiTasksResource {
         return UiWebFlash.redirect(tasksUrl(series), "Task dismissed.");
     }
 
+    @RolesAllowed(Roles.EDITOR)
     @POST
     @Path("{id}/metrics")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)

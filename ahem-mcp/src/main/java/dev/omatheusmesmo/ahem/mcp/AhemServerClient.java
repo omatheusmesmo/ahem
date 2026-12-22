@@ -11,10 +11,12 @@ import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
+import org.eclipse.microprofile.rest.client.annotation.RegisterProvider;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
@@ -26,6 +28,7 @@ import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
@@ -37,6 +40,7 @@ import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 
 @RegisterRestClient(configKey = "ahem-api")
+@RegisterProvider(value = McpProxyClientFilter.class, priority = Priorities.USER + 100)
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
 public interface AhemServerClient {
@@ -183,4 +187,8 @@ public interface AhemServerClient {
             @HeaderParam("Authorization") String authorization,
             @QueryParam("page") int page,
             @QueryParam("size") int size);
+
+    @GET
+    @Path("/admin/lockdown")
+    LockdownResponse lockdown(@HeaderParam("Authorization") String authorization);
 }

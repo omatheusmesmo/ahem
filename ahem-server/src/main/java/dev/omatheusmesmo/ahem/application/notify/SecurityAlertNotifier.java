@@ -20,8 +20,10 @@ import jakarta.enterprise.event.TransactionPhase;
 
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.application.security.FailureWindowLimiter;
+import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 import io.quarkus.runtime.StartupEvent;
 
@@ -50,7 +52,9 @@ public class SecurityAlertNotifier {
             "TOTP_REPLACED", "SIGN_OUT_EVERYWHERE", "API_KEY_CREATED", "API_KEY_REVOKED", "OAUTH_APPROVER_GRANTED",
             "ACCOUNT_CONNECT_STARTED", "ACCOUNT_CONNECTED", "ACCOUNT_DISCONNECTED", "VAULT_ROTATED", "VAULT_MIGRATED",
             "PUBLICATION_APPROVED", "PUBLICATION_BULK_APPROVED", "PUBLICATION_PUBLISH_NOW", "PUBLICATION_RETRIED",
-            "RETENTION_PURGE");
+            "RETENTION_PURGE", "LOCKDOWN_ENTERED", "LOCKDOWN_LIFTED", "USER_ROLE_CHANGED", "USER_DISABLED", "USER_ENABLED",
+            "INVITATION_CREATED", "INVITATION_ACCEPTED", "INVITATION_REVOKED", "PASSWORD_CHANGED",
+            "PASSWORD_CHANGE_FAILED");
     private static final Pattern NAME = Pattern.compile("[A-Z0-9_]{1,64}");
     private static final Pattern ADDRESS = Pattern.compile("[0-9A-Fa-f:.]{2,45}");
     private static final int MAX_QUEUE_CAPACITY = 10_000;
@@ -60,16 +64,18 @@ public class SecurityAlertNotifier {
     private final NotifyConfig config;
     private final SignedWebhook webhook;
     private final AuditEventRepository events;
+    private final AppUserRepository users;
     private final FailureWindowLimiter windows;
     private final ThreadPoolExecutor delivery;
     private final AtomicLong dropped = new AtomicLong();
 
     public SecurityAlertNotifier(NotifyConfig config, SignedWebhook webhook, AuditEventRepository events,
-            Clock clock) {
+            AppUserRepository users, Clock clock) {
         validate(config.alerts());
         this.config = config;
         this.webhook = webhook;
         this.events = events;
+        this.users = users;
         this.windows = new FailureWindowLimiter(clock);
         this.delivery = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(config.alerts().queueCapacity()),
@@ -162,11 +168,25 @@ public class SecurityAlertNotifier {
                 event.action(),
                 event.exportedActor(),
                 event.actorType(),
+                ownerOf(event),
                 event.target(),
                 event.outcome(),
                 address,
                 event.at(),
                 dropped.get());
+    }
+
+    private String ownerOf(AuditEvent event) {
+        if (!event.actsThroughNamedCredential() || event.actorUserId() == null) {
+            return null;
+        }
+        try {
+            return users.findById(event.actorUserId()).map(AppUser::username).orElse(null);
+        } catch (RuntimeException unreadable) {
+            LOG.warnf("Security alert for audit event %s is sent without the owner of the actor: %s", event.id(),
+                    unreadable.getClass().getSimpleName());
+            return null;
+        }
     }
 
     @PreDestroy

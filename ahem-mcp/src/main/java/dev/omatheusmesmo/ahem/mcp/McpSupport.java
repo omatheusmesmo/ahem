@@ -26,6 +26,8 @@ import dev.omatheusmesmo.ahem.api.PublicationItemResponse;
 import dev.omatheusmesmo.ahem.api.PublicationMediaResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationStepResponse;
+import dev.omatheusmesmo.ahem.client.ProxyRefusal;
+import dev.omatheusmesmo.ahem.client.ProxyTokenException;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationDetailResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationItemDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationMediaDetail;
@@ -48,11 +50,15 @@ public class McpSupport {
     private final McpConfig mcpConfig;
     private final CurrentVertxRequest currentVertxRequest;
 
+    private final McpProxy proxy;
+
     McpSupport(
             JsonMapper jsonMapper,
             Validator validator,
             McpConfig mcpConfig,
-            CurrentVertxRequest currentVertxRequest) {
+            CurrentVertxRequest currentVertxRequest,
+            McpProxy proxy) {
+        this.proxy = proxy;
         this.jsonMapper = jsonMapper;
         this.validator = validator;
         this.mcpConfig = mcpConfig;
@@ -81,10 +87,47 @@ public class McpSupport {
         } catch (IllegalArgumentException invalid) {
             return ToolResponse.error(invalid.getMessage());
         } catch (WebApplicationException failure) {
-            return ToolResponse.error(formatProblem(failure));
-        } catch (ProcessingException unreachable) {
-            return ToolResponse.error("Ahem server is unreachable");
+            return ToolResponse.error(proxy.credentials().redact(formatProblem(failure)));
+        } catch (ProxyTokenException failure) {
+            return ToolResponse.error(failure.getMessage());
+        } catch (ProcessingException failure) {
+            return ToolResponse.error(describe(failure));
         }
+    }
+
+    /**
+     * One call to the server. When a proxy refuses the token from the token command, the command runs
+     * again and the call is repeated once: a refused request never reached the server.
+     */
+    <T> T call(Supplier<T> request) {
+        try {
+            return request.get();
+        } catch (ProcessingException failure) {
+            McpProxyRefusedException refused = find(failure, McpProxyRefusedException.class);
+            if (refused == null || !refused.refusal().retryable()
+                    || !proxy.credentials().expire(refused.sent())) {
+                throw failure;
+            }
+            return request.get();
+        }
+    }
+
+    private static String describe(ProcessingException failure) {
+        McpProxyRefusedException refused = find(failure, McpProxyRefusedException.class);
+        if (refused != null) {
+            return ProxyRefusal.TITLE + ": " + refused.refusal().message();
+        }
+        ProxyTokenException token = find(failure, ProxyTokenException.class);
+        return token == null ? "Ahem server is unreachable" : token.getMessage();
+    }
+
+    private static <T extends Throwable> T find(Throwable failure, Class<T> type) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return type.cast(cause);
+            }
+        }
+        return null;
     }
 
     ToolResponse ok(Object payload) {

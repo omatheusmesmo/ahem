@@ -13,15 +13,13 @@ import dev.omatheusmesmo.ahem.application.retention.RetentionRule;
 /**
  * Bounded deletes in SQL, so that no row is ever loaded. The ids are gathered with
  * {@code = any(array(...))}, which PostgreSQL evaluates once: the limit therefore holds whatever plan
- * it picks.
+ * it picks. Audit events go through {@code purge_audit_events}, because the runtime database role has no
+ * {@code DELETE} on that table.
  */
 @ApplicationScoped
 class RetentionRepositoryAdapter implements RetentionRepository {
 
-    private static final String AUDIT_EVENTS = """
-            delete from audit_event where id = any(array(
-                select e.id from audit_event e where e.at < :cutoff order by e.at, e.id limit :limit))
-            """;
+    private static final String AUDIT_EVENTS = "select purge_audit_events(:cutoff, :limit)";
 
     private static final String AUTHORIZATION_CODES = """
             delete from oauth_authorization_code where id = any(array(
@@ -69,6 +67,11 @@ class RetentionRepositoryAdapter implements RetentionRepository {
                 order by c.created_at limit :limit))
             """;
 
+    private static final String INVITATIONS = """
+            delete from user_invitation where id = any(array(
+                select i.id from user_invitation i where i.expires_at < :cutoff order by i.expires_at limit :limit))
+            """;
+
     private final EntityManager entityManager;
 
     RetentionRepositoryAdapter(EntityManager entityManager) {
@@ -84,6 +87,9 @@ class RetentionRepositoryAdapter implements RetentionRepository {
         if (rule == RetentionRule.UNUSED_CLIENTS) {
             query.setParameter("now", now);
         }
+        if (rule == RetentionRule.AUDIT_EVENTS) {
+            return ((Number) query.getSingleResult()).intValue();
+        }
         return query.executeUpdate();
     }
 
@@ -97,6 +103,7 @@ class RetentionRepositoryAdapter implements RetentionRepository {
             case REVOKED_GRANTS -> REVOKED_GRANTS;
             case LAPSED_GRANTS -> LAPSED_GRANTS;
             case UNUSED_CLIENTS -> UNUSED_CLIENTS;
+            case INVITATIONS -> INVITATIONS;
         };
     }
 }

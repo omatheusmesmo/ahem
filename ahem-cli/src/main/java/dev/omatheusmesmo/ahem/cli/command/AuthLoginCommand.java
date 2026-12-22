@@ -18,10 +18,12 @@ import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.cli.BrowserLauncher;
 import dev.omatheusmesmo.ahem.cli.CliException;
+import dev.omatheusmesmo.ahem.cli.Connections;
 import dev.omatheusmesmo.ahem.cli.OAuthClient;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.ClientRegistrationResponse;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthServerMetadata;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthTokenResponse;
+import dev.omatheusmesmo.ahem.cli.ServerConnection;
 import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.StoredSettings;
 import dev.omatheusmesmo.ahem.cli.command.LoopbackCallbackServer.CallbackResult;
@@ -55,7 +57,8 @@ public class AuthLoginCommand extends AhemCommand {
         OAuthClient oauth = Arc.container().instance(OAuthClient.class).get();
         Clock clock = Arc.container().instance(Clock.class).get();
         String server = session.settings().server();
-        OAuthServerMetadata metadata = oauth.discover(server);
+        ServerConnection connection = Arc.container().instance(Connections.class).get().open(session.settings());
+        OAuthServerMetadata metadata = oauth.discover(connection);
         String verifier = oauth.generateCodeVerifier();
         String challenge = OAuthClient.computeCodeChallenge(verifier);
         String state = oauth.generateState();
@@ -65,7 +68,7 @@ public class AuthLoginCommand extends AhemCommand {
         ClientRegistrationResponse registration;
         if (noBrowser) {
             redirectUri = MANUAL_REDIRECT_URI;
-            registration = oauth.register(metadata.registrationEndpoint(), CLIENT_NAME, redirectUri);
+            registration = oauth.register(connection, metadata.registrationEndpoint(), CLIENT_NAME, redirectUri);
             String authorizationUrl = oauth.buildAuthorizationUrl(
                     metadata.authorizationEndpoint(), registration.clientId(), redirectUri, state, challenge,
                     requestedRole);
@@ -76,7 +79,7 @@ public class AuthLoginCommand extends AhemCommand {
         } else {
             try (LoopbackCallbackServer loopback = LoopbackCallbackServer.start()) {
                 redirectUri = loopback.redirectUri();
-                registration = oauth.register(metadata.registrationEndpoint(), CLIENT_NAME, redirectUri);
+                registration = oauth.register(connection, metadata.registrationEndpoint(), CLIENT_NAME, redirectUri);
                 String authorizationUrl = oauth.buildAuthorizationUrl(
                         metadata.authorizationEndpoint(), registration.clientId(), redirectUri, state, challenge,
                         requestedRole);
@@ -89,7 +92,7 @@ public class AuthLoginCommand extends AhemCommand {
         validateCallback(callback, state);
 
         OAuthTokenResponse tokens = oauth.exchangeCode(
-                metadata.tokenEndpoint(), registration.clientId(), callback.code(), redirectUri, verifier);
+                connection, metadata.tokenEndpoint(), registration.clientId(), callback.code(), redirectUri, verifier);
         if (tokens.accessToken() == null || tokens.accessToken().isBlank()) {
             throw new CliException(CliException.AUTHENTICATION, 401,
                     "Login failed", "Server did not return an access token");

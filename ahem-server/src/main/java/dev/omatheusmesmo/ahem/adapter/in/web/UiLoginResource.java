@@ -83,11 +83,13 @@ public class UiLoginResource {
     public TemplateInstance loginPage(
             @QueryParam("error") String error,
             @QueryParam("expired") String expired,
-            @QueryParam("rateLimited") String rateLimited) {
+            @QueryParam("rateLimited") String rateLimited,
+            @QueryParam("lockdown") String lockdown) {
         return login.data(
                 "showError", error != null,
                 "showExpired", expired != null,
-                "showRateLimited", rateLimited != null);
+                "showRateLimited", rateLimited != null,
+                "showLockdown", lockdown != null);
     }
 
     @POST

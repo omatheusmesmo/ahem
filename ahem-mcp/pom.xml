@@ -23,6 +23,10 @@
             <artifactId>ahem-kit</artifactId>
         </dependency>
         <dependency>
+            <groupId>dev.omatheusmesmo</groupId>
+            <artifactId>ahem-client</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.quarkiverse.mcp</groupId>
             <artifactId>quarkus-mcp-server-http</artifactId>
         </dependency>
@@ -67,6 +71,15 @@
             </plugin>
             <plugin>
                 <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <environmentVariables>
+                        <AHEM_PROXY_HEADERS>CF-Access-Client-Id,CF-Access-Client-Secret</AHEM_PROXY_HEADERS>
+                        <AHEM_PROXY_HEADER_CF_ACCESS_CLIENT_ID>mcp-proxy-client-id</AHEM_PROXY_HEADER_CF_ACCESS_CLIENT_ID>
+                        <AHEM_PROXY_HEADER_CF_ACCESS_CLIENT_SECRET>mcp-proxy-client-secret</AHEM_PROXY_HEADER_CF_ACCESS_CLIENT_SECRET>
+                        <AHEM_PROXY_TOKEN_HEADER>cf-access-token</AHEM_PROXY_TOKEN_HEADER>
+                        <AHEM_PROXY_TOKEN_COMMAND>/bin/echo,mcp-proxy-token</AHEM_PROXY_TOKEN_COMMAND>
+                    </environmentVariables>
+                </configuration>
             </plugin>
             <plugin>
                 <artifactId>maven-failsafe-plugin</artifactId>
@@ -75,6 +88,19 @@
                         <goals>
                             <goal>integration-test</goal>
                             <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>license-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>generate-third-party</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>add-third-party</goal>
                         </goals>
                     </execution>
                 </executions>

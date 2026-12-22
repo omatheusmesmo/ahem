@@ -14,6 +14,7 @@ Ahem is a self-hosted social publishing service for your own accounts, built for
 | `ahem-api` | Request and response records shared by the server and the CLI. No Quarkus runtime dependency. |
 | `ahem-kit` | Pure Java library for the content kit scanner. No Quarkus. |
 | `ahem-password` | Pure Java password policy and Argon2id PHC hashing, shared by `ahem-server` and `ahem-cli`. No Quarkus. |
+| `ahem-client` | Pure Java proxy credentials for the clients (extra headers, token command, sign-in page detection), shared by `ahem-cli` and `ahem-mcp`. No Quarkus. |
 | `ahem-vault-spi` | Pluggable `KeyProvider` port and exceptions for the token vault. No Quarkus runtime dependency. |
 | `ahem-vault-transit` | Optional HashiCorp Vault / OpenBao Transit key provider (included only when building with `-Pvault-transit`). |
 | `ahem-server` | The Quarkus application: REST, scheduler, web UI and network adapters (`jjq`-based). |
@@ -69,7 +70,7 @@ That builds the native server and the native CLI and runs every integration test
 docker build -t ahem:dev .
 ```
 
-The server needs a PostgreSQL database, so the image is run with Docker Compose (next section) or with the `QUARKUS_DATASOURCE_JDBC_URL`, `QUARKUS_DATASOURCE_USERNAME` and `QUARKUS_DATASOURCE_PASSWORD` environment variables pointing at one. The schema is created and migrated at startup.
+The server needs a PostgreSQL database, so the image is run with Docker Compose (next section) or with the `QUARKUS_DATASOURCE_JDBC_URL`, `QUARKUS_DATASOURCE_USERNAME` and `QUARKUS_DATASOURCE_PASSWORD` environment variables pointing at one. The schema is created and migrated at startup, optionally with a separate owner role (`AHEM_DB_MIGRATION_USER`, `AHEM_DB_MIGRATION_PASSWORD`; see [Database roles](docs/content/docs/self-hosting/database-roles.md)).
 
 For an arm64 host such as the Orange Pi 5, build the image on a larger machine, never on the board (a native build needs several GB of memory):
 
@@ -111,6 +112,14 @@ curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://localhost:8080/ap
 
 Every variable is described in [`deploy/.env.example`](deploy/.env.example). Upgrades, backups, CLI installation and platform terms reminders live in [`deploy/README.md`](deploy/README.md).
 
+## Downloads
+
+- **Server image**: `ghcr.io/omatheusmesmo/ahem`, `linux/amd64` and `linux/arm64`.
+- **MCP server image**: `ghcr.io/omatheusmesmo/ahem-mcp`, same platforms. In Compose it starts with `--profile mcp`; see [Run the MCP server](docs/content/docs/self-hosting/index.md#run-the-mcp-server).
+- **CLI**: native archives with SHA-256 checksums, from a release or from the rolling [`dev` pre-release](https://github.com/omatheusmesmo/ahem/releases/tag/dev) of `main`; see [Get the ahem CLI](docs/content/docs/self-hosting/index.md#get-the-ahem-cli).
+
+Images are tagged `dev` on every push to `main` and with the version on a release. A release also attaches `ahem-mcp` binary archives.
+
 ## Access
 
 Health checks, the OAuth callback and signed public media URLs are reachable without credentials. Everything else needs an API key or the web UI session.
@@ -140,10 +149,12 @@ Generic Streamable HTTP MCP client:
   }
 }
 ```
+- **Users**: an administrator invites people by link; each gets a role ceiling (`reader`, `editor` or `approver`) and a second factor. Content is still shared between users. See [Users and invitations](docs/content/docs/self-hosting/users.md).
 - **Roles**: `reader`, `editor`, `approver`, `admin`, each including the ones before it. Give an agent an `editor` key: it can draft and schedule, and only an `approver` can approve or publish.
 - **OAuth clients**: the built-in authorization server at `/oauth/authorize` never preselects `approver`, requires a fresh web step-up for an `approver` grant when TOTP is enrolled, and names non-loopback redirect hosts. Turn public client registration off with `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false`.
 - **Retention**: a background job prunes old audit events (180 days by default), OAuth clients that never got a grant and expired OAuth rows; see [Retention and cleanup](docs/content/docs/self-hosting/index.md#retention-and-cleanup) (`AHEM_RETENTION_*`).
 - **Web UI**: server-rendered Qute pages at `/ui/` (see [ADR 0003](docs/adr/0003-web-ui-qute.md)) for the admin user seeded from `AHEM_ADMIN_USERNAME` and `AHEM_ADMIN_PASSWORD_HASH` (Argon2id PHC hash, made with `ahem admin hash-password`) into `app_user` on first startup. New passwords have at least 20 characters (`AHEM_SECURITY_PASSWORD_MIN_LENGTH`). Two-factor authentication (TOTP, RFC 6238) is required by default (`AHEM_SECURITY_TOTP_REQUIRED=true`), with 10 single-use recovery codes, an authenticator replacement flow from `/ui/security` that needs a fresh step-up and keeps the current authenticator active until the new one is confirmed (a confirmed enrolment or replacement signs out the other sessions), lockout after repeated failures, step-up verification for sensitive actions (`X-Ahem-Totp` header on REST when TOTP is enrolled), "Sign out everywhere" session revocation, and an append-only audit log (`/ui/audit`, `GET /api/v1/admin/audit`, `ahem audit`). Secrets can also be supplied via `AHEM_*_FILE` environment variables (Docker secrets).
+- **Lock down**: if a session, key or agent may be compromised, `ahem lockdown` (or the button on `/ui/security`, or `POST /api/v1/admin/lockdown`) pauses publishing and revokes every web session and OAuth grant, and optionally the other API keys. Only the web UI lifts it. See [If you think you were compromised](docs/content/docs/self-hosting/compromised.md).
 - **Local TOTP reset**: TOTP reset is intentionally never exposed over HTTP. If you lose both your authenticator device and recovery codes, reset TOTP locally via PostgreSQL and re-enrol on next sign-in:
 
 ```shell
@@ -166,6 +177,7 @@ The documentation is a [Roq](https://iamroq.dev/) static site in [`docs/`](docs/
 - [Getting started](docs/content/docs/getting-started/index.md)
 - [Self-hosting](docs/content/docs/self-hosting/index.md)
   - [Network isolation](docs/content/docs/self-hosting/network-isolation.md): internal database network, outbound destinations and LAN blocking rules
+  - [If you think you were compromised](docs/content/docs/self-hosting/compromised.md)
   - [Hardened deployment](docs/content/docs/self-hosting/hardened-deployment.md): Cloudflare Tunnel and Access, with no host port
 - [Networks](docs/content/docs/networks/index.md)
 - [Kit format](docs/content/docs/kit-format/index.md)

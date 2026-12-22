@@ -21,4 +21,11 @@
     <button type="submit" class="ui-button-secondary">Sign out everywhere</button>
   </form>
 </section>
+{#if cdi:uiNav.instanceAdmin}
+<section class="ui-panel">
+  <h2>Lock down</h2>
+  <p class="ui-muted">If you think a session, an API key or an agent is compromised: pause publishing and revoke access in one step.</p>
+  <p><a class="ui-button-secondary" href="/ui/security/lockdown">{#if lockedDown}Lock down is on{#else}Lock down{/if}</a></p>
+</section>
+{/if}
 {/include}

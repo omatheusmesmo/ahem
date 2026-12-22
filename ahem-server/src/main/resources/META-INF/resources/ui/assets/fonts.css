@@ -1,0 +1,4 @@
+/* The versions are filled in by Maven resource filtering from the font artifacts of the POM. */
+@import url("/_static/at/fontsource-variable/fraunces/${fraunces.version}/wght.css");
+@import url("/_static/at/fontsource-variable/atkinson-hyperlegible-next/${atkinson-hyperlegible-next.version}/wght.css");
+@import url("/_static/at/fontsource-variable/jetbrains-mono/${jetbrains-mono.version}/wght.css");

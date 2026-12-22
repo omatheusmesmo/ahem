@@ -7,12 +7,18 @@ items:
   - title: Self-hosting
     url: /docs/self-hosting/
     children:
+      - title: Users and invitations
+        url: /docs/self-hosting/users/
       - title: Public access
         url: /docs/self-hosting/public-access/
       - title: Network isolation
         url: /docs/self-hosting/network-isolation/
+      - title: If you think you were compromised
+        url: /docs/self-hosting/compromised/
       - title: Security alerts and audit log
         url: /docs/self-hosting/security-alerts/
+      - title: Database roles
+        url: /docs/self-hosting/database-roles/
       - title: Hardened deployment
         url: /docs/self-hosting/hardened-deployment/
       - title: Vault Transit

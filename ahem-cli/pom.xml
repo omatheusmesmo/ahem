@@ -27,6 +27,10 @@
             <artifactId>ahem-password</artifactId>
         </dependency>
         <dependency>
+            <groupId>dev.omatheusmesmo</groupId>
+            <artifactId>ahem-client</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
         </dependency>
@@ -110,6 +114,11 @@
             </plugin>
             <plugin>
                 <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <environmentVariables>
+                        <AHEM_CONFIG>${project.build.directory}/cli-it/config.json</AHEM_CONFIG>
+                    </environmentVariables>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>

@@ -30,7 +30,7 @@
     <tbody>
       {#for user in users}
       <tr>
-        <td>{user.username}</td>
+        <td><a href="/ui/admin/users/{user.id}">{user.username}</a></td>
         <td>{user.email ?: '-'}</td>
         <td><code>{user.instanceRole}</code></td>
         <td><code>{user.roleCeiling}</code></td>

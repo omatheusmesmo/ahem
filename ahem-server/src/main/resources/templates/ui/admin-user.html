@@ -1,0 +1,46 @@
+{#include ui/layout title='User' active=active flash=flash}
+<h1 class="ui-title">{user.username}</h1>
+<p><a href="/ui/admin/users">All users</a></p>
+{#if !stepUpFresh}
+<p class="ui-flash" role="status"><a href="{stepUpUrl}">Verify your second factor</a> before changing anything here.</p>
+{/if}
+<section class="ui-panel">
+  <h2>Usage against limits</h2>
+  <table class="ui-table">
+    <tbody>
+      <tr><th>Status</th><td>{#if user.active}Active{#else}Disabled{/if}</td></tr>
+      <tr><th>Media stored</th><td>{user.media}</td></tr>
+      <tr><th>Connected accounts</th><td>{user.accounts}</td></tr>
+      <tr><th>Publications today (UTC)</th><td>{user.publicationsToday}</td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="ui-panel">
+  <h2>Limits of this user</h2>
+  <p class="ui-muted">A blank field means the default of the instance. Lowering a limit removes nothing.</p>
+  <form method="post" action="/ui/admin/users/{user.id}/limits">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <label>Media in MiB <input type="number" name="mediaMebibytes" min="0" value="{mediaLimit}"></label>
+    <label>Connected accounts <input type="number" name="accounts" min="0" value="{accountLimit}"></label>
+    <label>Publications per day <input type="number" name="publicationsPerDay" min="0" value="{publicationLimit}"></label>
+    <button type="submit">Save limits</button>
+  </form>
+</section>
+{#if !user.instanceAdmin}
+<section class="ui-panel">
+  <h2>Role</h2>
+  <p class="ui-muted">The most any session, API key or OAuth grant of this user can do.</p>
+  <form method="post" action="/ui/admin/users/{user.id}/role">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <label>Role
+      <select name="role">
+        <option value="reader"{#if user.roleCeiling == 'reader'} selected{/if}>reader</option>
+        <option value="editor"{#if user.roleCeiling == 'editor'} selected{/if}>editor</option>
+        <option value="approver"{#if user.roleCeiling == 'approver'} selected{/if}>approver</option>
+      </select>
+    </label>
+    <button type="submit">Save role</button>
+  </form>
+</section>
+{/if}
+{/include}

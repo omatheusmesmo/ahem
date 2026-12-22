@@ -23,7 +23,7 @@ No release exists yet: until `0.1.0` is published, the stack runs the `dev` imag
 
 ## 2. Sign in
 
-Open `http://localhost:8080/ui/` and sign in with `AHEM_ADMIN_USERNAME` and the password whose hash you put in `AHEM_ADMIN_PASSWORD_HASH`. A second factor (TOTP) is required by default.
+Open `http://localhost:8080/ui/` and sign in with `AHEM_ADMIN_USERNAME` and the password whose hash you put in `AHEM_ADMIN_PASSWORD_HASH`. A second factor (TOTP) is required by default. The [Web UI](/docs/web-ui/) page shows what you can do there.
 
 ## 3. Connect a network
 

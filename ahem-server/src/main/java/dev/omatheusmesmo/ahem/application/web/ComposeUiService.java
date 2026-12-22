@@ -384,7 +384,6 @@ public class ComposeUiService {
     private ComposePage.MediaList mediaList(UUID ownerId, String scope, List<UUID> ids,
             Map<UUID, ComposePage.Media> files, String focus) {
         List<ComposePage.Media> listed = ids.stream()
-                .limit(Composition.MAX_MEDIA)
                 .map(id -> {
                     ComposePage.Media file = file(ownerId, id, files);
                     return new ComposePage.Media(file.id(), file.name(), file.contentType(), file.image(),

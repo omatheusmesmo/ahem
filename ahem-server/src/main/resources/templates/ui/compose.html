@@ -5,7 +5,7 @@
 
 {#if page.problems.size > 0}
 <div class="ui-alert" role="alert" id="compose-errors" tabindex="-1" autofocus>
-  <p>Nothing was saved. Check the following:</p>
+  <p>Check the following:</p>
   <ul class="ui-list">
     {#for problem in page.problems}
     <li><a href="#{problem.anchor}">{problem.message}</a></li>

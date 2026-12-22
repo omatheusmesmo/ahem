@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -40,6 +41,8 @@ public class UiComposeResource {
     private static final String STALE = "The composition changed since you opened this page, so nothing was saved."
             + " Copy what you want to keep, then reload the page.";
 
+    private static final String NOT_APPLIED = "The composition was saved, but no draft was created: ";
+
     private final Template compose;
     private final ComposeUiService views;
     private final UiCsrf csrf;
@@ -65,8 +68,9 @@ public class UiComposeResource {
     @POST
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance submit(@PathParam("id") UUID postId, MultivaluedMap<String, String> form) {
-        if (!csrf.valid(routingContext, form.getFirst(UiCsrf.FORM_FIELD))) {
+    public TemplateInstance submit(@PathParam("id") UUID postId, @FormParam(UiCsrf.FORM_FIELD) String token,
+            MultivaluedMap<String, String> form) {
+        if (!csrf.valid(routingContext, token)) {
             throw new WebApplicationException(UiWebFlash.redirect("/ui/error?message=Invalid%20request", null));
         }
         UUID owner = currentActor.userId();
@@ -100,20 +104,30 @@ public class UiComposeResource {
     }
 
     private TemplateInstance createDrafts(UUID owner, UUID postId, ComposeDraft draft, boolean onlyValid) {
-        ComposeDraft saved = draft;
+        ComposeDraft saved;
         try {
             saved = views.save(owner, postId, draft);
+        } catch (PreconditionFailedException | ConcurrentUpdateException stale) {
+            return refused(owner, postId, draft, STALE);
+        } catch (InvalidDraftException invalid) {
+            return render(views.page(owner, postId, draft, invalid.problems(), ""), null, null);
+        } catch (DomainException rejected) {
+            return refused(owner, postId, draft, rejected.getMessage());
+        }
+        return apply(owner, postId, saved, onlyValid);
+    }
+
+    private TemplateInstance apply(UUID owner, UUID postId, ComposeDraft saved, boolean onlyValid) {
+        try {
             ComposePage.Result result = views.apply(owner, postId, onlyValid);
             return render(views.page(owner, postId, saved, List.of(), ""), "Composition saved.", result);
         } catch (CompositionRefusedException refusal) {
             return render(views.page(owner, postId, saved, List.of(), ""), "Composition saved.",
                     views.blocked(refusal.refused()));
-        } catch (PreconditionFailedException | ConcurrentUpdateException stale) {
-            return refused(owner, postId, saved, STALE);
-        } catch (InvalidDraftException invalid) {
-            return render(views.page(owner, postId, saved, invalid.problems(), ""), null, null);
+        } catch (ConcurrentUpdateException raced) {
+            return refused(owner, postId, saved, NOT_APPLIED + "something changed meanwhile. Try again.");
         } catch (DomainException rejected) {
-            return refused(owner, postId, saved, rejected.getMessage());
+            return refused(owner, postId, saved, NOT_APPLIED + rejected.getMessage());
         }
     }
 

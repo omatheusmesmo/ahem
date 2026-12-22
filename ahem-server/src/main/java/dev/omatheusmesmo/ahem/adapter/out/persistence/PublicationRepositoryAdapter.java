@@ -302,6 +302,14 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         return query.getSingleResult();
     }
 
+    @Override
+    @Transactional
+    public int holdDue(Instant now, String reason) {
+        return publications.update("status = ?1, approvedAt = null, failureReason = ?2, updatedAt = ?3,"
+                + " version = version + 1 where status in (?4, ?1) and scheduledAt <= ?3",
+                PublicationStatus.SCHEDULED, reason, now, PublicationStatus.APPROVED);
+    }
+
     private static void copy(Publication publication, PublicationEntity entity) {
         entity.postId = publication.postId();
         entity.accountId = publication.accountId();

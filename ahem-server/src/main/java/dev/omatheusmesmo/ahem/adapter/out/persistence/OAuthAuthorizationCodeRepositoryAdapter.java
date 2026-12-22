@@ -52,6 +52,12 @@ class OAuthAuthorizationCodeRepositoryAdapter implements OAuthAuthorizationCodeR
         return codes.update("consumedAt = ?1 where id = ?2 and consumedAt is null", consumedAt, id) == 1;
     }
 
+    @Override
+    @Transactional
+    public void consumeAll(Instant consumedAt) {
+        codes.update("consumedAt = ?1 where consumedAt is null", consumedAt);
+    }
+
     private static OAuthAuthorizationCode toDomain(OAuthAuthorizationCodeEntity entity) {
         return new OAuthAuthorizationCode(entity.id, entity.codeHash, entity.clientId, entity.redirectUri,
                 entity.codeChallenge, entity.codeChallengeMethod, entity.resource, Role.valueOf(entity.role),

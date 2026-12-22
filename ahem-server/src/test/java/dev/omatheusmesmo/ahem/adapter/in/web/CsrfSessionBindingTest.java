@@ -1,7 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -37,8 +37,8 @@ class CsrfSessionBindingTest {
                 .formParam(UiCsrf.FORM_FIELD, firstToken)
                 .when().post("/ui/logout")
                 .then()
-                .statusCode(303)
-                .header("Location", endsWith("/ui/error?message=Invalid%20request"));
+                .statusCode(403)
+                .body(containsString("Form out of date"));
     }
 
     private static String tokenPage(String session) {

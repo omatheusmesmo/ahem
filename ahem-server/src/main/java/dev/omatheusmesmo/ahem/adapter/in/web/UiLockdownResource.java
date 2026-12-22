@@ -1,6 +1,5 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
-import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import java.net.URI;
 import java.util.Optional;
 
@@ -17,6 +16,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard.LiftCheck;

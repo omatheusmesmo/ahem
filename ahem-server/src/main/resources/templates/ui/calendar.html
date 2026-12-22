@@ -1,5 +1,8 @@
 {#include ui/layout title='Calendar' active=active flash=flash}
 <h1 class="ui-title">Calendar</h1>
+{#if form.failed}
+<p class="ui-alert" role="alert">{form.message}</p>
+{/if}
 <form method="get" action="/ui/calendar" class="ui-filters">
   <label>Series
     <select name="series">

@@ -1,7 +1,5 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
-import java.util.Map;
-import dev.omatheusmesmo.ahem.domain.RejectedFieldException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +11,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import jakarta.enterprise.context.RequestScoped;
@@ -41,6 +40,7 @@ import dev.omatheusmesmo.ahem.application.security.InvitationService;
 import dev.omatheusmesmo.ahem.application.security.InvitationService.ChosenAccount;
 import dev.omatheusmesmo.ahem.application.security.InvitationUnusableException;
 import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.RejectedFieldException;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;

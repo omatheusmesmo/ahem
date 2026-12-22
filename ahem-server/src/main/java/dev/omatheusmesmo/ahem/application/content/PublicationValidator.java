@@ -106,12 +106,14 @@ public class PublicationValidator {
     private void validateXThread(List<PublicationItem> items) {
         for (PublicationItem item : items) {
             if (item.text().isBlank() && item.media().isEmpty()) {
-                throw new RejectedFieldException("text-" + item.position(), "X thread item at position " + item.position() + " cannot be empty");
+                throw new RejectedFieldException("text-" + item.position(),
+                        "X thread item at position " + item.position() + " cannot be empty");
             }
             int len = XTextLength.length(item.text());
             if (len > XTextLength.MAX_LENGTH) {
-                throw new RejectedFieldException("text-" + item.position(), "X item at position " + item.position() + " exceeds "
-                        + XTextLength.MAX_LENGTH + " characters (got " + len + ")");
+                throw new RejectedFieldException("text-" + item.position(),
+                        "X item at position " + item.position() + " exceeds "
+                                + XTextLength.MAX_LENGTH + " characters (got " + len + ")");
             }
             if (item.media().size() > 4) {
                 throw new DomainException("X item at position " + item.position() + " allows at most 4 media items");
@@ -125,7 +127,8 @@ public class PublicationValidator {
             throw new RejectedFieldException("title-" + item.position(), "LINKEDIN_DOCUMENT requires a non-blank title");
         }
         if (item.text().length() > LINKEDIN_MAX_TEXT) {
-            throw new RejectedFieldException("text-" + item.position(), "LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
+            throw new RejectedFieldException("text-" + item.position(),
+                    "LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
         }
         long pdfCount = primaryAssets.stream().filter(a -> "application/pdf".equals(a.contentType())).count();
         if (pdfCount != 1 || primaryAssets.size() != 1) {
@@ -139,7 +142,8 @@ public class PublicationValidator {
             throw new RejectedFieldException("text-" + item.position(), "LINKEDIN_POST requires a non-blank text");
         }
         if (item.text().length() > LINKEDIN_MAX_TEXT) {
-            throw new RejectedFieldException("text-" + item.position(), "LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
+            throw new RejectedFieldException("text-" + item.position(),
+                    "LinkedIn commentary exceeds " + LINKEDIN_MAX_TEXT + " characters");
         }
         if (primaryAssets.size() != item.media().size()) {
             throw new DomainException("LINKEDIN_POST accepts only PNG or JPEG images, without a thumbnail");
@@ -193,11 +197,13 @@ public class PublicationValidator {
         PublicationItem item = requireSingleItem("INSTAGRAM_IMAGE", items);
         constraints.validateCaption(item.text());
         if (INSTAGRAM_MENTION.matcher(item.text()).results().count() > INSTAGRAM_MAX_MENTIONS) {
-            throw new RejectedFieldException("text-" + item.position(), "Caption exceeds " + INSTAGRAM_MAX_MENTIONS + " @ mentions");
+            throw new RejectedFieldException("text-" + item.position(),
+                    "Caption exceeds " + INSTAGRAM_MAX_MENTIONS + " @ mentions");
         }
         if (item.altText() != null
                 && item.altText().codePointCount(0, item.altText().length()) > INSTAGRAM_MAX_ALT_TEXT) {
-            throw new RejectedFieldException("altText-" + item.position(), "Alt text exceeds " + INSTAGRAM_MAX_ALT_TEXT + " characters");
+            throw new RejectedFieldException("altText-" + item.position(),
+                    "Alt text exceeds " + INSTAGRAM_MAX_ALT_TEXT + " characters");
         }
         if (primaryAssets.size() != 1 || item.media().size() != 1) {
             throw new DomainException("INSTAGRAM_IMAGE requires exactly one PNG or JPEG image attachment");
@@ -256,7 +262,8 @@ public class PublicationValidator {
                 throw new RejectedFieldException("title-" + item.position(), label + " requires a non-blank title");
             }
             if (item.title().codePointCount(0, item.title().length()) > YOUTUBE_MAX_TITLE) {
-                throw new RejectedFieldException("title-" + item.position(), label + " title exceeds " + YOUTUBE_MAX_TITLE + " characters");
+                throw new RejectedFieldException("title-" + item.position(),
+                        label + " title exceeds " + YOUTUBE_MAX_TITLE + " characters");
             }
             if (item.title().indexOf('<') >= 0 || item.title().indexOf('>') >= 0) {
                 throw new RejectedFieldException("title-" + item.position(), label + " title cannot contain '<' or '>'");

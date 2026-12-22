@@ -1,5 +1,8 @@
 {#include ui/layout title='Publication' active=active flash=flash}
 <h1 class="ui-title">{page.postTitle}</h1>
+{#if form.failed}
+<p class="ui-alert" role="alert">{form.message}</p>
+{/if}
 <p class="ui-muted">{page.seriesSlug} · {page.network} · {page.format} · {page.status}</p>
 <p>Scheduled: {page.scheduledAt}</p>
 {#if page.permalink}<p><a href="{page.permalink}">Permalink</a></p>{/if}

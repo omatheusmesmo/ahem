@@ -5,6 +5,9 @@
   <a class="ui-button" href="/ui/metrics/csv?series={page.seriesSlug}">Download CSV</a>
   {/if}
 </div>
+{#if form.failed}
+<p class="ui-alert" role="alert">{form.message}</p>
+{/if}
 
 
 <form method="get" action="/ui/metrics" class="ui-filters">
@@ -130,8 +133,7 @@
                 <input type="hidden" name="csrf-token" value="{csrfToken}">
                 <input type="hidden" name="series" value="{page.seriesSlug}">
                 <input type="hidden" name="groupBy" value="{page.groupBy}">
-                {#if f.unplaced}<p class="ui-alert" role="alert">{f.message}</p>{/if}
-        <div class="metrics-form-grid">
+                <div class="metrics-form-grid">
                   <label>Impressions <input type="number" min="0" step="1" name="impressions" value="{f.value('impressions', row.rawImpressions)}" {f.attributes('impressions').raw}>{#fieldError form=f name='impressions' /}</label>
                   <label>Likes <input type="number" min="0" step="1" name="likes" value="{f.value('likes', row.rawLikes)}" {f.attributes('likes').raw}>{#fieldError form=f name='likes' /}</label>
                   <label>Comments <input type="number" min="0" step="1" name="comments" value="{f.value('comments', row.rawComments)}" {f.attributes('comments').raw}>{#fieldError form=f name='comments' /}</label>

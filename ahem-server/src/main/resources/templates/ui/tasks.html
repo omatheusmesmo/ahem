@@ -1,5 +1,8 @@
 {#include ui/layout title='Tasks' active=active flash=flash}
 <h1 class="ui-title">Manual tasks</h1>
+{#if form.failed}
+<p class="ui-alert" role="alert">{form.message}</p>
+{/if}
 
 {#if !page.seriesOptions.isEmpty()}
 <form method="get" action="/ui/tasks" class="ui-filters">
@@ -47,7 +50,6 @@
       <form method="post" action="/ui/tasks/{task.id}/metrics" class="metrics-inline-form">
         <input type="hidden" name="csrf-token" value="{csrfToken}">
         <input type="hidden" name="series" value="{page.seriesSlug}">
-        {#if f.unplaced}<p class="ui-alert" role="alert">{f.message}</p>{/if}
         <div class="metrics-form-grid">
           <label>Impressions <input type="number" min="0" step="1" name="impressions" value="{f.value('impressions', '')}" {f.attributes('impressions').raw}>{#fieldError form=f name='impressions' /}</label>
           <label>Likes <input type="number" min="0" step="1" name="likes" value="{f.value('likes', '')}" {f.attributes('likes').raw}>{#fieldError form=f name='likes' /}</label>

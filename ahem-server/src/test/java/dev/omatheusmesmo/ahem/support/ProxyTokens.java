@@ -71,7 +71,14 @@ public final class ProxyTokens {
     }
 
     public static String signed(KeyPair keys, String keyId, Map<String, Object> claims) {
-        String content = content("{\"alg\":\"RS256\",\"kid\":\"" + keyId + "\",\"typ\":\"JWT\"}", claims);
+        return signedWithHeader(keys, "{\"alg\":\"RS256\",\"kid\":\"" + keyId + "\",\"typ\":\"JWT\"}", claims);
+    }
+
+    /**
+     * Signs with RSA and SHA-256 whatever the header says.
+     */
+    public static String signedWithHeader(KeyPair keys, String header, Map<String, Object> claims) {
+        String content = content(header, claims);
         try {
             Signature signature = Signature.getInstance("SHA256withRSA");
             signature.initSign(keys.getPrivate());

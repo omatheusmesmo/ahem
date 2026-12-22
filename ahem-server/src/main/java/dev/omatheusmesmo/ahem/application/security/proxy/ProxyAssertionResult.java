@@ -14,7 +14,7 @@ public sealed interface ProxyAssertionResult {
 
     enum Reason {
         MISSING("the request reached the origin without a proxy assertion"),
-        MALFORMED("the assertion is not a signed JWT"),
+        MALFORMED("the assertion is not a well-formed signed JWT"),
         ALGORITHM("the assertion is not signed with RS256"),
         KEYS_UNAVAILABLE("the signing keys of the issuer could not be fetched"),
         UNKNOWN_KEY("the issuer does not publish the signing key"),

@@ -18,7 +18,6 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.ProxyTokens;
-import io.hyperfoil.tools.jjq.mapper.JqMapper;
 
 class ProxyAssertionVerifierTest {
 
@@ -30,7 +29,7 @@ class ProxyAssertionVerifierTest {
                     URI.create("https://example.cloudflareaccess.com/cdn-cgi/access/certs"),
                     new ProtectedPaths(List.of("/ui/*")), Optional.empty(), Duration.ofSeconds(30),
                     Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofHours(1)),
-            JqMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void aPersonIsIdentifiedByTheEmailAddress() {
@@ -53,11 +52,16 @@ class ProxyAssertionVerifierTest {
 
     @Test
     void theClockSkewIsTolerated() {
-        Map<String, Object> claims = claims();
-        claims.put("exp", NOW.getEpochSecond() - 29);
-        claims.put("nbf", NOW.getEpochSecond() + 30);
+        Map<String, Object> justExpired = claims();
+        justExpired.put("iat", NOW.getEpochSecond() - 300);
+        justExpired.put("nbf", NOW.getEpochSecond() - 300);
+        justExpired.put("exp", NOW.getEpochSecond() - 29);
+        Map<String, Object> slightlyEarly = claims();
+        slightlyEarly.put("iat", NOW.getEpochSecond() + 30);
+        slightlyEarly.put("nbf", NOW.getEpochSecond() + 30);
 
-        accepted(claims);
+        accepted(justExpired);
+        accepted(slightlyEarly);
     }
 
     @Test
@@ -78,6 +82,33 @@ class ProxyAssertionVerifierTest {
                 unreadable(ProxyTokens.unsigned("first", claims())));
         assertEquals(ProxyAssertionResult.Reason.ALGORITHM,
                 unreadable(ProxyTokens.hmacWithPublicKey(KEYS, "first", claims())));
+    }
+
+    @Test
+    void aValidSignatureWithAnotherAlgorithmNameIsRefused() {
+        assertEquals(ProxyAssertionResult.Reason.ALGORITHM,
+                unreadable(ProxyTokens.signedWithHeader(KEYS, "{\"alg\":\"RS384\",\"kid\":\"first\"}", claims())));
+    }
+
+    @Test
+    void aCriticalHeaderOrAnUnusableKeyIdIsRefusedEvenWhenSigned() {
+        List.of("{\"alg\":\"RS256\",\"kid\":\"first\",\"crit\":[\"b64\"],\"b64\":true}",
+                "{\"alg\":\"RS256\"}",
+                "{\"alg\":\"RS256\",\"kid\":\" \"}",
+                "{\"alg\":\"RS256\",\"kid\":7}")
+                .forEach(header -> assertEquals(ProxyAssertionResult.Reason.MALFORMED,
+                        unreadable(ProxyTokens.signedWithHeader(KEYS, header, claims())), header));
+    }
+
+    @Test
+    void claimsOfTheWrongTypeAreRefused() {
+        assertEquals(ProxyAssertionResult.Reason.MALFORMED, refusal("email", 7));
+        assertEquals(ProxyAssertionResult.Reason.MALFORMED, refusal("exp", "tomorrow"));
+    }
+
+    @Test
+    void anAssertionThatExpiresBeforeItWasIssuedIsRefused() {
+        assertEquals(ProxyAssertionResult.Reason.MALFORMED, refusal("exp", NOW.getEpochSecond() - 1));
     }
 
     @Test

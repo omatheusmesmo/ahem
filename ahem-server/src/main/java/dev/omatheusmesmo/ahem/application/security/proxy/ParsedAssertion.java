@@ -1,7 +1,12 @@
 package dev.omatheusmesmo.ahem.application.security.proxy;
 
 /**
- * A decoded assertion whose signature has not been checked yet. The claims must not be used before it is.
+ * An assertion whose header was read and whose signature has not been checked yet.
  */
-record ParsedAssertion(String keyId, byte[] signedContent, byte[] signature, AssertionClaims claims) {
+record ParsedAssertion(String keyId, String token) {
+
+    @Override
+    public String toString() {
+        return "ParsedAssertion[keyId=" + ProxyAssertionVerifier.printable(keyId) + "]";
+    }
 }

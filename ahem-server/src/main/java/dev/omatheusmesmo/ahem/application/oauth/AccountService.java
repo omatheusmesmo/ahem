@@ -14,6 +14,7 @@ import jakarta.transaction.Transactional;
 import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.port.AccountHealthEnricher;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
@@ -43,6 +44,7 @@ public class AccountService {
     private final List<AccountHealthEnricher> enrichers;
     private final OAuthConfig config;
     private final Clock clock;
+    private final LimitsService limits;
 
     public AccountService(
             SocialAccountRepository accounts,
@@ -51,7 +53,9 @@ public class AccountService {
             OAuthProviderIndex providers,
             @All List<AccountHealthEnricher> enrichers,
             OAuthConfig config,
-            Clock clock) {
+            Clock clock,
+            LimitsService limits) {
+        this.limits = limits;
         this.accounts = accounts;
         this.vault = vault;
         this.metricSnapshots = metricSnapshots;
@@ -65,7 +69,11 @@ public class AccountService {
     public SocialAccount upsertConnectedAccount(UUID ownerId, UUID appId, Network network, OAuthIdentity identity,
             OAuthTokens tokens) {
         Instant now = clock.instant();
-        SocialAccount saved = accounts.findByNetworkAndExternalId(ownerId, network, identity.externalId())
+        Optional<SocialAccount> known = accounts.findByNetworkAndExternalId(ownerId, network, identity.externalId());
+        if (known.isEmpty()) {
+            limits.requireRoomForAccount(ownerId);
+        }
+        SocialAccount saved = known
                 .map(existing -> existing.reconnected(identity.handle(), identity.displayName(), now)
                         .withGrantedScopes(tokens.grantedScopes(), now))
                 .orElseGet(() -> new SocialAccount(UUID.randomUUID(), ownerId, network, identity.externalId(),

@@ -28,6 +28,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
 import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.DetailPage;
@@ -205,8 +206,8 @@ public class UiPublicationResource {
                 }
             }
             return UiWebFlash.redirect("/ui/publication?id=" + id, "Action completed: " + action);
-        } catch (LockdownActiveException lockedDown) {
-            return UiWebFlash.redirect("/ui/publication?id=" + id, lockedDown.getMessage());
+        } catch (LockdownActiveException | LimitExceededException refused) {
+            return UiWebFlash.redirect("/ui/publication?id=" + id, refused.getMessage());
         } catch (CalendarViolationException violation) {
             if ("approve".equals(action) && !forced) {
                 String message = encodeFlash(violation.getMessage());
@@ -231,7 +232,11 @@ public class UiPublicationResource {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
         LocalDateTime slot = LocalDateTime.parse(localDateTime);
-        publications.schedule(currentActor.userId(), id, null, slot, null);
+        try {
+            publications.schedule(currentActor.userId(), id, null, slot, null);
+        } catch (LimitExceededException refused) {
+            return UiWebFlash.redirect("/ui/publication?id=" + id, refused.getMessage());
+        }
         return UiWebFlash.redirect("/ui/publication?id=" + id, "Schedule updated.");
     }
 

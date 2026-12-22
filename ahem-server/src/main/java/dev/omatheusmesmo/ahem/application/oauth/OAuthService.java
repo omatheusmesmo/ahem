@@ -11,6 +11,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
@@ -37,6 +39,8 @@ public class OAuthService {
     private final Clock clock;
     private final SecureRandom random;
 
+    private final LimitsService limits;
+
     public OAuthService(
             OAuthProviderIndex providers,
             OAuthPendingRepository pendingRepository,
@@ -44,7 +48,9 @@ public class OAuthService {
             AppUserRepository users,
             NetworkAppService apps,
             OAuthConfig config,
-            Clock clock) {
+            Clock clock,
+            LimitsService limits) {
+        this.limits = limits;
         this.providers = providers;
         this.pendingRepository = pendingRepository;
         this.accountService = accountService;
@@ -67,6 +73,10 @@ public class OAuthService {
         Objects.requireNonNull(network, "network");
         AppConnection app = apps.forConnection(ownerId, network, source);
         OAuthProviderPort provider = providers.require(network);
+        if (accountService.list(ownerId, PageRequest.first(PageRequest.MAX_SIZE)).stream()
+                .noneMatch(account -> account.network() == network)) {
+            limits.requireFreeAccountSlot(ownerId);
+        }
         Instant now = clock.instant();
         Instant expiresAt = now.plus(config.oauth().pendingTtl());
         String state = Pkce.generateState(random);

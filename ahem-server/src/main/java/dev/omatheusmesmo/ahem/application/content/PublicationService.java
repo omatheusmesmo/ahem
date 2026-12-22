@@ -16,6 +16,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.network.x.XCostEstimator;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
@@ -51,9 +52,12 @@ public class PublicationService {
 
     private final LockdownService lockdown;
 
+    private final LimitsService limits;
+
     PublicationService(PublicationRepository publications, PublicationStepRepository steps, PostRepository posts,
             SeriesRepository seriesRepository, PublicationValidator validator, CalendarService calendar, Clock clock,
-            XCostEstimator xCostEstimator, LockdownService lockdown) {
+            XCostEstimator xCostEstimator, LockdownService lockdown, LimitsService limits) {
+        this.limits = limits;
         this.publications = publications;
         this.steps = steps;
         this.posts = posts;
@@ -141,7 +145,7 @@ public class PublicationService {
             updated = withXEstimatedCost(updated, updated.items(), now);
         }
         try {
-            Publication saved = publications.save(updated);
+            Publication saved = saveWithinDailyLimit(current, updated);
             return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
         } catch (ConcurrentUpdateException stale) {
             throw new PreconditionFailedException(stale.getMessage());
@@ -160,7 +164,7 @@ public class PublicationService {
         if (updated.status() == PublicationStatus.DRAFT) {
             updated = updated.transitionTo(PublicationStatus.SCHEDULED, now);
         }
-        Publication saved = publications.save(updated);
+        Publication saved = saveWithinDailyLimit(current, updated);
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
@@ -169,7 +173,7 @@ public class PublicationService {
         Publication current = requirePublication(ownerId, id);
         calendar.assertApprovable(current, force);
         Instant now = clock.instant();
-        Publication saved = publications.save(current.transitionTo(PublicationStatus.APPROVED, now));
+        Publication saved = saveWithinDailyLimit(current, current.transitionTo(PublicationStatus.APPROVED, now));
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
@@ -194,7 +198,7 @@ public class PublicationService {
         lockdown.requirePublishingAllowed();
         Publication current = requirePublication(ownerId, id);
         Instant now = clock.instant();
-        Publication saved = publications.save(current.retry(now));
+        Publication saved = saveWithinDailyLimit(current, current.retry(now));
         steps.resetFailedSteps(ownerId, id, now);
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
@@ -204,7 +208,7 @@ public class PublicationService {
         lockdown.requirePublishingAllowed();
         Publication current = requirePublication(ownerId, id);
         Instant now = clock.instant();
-        Publication saved = publications.save(current.publishNow(now));
+        Publication saved = saveWithinDailyLimit(current, current.publishNow(now));
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
@@ -221,7 +225,7 @@ public class PublicationService {
             for (UUID id : ids) {
                 Publication current = requirePublication(ownerId, id);
                 calendar.assertApprovable(current, force);
-                Publication saved = publications.save(current.transitionTo(PublicationStatus.APPROVED, now));
+                Publication saved = saveWithinDailyLimit(current, current.transitionTo(PublicationStatus.APPROVED, now));
                 approvedIds.add(saved.id());
             }
             return List.copyOf(approvedIds);
@@ -234,10 +238,15 @@ public class PublicationService {
                 candidates.stream().map(Publication::id).toList(),
                 force);
         for (Publication candidate : candidates) {
-            Publication saved = publications.save(candidate.transitionTo(PublicationStatus.APPROVED, now));
+            Publication saved = saveWithinDailyLimit(candidate, candidate.transitionTo(PublicationStatus.APPROVED, now));
             approvedIds.add(saved.id());
         }
         return List.copyOf(approvedIds);
+    }
+
+    private Publication saveWithinDailyLimit(Publication previous, Publication next) {
+        limits.requireRoomForPublication(previous, next);
+        return publications.save(next);
     }
 
     private Publication requirePublication(UUID ownerId, UUID id) {

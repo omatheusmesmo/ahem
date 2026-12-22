@@ -19,6 +19,7 @@ import jakarta.ws.rs.core.Response;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
@@ -111,7 +112,12 @@ public class UiKitImportResource {
             return UiSecurityResource.redirectToStepUp("/ui/import");
         }
         boolean ai = aiFlagged(importAi);
-        KitImportResponse response = views.run(currentActor.userId(), path, startDate, ai);
+        KitImportResponse response;
+        try {
+            response = views.run(currentActor.userId(), path, startDate, ai);
+        } catch (LimitExceededException refused) {
+            return UiWebFlash.redirect("/ui/import", refused.getMessage());
+        }
         return UiWebFlash.redirect(
                 "/ui/import",
                 "Import finished: created "

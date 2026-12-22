@@ -26,6 +26,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.BulkRow;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.ListPage;
@@ -144,6 +145,8 @@ public class UiPublicationsResource {
             audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
                     "count=" + publicationIds.size(), "SUCCESS", actor.clientAddress());
             return UiWebFlash.redirect("/ui/publications", "Approved " + publicationIds.size() + " publication(s).");
+        } catch (LimitExceededException refused) {
+            return UiWebFlash.redirect("/ui/publications", refused.getMessage());
         } catch (CalendarViolationException violation) {
             String flash = URLEncoder.encode(violation.getMessage(), StandardCharsets.UTF_8);
             return Response.seeOther(URI.create("/ui/publications/bulk-confirm?"

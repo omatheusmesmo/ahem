@@ -21,6 +21,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.oauth.AppSource;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppInUseException;
@@ -121,7 +122,7 @@ public class UiAccountsResource {
         OAuthAuthorization authorization;
         try {
             authorization = oauth.startConnect(currentActor.userId(), network, source);
-        } catch (NetworkNotConfiguredException refused) {
+        } catch (NetworkNotConfiguredException | LimitExceededException refused) {
             return UiWebFlash.redirect("/ui/accounts", refused.getMessage());
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();

@@ -22,6 +22,7 @@ import jakarta.ws.rs.core.Response;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService.Page;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -100,7 +101,11 @@ public class UiCalendarResource {
             return UiWebFlash.redirect(calendarUrl(slug, null), INVALID_MONTH_MESSAGE);
         }
         LocalDateTime slot = LocalDateTime.parse(localDateTime);
-        publications.schedule(currentActor.userId(), id, null, slot, null);
+        try {
+            publications.schedule(currentActor.userId(), id, null, slot, null);
+        } catch (LimitExceededException refused) {
+            return UiWebFlash.redirect(calendarUrl(slug, yearMonth), refused.getMessage());
+        }
         calendarService.validate(currentActor.userId(), slug, null, null);
         return UiWebFlash.redirect(calendarUrl(slug, yearMonth), "Publication rescheduled.");
     }

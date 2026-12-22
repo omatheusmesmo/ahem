@@ -10,6 +10,7 @@ import static dev.omatheusmesmo.ahem.support.TestUsers.SESSION_COOKIE;
 import static dev.omatheusmesmo.ahem.support.TestUsers.withBearer;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,6 +32,7 @@ import dev.omatheusmesmo.ahem.application.port.NetworkAppRepository;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
+import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
@@ -120,6 +122,34 @@ class NetworkAppConnectTest {
         assertTrue(vault.read(UUID.fromString(otherAccountId), CredentialKind.ACCESS_TOKEN).isPresent());
         withBearer(token).when().get("/api/v1/accounts/" + otherAccountId)
                 .then().statusCode(404);
+    }
+
+    @Test
+    void theAccountLimitRefusesANewConnectionBeforeAndAfterTheNetwork() {
+        TestUser user = TestUsers.create("approver");
+        String token = user.authorize("approver").accessToken();
+        String clientId = "own-x-" + UUID.randomUUID();
+        saveApp(user, token, clientId, "made-up-own-client-secret", 200);
+        stubExchange("x-limit-" + UUID.randomUUID());
+        String state = stateOf(withBearer(token).when().post("/api/v1/accounts/connect/x")
+                .then().statusCode(200).extract().path("authorizationUrl"));
+        setAccountLimit(user, 0);
+
+        withBearer(token).when().post("/api/v1/accounts/connect/x").then().statusCode(409)
+                .contentType("application/problem+json");
+        given().cookie(SESSION_COOKIE, user.signIn())
+                .queryParam("code", "code-own")
+                .queryParam("state", state)
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x")
+                .then().statusCode(303).header("Location", containsString("/ui/accounts?flash="));
+        withBearer(token).when().get("/api/v1/accounts").then().statusCode(200).body("$", hasSize(0));
+    }
+
+    private static void setAccountLimit(TestUser user, int accounts) {
+        ApiKeys.asAdmin().contentType("application/json").body(Map.of("accounts", accounts))
+                .when().put("/api/v1/admin/users/" + user.id() + "/limits")
+                .then().statusCode(200);
     }
 
     private static void connect(TestUser user, String token, String clientId) {

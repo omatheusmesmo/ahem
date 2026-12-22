@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts Ahem and PostgreSQL through the Cloudflare Tunnel overlay, without the connector, and checks that the
-# host cannot reach them. Requires Docker, AHEM_IMAGE (the server image to run) and ALPINE_IMAGE (a small image
+# host cannot reach them and that PostgreSQL has no way out. Requires Docker, AHEM_IMAGE (the server image to run) and ALPINE_IMAGE (a small image
 # with busybox wget for the positive control), both pinned by digest by the caller. The connector is never
 # started because it has no credentials here.
 set -euo pipefail
@@ -60,6 +60,28 @@ wait_for_healthy() {
 }
 
 wait_for_healthy
+
+postgres_id="$(compose ps -a -q postgres)"
+
+opens_connection() {
+    timeout 15 docker exec "$1" bash -c 'exec 3<>"/dev/tcp/1.1.1.1/443"' >/dev/null 2>&1
+}
+
+if ! opens_connection "$ahem_id"; then
+    echo "FAILED: ahem cannot open an outbound connection, so the PostgreSQL check would prove nothing" >&2
+    exit 1
+fi
+printf 'ok: ahem opens an outbound connection\n'
+if opens_connection "$postgres_id"; then
+    echo "FAILED: postgres opened an outbound connection" >&2
+    exit 1
+fi
+routes="$(docker exec "$postgres_id" cat /proc/net/route)"
+if awk 'NR > 1 && $2 == "00000000" { found = 1 } END { exit !found }' <<<"$routes"; then
+    printf 'FAILED: postgres has a default route\n%s\n' "$routes" >&2
+    exit 1
+fi
+printf 'ok: postgres has no default route and cannot open an outbound connection\n'
 
 docker network inspect ahem_edge >/dev/null
 

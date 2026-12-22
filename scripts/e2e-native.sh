@@ -13,6 +13,7 @@ cli_bin="${AHEM_CLI_BIN:-$(ls "$repo_root"/ahem-cli/target/*-runner | head -1)}"
 mcp_bin="${AHEM_MCP_BIN:-$(ls "$repo_root"/ahem-mcp/target/*-runner | head -1)}"
 project="ahem-e2e-$$"
 net_name="${project}-net"
+backend_name="${project}-backend"
 server_port="${AHEM_E2E_PORT:-18180}"
 mcp_port="${AHEM_E2E_MCP_PORT:-18181}"
 wiremock_port="${AHEM_E2E_WIREMOCK_PORT:-18182}"
@@ -44,7 +45,7 @@ cleanup() {
   [ -n "$srv_cid" ] && docker rm -f "$srv_cid" >/dev/null 2>&1 || true
   [ -n "$wm_cid" ] && docker rm -f "$wm_cid" >/dev/null 2>&1 || true
   [ -n "$pg_cid" ] && docker rm -f "$pg_cid" >/dev/null 2>&1 || true
-  docker network rm "$net_name" >/dev/null 2>&1 || true
+  docker network rm "$net_name" "$backend_name" >/dev/null 2>&1 || true
   rm -rf "$tmp_dir"
 }
 trap cleanup EXIT
@@ -68,9 +69,10 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
 fi
 
 docker network create "$net_name" >/dev/null
+docker network create --internal "$backend_name" >/dev/null
 
 log "Starting PostgreSQL 18"
-pg_cid=$(docker run -d --name "${project}-postgres" --network "$net_name" --network-alias postgres \
+pg_cid=$(docker run -d --name "${project}-postgres" --network "$backend_name" --network-alias postgres \
   --memory 512m \
   -e POSTGRES_DB=ahem -e POSTGRES_USER=ahem -e "POSTGRES_PASSWORD=$pg_password" \
   postgres:18 postgres -c shared_buffers=128MB -c max_connections=20 -c work_mem=4MB -c maintenance_work_mem=32MB -c effective_cache_size=256MB)
@@ -184,11 +186,13 @@ if [ -n "$admin_hash" ]; then
   srv_env+=(-e "AHEM_ADMIN_PASSWORD_HASH=$admin_hash")
 fi
 
-srv_cid=$(docker run -d --name "${project}-ahem" --network "$net_name" --network-alias ahem \
+srv_cid=$(docker create --name "${project}-ahem" --network "$net_name" --network-alias ahem \
   --memory 512m \
   -p "127.0.0.1:${server_port}:8080" \
   "${srv_env[@]}" \
   "$image")
+docker network connect "$backend_name" "$srv_cid"
+docker start "$srv_cid" >/dev/null
 
 base_url="http://127.0.0.1:${server_port}"
 ready_ok=0
@@ -202,6 +206,20 @@ done
 if [ "$ready_ok" != "1" ]; then
   echo "ahem-server did not become ready" >&2
   docker logs --tail 100 "$srv_cid" >&2
+  exit 1
+fi
+
+log "Checking that the server reaches WireMock and that PostgreSQL cannot open an outbound connection"
+wm_address=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$net_name\").IPAddress}}" "$wm_cid")
+opens_wiremock() {
+  timeout 15 docker exec "$1" bash -c 'exec 3<>"/dev/tcp/$0/8080"' "$wm_address" >/dev/null 2>&1
+}
+if ! opens_wiremock "$srv_cid"; then
+  echo "[e2e-native] FAILED: ahem-server cannot connect to WireMock at $wm_address" >&2
+  exit 1
+fi
+if opens_wiremock "$pg_cid"; then
+  echo "[e2e-native] FAILED: PostgreSQL opened a connection outside the internal network" >&2
   exit 1
 fi
 

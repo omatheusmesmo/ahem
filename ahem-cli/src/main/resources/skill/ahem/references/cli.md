@@ -64,6 +64,7 @@ Formats are `X_THREAD`, `LINKEDIN_DOCUMENT`, `LINKEDIN_VIDEO`, `LINKEDIN_POST`, 
 ahem calendar apply-default-slots <slug> --start 2027-01-11
 ahem calendar validate <slug>
 ahem calendar show <slug> --from 2027-01-11 --to 2027-01-17
+ahem rules
 ahem agenda <slug> --markdown --lang en
 ahem tasks list --status OPEN --series <slug>
 ```

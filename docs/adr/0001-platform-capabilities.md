@@ -161,6 +161,8 @@ Consequence for Ahem:
 - Recommended Google setup for a single maintainer: a Personal mode project (see checklist). If the channel turns out to be a Brand Account channel that Personal mode rejects, publish the External app to Production (accepting the unverified app screen, 100 user cap) instead of staying in Testing.
 - Default upload capacity (100 per day) is far above the need.
 
+**Added on 2026-12-22.** The Google device flow is not an option for Ahem: it does not allow `youtube.upload`. "The OAuth 2.0 flow for devices is supported only for the following scopes:", and the YouTube list is only `youtube` and `youtube.readonly` (https://developers.google.com/identity/protocols/oauth2/limited-input-device, checked 2026-12-22, Confirmed). See [ADR 0008](0008-connecting-accounts.md).
+
 ## Q4. X
 
 **Answer: endpoints confirmed; the scope name changed; prices confirmed.**
@@ -189,6 +191,8 @@ Consequence for Ahem:
 - #18: request scopes `tweet.read tweet.write users.read media offline.access`. Insufficient credits is 402, not 403.
 - Cost accounting defaults of $0.015 and $0.20 are correct. A thread (post, image reply, link reply) costs about $0.015 + $0.015 + $0.200 = $0.23 plus unconfirmed media costs. The link reply is by far the expensive item; this is a product decision for the maintainer (put the link in the profile or in an image instead).
 - Videos over 20 minutes or 512 MB need X Premium on the posting account; Ahem videos are short, so this does not bind.
+
+**Added on 2026-12-22.** X refresh tokens are single use and last about six months: "Access token: 2 hours. Refresh token: about 6 months, single-use" (https://docs.x.com/fundamentals/authentication/oauth-2-0/oauth-1-0a-token-exchange, checked 2026-12-22, Confirmed). This settles the rotation question that was open above. Whether each rotation restarts the six months is Unconfirmed. Two refreshes of one account must not run in parallel (#278). See [ADR 0008](0008-connecting-accounts.md).
 
 ## Q5. LinkedIn posting with `w_member_social`
 

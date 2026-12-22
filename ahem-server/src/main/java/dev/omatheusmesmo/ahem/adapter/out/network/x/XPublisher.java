@@ -21,6 +21,7 @@ import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.FinalizeResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.InitializeRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.InitializeResponse;
@@ -58,7 +59,7 @@ public class XPublisher implements PublisherPort {
 
     private final XMediaApiClient mediaApi;
     private final XPublishingApiClient publishingApi;
-    private final XPublishingAuth auth;
+    private final PublishingAuth auth;
     private final XApiResponseHandler errors;
     private final MediaAssetRepository mediaAssets;
     private final MediaStore mediaStore;
@@ -68,7 +69,7 @@ public class XPublisher implements PublisherPort {
     XPublisher(
             @RestClient XMediaApiClient mediaApi,
             @RestClient XPublishingApiClient publishingApi,
-            XPublishingAuth auth,
+            PublishingAuth auth,
             XApiResponseHandler errors,
             MediaAssetRepository mediaAssets,
             MediaStore mediaStore,

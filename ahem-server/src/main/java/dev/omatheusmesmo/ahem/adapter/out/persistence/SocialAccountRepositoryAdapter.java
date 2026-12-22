@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
@@ -48,6 +49,13 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
     @Transactional
     public Optional<SocialAccount> findById(UUID id) {
         return accounts.findByIdOptional(id).map(SocialAccountRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public Optional<SocialAccount> findByIdForUpdate(UUID id) {
+        return accounts.findByIdOptional(id, LockModeType.PESSIMISTIC_WRITE)
+                .map(SocialAccountRepositoryAdapter::toDomain);
     }
 
     @Override

@@ -276,6 +276,7 @@ See [YouTube](/docs/networks/youtube/).
 | `AHEM_SCHEDULER_MAX_LATENESS` | `2h` | A publication later than this is not sent and needs attention. | To allow a longer outage. |
 | `AHEM_SCHEDULER_MAX_ATTEMPTS` | `5` | Attempts of a step that fails for a passing reason. | Rarely. |
 | `AHEM_SCHEDULER_MAX_WAITS` | `60` | Times a step may wait for a network to finish processing. | Rarely. |
+| `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](/docs/self-hosting/#cancel-window) before publish now, a retry, or an approval given after the slot or less than this period before it goes out. `0` disables it. | To have more or less time to stop a publication. |
 | `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Daily cap for a network without its own. | Rarely. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Most posts per X account in 24 hours. | To be more careful, within the platform limits. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Same for LinkedIn. | Rarely. |

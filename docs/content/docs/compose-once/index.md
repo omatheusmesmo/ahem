@@ -76,7 +76,7 @@ asset. When you change the slides, the earlier document stays in your media unti
 - JPEG slides are copied into the PDF as they are. CMYK files and files rotated by their EXIF orientation
   are refused: export them as upright RGB or greyscale.
 - PNG slides are turned into JPEG at their own size, with the background colour and quality of
-  `AHEM_MEDIA_INSTAGRAM_JPEG_*`. A PNG slide takes at most 14,000,000 pixels.
+  `AHEM_MEDIA_INSTAGRAM_JPEG_*`. A PNG slide takes at most 8,000,000 pixels.
 - A document takes at most 300 pages and 100 MB (LinkedIn's limits).
 
 The preview reports all of these except two, which only show when applying: a damaged PNG, and a document

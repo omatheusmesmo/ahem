@@ -1,0 +1,82 @@
+---
+title: REST API
+description: Where the OpenAPI document is, how to authenticate and what errors look like.
+---
+
+The server serves a REST API under `/api/v1`, on the same address as the web UI. The [CLI](/docs/cli/) and
+the [MCP server](/docs/mcp/) use it too.
+
+## OpenAPI document
+
+The server describes every operation at `/q/openapi`. It needs an API key, like the API itself:
+
+```shell
+curl -H "Authorization: Bearer $AHEM_KEY" \
+  -H "Accept: application/json" \
+  "$AHEM_URL/q/openapi"
+```
+
+`AHEM_URL` is the address of your server, for example `http://localhost:8080`. The `Accept` header asks
+for the document as JSON.
+
+## Authentication
+
+Send an API key in the header `Authorization: Bearer ahm_...`. The web UI session does not work here.
+
+The first key is the one you set as `AHEM_BOOTSTRAP_API_KEY`. It has the admin role: use it to create
+other keys, then revoke it. [Self-hosting](/docs/self-hosting/#step-4-create-api-keys-and-retire-the-bootstrap-key)
+shows how.
+
+A key has one of the roles `reader`, `editor`, `approver` or `admin`, and each includes the ones before
+it. Give scripts and agents an `editor` key, so that approving stays with you.
+
+Some sensitive calls also need a current authenticator code in the header `X-Ahem-Totp` when the owner
+of the key has a second factor. See [Second factor and step-up](/docs/self-hosting/#second-factor-and-step-up).
+
+## One complete request
+
+Create a series. This needs an `editor` key:
+
+```shell
+curl -i -X POST "$AHEM_URL/api/v1/series" \
+  -H "Authorization: Bearer $AHEM_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"slug": "experiment-1", "title": "Experiment 1", "timezone": "America/Sao_Paulo"}'
+```
+
+The answer is `201 Created` with the series:
+
+```json
+{
+  "id": "<uuid>",
+  "slug": "experiment-1",
+  "title": "Experiment 1",
+  "timezone": "America/Sao_Paulo"
+}
+```
+
+The slug takes lowercase letters, digits and hyphens. Sending the same request again answers `409`.
+
+## Problem responses
+
+An error is a `application/problem+json` document (RFC 9457) with `type`, `title`, `status` and
+`instance`, and often `detail`. A request with invalid fields also lists them in `violations`.
+
+| Status | Meaning |
+| --- | --- |
+| `400` | The request is not valid. |
+| `401` | No key, or a key that does not work. |
+| `403` | The role is too low, or a code in `X-Ahem-Totp` is needed. |
+| `404` | It does not exist, or it belongs to someone else. |
+| `409` | It clashes with the current state: a duplicate, a status that does not allow the action, a calendar rule or a lock down. |
+| `412` | The `If-Match` version is old. Read again and retry. |
+| `413` | The body is too large. |
+| `415` | The media type is not supported. |
+| `422` | The content breaks a rule, for example a format limit. |
+| `429` | Too many requests. Wait for the time in `Retry-After`. |
+| `502` | A network refused or failed during the account connection or another call. |
+| `503` | Something the server needs is not available for now. Try again later. |
+
+To change a publication with `PATCH`, send the version from the `ETag` header back in `If-Match`.
+
+Uploading media and importing kits from another machine are easier with the [CLI](/docs/cli/).

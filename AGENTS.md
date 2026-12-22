@@ -38,6 +38,7 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 ## Documentation
 
 - User-facing documentation is a Roq static site in `docs/`. Pages live under `docs/content/`. When an issue names a path such as `docs/networks/x.md` or `docs/self-hosting.md`, it means the page `docs/content/docs/networks/x.md` or `docs/content/docs/self-hosting.md` in the site, with front matter (`title`, `description`; the `docs` collection already applies the `doc` layout, so `layout` is only set to override it).
+- A variable added to `deploy/.env.example` is also described on the configuration reference page; a site test fails when it is on no page.
 - A new page is one file plus one entry in `docs/data/menu.yml`, which drives the sidebar. The site test fails when a menu entry points to a page that does not exist.
 - Architecture decision records are the exception: they stay as plain Markdown in `docs/adr/` (outside `content/`), and the site links to them on GitHub.
 - `docs/` is a standalone Maven project with its own wrapper. It is not a module of the root reactor, and it follows the Quarkus version the current Roq release supports (Roq 2.2.1 on Quarkus 3.40), not the application's. The native image rules above do not apply to it: nothing from `docs/` ships in the server image.
@@ -227,5 +228,6 @@ These rules bind every contributor and agent and come from [ADR 0002: Platform t
 
 - `./mvnw -B verify` is green locally and in CI.
 - The behaviour is covered by tests.
+- The documentation is part of the change. A PR that changes what a user sees or does (a screen, command, MCP tool, REST endpoint, setting, state or limit) updates the page under `docs/content/` that explains it, and the PR description names that page. When no page needs a change, the description says why.
 - Anything marked "believed current", "confirm" or "verify" in the issue was checked against the official documentation, and any difference is written in the PR description.
 - `AGENTS.md`, `README.md` and `.env.example` are updated when conventions, configuration keys or commands change.

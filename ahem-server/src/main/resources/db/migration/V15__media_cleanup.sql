@@ -1,5 +1,5 @@
 alter table media_asset add column last_uploaded_at timestamptz;
-update media_asset set last_uploaded_at = created_at;
+update media_asset set last_uploaded_at = created_at where last_uploaded_at is null;
 alter table media_asset alter column last_uploaded_at set not null;
 alter table media_asset add column purged_at timestamptz;
 

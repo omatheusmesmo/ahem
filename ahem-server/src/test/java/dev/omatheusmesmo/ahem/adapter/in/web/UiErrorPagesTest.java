@@ -4,12 +4,15 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import io.restassured.response.ValidatableResponse;
@@ -64,11 +67,21 @@ class UiErrorPagesTest {
     }
 
     @Test
+    void aConfirmationOfAnUnknownActionDoesNotRepeatIt() {
+        assertPage(given().cookie(SESSION_COOKIE, login())
+                .queryParam("id", UUID.randomUUID().toString())
+                .queryParam("action", "injected-text")
+                .when().get("/ui/publication/confirm"), 400)
+                .body(not(containsString("injected-text")));
+    }
+
+    @Test
     void aFormWithoutItsTokenIsRefusedWithAPage() {
         assertPage(given().cookie(SESSION_COOKIE, login())
                 .formParam("csrf-token", "forged-token")
                 .when().post("/ui/logout"), 403)
-                .body(containsString("Form out of date"));
+                .body(containsString("Form out of date"))
+                .body(containsString("ui-nav"));
     }
 
     @Test
@@ -112,6 +125,19 @@ class UiErrorPagesTest {
                 .then().statusCode(422)
                 .body(containsString("Enter the series start date."))
                 .body(containsString("value=\"true\" checked"));
+    }
+
+    @Test
+    void aRefusedInvitationKeepsTheNamesAndNeverThePassword() {
+        TestUsers.Invitation invitation = TestUsers.invite("form-" + UUID.randomUUID() + "@example.org", "reader");
+        String password = "made-up-passphrase-for-a-refused-form";
+
+        String html = TestUsers.chooseAccount(invitation.token(), "ab", password).asString();
+
+        assertTrue(html.contains("value=\"ab\""), html);
+        assertTrue(html.contains("aria-invalid=\"true\""), html);
+        assertTrue(html.contains("The user name must have"), html);
+        assertFalse(html.contains(password), html);
     }
 
     private static ValidatableResponse assertPage(Response response, int status) {

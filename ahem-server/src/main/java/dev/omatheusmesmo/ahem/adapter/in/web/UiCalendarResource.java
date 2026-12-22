@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.Objects;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
@@ -19,7 +20,9 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
+import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService;
@@ -98,11 +101,14 @@ public class UiCalendarResource {
         String slug = series == null ? "" : series;
         YearMonth yearMonth = UiInput.parse(() -> parseMonth(month));
         try {
-            publications.schedule(currentActor.userId(), id, null, LocalDateTime.parse(localDateTime), null);
+            publications.schedule(currentActor.userId(), id, null, LocalDateTime.parse(Objects.toString(localDateTime, "")),
+                    null);
         } catch (DateTimeException unreadable) {
             return refusedSlot(slug, yearMonth, id, localDateTime, "Enter a date and a time.");
         } catch (DomainException refused) {
             return refusedSlot(slug, yearMonth, id, localDateTime, refused.getMessage());
+        } catch (ConcurrentUpdateException stale) {
+            throw ProblemType.CONCURRENT_UPDATE.problem().with("reload", calendarUrl(slug, yearMonth)).build();
         }
         calendarService.validate(currentActor.userId(), slug, null, null);
         return UiWebFlash.redirect(calendarUrl(slug, yearMonth), UiNotice.RESCHEDULED);

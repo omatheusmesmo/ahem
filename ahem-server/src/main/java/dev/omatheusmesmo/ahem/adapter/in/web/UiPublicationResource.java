@@ -6,6 +6,8 @@ import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
@@ -51,6 +53,9 @@ public class UiPublicationResource {
 
     private static final String STALE = "Someone else changed this publication after you opened it, so nothing was"
             + " saved. Copy what you want to keep, then reload the page.";
+
+    private static final Set<String> CONFIRMABLE = Set.of("approve", "unapprove", "cancel", "retry",
+            "publish_now");
 
     private final Template publication;
     private final Template publicationEdit;
@@ -182,6 +187,9 @@ public class UiPublicationResource {
     @Path("confirm")
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance confirm(@QueryParam("id") UUID id, @QueryParam("action") String action) {
+        if (action == null || !CONFIRMABLE.contains(action)) {
+            throw ProblemType.INVALID_REQUEST.problem().build();
+        }
         return confirmPage(id, action, null);
     }
 
@@ -272,7 +280,8 @@ public class UiPublicationResource {
             @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
         try {
-            publications.schedule(currentActor.userId(), id, null, LocalDateTime.parse(localDateTime), null);
+            publications.schedule(currentActor.userId(), id, null, LocalDateTime.parse(Objects.toString(localDateTime, "")),
+                    null);
         } catch (DateTimeException unreadable) {
             return refusedSchedule(id, localDateTime, "Enter a date and a time.");
         } catch (DomainException refused) {

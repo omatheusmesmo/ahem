@@ -3,7 +3,6 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -42,7 +41,6 @@ import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
-import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkus.test.junit.QuarkusTest;
 
 /**
@@ -145,6 +143,19 @@ class UiFormRefusalTest {
     }
 
     @Test
+    void aScheduleWithoutATimeIsRefusedAtTheField() {
+        Publication publication = seed(PublicationStatus.SCHEDULED);
+        String session = login();
+
+        given().cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
+                .formParam("id", publication.id().toString())
+                .when().post("/ui/publication/schedule")
+                .then().statusCode(422)
+                .body(containsString("Enter a date and a time."));
+    }
+
+    @Test
     void aSlotInThePastIsShownBesideTheTypedTime() {
         Publication publication = seed(PublicationStatus.SCHEDULED);
         String session = login();
@@ -214,19 +225,6 @@ class UiFormRefusalTest {
                 .body(containsString("value=\"41\""))
                 .body(containsString("aria-invalid=\"true\""))
                 .body(containsString("saves must be a non-negative integer."));
-    }
-
-    @Test
-    void aRefusedInvitationKeepsTheNamesAndNeverThePassword() {
-        TestUsers.Invitation invitation = TestUsers.invite("form-" + UUID.randomUUID() + "@example.org", "reader");
-        String password = "made-up-passphrase-for-a-refused-form";
-
-        String html = TestUsers.chooseAccount(invitation.token(), "ab", password).asString();
-
-        assertTrue(html.contains("value=\"ab\""), html);
-        assertTrue(html.contains("aria-invalid=\"true\""), html);
-        assertTrue(html.contains("The user name must have"), html);
-        assertFalse(html.contains(password), html);
     }
 
     private String slugOf(Publication publication) {

@@ -13,13 +13,15 @@ import dev.omatheusmesmo.ahem.adapter.in.problem.ErrorPages;
 import io.quarkiverse.httpproblem.HttpProblem;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
+import io.quarkus.runtime.BlockingOperationControl;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.ext.web.RoutingContext;
 
 /**
  * Turns every problem under {@code /ui/} into a page. The exception mappers have already given it an
  * {@code errorId} and written the log line. A signed-in user gets the site layout for a refused request; an
- * anonymous visitor, a server error and a layout that cannot be rendered get the standalone card.
+ * anonymous visitor, a server error, a refusal made on an I/O thread (such as a role check), where the layout
+ * cannot query the database, and a layout that cannot be rendered get the standalone card.
  */
 @ApplicationScoped
 public class UiErrorPageFilter {
@@ -58,7 +60,7 @@ public class UiErrorPageFilter {
     }
 
     private String html(ErrorPage page) {
-        if (page.status() < SERVER_ERROR && !identity.isAnonymous()) {
+        if (page.status() < SERVER_ERROR && !identity.isAnonymous() && BlockingOperationControl.isBlockingAllowed()) {
             try {
                 String token = csrf.token(routingContext);
                 if (!token.isEmpty()) {

@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import java.io.IOException;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.util.Objects;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -89,7 +90,7 @@ public class UiKitImportResource {
         boolean ai = aiFlagged(importAi);
         KitImportResponse response;
         try {
-            response = views.dryRun(currentActor.userId(), path, startDate, ai);
+            response = views.dryRun(currentActor.userId(), path, Objects.toString(startDate, ""), ai);
         } catch (DateTimeException unreadable) {
             return refusedImport(path, startDate, importAi, "startDate", "Enter the series start date.");
         } catch (DomainException refused) {
@@ -122,7 +123,7 @@ public class UiKitImportResource {
         boolean ai = aiFlagged(importAi);
         KitImportResponse response;
         try {
-            response = views.run(currentActor.userId(), path, startDate, ai);
+            response = views.run(currentActor.userId(), path, Objects.toString(startDate, ""), ai);
         } catch (DateTimeException unreadable) {
             return refusedImport(path, startDate, importAi, "startDate", "Enter the series start date.");
         } catch (DomainException refused) {

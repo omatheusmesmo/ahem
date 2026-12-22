@@ -29,7 +29,7 @@ public enum ErrorPageText {
             "Ask the instance administrator if you need it."),
     REFUSED(null, 409, "Action not possible",
             "Ahem refused this action, so nothing was changed.",
-            "Read the reason below, then go back and try again."),
+            "Go back, reload the page and check what is still possible."),
     TOO_LARGE(null, 413, "Request too large",
             "What you sent is larger than this server accepts.",
             "Send a smaller file or less text."),

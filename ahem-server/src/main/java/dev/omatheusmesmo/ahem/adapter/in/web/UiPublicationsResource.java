@@ -17,10 +17,12 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
+import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
@@ -140,6 +142,10 @@ public class UiPublicationsResource {
             audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
                     "count=" + publicationIds.size(), "SUCCESS", actor.clientAddress());
             return UiWebFlash.redirect("/ui/publications", UiNotice.BULK_APPROVED, publicationIds.size());
+        } catch (ConcurrentUpdateException stale) {
+            throw ProblemType.CONCURRENT_UPDATE.problem()
+                    .with("reload", "/ui/publications/bulk-confirm?" + idQuery(publicationIds))
+                    .build();
         } catch (CalendarViolationException violation) {
             return Response.status(Response.Status.CONFLICT)
                     .type(MediaType.TEXT_HTML)

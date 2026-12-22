@@ -145,6 +145,16 @@ class CompositionResourceTest {
     }
 
     @Test
+    void anUnknownFormatOfATargetNamesTheAcceptedOnes() throws SQLException {
+        UUID x = account("X");
+
+        editor().body(composition("Text", List.of(), target(x, Map.of("format", "TELEGRAM"))))
+                .put("/api/v1/posts/" + post() + "/composition")
+                .then().statusCode(422)
+                .body("detail", containsString("Invalid format: TELEGRAM. Accepted values: X_THREAD,"));
+    }
+
+    @Test
     void formatsServeTheLimitsAndRolesApply() {
         reader().get("/api/v1/formats").then().statusCode(200)
                 .body("find { it.format == 'X_THREAD' }.maxText", equalTo(280))

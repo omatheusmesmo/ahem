@@ -315,7 +315,7 @@ public class PublicationResource {
         return new PublicationItemMedia(req.mediaAssetId(), req.position(), role, req.altText());
     }
 
-    private static <E extends Enum<E>> E parseEnum(Class<E> enumType, String raw, String field) {
+    static <E extends Enum<E>> E parseEnum(Class<E> enumType, String raw, String field) {
         try {
             return Enum.valueOf(enumType, raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException | NullPointerException invalid) {

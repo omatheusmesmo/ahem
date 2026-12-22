@@ -96,14 +96,6 @@ public final class McpModels {
             List<CalendarFindingSummary> findings) {
     }
 
-    public record CalendarRulesResult(
-            String minLeadTime,
-            Map<String, String> defaultSlots,
-            Map<String, String> rules,
-            Map<String, Integer> dailyPublishingCaps,
-            String sourceNote) {
-    }
-
     public record ApplyCalendarResult(
             String seriesSlug,
             LocalDate startDate,

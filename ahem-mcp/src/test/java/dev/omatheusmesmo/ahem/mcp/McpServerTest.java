@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
+import io.quarkiverse.mcp.server.ResourceResponse;
 import io.quarkiverse.mcp.server.TextContent;
 import io.quarkiverse.mcp.server.TextResourceContents;
 import io.quarkiverse.mcp.server.ToolResponse;
@@ -141,6 +142,8 @@ class McpServerTest {
 
     @Test
     void hidesApprovalAndPublishToolsAndExposesCalendarResource() {
+        stubRules("PT5M", 5);
+
         try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
             assertNotNull(client.initResult().instructions());
             assertTrue(client.initResult().instructions().contains("approve"));
@@ -175,11 +178,71 @@ class McpServerTest {
                     .resourcesRead("ahem://rules/calendar", resource -> {
                         TextResourceContents text = (TextResourceContents) resource.contents().getFirst();
                         JsonObject json = new JsonObject(text.text());
-                        assertEquals("PT15M", json.getString("minLeadTime"));
-                        assertEquals(5, json.getJsonObject("dailyPublishingCaps").getInteger("youtube"));
+                        assertEquals("PT5M", json.getJsonObject("calendar").getString("minLeadTime"));
                     })
                     .thenAssertResults();
         }
+    }
+
+    @Test
+    void theCalendarRulesResourceShowsWhatTheServerAnswersAtThatMoment() {
+        stubRules("PT5M", 5);
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .resourcesRead("ahem://rules/calendar", resource -> assertRules(resource, "PT5M", 5))
+                    .thenAssertResults();
+
+            wiremock.resetMappings();
+            stubRules("PT42M", 7);
+
+            client.when()
+                    .resourcesRead("ahem://rules/calendar", resource -> assertRules(resource, "PT42M", 7))
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(2, getRequestedFor(urlPathEqualTo("/api/v1/rules"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY)));
+    }
+
+    @Test
+    void theCalendarRulesResourceReportsARefusalInsteadOfInventingRules() {
+        wiremock.register(get(urlPathEqualTo("/api/v1/rules"))
+                .willReturn(aResponse()
+                        .withStatus(403)
+                        .withHeader("Content-Type", "application/problem+json")
+                        .withBody("""
+                                {"type":"about:blank","title":"Forbidden","status":403,"instance":"/api/v1/rules"}
+                                """)));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .resourcesRead("ahem://rules/calendar")
+                    .withErrorAssert(error -> assertEquals("HTTP 403: Forbidden", error.message()))
+                    .send()
+                    .thenAssertResults();
+        }
+    }
+
+    private void stubRules(String minLeadTime, int xDailyCap) {
+        wiremock.register(get(urlPathEqualTo("/api/v1/rules"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"calendar":{"minLeadTime":"%s","maxPublicationsPerNetworkPerDay":1,\
+                                "defaultSlots":[{"network":"X","localTime":"10:00"}],\
+                                "rules":[{"rule":"MIN_LEAD_TIME","severity":"ERROR"}]},\
+                                "networks":[{"network":"X","dailyPublishingCapPerAccount":%d,"formats":[]}]}
+                                """.formatted(minLeadTime, xDailyCap))));
+    }
+
+    private static void assertRules(ResourceResponse resource, String minLeadTime, int xDailyCap) {
+        TextResourceContents text = (TextResourceContents) resource.contents().getFirst();
+        JsonObject json = new JsonObject(text.text());
+        assertEquals(minLeadTime, json.getJsonObject("calendar").getString("minLeadTime"));
+        assertEquals(xDailyCap, json.getJsonArray("networks").getJsonObject(0)
+                .getInteger("dailyPublishingCapPerAccount"));
     }
 
     @Test

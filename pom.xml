@@ -276,10 +276,9 @@
             <id>coverage</id>
             <modules>
                 <module>ahem-vault-transit</module>
-                <module>ahem-coverage</module>
             </modules>
             <properties>
-                <sonar.coverage.jacoco.aggregateXmlReportPaths>${maven.multiModuleProjectDirectory}/ahem-coverage/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.aggregateXmlReportPaths>
+                <sonar.coverage.jacoco.aggregateXmlReportPaths>ahem-*/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.aggregateXmlReportPaths>
             </properties>
             <build>
                 <plugins>
@@ -297,6 +296,17 @@
                                     <exclClassLoaders>*QuarkusClassLoader</exclClassLoaders>
                                     <destFile>${project.build.directory}/jacoco-quarkus.exec</destFile>
                                     <append>true</append>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <!-- Each module reports itself and the modules it depends on, with the tests of all of them. -->
+                                <id>report-aggregate</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>report-aggregate</goal>
+                                </goals>
+                                <configuration>
+                                    <includeCurrentProject>true</includeCurrentProject>
                                 </configuration>
                             </execution>
                         </executions>

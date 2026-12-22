@@ -40,7 +40,7 @@ Locally the build rewrites sources into the project format (`formatter-maven-plu
 
 The `unit-tests` job sends the sources and the coverage of the unit and `@QuarkusTest` classes to SonarQube Cloud. Its "Sonar way" quality gate looks at new code only: no new reliability, security or maintainability rating below A, at least 80 percent coverage, at most 3 percent duplicated lines and every security hotspot reviewed. The gate is informative: it is not a required check. Runs without the `SONAR_TOKEN` secret (pull requests from forks and from Dependabot) skip the analysis. The integration tests and the native executable are not measured.
 
-`./mvnw -B verify -Pcoverage` writes the same coverage report locally, to `ahem-coverage/target/site/jacoco-aggregate/index.html`.
+`./mvnw -B verify -Pcoverage` writes the same coverage reports locally, to `target/site/jacoco-aggregate/index.html` of each module.
 
 ## Run the server
 

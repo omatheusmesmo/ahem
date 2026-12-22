@@ -8,9 +8,16 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 
+/**
+ * {@code @DynamicUpdate} keeps a sign-in that read the row before a lock down from writing the old
+ * {@code session_version} back: only the columns it changed are updated.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "app_user")
 public class AppUserEntity extends PanacheEntityBase {
 

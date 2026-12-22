@@ -13,4 +13,6 @@ public interface OAuthAuthorizationCodeRepository {
     Optional<OAuthAuthorizationCode> findByCodeHash(String codeHash);
 
     boolean markConsumed(UUID id, Instant consumedAt);
+
+    void consumeAll(Instant consumedAt);
 }

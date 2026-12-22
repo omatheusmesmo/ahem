@@ -34,9 +34,7 @@ class WebStepUpIT {
 
     @BeforeEach
     void enrolAdminOnce() {
-        if (enrolment == null) {
-            enrolment = WebStepUpSupport.enrol();
-        }
+        enrolment = WebStepUpSupport.enrolOnce();
     }
 
     @Test

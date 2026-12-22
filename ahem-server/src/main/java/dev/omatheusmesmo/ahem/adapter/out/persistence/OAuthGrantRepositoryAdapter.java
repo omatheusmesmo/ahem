@@ -83,6 +83,12 @@ class OAuthGrantRepositoryAdapter implements OAuthGrantRepository {
         return true;
     }
 
+    @Override
+    @Transactional
+    public void revokeAll(Instant revokedAt, String reason) {
+        grants.update("revokedAt = ?1, revocationReason = ?2 where revokedAt is null", revokedAt, reason);
+    }
+
     private static OAuthGrant toDomain(OAuthGrantEntity entity) {
         return new OAuthGrant(entity.id, entity.clientId, entity.clientName, Role.valueOf(entity.role),
                 entity.resource, entity.createdAt, entity.lastUsedAt, entity.revokedAt, entity.revocationReason);

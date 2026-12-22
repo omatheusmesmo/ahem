@@ -56,6 +56,12 @@ class OAuthTokenRepositoryAdapter implements OAuthTokenRepository {
         tokens.update("revokedAt = ?1 where grantId = ?2 and revokedAt is null", revokedAt, grantId);
     }
 
+    @Override
+    @Transactional
+    public void revokeAll(Instant revokedAt) {
+        tokens.update("revokedAt = ?1 where revokedAt is null", revokedAt);
+    }
+
     private static OAuthToken toDomain(OAuthTokenEntity entity) {
         return new OAuthToken(entity.id, entity.grantId, entity.tokenHash, OAuthTokenKind.valueOf(entity.kind),
                 entity.generation, entity.createdAt, entity.expiresAt, entity.rotatedAt, entity.revokedAt);

@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,4 +18,9 @@ public interface AppUserRepository {
     List<AppUser> findAll();
 
     boolean isEmpty();
+
+    /**
+     * Ends every web session of every user, atomically in the database.
+     */
+    void incrementAllSessionVersions(Instant now);
 }

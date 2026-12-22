@@ -49,6 +49,7 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
 | `ACCOUNT_DISCONNECTED` | A social account is disconnected. |
 | `VAULT_ROTATED`, `VAULT_MIGRATED` | The vault is rotated or migrated. |
 | `SIGN_OUT_EVERYWHERE` | Every web session of a user is ended. |
+| `LOCKDOWN_ENTERED`, `LOCKDOWN_LIFTED` | A [lock down](/docs/self-hosting/compromised/) starts or is lifted. |
 
 `AHEM_NOTIFY_ALERTS_ACTIONS` replaces the whole list. Besides the names above it takes any audit action, such as `PUBLICATION_APPROVED`. A name Ahem does not know is reported with a warning at startup.
 

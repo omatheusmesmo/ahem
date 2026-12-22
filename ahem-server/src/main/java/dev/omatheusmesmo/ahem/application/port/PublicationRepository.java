@@ -67,4 +67,12 @@ public interface PublicationRepository {
 
     record SearchPage(List<Publication> items, Cursor nextCursor) {
     }
+
+    /**
+     * Takes back the approval of every approved or scheduled publication whose time is not after {@code now} and
+     * records why.
+     *
+     * @return how many publications changed
+     */
+    int holdDue(Instant now, String reason);
 }

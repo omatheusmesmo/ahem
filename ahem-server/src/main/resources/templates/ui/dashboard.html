@@ -1,5 +1,8 @@
 {#include ui/layout title='Dashboard' active=active flash=flash}
 <h1 class="ui-title">Dashboard</h1>
+{#if lockedDown}
+<p class="ui-alert" role="alert">Lock down is on since {lockedSince}: nothing is being published. <a href="/ui/security/lockdown">Review</a></p>
+{/if}
 
 <section class="ui-panel" aria-labelledby="status-heading">
   <h2 id="status-heading">Publications by status</h2>

@@ -239,6 +239,11 @@ public class McpReadTools {
         });
     }
 
+    @Tool(name = "get_lockdown_status", description = "Report whether the instance is locked down, which pauses all publishing. Read only: an agent can neither enter nor lift a lock down. While it is active, tell the human instead of retrying.", annotations = @Tool.Annotations(readOnlyHint = true))
+    public ToolResponse getLockdownStatus() {
+        return support.execute(() -> support.ok(serverClient.lockdown(support.authorizationHeader())));
+    }
+
     private static AccountSummary toAccountSummary(AccountHealthResponse account) {
         return new AccountSummary(
                 account.accountId(),

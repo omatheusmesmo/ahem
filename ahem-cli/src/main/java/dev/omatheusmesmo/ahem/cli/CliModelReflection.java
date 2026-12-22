@@ -31,6 +31,8 @@ import dev.omatheusmesmo.ahem.api.KitPostRequest;
 import dev.omatheusmesmo.ahem.api.KitPublicationRequest;
 import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
 import dev.omatheusmesmo.ahem.api.KitSeriesRequest;
+import dev.omatheusmesmo.ahem.api.LockdownRequest;
+import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualMetricsRequest;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
@@ -68,6 +70,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         ApplyDefaultSlotsRequest.class,
         ApplyDefaultSlotsResponse.class,
         AuditEventResponse.class,
+        LockdownResponse.class,
+        LockdownRequest.class,
         BulkApproveRequest.class,
         BulkApproveResponse.class,
         CalendarDayResponse.class,

@@ -15,6 +15,7 @@ import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.KitImportSkippedResult;
 import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
+import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
@@ -90,6 +91,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         ApplyDefaultSlotsRequest.class,
         ApplyDefaultSlotsResponse.class,
         AuditEventResponse.class,
+        LockdownResponse.class,
         CalendarDayResponse.class,
         CalendarFindingResponse.class,
         CalendarResponse.class,

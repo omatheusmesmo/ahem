@@ -26,6 +26,7 @@ import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
@@ -183,4 +184,8 @@ public interface AhemServerClient {
             @HeaderParam("Authorization") String authorization,
             @QueryParam("page") int page,
             @QueryParam("size") int size);
+
+    @GET
+    @Path("/admin/lockdown")
+    LockdownResponse lockdown(@HeaderParam("Authorization") String authorization);
 }

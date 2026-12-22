@@ -14,7 +14,6 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.port.LockdownRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
-import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 
 @ApplicationScoped
 class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
@@ -152,23 +151,25 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
     @Override
     @Transactional
     public long countPublishedOnAccountAcrossOwners(UUID accountId, Instant since) {
-        return entityManager.createQuery("""
-                select count(p)
-                from PublicationEntity p
-                where p.accountId in (
+        Object count = entityManager.createNativeQuery("""
+                select count(*)
+                from publication p
+                where p.account_id in (
                     select other.id
-                    from SocialAccountEntity other, SocialAccountEntity own
+                    from social_account own
+                    join social_account other on other.network = own.network
+                        and (other.external_id = own.external_id
+                            or other.external_id like
+                                'gone:' || encode(sha256(convert_to(own.external_id, 'UTF8')), 'hex') || ':%')
                     where own.id = :accountId
-                      and other.network = own.network
-                      and other.externalId = own.externalId
                 )
-                  and p.status = :status
-                  and p.publishedAt >= :since
-                """, Long.class)
+                  and p.status = 'PUBLISHED'
+                  and p.published_at >= :since
+                """)
                 .setParameter("accountId", accountId)
-                .setParameter("status", PublicationStatus.PUBLISHED)
                 .setParameter("since", since)
                 .getSingleResult();
+        return ((Number) count).longValue();
     }
 
     private static UUID asUuid(Object value) {

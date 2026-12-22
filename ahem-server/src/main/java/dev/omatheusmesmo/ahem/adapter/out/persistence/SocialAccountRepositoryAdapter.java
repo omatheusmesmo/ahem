@@ -1,5 +1,11 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,10 +24,14 @@ import io.quarkus.panache.common.Sort;
 @ApplicationScoped
 class SocialAccountRepositoryAdapter implements SocialAccountRepository {
 
-    private final PanacheSocialAccountRepository accounts;
+    static final String DISCONNECTED_PREFIX = "gone:";
 
-    SocialAccountRepositoryAdapter(PanacheSocialAccountRepository accounts) {
+    private final PanacheSocialAccountRepository accounts;
+    private final Clock clock;
+
+    SocialAccountRepositoryAdapter(PanacheSocialAccountRepository accounts, Clock clock) {
         this.accounts = accounts;
+        this.clock = clock;
     }
 
     @Override
@@ -49,7 +59,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
     @Override
     @Transactional
     public Optional<SocialAccount> findById(UUID ownerId, UUID id) {
-        return accounts.find("id = ?1 and ownerUserId = ?2", id, ownerId).firstResultOptional()
+        return accounts.find("id = ?1 and ownerUserId = ?2 and disconnectedAt is null", id, ownerId).firstResultOptional()
                 .map(SocialAccountRepositoryAdapter::toDomain);
     }
 
@@ -64,7 +74,8 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
     @Override
     @Transactional
     public List<SocialAccount> list(UUID ownerId, PageRequest page) {
-        return accounts.find("ownerUserId", Sort.descending("createdAt").and("id"), ownerId)
+        return accounts.find("ownerUserId = ?1 and disconnectedAt is null", Sort.descending("createdAt").and("id"),
+                ownerId)
                 .page(Page.of(page.page(), page.size()))
                 .stream()
                 .map(SocialAccountRepositoryAdapter::toDomain)
@@ -74,7 +85,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
     @Override
     @Transactional
     public List<SocialAccount> listActiveByNetwork(UUID ownerId, Network network) {
-        return accounts.find("ownerUserId = ?1 and network = ?2 and status = ?3", ownerId, network,
+        return accounts.find("ownerUserId = ?1 and network = ?2 and status = ?3 and disconnectedAt is null", ownerId, network,
                 AccountStatus.ACTIVE)
                 .stream()
                 .map(SocialAccountRepositoryAdapter::toDomain)
@@ -84,8 +95,10 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
     @Override
     @Transactional
     public List<SocialAccount> listByStatus(UUID ownerId, AccountStatus status, PageRequest page) {
-        return accounts.find("ownerUserId = ?1 and status = ?2", Sort.ascending("createdAt").and("id"), ownerId,
-                status)
+        return accounts
+                .find("ownerUserId = ?1 and status = ?2 and disconnectedAt is null", Sort.ascending("createdAt").and("id"),
+                        ownerId,
+                        status)
                 .page(Page.of(page.page(), page.size()))
                 .stream()
                 .map(SocialAccountRepositoryAdapter::toDomain)
@@ -95,19 +108,48 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
     @Override
     @Transactional
     public boolean deleteById(UUID ownerId, UUID id) {
-        return accounts.delete("id = ?1 and ownerUserId = ?2", id, ownerId) > 0;
+        SocialAccountEntity entity = accounts
+                .find("id = ?1 and ownerUserId = ?2 and disconnectedAt is null", id, ownerId)
+                .firstResult();
+        if (entity == null) {
+            return false;
+        }
+        if (PublicationEntity.count("accountId", id) == 0) {
+            accounts.delete(entity);
+            return true;
+        }
+        Instant now = clock.instant();
+        entity.externalId = DISCONNECTED_PREFIX + sha256(entity.externalId) + ":" + entity.id;
+        entity.handle = "";
+        entity.displayName = "";
+        entity.grantedScopes = null;
+        entity.networkAppId = null;
+        entity.disconnectedAt = now;
+        entity.updatedAt = now;
+        return true;
+    }
+
+    private static String sha256(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     @Override
     @Transactional
     public Optional<SocialAccount> findByIdAcrossOwners(UUID id) {
-        return accounts.findByIdOptional(id).map(SocialAccountRepositoryAdapter::toDomain);
+        return accounts.findByIdOptional(id)
+                .filter(entity -> entity.disconnectedAt == null)
+                .map(SocialAccountRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional
     public List<SocialAccount> listAcrossOwners(PageRequest page) {
-        return accounts.findAll(Sort.descending("createdAt").and("id"))
+        return accounts.find("disconnectedAt is null", Sort.descending("createdAt").and("id"))
                 .page(Page.of(page.page(), page.size()))
                 .stream()
                 .map(SocialAccountRepositoryAdapter::toDomain)

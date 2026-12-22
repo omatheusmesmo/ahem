@@ -173,11 +173,10 @@ public class NetworkAppService {
         }
         byte[] plaintext = decrypt(app, stored.get());
         try {
-            apps.save(app, seal(app, plaintext));
+            return apps.reseal(app.ownerId(), app.id(), stored.get(), seal(app, plaintext));
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }
-        return true;
     }
 
     private boolean isStale(SealedValue secret, String sourceProvider) {

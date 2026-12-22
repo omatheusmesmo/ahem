@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,25 +31,55 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 class VaultMigrationUnitTest {
 
     private static NetworkAppService noNetworkApps(KeyProviderRegistry registry) {
-        return new NetworkAppService(new NoNetworkApps(), null, null, registry.active(), registry,
+        return networkApps(new MemoryNetworkApps(), registry);
+    }
+
+    private static NetworkAppService networkApps(MemoryNetworkApps rows, KeyProviderRegistry registry) {
+        return new NetworkAppService(rows, null, null, registry.active(), registry,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    private static final class NoNetworkApps implements NetworkAppRepository {
+    @Test
+    void theSecretOfADeveloperAppMovesToTheNewProviderAndStillOpens() {
+        MemoryNetworkApps rows = new MemoryNetworkApps();
+        ConfigKeyProvider configProvider = new ConfigKeyProvider(new VaultKeys(Map.of("1", KEY_1), 1));
+        UUID owner = UUID.randomUUID();
+        NetworkAppService before = networkApps(rows,
+                new KeyProviderRegistry(List.of(configProvider), ConfigKeyProvider.PROVIDER_ID));
+        NetworkApp app = before.save(owner, Network.X, "client", Secret.of("made-up-secret"));
+
+        FlakyRemoteProvider remote = new FlakyRemoteProvider(Integer.MAX_VALUE);
+        NetworkAppService after = networkApps(rows,
+                new KeyProviderRegistry(List.of(configProvider, remote), "vault-transit"));
+        assertEquals(1, after.countNeedingReencryption("config"));
+        assertEquals(1, after.reencrypt("config"));
+        assertEquals(0, after.countNeedingReencryption(null));
+        assertEquals(0, after.reencrypt(null));
+        assertEquals("vault-transit", rows.findSecret(owner, app.id()).orElseThrow().provider());
+        assertEquals("made-up-secret",
+                after.credentials(owner, Network.X, app.id()).orElseThrow().clientSecret());
+    }
+
+    private static final class MemoryNetworkApps implements NetworkAppRepository {
+
+        private final Map<UUID, NetworkApp> apps = new HashMap<>();
+        private final Map<UUID, SealedValue> secrets = new HashMap<>();
 
         @Override
         public void save(NetworkApp app, SealedValue secret) {
-            throw new UnsupportedOperationException();
+            apps.put(app.id(), app);
+            secrets.put(app.id(), secret);
         }
 
         @Override
         public Optional<NetworkApp> findByNetwork(UUID ownerId, Network network) {
-            return Optional.empty();
+            return apps.values().stream().filter(app -> app.ownerId().equals(ownerId) && app.network() == network)
+                    .findFirst();
         }
 
         @Override
         public Optional<NetworkApp> findById(UUID ownerId, UUID id) {
-            return Optional.empty();
+            return Optional.ofNullable(apps.get(id));
         }
 
         @Override
@@ -58,7 +89,13 @@ class VaultMigrationUnitTest {
 
         @Override
         public Optional<SealedValue> findSecret(UUID ownerId, UUID id) {
-            return Optional.empty();
+            return Optional.ofNullable(secrets.get(id));
+        }
+
+        @Override
+        public boolean reseal(UUID ownerId, UUID id, SealedValue expected, SealedValue sealed) {
+            secrets.put(id, sealed);
+            return true;
         }
 
         @Override
@@ -73,7 +110,7 @@ class VaultMigrationUnitTest {
 
         @Override
         public List<NetworkApp> listAcrossOwners() {
-            return List.of();
+            return List.copyOf(apps.values());
         }
     }
 

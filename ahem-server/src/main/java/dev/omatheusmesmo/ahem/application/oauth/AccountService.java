@@ -129,28 +129,27 @@ public class AccountService {
             return false;
         }
         SocialAccount account = found.get();
-        if (account.networkAppId() != null
+        boolean revocable = account.networkAppId() != null
                 || !accounts.isSharedThroughInstanceAppAcrossOwners(ownerId, account.network(),
-                        account.externalId())) {
-            revokeTokens(account);
+                        account.externalId());
+        Secret access = vault.read(id, CredentialKind.ACCESS_TOKEN).map(Credential::secret).orElse(null);
+        Secret refresh = vault.read(id, CredentialKind.REFRESH_TOKEN).map(Credential::secret).orElse(null);
+        boolean deleted = purgeAccount(ownerId, id);
+        if (deleted && revocable) {
+            revokeTokens(account, access, refresh);
         }
-        return purgeAccount(ownerId, id);
+        return deleted;
     }
 
-    private void revokeTokens(SocialAccount account) {
+    private void revokeTokens(SocialAccount account, Secret access, Secret refresh) {
         OAuthProviderPort provider = providers.get(account.network());
-        if (provider == null) {
-            return;
-        }
-        Secret access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN).map(Credential::secret).orElse(null);
-        Secret refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN).map(Credential::secret).orElse(null);
-        if (access == null && refresh == null) {
+        if (provider == null || (access == null && refresh == null)) {
             return;
         }
         try {
             provider.revoke(access, refresh);
         } catch (RuntimeException failure) {
-            LOG.warnf("Token revocation failed for account %s on %s (%s); proceeding with local purge",
+            LOG.warnf("Token revocation failed for account %s on %s (%s) after the local purge",
                     account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
         }
     }

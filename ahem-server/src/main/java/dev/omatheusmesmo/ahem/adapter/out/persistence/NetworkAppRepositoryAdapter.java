@@ -74,6 +74,14 @@ class NetworkAppRepositoryAdapter implements NetworkAppRepository {
 
     @Override
     @Transactional
+    public boolean reseal(UUID ownerId, UUID id, SealedValue expected, SealedValue sealed) {
+        return apps.update("provider = ?1, secretCiphertext = ?2, secretNonce = ?3, keyVersion = ?4 "
+                + "where id = ?5 and ownerUserId = ?6 and secretNonce = ?7", sealed.provider(), sealed.ciphertext(),
+                sealed.nonce(), sealed.keyVersion(), id, ownerId, expected.nonce()) == 1;
+    }
+
+    @Override
+    @Transactional
     public boolean isUsedByAnAccount(UUID ownerId, UUID id) {
         return accounts.count("ownerUserId = ?1 and networkAppId = ?2", ownerId, id) > 0;
     }

@@ -12,6 +12,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -25,7 +26,9 @@ import org.junit.jupiter.api.Test;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
+import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.NetworkAppRepository;
+import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
@@ -49,6 +52,12 @@ class NetworkAppConnectTest {
 
     @Inject
     NetworkAppService appService;
+
+    @Inject
+    TokenRefreshService refreshService;
+
+    @Inject
+    CredentialVault vault;
 
     @BeforeEach
     void resetStubs() {
@@ -74,21 +83,27 @@ class NetworkAppConnectTest {
         assertEquals(0, appService.countNeedingReencryption(null));
 
         stubExchange(externalId);
-        String authorizationUrl = withBearer(token).when().post("/api/v1/accounts/connect/x")
-                .then().statusCode(200)
-                .body("authorizationUrl", containsString(clientId))
-                .extract().path("authorizationUrl");
-        given().cookie(SESSION_COOKIE, user.signIn())
-                .queryParam("code", "code-own")
-                .queryParam("state", stateOf(authorizationUrl))
-                .redirects().follow(false)
-                .when().get("/oauth/callback/x")
-                .then().statusCode(303);
+        connect(user, token, clientId);
         wiremock.verifyThat(postRequestedFor(urlEqualTo("/oauth/token"))
                 .withRequestBody(containing("client_secret=" + clientSecret)));
         String accountId = withBearer(token).when().get("/api/v1/accounts?size=100")
                 .then().statusCode(200)
                 .extract().path("find { it.externalId == '" + externalId + "' }.id");
+
+        TestUser other = TestUsers.create("approver");
+        String otherToken = other.authorize("approver").accessToken();
+        saveApp(other, otherToken, "other-" + clientId, "made-up-other-client-secret", 200);
+        connect(other, otherToken, "other-" + clientId);
+        String otherAccountId = withBearer(otherToken).when().get("/api/v1/accounts?size=100")
+                .then().statusCode(200)
+                .extract().path("find { it.externalId == '" + externalId + "' }.id");
+        wiremock.resetRequests();
+        refreshService.refreshExpiringTokens();
+        wiremock.verifyThat(postRequestedFor(urlEqualTo("/oauth/token"))
+                .withRequestBody(containing("grant_type=refresh_token"))
+                .withRequestBody(containing("client_secret=" + clientSecret)));
+        wiremock.verifyThat(postRequestedFor(urlEqualTo("/oauth/token"))
+                .withRequestBody(containing("client_secret=made-up-other-client-secret")));
 
         saveApp(user, token, clientId + "-changed", clientSecret, 409);
         withBearer(token).header("X-Ahem-Totp", user.freshCode()).when().delete(APP_PATH)
@@ -99,6 +114,25 @@ class NetworkAppConnectTest {
                 .statusCode(204);
         withBearer(token).header("X-Ahem-Totp", user.freshCode()).when().delete(APP_PATH)
                 .then().statusCode(204);
+
+        withBearer(otherToken).when().get("/api/v1/accounts/" + otherAccountId)
+                .then().statusCode(200);
+        assertTrue(vault.read(UUID.fromString(otherAccountId), CredentialKind.ACCESS_TOKEN).isPresent());
+        withBearer(token).when().get("/api/v1/accounts/" + otherAccountId)
+                .then().statusCode(404);
+    }
+
+    private static void connect(TestUser user, String token, String clientId) {
+        String authorizationUrl = withBearer(token).when().post("/api/v1/accounts/connect/x")
+                .then().statusCode(200)
+                .body("authorizationUrl", containsString(clientId))
+                .extract().path("authorizationUrl");
+        given().cookie(SESSION_COOKIE, user.signIn())
+                .queryParam("code", "code-own")
+                .queryParam("state", stateOf(authorizationUrl))
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x")
+                .then().statusCode(303);
     }
 
     private static void saveApp(TestUser user, String token, String clientId, String clientSecret, int status) {
@@ -122,7 +156,7 @@ class NetworkAppConnectTest {
     private void stubExchange(String externalId) {
         wiremock.register(post(urlEqualTo("/oauth/token"))
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
-                        .withBody("{\"access_token\":\"own-access\",\"expires_in\":3600,"
+                        .withBody("{\"access_token\":\"own-access\",\"expires_in\":1,"
                                 + "\"refresh_token\":\"own-refresh\"}")));
         wiremock.register(get(urlEqualTo("/me"))
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")

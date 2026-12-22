@@ -20,6 +20,12 @@ public interface NetworkAppRepository {
 
     Optional<SealedValue> findSecret(UUID ownerId, UUID id);
 
+    /**
+     * Stores the same secret sealed again, only if the stored one is still {@code expected}: a concurrent change or
+     * removal of the app wins.
+     */
+    boolean reseal(UUID ownerId, UUID id, SealedValue expected, SealedValue sealed);
+
     boolean isUsedByAnAccount(UUID ownerId, UUID id);
 
     void delete(UUID ownerId, UUID id);

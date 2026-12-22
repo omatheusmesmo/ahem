@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -64,7 +66,7 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
                 + "&client_id=" + encode(credentials.clientId())
                 + "&redirect_uri=" + encode(redirectUri.toString())
                 + "&state=" + encode(state)
-                + "&scope=" + encode(linkedInConfig.scopes()));
+                + "&scope=" + encode(scopesFor(client)));
     }
 
     @Override
@@ -119,6 +121,19 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
                     linkedInConfig.analytics().clientSecret().orElseThrow().strip(), true);
         }
         return client;
+    }
+
+    /**
+     * The analytics permission belongs to a product the app of a user may not have, and asking for it would fail the
+     * whole authorization.
+     */
+    private String scopesFor(ResolvedClientCredentials client) {
+        if (client.instanceApp()) {
+            return linkedInConfig.scopes();
+        }
+        return Arrays.stream(linkedInConfig.scopes().strip().split("[\\s,]++"))
+                .filter(scope -> !ANALYTICS_SCOPE.equals(scope))
+                .collect(Collectors.joining(" "));
     }
 
     private boolean requestsAnalyticsScope() {

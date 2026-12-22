@@ -44,7 +44,7 @@ class UiTasksAndMetricsIT {
 
         try (Connection db = database()) {
             try (PreparedStatement stmt = db.prepareStatement(
-                    "insert into series (id, slug, title, timezone) values (?, ?, ?, ?)")) {
+                    "insert into series (owner_user_id, id, slug, title, timezone) values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?)")) {
                 stmt.setObject(1, seriesId);
                 stmt.setString(2, slug);
                 stmt.setString(3, "Native UI Series");
@@ -68,11 +68,12 @@ class UiTasksAndMetricsIT {
             insertPublished(db, pub2Id, post2Id, accountId, "LINKEDIN_VIDEO", slot2, now);
             insertSnapshot(db, pub1Id, slot1.plusSeconds(48 * 3600L), 48, 1200L, 40L, 15L, "MANUAL");
             insertSnapshot(db, pub2Id, slot2.plusSeconds(48 * 3600L), 48, 1800L, 60L, 25L, "API");
-            try (PreparedStatement stmt = db.prepareStatement("""
-                    insert into manual_task (id, publication_id, kind, title, instructions, link, status, created_at)
-                    values (?, ?, 'LINKEDIN_METRICS', 'Enter LinkedIn numbers', 'Open analytics',
-                        'https://linkedin.test/native/1', 'OPEN', ?)
-                    """)) {
+            try (PreparedStatement stmt = db.prepareStatement(
+                    """
+                            insert into manual_task (owner_user_id, id, publication_id, kind, title, instructions, link, status, created_at)
+                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, 'LINKEDIN_METRICS', 'Enter LinkedIn numbers', 'Open analytics',
+                                'https://linkedin.test/native/1', 'OPEN', ?)
+                            """)) {
                 stmt.setObject(1, taskId);
                 stmt.setObject(2, pub1Id);
                 stmt.setTimestamp(3, Timestamp.from(now));
@@ -142,11 +143,12 @@ class UiTasksAndMetricsIT {
 
     private static void insertPublished(Connection db, UUID pubId, UUID postId, UUID accountId, String format,
             Instant publishedAt, Instant now) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into publication (id, post_id, account_id, network, format, status, scheduled_at, approved_at,
-                    published_at, external_id, permalink, ai_generated, version, created_at, updated_at)
-                values (?, ?, ?, 'LINKEDIN', ?, 'PUBLISHED', ?, ?, ?, ?, ?, false, 1, ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into publication (owner_user_id, id, post_id, account_id, network, format, status, scheduled_at, approved_at,
+                            published_at, external_id, permalink, ai_generated, version, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, 'LINKEDIN', ?, 'PUBLISHED', ?, ?, ?, ?, ?, false, 1, ?, ?)
+                        """)) {
             stmt.setObject(1, pubId);
             stmt.setObject(2, postId);
             stmt.setObject(3, accountId);
@@ -164,11 +166,12 @@ class UiTasksAndMetricsIT {
 
     private static void insertSnapshot(Connection db, UUID pubId, Instant capturedAt, int hours, long impressions,
             long likes, long saves, String source) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into metric_snapshot (id, publication_id, captured_at, hours_after_publish, impressions, likes,
-                    saves, source)
-                values (?, ?, ?, ?, ?, ?, ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into metric_snapshot (owner_user_id, id, publication_id, captured_at, hours_after_publish, impressions, likes,
+                            saves, source)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, ?, ?, ?)
+                        """)) {
             stmt.setObject(1, UUID.randomUUID());
             stmt.setObject(2, pubId);
             stmt.setTimestamp(3, Timestamp.from(capturedAt));

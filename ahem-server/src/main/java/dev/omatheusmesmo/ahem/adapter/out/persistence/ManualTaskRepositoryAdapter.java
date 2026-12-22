@@ -32,13 +32,14 @@ class ManualTaskRepositoryAdapter implements ManualTaskRepository {
 
     @Override
     @Transactional
-    public ManualTask openIfAbsent(ManualTask task) {
+    public ManualTask openIfAbsent(UUID ownerId, ManualTask task) {
         entityManager.createNativeQuery("""
-                insert into manual_task (id, publication_id, kind, title, instructions, link, status, created_at)
-                values (:id, :publicationId, :kind, :title, :instructions, :link, :status, :createdAt)
+                insert into manual_task (id, owner_user_id, publication_id, kind, title, instructions, link, status, created_at)
+                values (:id, :ownerId, :publicationId, :kind, :title, :instructions, :link, :status, :createdAt)
                 on conflict (publication_id, kind) do nothing
                 """)
                 .setParameter("id", task.id())
+                .setParameter("ownerId", ownerId)
                 .setParameter("publicationId", task.publicationId())
                 .setParameter("kind", task.kind())
                 .setParameter("title", task.title())
@@ -47,7 +48,8 @@ class ManualTaskRepositoryAdapter implements ManualTaskRepository {
                 .setParameter("status", task.status().name())
                 .setParameter("createdAt", task.createdAt())
                 .executeUpdate();
-        return tasks.find("publicationId = ?1 and kind = ?2", task.publicationId(), task.kind())
+        return tasks.find("publicationId = ?1 and kind = ?2 and ownerUserId = ?3", task.publicationId(), task.kind(),
+                ownerId)
                 .firstResultOptional()
                 .map(ManualTaskRepositoryAdapter::toDomain)
                 .orElseThrow(() -> new IllegalStateException("Manual task could not be opened"));
@@ -55,26 +57,30 @@ class ManualTaskRepositoryAdapter implements ManualTaskRepository {
 
     @Override
     @Transactional
-    public Optional<ManualTask> findById(UUID id) {
-        return tasks.findByIdOptional(id).map(ManualTaskRepositoryAdapter::toDomain);
+    public Optional<ManualTask> findById(UUID ownerId, UUID id) {
+        return tasks.find("id = ?1 and ownerUserId = ?2", id, ownerId).firstResultOptional()
+                .map(ManualTaskRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional
-    public Optional<ManualTask> findByPublicationAndKind(UUID publicationId, String kind) {
-        return tasks.find("publicationId = ?1 and kind = ?2", publicationId, kind)
+    public Optional<ManualTask> findByPublicationAndKind(UUID ownerId, UUID publicationId, String kind) {
+        return tasks.find("publicationId = ?1 and kind = ?2 and ownerUserId = ?3", publicationId, kind, ownerId)
                 .firstResultOptional()
                 .map(ManualTaskRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional
-    public ManualTask save(ManualTask task) {
+    public ManualTask save(UUID ownerId, ManualTask task) {
         ManualTaskEntity entity = tasks.findById(task.id());
         if (entity == null) {
             entity = new ManualTaskEntity();
             entity.id = task.id();
+            entity.ownerUserId = ownerId;
             entity.createdAt = task.createdAt();
+        } else if (!entity.ownerUserId.equals(ownerId)) {
+            throw new IllegalStateException("Manual task " + task.id() + " belongs to another user");
         }
         entity.publicationId = task.publicationId();
         entity.kind = task.kind();
@@ -89,16 +95,17 @@ class ManualTaskRepositoryAdapter implements ManualTaskRepository {
 
     @Override
     @Transactional
-    public List<ManualTask> list(ManualTaskStatus status, String seriesSlug, PageRequest page) {
+    public List<ManualTask> list(UUID ownerId, ManualTaskStatus status, String seriesSlug, PageRequest page) {
         StringBuilder jpql = new StringBuilder("select t from ManualTaskEntity t");
         List<String> where = new ArrayList<>();
         Map<String, Object> params = new HashMap<>();
-
+        where.add("t.ownerUserId = :owner");
+        params.put("owner", ownerId);
         if (seriesSlug != null && !seriesSlug.isBlank()) {
             jpql.append(" join PublicationEntity p on p.id = t.publicationId");
             jpql.append(" join PostEntity post on post.id = p.postId");
             jpql.append(" join SeriesEntity s on s.id = post.seriesId");
-            where.add("s.slug = :seriesSlug");
+            where.add("s.slug = :seriesSlug and s.ownerUserId = t.ownerUserId");
             params.put("seriesSlug", seriesSlug.strip());
         }
         if (status != null) {
@@ -119,12 +126,12 @@ class ManualTaskRepositoryAdapter implements ManualTaskRepository {
 
     @Override
     @Transactional
-    public List<ManualTask> findOpenByPublicationIds(Collection<UUID> publicationIds) {
+    public List<ManualTask> findOpenByPublicationIds(UUID ownerId, Collection<UUID> publicationIds) {
         if (publicationIds == null || publicationIds.isEmpty()) {
             return List.of();
         }
-        return tasks.find("publicationId in ?1 and status = ?2", Sort.by("createdAt").and("id"),
-                publicationIds, ManualTaskStatus.OPEN)
+        return tasks.find("publicationId in ?1 and status = ?2 and ownerUserId = ?3", Sort.by("createdAt").and("id"),
+                publicationIds, ManualTaskStatus.OPEN, ownerId)
                 .stream()
                 .map(ManualTaskRepositoryAdapter::toDomain)
                 .toList();
@@ -132,8 +139,8 @@ class ManualTaskRepositoryAdapter implements ManualTaskRepository {
 
     @Override
     @Transactional
-    public long countOpen() {
-        return tasks.count("status", ManualTaskStatus.OPEN);
+    public long countOpen(UUID ownerId) {
+        return tasks.count("status = ?1 and ownerUserId = ?2", ManualTaskStatus.OPEN, ownerId);
     }
 
     private static ManualTask toDomain(ManualTaskEntity entity) {

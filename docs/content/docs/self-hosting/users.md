@@ -5,7 +5,9 @@ description: Invite people you trust, choose what they may do, and disable them.
 
 One Ahem instance can have several users. There is no public sign-up and Ahem sends no e-mail: an administrator creates an invitation and passes the link along.
 
-**Read this first.** Users of one instance still share the social accounts, series, posts, publications, media, tasks and metrics. Do not invite somebody who must not see the existing content, and remember that an `editor` can change it and an `approver` can publish it to the connected accounts. Content gets an owner in a later release.
+**Read this first.** Series, posts, publications, media, tasks and metrics belong to one user, and nobody else can see or change them, the administrator included (through the application; whoever runs the server can read its database and files). The **social accounts are still shared**: every user sees them, and an `approver` can publish their own content to them. Invite only people you would let post on those accounts. Accounts get an owner in a later release.
+
+Also shared until then: the daily publishing limit of each account, the X budget and the YouTube quota. A failure message may mention the spend of the whole instance. The instance webhook reports only the administrator's publications.
 
 ## Two kinds of role
 
@@ -61,6 +63,12 @@ Disabling does not change the password or the second factor, and Ahem cannot res
 The audit log says who approved: look for `PUBLICATION_APPROVED` (one publication, in `target`) and `PUBLICATION_BULK_APPROVED` (only a count) with the user's id in `actorUserId`, from `GET /api/v1/admin/audit`. There is no filter parameter, so page through the log and filter the result. A bulk approval does not name its publications, so after one, review everything that is approved. Entries older than the audit retention (`AHEM_RETENTION_AUDIT_EVENTS`) are gone. A [lock down](/docs/self-hosting/compromised/) pauses all publishing while you look.
 
 ## Upgrading
+
+Media files move from `<media root>/ab/cd/<hash>` to `<media root>/<user id>/ab/cd/<hash>` on the first start. Each file is copied, the copy is checked against its hash, the database is updated and only then is the old file deleted, so a restart in the middle simply continues. The start takes as long as copying the library and needs free space for the largest file. A file that is missing or damaged is left where it is and logged as a warning. Public media links issued before the upgrade stop working. Instagram links live up to 25 hours, so let Instagram publications that are in `PUBLISHING` finish before you upgrade: one whose media Instagram still has to fetch fails and has to be retried.
+
+The content that exists when you upgrade goes to the administrator, including anything that invited users created before content had owners. Going back to an earlier version needs the backup: the older server cannot write to the new tables.
+
+Importing a kit from the server directory (`POST /api/v1/kits/import-path` and the Import page) is for the administrator. Other users upload their media and send the kit descriptor to `POST /api/v1/kits/import`.
 
 The migration gives every existing API key, OAuth grant and authorization code to the administrator. A server that had API keys but no admin password gets an administrator without a password; set `AHEM_ADMIN_PASSWORD_HASH` and restart to sign in. `AHEM_ADMIN_EMAIL` stores an e-mail address for the administrator.
 

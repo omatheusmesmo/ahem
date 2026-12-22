@@ -301,7 +301,7 @@ public class XPublisher implements PublisherPort {
                 .filter(media -> media.position() == mediaPosition)
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Missing media at position " + mediaPosition));
-        return mediaAssets.findById(ref.mediaAssetId())
+        return mediaAssets.findById(publication.ownerId(), ref.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + ref.mediaAssetId()));
     }
 

@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>dev.omatheusmesmo</groupId>
     <artifactId>ahem-docs</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>0.1.0-SNAPSHOT</version>
     <packaging>quarkus</packaging>
     <name>Ahem :: Documentation site</name>
     <description>Standalone Roq site. It is not a module of the Ahem reactor and follows the Quarkus version that Roq supports.</description>

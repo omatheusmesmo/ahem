@@ -4,13 +4,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,7 +44,7 @@ public class FilesystemMediaStore implements MediaStore {
     }
 
     @Override
-    public StoredMedia store(InputStream content) {
+    public StoredMedia store(UUID ownerId, InputStream content) {
         Path tmpDir = root.resolve(TMP_DIR);
         Path tempFile = tmpDir.resolve(UUID.randomUUID() + ".part");
         try {
@@ -58,7 +63,7 @@ public class FilesystemMediaStore implements MediaStore {
                 }
             }
             String hash = HexFormat.of().formatHex(digest.digest());
-            String storagePath = hash.substring(0, 2) + "/" + hash.substring(2, 4) + "/" + hash;
+            String storagePath = MediaStore.ownerPath(ownerId, hash);
             Path target = root.resolve(storagePath).normalize();
             Files.createDirectories(target.getParent());
             if (!Files.exists(target)) {
@@ -77,6 +82,128 @@ public class FilesystemMediaStore implements MediaStore {
             } catch (IOException ignored) {
             }
         }
+    }
+
+    @Override
+    public boolean copyVerified(String source, String target, String sha256) {
+        Path destination = root.resolve(target).normalize();
+        if (!destination.startsWith(root)) {
+            return false;
+        }
+        try {
+            if (!Files.isRegularFile(destination) || !sha256.equals(hashOf(destination))) {
+                Optional<Path> original = resolve(source);
+                if (original.isEmpty() || !copyThroughTemporaryFile(original.get(), destination, sha256)) {
+                    return false;
+                }
+            }
+            for (Path sidecar : sidecarsOf(root.resolve(source).normalize())) {
+                String suffix = sidecar.getFileName().toString().substring(sha256.length());
+                Path copy = destination.resolveSibling(destination.getFileName() + suffix);
+                if (!Files.isRegularFile(copy) || Files.mismatch(sidecar, copy) != -1) {
+                    copyThroughTemporaryFile(sidecar, copy, hashOf(sidecar));
+                }
+            }
+            return true;
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Failed to copy stored media file", failure);
+        }
+    }
+
+    @Override
+    public boolean sameContent(String storagePath, String otherStoragePath) {
+        Optional<Path> one = resolve(storagePath);
+        Optional<Path> other = resolve(otherStoragePath);
+        try {
+            return one.isPresent() && other.isPresent() && Files.mismatch(one.get(), other.get()) == -1;
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Failed to compare stored media files", failure);
+        }
+    }
+
+    @Override
+    public List<String> filesOutsideOwnerDirectories() {
+        List<String> found = new ArrayList<>();
+        for (Path first : hexDirectories(root)) {
+            for (Path second : hexDirectories(first)) {
+                try (DirectoryStream<Path> files = Files.newDirectoryStream(second, Files::isRegularFile)) {
+                    files.forEach(file -> found.add(first.getFileName() + "/" + second.getFileName() + "/"
+                            + file.getFileName()));
+                } catch (IOException failure) {
+                    throw new UncheckedIOException("Failed to list stored media files", failure);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static List<Path> hexDirectories(Path parent) {
+        if (!Files.isDirectory(parent)) {
+            return List.of();
+        }
+        try (DirectoryStream<Path> children = Files.newDirectoryStream(parent,
+                child -> Files.isDirectory(child) && isHexPair(child.getFileName().toString()))) {
+            List<Path> directories = new ArrayList<>();
+            children.forEach(directories::add);
+            return directories;
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Failed to list stored media files", failure);
+        }
+    }
+
+    private static boolean isHexPair(String name) {
+        return name.length() == 2 && Character.digit(name.charAt(0), 16) >= 0
+                && Character.digit(name.charAt(1), 16) >= 0;
+    }
+
+    private static List<Path> sidecarsOf(Path original) throws IOException {
+        Path directory = original.getParent();
+        if (directory == null || !Files.isDirectory(directory)) {
+            return List.of();
+        }
+        String prefix = original.getFileName() + ".";
+        try (DirectoryStream<Path> siblings = Files.newDirectoryStream(directory,
+                sibling -> sibling.getFileName().toString().startsWith(prefix) && Files.isRegularFile(sibling))) {
+            List<Path> sidecars = new ArrayList<>();
+            siblings.forEach(sidecars::add);
+            return sidecars;
+        }
+    }
+
+    private boolean copyThroughTemporaryFile(Path source, Path destination, String sha256) throws IOException {
+        Path tmpDir = root.resolve(TMP_DIR);
+        Files.createDirectories(tmpDir);
+        Path tempFile = tmpDir.resolve(UUID.randomUUID() + ".part");
+        try {
+            Files.copy(source, tempFile);
+            try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE)) {
+                channel.force(true);
+            }
+            if (!sha256.equals(hashOf(tempFile))) {
+                return false;
+            }
+            Files.createDirectories(destination.getParent());
+            try {
+                Files.move(tempFile, destination, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tempFile, destination, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } finally {
+            Files.deleteIfExists(tempFile);
+        }
+    }
+
+    private static String hashOf(Path file) throws IOException {
+        MessageDigest digest = sha256();
+        byte[] buffer = new byte[BUFFER_SIZE];
+        try (InputStream content = Files.newInputStream(file)) {
+            int read;
+            while ((read = content.read(buffer)) >= 0) {
+                digest.update(buffer, 0, read);
+            }
+        }
+        return HexFormat.of().formatHex(digest.digest());
     }
 
     @Override

@@ -33,6 +33,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks.IssuedPublicLink
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.PublicationMediaSeeds;
 import io.quarkus.test.junit.QuarkusTest;
 
@@ -89,14 +90,14 @@ class PublicMediaLinksTest {
         try (Connection db = database()) {
             PublicationMediaSeeds.insert(db, accountId, publicationId, UUID.randomUUID(), assetId, "PUBLISHING");
             Instant before = clock.instant();
-            IssuedPublicLink issued = links.issue(assetId, publicationId, null);
+            IssuedPublicLink issued = links.issue(Owners.admin(), assetId, publicationId, null);
             Instant after = clock.instant();
             assertFalse(issued.expiresAt().isBefore(before.plus(Duration.ofMinutes(15))));
             assertFalse(issued.expiresAt().isAfter(after.plus(Duration.ofMinutes(15))));
             assertTrue(issued.url().getPath().startsWith("/public/media/"));
             assertTrue(issued.url().getPath().endsWith("/slide.png"));
 
-            IssuedPublicLink shorter = links.issue(assetId, publicationId, Duration.ofMinutes(2));
+            IssuedPublicLink shorter = links.issue(Owners.admin(), assetId, publicationId, Duration.ofMinutes(2));
             assertFalse(shorter.expiresAt().isBefore(before.plus(Duration.ofMinutes(2))));
             assertFalse(shorter.expiresAt().isAfter(after.plus(Duration.ofMinutes(2)).plusSeconds(1)));
 

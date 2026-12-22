@@ -21,6 +21,9 @@ public class MetricSnapshotEntity extends PanacheEntityBase {
     @Id
     public UUID id;
 
+    @Column(name = "owner_user_id", nullable = false, updatable = false)
+    public UUID ownerUserId;
+
     @Column(name = "publication_id", nullable = false)
     public UUID publicationId;
 

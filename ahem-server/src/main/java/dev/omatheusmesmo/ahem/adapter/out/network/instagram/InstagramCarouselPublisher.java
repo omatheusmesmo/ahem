@@ -23,6 +23,7 @@ import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConf
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
 import dev.omatheusmesmo.ahem.application.publishing.StepContext;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
+import dev.omatheusmesmo.ahem.domain.MediaConstraintPolicy;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -38,7 +39,8 @@ public class InstagramCarouselPublisher implements PublisherPort {
 
     private static final String CONTAINER_STATUS_FIELDS = "status_code";
     private static final String CAROUSEL_MEDIA_TYPE = "CAROUSEL";
-    private static final int MAX_SLIDES = 10;
+    private static final int MAX_SLIDES = MediaConstraintPolicy
+            .forFormat(PublicationFormat.INSTAGRAM_CAROUSEL).maxItems();
     private static final int MAX_CONTAINER_REBUILDS = 2;
     private static final Duration CONTAINER_POLL_INTERVAL = Duration.ofSeconds(2);
     private static final Duration CONTAINER_RESUME_AGE = Duration.ofHours(23);
@@ -134,7 +136,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("Instagram carousel slide position is invalid");
         }
         UUID assetId = slides.get(action.slidePosition()).mediaAssetId();
-        String imageUrl = feed.publicImageUrl(assetId, publication.id());
+        String imageUrl = feed.publicImageUrl(publication.ownerId(), assetId, publication.id());
         MediaContainerResponse response = publication.aiGenerated()
                 ? graphApi.createAiCarouselChild(config.apiVersion(), igUserId, imageUrl, true, true,
                         accessToken.reveal())
@@ -148,7 +150,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
         if (slides.size() != 1) {
             return new StepResult.Fatal("An Instagram single-image post must contain exactly one image");
         }
-        String imageUrl = feed.publicImageUrl(slides.getFirst().mediaAssetId(), publication.id());
+        String imageUrl = feed.publicImageUrl(publication.ownerId(), slides.getFirst().mediaAssetId(), publication.id());
         String caption = publication.items().getFirst().text();
         MediaContainerResponse response = publication.aiGenerated()
                 ? graphApi.createAiSingleImage(config.apiVersion(), igUserId, imageUrl, caption, true,

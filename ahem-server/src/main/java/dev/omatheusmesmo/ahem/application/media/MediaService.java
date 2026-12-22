@@ -11,6 +11,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.port.CompositionRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
@@ -25,19 +26,22 @@ public class MediaService {
     private final MediaStore store;
     private final MediaAssetRepository assets;
     private final MediaVariantRepository variants;
+    private final CompositionRepository compositions;
     private final Clock clock;
 
-    public MediaService(MediaStore store, MediaAssetRepository assets, MediaVariantRepository variants, Clock clock) {
+    public MediaService(MediaStore store, MediaAssetRepository assets, MediaVariantRepository variants,
+            CompositionRepository compositions, Clock clock) {
         this.store = store;
         this.assets = assets;
         this.variants = variants;
+        this.compositions = compositions;
         this.clock = clock;
     }
 
     @Transactional
-    public UploadOutcome upload(InputStream content, String originalFilename) {
-        StoredMedia stored = store.store(content);
-        Optional<MediaAsset> existing = assets.findBySha256(stored.sha256());
+    public UploadOutcome upload(UUID ownerId, InputStream content, String originalFilename) {
+        StoredMedia stored = store.store(ownerId, content);
+        Optional<MediaAsset> existing = assets.findBySha256(ownerId, stored.sha256());
         if (existing.isPresent()) {
             return new UploadOutcome(existing.get(), false);
         }
@@ -45,11 +49,12 @@ public class MediaService {
         try {
             probe = MediaProbe.probe(stored.absolutePath());
         } catch (RuntimeException failure) {
-            store.delete(stored.storagePath());
+            deleteIfUnreferenced(stored.storagePath());
             throw failure;
         }
         MediaAsset created = new MediaAsset(
                 UUID.randomUUID(),
+                ownerId,
                 stored.sha256(),
                 sanitizeFilename(originalFilename),
                 probe.contentType(),
@@ -69,50 +74,55 @@ public class MediaService {
         return new UploadOutcome(assets.save(created), true);
     }
 
-    public List<MediaAsset> list(PageRequest page) {
-        return assets.list(page);
+    public List<MediaAsset> list(UUID ownerId, PageRequest page) {
+        return assets.list(ownerId, page);
     }
 
-    public Optional<MediaAsset> findById(UUID id) {
-        return assets.findById(id);
+    public Optional<MediaAsset> findById(UUID ownerId, UUID id) {
+        return assets.findById(ownerId, id);
     }
 
-    public Optional<MediaAsset> findBySha256(String sha256) {
+    public Optional<MediaAsset> findBySha256(UUID ownerId, String sha256) {
         if (sha256 == null || sha256.isBlank()) {
             return Optional.empty();
         }
-        return assets.findBySha256(sha256.strip().toLowerCase());
+        return assets.findBySha256(ownerId, sha256.strip().toLowerCase());
     }
 
-    public Optional<MediaContent> resolveContent(UUID id) {
-        return assets.findById(id)
+    public Optional<MediaContent> resolveContent(UUID ownerId, UUID id) {
+        return assets.findById(ownerId, id)
                 .flatMap(asset -> store.resolve(asset.storagePath())
                         .map(path -> new MediaContent(asset, path)));
     }
 
     @Transactional
-    public boolean delete(UUID id) {
-        Optional<MediaAsset> existing = assets.findById(id);
+    public boolean delete(UUID ownerId, UUID id) {
+        Optional<MediaAsset> existing = assets.findById(ownerId, id);
         if (existing.isEmpty()) {
             return false;
         }
-        if (assets.isReferencedByNonTerminalPublication(id)) {
+        if (assets.isReferencedByNonTerminalPublication(ownerId, id)) {
             throw new MediaInUseException(
                     "Media asset " + id + " is referenced by an active or unpublished publication");
         }
-        List<MediaVariant> assetVariants = variants.findByAssetId(id);
-        boolean deleted = assets.deleteById(id);
+        if (compositions.referencesMedia(ownerId, id)) {
+            throw new MediaInUseException(
+                    "Media asset " + id + " is part of the composition of a post; remove it there first");
+        }
+        List<MediaVariant> assetVariants = variants.findByAssetId(ownerId, id);
+        boolean deleted = assets.deleteById(ownerId, id);
         if (deleted) {
             for (MediaVariant variant : assetVariants) {
-                deleteIfUnreferenced(variant.sha256(), variant.storagePath());
+                deleteIfUnreferenced(variant.storagePath());
             }
-            deleteIfUnreferenced(existing.get().sha256(), existing.get().storagePath());
+            deleteIfUnreferenced(existing.get().storagePath());
         }
         return deleted;
     }
 
-    private void deleteIfUnreferenced(String sha256, String storagePath) {
-        if (assets.findBySha256(sha256).isEmpty() && variants.findBySha256(sha256).isEmpty()) {
+    private void deleteIfUnreferenced(String storagePath) {
+        if (!assets.existsByStoragePathAcrossOwners(storagePath)
+                && !variants.existsByStoragePathAcrossOwners(storagePath)) {
             store.delete(storagePath);
         }
     }

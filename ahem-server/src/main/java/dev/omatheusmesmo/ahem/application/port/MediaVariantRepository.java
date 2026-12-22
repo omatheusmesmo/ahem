@@ -8,15 +8,16 @@ import dev.omatheusmesmo.ahem.domain.MediaVariant;
 
 public interface MediaVariantRepository {
 
-    MediaVariant save(MediaVariant variant);
+    MediaVariant save(UUID ownerId, MediaVariant variant);
 
-    Optional<MediaVariant> findByAssetIdAndName(UUID assetId, String name);
+    Optional<MediaVariant> findByAssetIdAndName(UUID ownerId, UUID assetId, String name);
 
-    List<MediaVariant> findByAssetId(UUID assetId);
+    List<MediaVariant> findByAssetId(UUID ownerId, UUID assetId);
 
-    Optional<MediaVariant> findBySha256(String sha256);
+    /** Whether any row still points at this file, whoever owns it: such a file must stay. */
+    boolean existsByStoragePathAcrossOwners(String storagePath);
 
-    boolean deleteByAssetIdAndName(UUID assetId, String name);
+    boolean deleteByAssetIdAndName(UUID ownerId, UUID assetId, String name);
 
-    void deleteByAssetId(UUID assetId);
+    void deleteByAssetId(UUID ownerId, UUID assetId);
 }

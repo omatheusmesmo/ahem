@@ -16,6 +16,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.api.ManualMetricsRequest;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsService;
@@ -29,14 +30,17 @@ public class PublicationMetricsResource {
 
     private final MetricsService metricsService;
 
-    public PublicationMetricsResource(MetricsService metricsService) {
+    private final CurrentActor currentActor;
+
+    public PublicationMetricsResource(MetricsService metricsService, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.metricsService = metricsService;
     }
 
     @GET
     @RolesAllowed(Roles.READER)
     public RestResponse<List<MetricSnapshotResponse>> list(@PathParam("id") UUID id) {
-        List<MetricSnapshotResponse> snapshots = metricsService.listSnapshots(id).stream()
+        List<MetricSnapshotResponse> snapshots = metricsService.listSnapshots(currentActor.userId(), id).stream()
                 .map(PublicationMetricsResource::toResponse)
                 .toList();
         return RestResponse.ok(snapshots);
@@ -46,7 +50,7 @@ public class PublicationMetricsResource {
     @Path("/collect")
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<MetricSnapshotResponse> collect(@PathParam("id") UUID id) {
-        MetricSnapshot saved = metricsService.collectNow(id);
+        MetricSnapshot saved = metricsService.collectNow(currentActor.userId(), id);
         return RestResponse.status(RestResponse.Status.CREATED, toResponse(saved));
     }
 
@@ -68,7 +72,8 @@ public class PublicationMetricsResource {
                 request.linkClicks(),
                 request.videoViews(),
                 request.avgWatchSeconds());
-        MetricSnapshot saved = metricsService.saveManual(id, request.hoursAfterPublish(), values, request.note());
+        MetricSnapshot saved = metricsService.saveManual(currentActor.userId(), id, request.hoursAfterPublish(), values,
+                request.note());
         return RestResponse.ok(toResponse(saved));
     }
 

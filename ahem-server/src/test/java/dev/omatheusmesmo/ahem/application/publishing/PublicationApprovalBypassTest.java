@@ -14,9 +14,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.content.PostService;
+import dev.omatheusmesmo.ahem.application.content.SeriesService;
+import dev.omatheusmesmo.ahem.application.content.composition.CompositionService;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
+import dev.omatheusmesmo.ahem.domain.Composition;
+import dev.omatheusmesmo.ahem.domain.CompositionTarget;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
@@ -25,6 +30,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -53,6 +59,15 @@ class PublicationApprovalBypassTest {
 
     @Inject
     EntityManager entityManager;
+
+    @Inject
+    SeriesService series;
+
+    @Inject
+    PostService posts;
+
+    @Inject
+    CompositionService compositions;
 
     private UUID xAccountId;
     private UUID linkedInAccountId;
@@ -84,11 +99,28 @@ class PublicationApprovalBypassTest {
         UUID instagramScheduled = insertScheduled(instagramAccountId, PublicationFormat.INSTAGRAM_CAROUSEL);
 
         assertEquals(1, dispatcher.dispatchDue());
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(xScheduled).orElseThrow().status());
-        assertEquals(PublicationStatus.SCHEDULED, publications.findById(linkedInScheduled).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(xScheduled).orElseThrow().status());
+        assertEquals(PublicationStatus.SCHEDULED, publications.findByIdAcrossOwners(linkedInScheduled).orElseThrow().status());
         assertEquals(PublicationStatus.SCHEDULED,
-                publications.findById(linkedInPostScheduled).orElseThrow().status());
-        assertEquals(PublicationStatus.SCHEDULED, publications.findById(instagramScheduled).orElseThrow().status());
+                publications.findByIdAcrossOwners(linkedInPostScheduled).orElseThrow().status());
+        assertEquals(PublicationStatus.SCHEDULED, publications.findByIdAcrossOwners(instagramScheduled).orElseThrow().status());
+    }
+
+    @Test
+    void composingLeavesADraftThatIsNeverPublishedByItself() {
+        String slug = "bypass-" + UUID.randomUUID().toString().substring(0, 8);
+        series.create(Owners.admin(), slug, "Series", "UTC");
+        UUID postId = posts.create(Owners.admin(), slug, 1, "p1", "Post", null).id();
+        CompositionTarget target = new CompositionTarget(xAccountId, null, T0.plusSeconds(60), false, null, null, null,
+                null, null);
+        compositions.save(Owners.admin(),
+                new Composition(postId, null, "Post body", false, List.of(), List.of(target), null), null);
+        UUID composed = compositions.apply(Owners.admin(), postId, false).created().getFirst().publicationId();
+
+        clock.fix(T0.plusSeconds(120));
+
+        assertEquals(0, dispatcher.dispatchDue());
+        assertEquals(PublicationStatus.DRAFT, publications.findByIdAcrossOwners(composed).orElseThrow().status());
     }
 
     UUID insertAccount(Network network) {
@@ -100,7 +132,7 @@ class PublicationApprovalBypassTest {
 
     UUID insertScheduled(UUID accountId, PublicationFormat format) {
         UUID pubId = UUID.randomUUID();
-        Publication scheduled = Publication.draft(pubId, null, accountId, format, false,
+        Publication scheduled = Publication.draft(pubId, Owners.admin(), null, accountId, format, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Post body")), T0)
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0);

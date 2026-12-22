@@ -48,7 +48,7 @@ class InstagramFullRecentMediaPageTest extends InstagramCarouselPublisherTestSup
 
         dispatchUntilPublishStep(format);
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals("new-media", published.externalId());
         wiremock.verify(1, getRequestedFor(urlPathEqualTo(MEDIA_PATH)));
@@ -64,7 +64,7 @@ class InstagramFullRecentMediaPageTest extends InstagramCarouselPublisherTestSup
 
         dispatchUntilPublishStep(format);
 
-        Publication refused = publications.findById(publicationId).orElseThrow();
+        Publication refused = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, refused.status(), refused.failureReason());
         assertTrue(refused.failureReason().contains("full recent-media page"), refused.failureReason());
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
@@ -83,7 +83,7 @@ class InstagramFullRecentMediaPageTest extends InstagramCarouselPublisherTestSup
 
         dispatchUntilPublishStep(format);
 
-        Publication adopted = publications.findById(publicationId).orElseThrow();
+        Publication adopted = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, adopted.status(), adopted.failureReason());
         assertEquals("earlier-media", adopted.externalId());
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());

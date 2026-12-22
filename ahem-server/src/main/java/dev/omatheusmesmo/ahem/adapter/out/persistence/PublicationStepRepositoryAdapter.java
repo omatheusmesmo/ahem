@@ -15,6 +15,8 @@ import io.quarkus.panache.common.Sort;
 @ApplicationScoped
 class PublicationStepRepositoryAdapter implements PublicationStepRepository {
 
+    private static final String OWNED_PUBLICATION = "publicationId in (select p.id from PublicationEntity p where p.ownerUserId = ?2)";
+
     private final PanachePublicationStepRepository steps;
 
     PublicationStepRepositoryAdapter(PanachePublicationStepRepository steps) {
@@ -23,8 +25,8 @@ class PublicationStepRepositoryAdapter implements PublicationStepRepository {
 
     @Override
     @Transactional
-    public List<PublicationStep> findByPublication(UUID publicationId) {
-        return steps.find("publicationId", Sort.by("position"), publicationId).stream()
+    public List<PublicationStep> findByPublication(UUID ownerId, UUID publicationId) {
+        return steps.find("publicationId = ?1 and " + OWNED_PUBLICATION, Sort.by("position"), publicationId, ownerId).stream()
                 .map(PublicationStepRepositoryAdapter::toDomain).toList();
     }
 
@@ -51,9 +53,9 @@ class PublicationStepRepositoryAdapter implements PublicationStepRepository {
 
     @Override
     @Transactional
-    public void resetFailedSteps(UUID publicationId, Instant now) {
-        List<PublicationStepEntity> failed = steps.find("publicationId = ?1 and status = ?2",
-                publicationId, PublicationStepStatus.FAILED).list();
+    public void resetFailedSteps(UUID ownerId, UUID publicationId, Instant now) {
+        List<PublicationStepEntity> failed = steps.find("publicationId = ?1 and " + OWNED_PUBLICATION
+                + " and status = ?3", publicationId, ownerId, PublicationStepStatus.FAILED).list();
         for (PublicationStepEntity entity : failed) {
             entity.status = PublicationStepStatus.PENDING;
             entity.attempts = 0;

@@ -702,3 +702,96 @@ button[type="submit"].ui-button-secondary {
 .metrics-actions-cell {
   min-width: 12rem;
 }
+
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--color-honey);
+  outline-offset: 2px;
+}
+
+.ui-main:has(.compose-form) {
+  max-width: 80rem;
+}
+
+.compose-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.compose-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.compose-form select {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: inherit;
+  background: var(--color-paper);
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) / 2);
+}
+
+.compose-check input[type="checkbox"] {
+  width: auto;
+  margin-right: 0.4rem;
+}
+
+.compose-fieldset {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) / 2);
+}
+
+.compose-card {
+  min-width: 0;
+}
+
+.compose-media {
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.compose-thumb {
+  max-width: 4rem;
+  max-height: 4rem;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+}
+
+.compose-findings {
+  margin: 0.75rem 0;
+}
+
+.compose-preview {
+  margin-top: 1rem;
+  padding-left: 0.75rem;
+  border-left-width: 4px;
+  border-left-style: solid;
+}
+
+.compose-post {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-paper);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.compose-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.compose-form button[type="submit"].ui-button-inline,
+.compose-form button[type="submit"].ui-button-secondary {
+  width: auto;
+  margin-top: 0;
+}

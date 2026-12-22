@@ -17,6 +17,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.web.ManualMetricFormParser.ParsedManualMetrics;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsService;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
@@ -40,6 +41,8 @@ public class UiTasksResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
+    private final CurrentActor currentActor;
+
     @Inject
     UiTasksResource(
             @Location("ui/tasks.html") Template tasksTemplate,
@@ -47,7 +50,8 @@ public class UiTasksResource {
             ManualTasks manualTasks,
             MetricsService metricsService,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.tasksTemplate = tasksTemplate;
         this.views = views;
         this.manualTasks = manualTasks;
@@ -76,7 +80,7 @@ public class UiTasksResource {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
-        manualTasks.complete(id);
+        manualTasks.complete(currentActor.userId(), id);
         return UiWebFlash.redirect(tasksUrl(series), "Task marked as done.");
     }
 
@@ -91,7 +95,7 @@ public class UiTasksResource {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
-        manualTasks.dismiss(id);
+        manualTasks.dismiss(currentActor.userId(), id);
         return UiWebFlash.redirect(tasksUrl(series), "Task dismissed.");
     }
 
@@ -122,8 +126,8 @@ public class UiTasksResource {
             ParsedManualMetrics parsed = ManualMetricFormParser.parse(
                     impressions, likes, comments, reposts, saves,
                     profileVisits, follows, linkClicks, videoViews, avgWatchSeconds, note);
-            ManualTask task = manualTasks.getById(id);
-            metricsService.saveManual(task.publicationId(), null, parsed.values(), parsed.note());
+            ManualTask task = manualTasks.getById(currentActor.userId(), id);
+            metricsService.saveManual(currentActor.userId(), task.publicationId(), null, parsed.values(), parsed.note());
             return UiWebFlash.redirect(tasksUrl(series), "LinkedIn metrics saved and task closed.");
         } catch (IllegalArgumentException | DomainException invalid) {
             return Response.status(Response.Status.BAD_REQUEST)
@@ -134,7 +138,7 @@ public class UiTasksResource {
     }
 
     private TemplateInstance renderPage(String series, String flash, String error) {
-        TasksUiService.Page page = views.build(series);
+        TasksUiService.Page page = views.build(currentActor.userId(), series);
         TemplateInstance rendered = tasksTemplate
                 .data("active", "tasks")
                 .data("flash", flash)

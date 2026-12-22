@@ -53,6 +53,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -234,10 +235,10 @@ class YouTubeMetricsTest {
         assertEquals(1, firstRun.reconfirmed());
         assertEquals(1, firstRun.purged());
 
-        List<MetricSnapshot> remainingDeleted = snapshots.findByPublication(deleted.id());
+        List<MetricSnapshot> remainingDeleted = snapshots.findByPublication(Owners.admin(), deleted.id());
         assertEquals(1, remainingDeleted.size());
         assertEquals(MetricSource.MANUAL, remainingDeleted.getFirst().source());
-        assertEquals(1, snapshots.findByPublication(kept.id()).size());
+        assertEquals(1, snapshots.findByPublication(Owners.admin(), kept.id()).size());
 
         QuarkusTransaction.requiringNew().run(() -> entityManager.createNativeQuery(
                 "update metric_snapshot set reconfirmed_at = :old where id = :id")
@@ -256,7 +257,7 @@ class YouTubeMetricsTest {
         ReconfirmationResult revokedRun = reconfirmationJob.reconfirmStaleSnapshots();
         assertEquals(0, revokedRun.reconfirmed());
         assertEquals(1, revokedRun.purged());
-        assertTrue(snapshots.findByPublication(kept.id()).isEmpty());
+        assertTrue(snapshots.findByPublication(Owners.admin(), kept.id()).isEmpty());
     }
 
     private void stubVideoStats(String videoId, String privacy, String views, String likes, String comments) {
@@ -272,7 +273,7 @@ class YouTubeMetricsTest {
 
     private UUID saveSnapshot(UUID publicationId, Instant capturedAt, MetricSource source) {
         UUID id = UUID.randomUUID();
-        snapshots.save(new MetricSnapshot(
+        snapshots.save(Owners.admin(), new MetricSnapshot(
                 id,
                 publicationId,
                 capturedAt,
@@ -294,7 +295,7 @@ class YouTubeMetricsTest {
 
     private Publication seedVideo(UUID accId, String videoId, PublicationFormat format, Instant publishedAt) {
         UUID pubId = UUID.randomUUID();
-        Publication pub = Publication.draft(pubId, null, accId, format, false,
+        Publication pub = Publication.draft(pubId, Owners.admin(), null, accId, format, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Description")),
                 publishedAt.minusSeconds(60))
                 .scheduledFor(publishedAt, publishedAt.minusSeconds(60))

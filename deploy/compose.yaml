@@ -29,7 +29,8 @@ networks:
 
 services:
   ahem:
-    image: ${AHEM_IMAGE:-ghcr.io/omatheusmesmo/ahem:1.0.0}
+    # The rolling build of main until the first release exists; Pin a release tag in deploy/.env after it.
+    image: ${AHEM_IMAGE:-ghcr.io/omatheusmesmo/ahem:dev}
     restart: unless-stopped
     command: ["-Xmx${AHEM_MAX_HEAP:-256m}"]
     environment:
@@ -162,7 +163,7 @@ services:
   # It holds no key: each MCP client sends its own API key, which is forwarded to Ahem. It publishes no
   # port; add deploy/compose.mcp-port.yaml to publish it on the loopback address of the host.
   ahem-mcp:
-    image: ${AHEM_MCP_IMAGE:-ghcr.io/omatheusmesmo/ahem-mcp:1.0.0}
+    image: ${AHEM_MCP_IMAGE:-ghcr.io/omatheusmesmo/ahem-mcp:dev}
     profiles: ["mcp"]
     restart: unless-stopped
     command: ["-Xmx${AHEM_MCP_MAX_HEAP:-64m}"]

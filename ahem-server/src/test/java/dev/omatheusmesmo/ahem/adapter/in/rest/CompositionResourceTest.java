@@ -210,8 +210,8 @@ class CompositionResourceTest {
         UUID id = UUID.randomUUID();
         try (Connection db = database();
                 PreparedStatement insert = db.prepareStatement(
-                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
-                                + " values (?, ?, ?, ?, 'ACTIVE', ?, ?)")) {
+                        "insert into social_account (owner_user_id, id, network, external_id, handle, status, created_at, updated_at)"
+                                + " values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, 'ACTIVE', ?, ?)")) {
             insert.setObject(1, id);
             insert.setString(2, network);
             insert.setString(3, "ext-" + id);

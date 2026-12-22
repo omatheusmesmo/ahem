@@ -135,9 +135,9 @@ public class UiSecurityResource {
                 .data("lockedDown", lockdown.current().active())
                 .data("sessions", rows)
                 .data("hasNewer", page > 0)
-                .data("newerPage", Math.max(0, page - 1))
-                .data("hasOlder", rows.size() == SESSIONS_PER_PAGE)
-                .data("olderPage", page + 1)
+                .data("newerPage", page > 0 ? page - 1 : 0)
+                .data("hasOlder", page < MAX_PAGE && rows.size() == SESSIONS_PER_PAGE)
+                .data("olderPage", page < MAX_PAGE ? page + 1 : MAX_PAGE)
                 .data("lastTotpVerifiedAt", session == null ? null : session.lastTotpVerifiedAt());
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }

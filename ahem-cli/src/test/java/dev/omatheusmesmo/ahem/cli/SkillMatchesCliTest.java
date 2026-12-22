@@ -11,10 +11,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.aesh.command.CommandDefinition;
@@ -33,7 +35,7 @@ class SkillMatchesCliTest {
 
     private static final Path SKILL = Path.of("src/main/resources/skill/ahem");
     private static final Path CLI_PAGE = Path.of("../docs/content/docs/cli/index.md");
-    private static final Path ROLES = Path.of("../ahem-server/src/main/java/dev/omatheusmesmo/ahem/domain/Roles.java");
+    private static final Path ROLES = Path.of("../ahem-server/src/main/java/dev/omatheusmesmo/ahem/domain/Role.java");
     private static final Path REST = Path.of("../ahem-server/src/main/java/dev/omatheusmesmo/ahem/adapter/in/rest");
 
     private static final Pattern FENCE = Pattern.compile("(?ms)^```[^\n]*\n(.*?)^```");
@@ -68,7 +70,8 @@ class SkillMatchesCliTest {
 
     @Test
     void skillNamesExactlyTheRolesOfTheServer() throws IOException {
-        Set<String> roles = matches(Pattern.compile("String [A-Z]+ = \"([a-z]+)\""), Files.readString(ROLES));
+        Set<String> roles = matches(Pattern.compile("(?m)^ {4}([A-Z]+)[,;]$"), Files.readString(ROLES)).stream()
+                .map(role -> role.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
         assertEquals(4, roles.size(), roles::toString);
         String skill = skillText();
 

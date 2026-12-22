@@ -264,6 +264,7 @@ See [YouTube](/docs/networks/youtube/).
 | `AHEM_MEDIA_UPLOADS_DIR` | `/data/media/.uploads` | Folder for uploads in progress. | Rarely. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | Background when a PNG becomes a JPEG. | Rarely. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality, 0 to 1. | Rarely. |
+| `AHEM_MEDIA_MIN_FREE_SPACE` | `5G` | Free space kept on the media volume. Uploads that would leave less are refused. `0` turns it off. | On a small or shared disk. |
 | `AHEM_KITS_ROOT` | `/data/kits` | Server folder that the Import page reads [kits](/docs/kit-format/) from. | Rarely. |
 
 ## Publishing, calendar and metrics

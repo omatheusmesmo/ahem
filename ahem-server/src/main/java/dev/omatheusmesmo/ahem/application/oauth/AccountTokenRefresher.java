@@ -6,7 +6,10 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -83,6 +86,7 @@ public class AccountTokenRefresher {
         }
         Optional<Credential> refreshToken = vault.read(accountId, CredentialKind.REFRESH_TOKEN);
         if (refreshToken.isEmpty()) {
+            logFailure(account, "no refresh token");
             accountService.markNeedsReauth(accountId);
             return new Outcome(false, null);
         }
@@ -91,13 +95,20 @@ public class AccountTokenRefresher {
         try {
             tokens = provider.refresh(refreshToken.get().secret());
         } catch (RuntimeException failure) {
-            LOG.warnf("Token refresh failed for account %s on %s (%s); marking NEEDS_REAUTH",
-                    accountId, NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+            logFailure(account, failure.getClass().getSimpleName());
             accountService.markNeedsReauth(accountId);
             return new Outcome(false, failure);
         }
         accountService.storeRefreshedTokens(accountId, tokens);
         return new Outcome(true, null);
+    }
+
+    private static void logFailure(SocialAccount account, String reason) {
+        LogFields.event("account.refresh_failed")
+                .and(LogField.ACCOUNT_ID, account.id())
+                .and(LogField.NETWORK, account.network())
+                .and(LogField.REASON, reason)
+                .log(LOG, Level.WARN, "tokens not refreshed");
     }
 
     private SocialAccount lock(UUID accountId) {

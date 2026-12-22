@@ -1,0 +1,56 @@
+package dev.omatheusmesmo.ahem.application.oauth;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.inject.Inject;
+
+import org.junit.jupiter.api.Test;
+
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Secret;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+class AccountLogTest {
+
+    private static final Instant EXPIRY = Instant.parse("2030-01-01T00:00:00Z");
+
+    @Inject
+    AccountService accounts;
+
+    @Test
+    void lifeOfAConnectionIsLoggedWithoutTokensOrNames() {
+        String suffix = UUID.randomUUID().toString();
+        CapturedLog log = CapturedLog.open();
+        try {
+            SocialAccount account = accounts.upsertConnectedAccount(Network.X,
+                    new OAuthIdentity("ext-" + suffix, "@handle-" + suffix, "Name " + suffix), tokens("first-" + suffix));
+            accounts.storeRefreshedTokens(account.id(), tokens("second-" + suffix));
+            accounts.markNeedsReauth(account.id());
+            accounts.markNeedsReauth(account.id());
+            accounts.delete(account.id());
+
+            for (String event : List.of("account.connected", "account.refreshed", "account.needs_reauth",
+                    "account.disconnected", "vault.deleted")) {
+                assertEquals(1, log.events(event, "accountId", account.id()).size(), event);
+            }
+            assertEquals(4, log.events("vault.stored", "accountId", account.id()).size());
+            assertEquals("X", log.events("account.refreshed", "accountId", account.id()).getFirst().get("network"));
+            assertEquals("WARN", log.events("account.needs_reauth", "accountId", account.id()).getFirst().level());
+            assertFalse(log.text().contains(suffix), log.text());
+        } finally {
+            log.close();
+        }
+    }
+
+    private static OAuthTokens tokens(String value) {
+        return new OAuthTokens(Secret.of("access-" + value), EXPIRY, Secret.of("refresh-" + value), EXPIRY, null);
+    }
+}

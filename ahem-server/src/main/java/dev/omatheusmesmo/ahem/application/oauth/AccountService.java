@@ -9,11 +9,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.transaction.Transactional;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
+import dev.omatheusmesmo.ahem.application.oauth.AccountChange.Kind;
 import dev.omatheusmesmo.ahem.application.port.AccountHealthEnricher;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
@@ -44,6 +49,7 @@ public class AccountService {
     private final Map<Network, OAuthProviderPort> providers;
     private final List<AccountHealthEnricher> enrichers;
     private final OAuthConfig config;
+    private final Event<AccountChange> changes;
     private final Clock clock;
 
     public AccountService(
@@ -54,6 +60,7 @@ public class AccountService {
             OAuthProviderIndex providers,
             @All List<AccountHealthEnricher> enrichers,
             OAuthConfig config,
+            Event<AccountChange> changes,
             Clock clock) {
         this.accounts = accounts;
         this.vault = vault;
@@ -62,6 +69,7 @@ public class AccountService {
         this.providers = providers.all();
         this.enrichers = List.copyOf(enrichers);
         this.config = config;
+        this.changes = changes;
         this.clock = clock;
     }
 
@@ -80,6 +88,7 @@ public class AccountService {
         if (tokens.refreshToken() != null) {
             vault.store(saved.id(), CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
         }
+        changes.fire(new AccountChange(Kind.CONNECTED, saved.id(), network));
         return saved;
     }
 
@@ -89,11 +98,13 @@ public class AccountService {
         if (tokens.refreshToken() != null) {
             vault.store(accountId, CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
         }
-        if (tokens.grantedScopes() != null && !tokens.grantedScopes().isBlank()) {
-            Instant now = clock.instant();
-            accounts.findById(accountId).ifPresent(
-                    account -> accounts.save(account.withGrantedScopes(tokens.grantedScopes(), now)));
-        }
+        Instant now = clock.instant();
+        accounts.findById(accountId).ifPresent(account -> {
+            if (tokens.grantedScopes() != null && !tokens.grantedScopes().isBlank()) {
+                accounts.save(account.withGrantedScopes(tokens.grantedScopes(), now));
+            }
+            changes.fire(new AccountChange(Kind.REFRESHED, accountId, account.network()));
+        });
     }
 
     @Transactional
@@ -102,6 +113,7 @@ public class AccountService {
         accounts.findById(accountId).ifPresent(account -> {
             if (account.status() != AccountStatus.NEEDS_REAUTH) {
                 accounts.save(account.withStatus(AccountStatus.NEEDS_REAUTH, now));
+                changes.fire(new AccountChange(Kind.NEEDS_REAUTH, accountId, account.network()));
             }
         });
     }
@@ -120,7 +132,7 @@ public class AccountService {
             return false;
         }
         revokeTokens(found.get());
-        return purgeAccount(id);
+        return purgeAccount(id, found.get().network());
     }
 
     private void revokeTokens(SocialAccount account) {
@@ -136,17 +148,24 @@ public class AccountService {
         try {
             provider.revoke(access, refresh);
         } catch (RuntimeException failure) {
-            LOG.warnf("Token revocation failed for account %s on %s (%s); proceeding with local purge",
-                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+            LogFields.event("account.revoke_failed")
+                    .and(LogField.ACCOUNT_ID, account.id())
+                    .and(LogField.NETWORK, account.network())
+                    .and(LogField.REASON, failure.getClass().getSimpleName())
+                    .log(LOG, Level.WARN, "tokens not revoked at the network, deleted here anyway");
         }
     }
 
     @Transactional
-    boolean purgeAccount(UUID id) {
+    boolean purgeAccount(UUID id, Network network) {
         metricSnapshots.deleteNonManualByAccountAcrossOwners(id);
         youtubeQuota.deleteByAccount(id);
         vault.delete(id);
-        return accounts.deleteById(id);
+        boolean deleted = accounts.deleteById(id);
+        if (deleted) {
+            changes.fire(new AccountChange(Kind.DISCONNECTED, id, network));
+        }
+        return deleted;
     }
 
     @Transactional

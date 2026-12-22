@@ -9,7 +9,10 @@ import java.util.Objects;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -56,6 +59,9 @@ public class OAuthService {
         URI redirectUri = URI.create(callbackUrl(network));
         pendingRepository.save(new OAuthPending(state, network, verifier, redirectUri, now, expiresAt));
         URI authorizationUri = provider.authorizationUri(state, challenge, redirectUri);
+        LogFields.event("account.connect_started")
+                .and(LogField.NETWORK, network)
+                .log(LOG, Level.INFO, "account connection started");
         return new OAuthAuthorization(authorizationUri, expiresAt);
     }
 
@@ -100,8 +106,7 @@ public class OAuthService {
         } catch (OAuthProviderException failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            LOG.warnf("OAuth code exchange failed for %s (%s)", NetworkClientSettings.slug(network),
-                    failure.getClass().getSimpleName());
+            logFailure(network, "code exchange", failure);
             throw new OAuthProviderException(
                     "OAuth code exchange failed for " + NetworkClientSettings.slug(network), failure);
         }
@@ -113,11 +118,17 @@ public class OAuthService {
         } catch (OAuthProviderException failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            LOG.warnf("OAuth identity lookup failed for %s (%s)", NetworkClientSettings.slug(network),
-                    failure.getClass().getSimpleName());
+            logFailure(network, "identity lookup", failure);
             throw new OAuthProviderException(
                     "OAuth identity lookup failed for " + NetworkClientSettings.slug(network), failure);
         }
+    }
+
+    private static void logFailure(Network network, String operation, RuntimeException failure) {
+        LogFields.event("account.connect_failed")
+                .and(LogField.NETWORK, network)
+                .and(LogField.REASON, operation + ": " + failure.getClass().getSimpleName())
+                .log(LOG, Level.WARN, "account not connected");
     }
 
     private OAuthProviderPort requireConfiguredProvider(Network network) {

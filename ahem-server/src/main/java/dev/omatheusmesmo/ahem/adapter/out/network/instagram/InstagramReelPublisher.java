@@ -230,7 +230,7 @@ public class InstagramReelPublisher implements PublisherPort {
         Instant earliest = now.minus(RECENT_MEDIA_LOOKBACK);
         Instant latest = now.plus(RECENT_MEDIA_LOOKAHEAD);
         for (RecentMedia media : recent.data()) {
-            if (media == null || !Objects.equals(caption, media.caption())) {
+            if (media == null || !caption.equals(Objects.requireNonNullElse(media.caption(), ""))) {
                 continue;
             }
             Instant timestamp = InstagramFeedPublishing.parseTimestamp(media.timestamp());
@@ -283,7 +283,7 @@ public class InstagramReelPublisher implements PublisherPort {
         Instant earliest = publishAttemptAt.minus(RECENT_MEDIA_LOOKBACK);
         Instant latest = publishAttemptAt.plus(RECENT_MEDIA_LOOKAHEAD);
         for (RecentMedia media : recent.data()) {
-            if (media == null || !Objects.equals(caption, media.caption())) {
+            if (media == null || !caption.equals(Objects.requireNonNullElse(media.caption(), ""))) {
                 continue;
             }
             Instant timestamp = InstagramFeedPublishing.parseTimestamp(media.timestamp());
@@ -299,7 +299,7 @@ public class InstagramReelPublisher implements PublisherPort {
                 return published(media.id(), action.cycle());
             }
         }
-        if (recent.data().size() >= RECENT_MEDIA_LIMIT) {
+        if (InstagramFeedPublishing.matchMayBeBeyondPage(recent.data(), earliest, RECENT_MEDIA_LIMIT)) {
             return new StepResult.NeedsAttention(
                     "Instagram returned a full recent-media page; review the account before retrying");
         }

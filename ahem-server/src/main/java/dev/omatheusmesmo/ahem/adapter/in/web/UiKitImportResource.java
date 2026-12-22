@@ -16,10 +16,13 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
+
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.application.kits.KitCompositionRefusedException;
+import dev.omatheusmesmo.ahem.application.media.InsufficientStorageException;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Roles;
@@ -128,6 +131,11 @@ public class UiKitImportResource {
                         + response.created().size()
                         + ", updated "
                         + response.updated().size());
+    }
+
+    @ServerExceptionMapper
+    Response diskReserveReached(InsufficientStorageException refused) {
+        return UiWebFlash.redirect("/ui/import", refused.getMessage());
     }
 
     private void requireKitDirectoryAccess() {

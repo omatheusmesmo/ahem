@@ -61,10 +61,14 @@ wait_for_healthy() {
 
 wait_for_healthy
 
+docker pull -q "$probe_image" >/dev/null
+
 postgres_id="$(compose ps -a -q postgres)"
 
+# The server image has no shell, so the connection is opened by a second container that shares the network
+# namespace of the one under test.
 opens_connection() {
-    timeout 15 docker exec "$1" bash -c 'exec 3<>"/dev/tcp/1.1.1.1/443"' >/dev/null 2>&1
+    timeout 30 docker run --rm --network "container:$1" --entrypoint nc "$probe_image" -z -w 10 1.1.1.1 443 >/dev/null 2>&1
 }
 
 if ! opens_connection "$ahem_id"; then

@@ -262,8 +262,17 @@ random_token() {
 }
 
 # The management interface listens on loopback inside the container and is never published, so the
-# server is read from inside it. The probe needs bash in the image (bash's /dev/tcp, no curl).
+# server is read from inside it. The native image has no shell and answers through its own health
+# probe (/work/healthcheck). Images with bash (the JVM image, releases up to 1.0) use /dev/tcp.
+has_bash() {
+  docker exec "$1" bash -c true >/dev/null 2>&1
+}
+
 management_get() {
+  if ! has_bash "$1"; then
+    docker exec "$1" /work/healthcheck --print
+    return
+  fi
   docker exec "$1" bash -c '
     exec 3<>"/dev/tcp/127.0.0.1/${QUARKUS_MANAGEMENT_PORT:-9000}" || exit 1
     printf "GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n" "$1" >&3
@@ -277,6 +286,10 @@ management_get() {
 # Waits inside the container for the first 200 of the readiness check, so that one `docker exec`
 # pays for every attempt. Prints "<microseconds since the epoch> <attempts>".
 wait_ready_in_container() {
+  if ! has_bash "$1"; then
+    docker exec "$1" /work/healthcheck --wait 60
+    return
+  fi
   docker exec "$1" bash -c '
     deadline=$((SECONDS + 60))
     attempts=0
@@ -530,7 +543,9 @@ if [ "$upload_test" = "true" ]; then
   upload_peak_stack_bytes="$peak_stack"
   upload_peak_fmt="$(format_bytes "$peak_srv") (stack peak: $(format_bytes "$peak_stack"))"
 
-  leftover_uploads=$(docker exec "$ahem_cid" sh -c 'ls -A /data/media/.uploads 2>/dev/null | wc -l' 2>/dev/null | tr -d ' ' || echo "unknown")
+  pg_image=$(docker inspect -f '{{.Config.Image}}' "$pg_cid")
+  leftover_uploads=$(docker run --rm --user 0 --volumes-from "$ahem_cid:ro" --entrypoint sh "$pg_image" \
+    -c 'ls -A /data/media/.uploads 2>/dev/null | wc -l' 2>/dev/null | tr -d ' ' || echo "unknown")
   if [ "$leftover_uploads" = "0" ]; then
     upload_cleanup_fmt="clean (0 leftover temp files)"
   else

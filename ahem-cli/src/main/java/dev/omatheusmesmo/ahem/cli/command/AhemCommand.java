@@ -28,13 +28,11 @@ abstract class AhemCommand implements Command<CommandInvocation> {
     @Override
     public CommandResult execute(CommandInvocation invocation) {
         GlobalOptions options = options();
-        try {
-            return execute(options);
-        } catch (RuntimeException | Error failure) {
+        return CliFailures.guard(() -> execute(options), failure -> {
             CliOutput output = new CliOutput(bean(JqMapper.class), false, false);
             return CommandResult.valueOf(
                     CliFailures.report(output, failure, options.verbose(), redactor(options.apiKey())));
-        }
+        });
     }
 
     private CommandResult execute(GlobalOptions options) {
@@ -50,17 +48,18 @@ abstract class AhemCommand implements Command<CommandInvocation> {
             new CliOutput(mapper, false, false).error(e);
             return CommandResult.valueOf(e.exitCode());
         }
-        Settings settings = null;
+        Settings settings = resolver.resolve(options.server(), options.apiKey()).withVerbose(options.verbose());
+        return CliFailures.guard(() -> run(settings, output), failure -> CommandResult.valueOf(
+                CliFailures.report(output, failure, options.verbose(), redactor(settings))));
+    }
+
+    private CommandResult run(Settings settings, CliOutput output) {
         try {
-            settings = resolver.resolve(options.server(), options.apiKey()).withVerbose(options.verbose());
             run(new Session(settings, bean(ApiGateway.class), output, bean(SettingsStore.class)));
             return CommandResult.SUCCESS;
         } catch (CliException e) {
             output.error(e);
             return CommandResult.valueOf(e.exitCode());
-        } catch (RuntimeException | Error failure) {
-            return CommandResult.valueOf(
-                    CliFailures.report(output, failure, options.verbose(), redactor(settings)));
         }
     }
 
@@ -69,9 +68,6 @@ abstract class AhemCommand implements Command<CommandInvocation> {
     }
 
     private static UnaryOperator<String> redactor(Settings settings) {
-        if (settings == null) {
-            return UnaryOperator.identity();
-        }
         String refresh = settings.oauth() == null ? null : settings.oauth().refreshToken();
         return text -> {
             String masked = redactor(refresh).apply(redactor(settings.apiKey()).apply(text));

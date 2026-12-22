@@ -9,8 +9,10 @@ import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.port.CompositionRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
@@ -25,12 +27,15 @@ public class MediaService {
     private final MediaStore store;
     private final MediaAssetRepository assets;
     private final MediaVariantRepository variants;
+    private final CompositionRepository compositions;
     private final Clock clock;
 
-    public MediaService(MediaStore store, MediaAssetRepository assets, MediaVariantRepository variants, Clock clock) {
+    public MediaService(MediaStore store, MediaAssetRepository assets, MediaVariantRepository variants,
+            CompositionRepository compositions, Clock clock) {
         this.store = store;
         this.assets = assets;
         this.variants = variants;
+        this.compositions = compositions;
         this.clock = clock;
     }
 
@@ -79,6 +84,15 @@ public class MediaService {
         return new UploadOutcome(assets.save(created), true);
     }
 
+    /**
+     * Commits the asset on its own, so that a file a caller generated keeps its row when the caller's
+     * transaction rolls back: it stays visible, deletable and reused by the next identical upload.
+     */
+    @Transactional(TxType.REQUIRES_NEW)
+    public UploadOutcome uploadIndependently(UUID ownerId, InputStream content, String originalFilename) {
+        return upload(ownerId, content, originalFilename);
+    }
+
     public List<MediaAsset> list(UUID ownerId, PageRequest page) {
         return assets.list(ownerId, page);
     }
@@ -109,6 +123,10 @@ public class MediaService {
         if (assets.isReferencedByNonTerminalPublication(ownerId, id)) {
             throw new MediaInUseException(
                     "Media asset " + id + " is referenced by an active or unpublished publication");
+        }
+        if (compositions.referencesMedia(ownerId, id)) {
+            throw new MediaInUseException(
+                    "Media asset " + id + " is part of the composition of a post; remove it there first");
         }
         List<MediaVariant> assetVariants = variants.findByAssetId(ownerId, id);
         boolean deleted = assets.deleteById(ownerId, id);

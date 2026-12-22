@@ -35,6 +35,11 @@ public interface PublicationRepository {
      */
     List<Publication> findByPost(UUID ownerId, UUID postId, PageRequest page);
 
+    /**
+     * Publications the composition of a post produced, at most one per account.
+     */
+    List<Publication> findComposedByPost(UUID ownerId, UUID postId);
+
     SearchPage search(UUID ownerId, Filter filter, Cursor cursor, int size);
 
     List<Publication> findScheduledForBulkApprove(UUID ownerId, String seriesSlug, Instant from, Instant to, int limit);

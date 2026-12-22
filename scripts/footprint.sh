@@ -11,7 +11,7 @@
 # `./mvnw -B verify -Dnative` and unchanged on an Orange Pi 5 (linux/arm64)
 # against a published container image:
 #
-#   scripts/footprint.sh ghcr.io/omatheusmesmo/ahem:1.0.0
+#   scripts/footprint.sh ghcr.io/omatheusmesmo/ahem:dev
 #
 # Optional environment variables:
 #   AHEM_JVM_IMAGE             JVM container image for side-by-side comparison

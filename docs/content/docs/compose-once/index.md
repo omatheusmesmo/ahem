@@ -1,0 +1,111 @@
+---
+title: Compose once
+description: Write a post once and get one draft per network, with small variations where a network needs them.
+---
+
+A composition is the base content of a post: an optional title, a body and an ordered list of uploaded
+media. Each target is one connected account. Applying the composition creates one ordinary draft per
+target. It never schedules, approves or publishes anything: you review each draft, then schedule and
+approve it as usual.
+
+You can compose in the web UI or over the REST API. Both use the same rules.
+
+## In the web UI
+
+Open the composer with **Compose** next to a post under the calendar of its series, or with **Compose this
+post** on one of its publications. It needs the `editor` role.
+
+- Write the base title and text, and tick the files to add. **Up**, **Down** and **Remove** order them.
+- Tick the accounts that should receive the post. Each one gets its own card with the format, an optional
+  scheduled time in the time zone of the series, and the findings for that account.
+- **Customise for this network** opens a title, a text and a media list for one account. An empty field
+  keeps the base. **Back to the base** removes them.
+- **Preview** shows each post as it would be sent, with the thread split and the counter of that network.
+  It saves nothing. The page needs no JavaScript, so counters change when you preview.
+- **Save** stores the composition. **Create drafts** saves it and applies it, then lists what was created,
+  updated, skipped and refused, with a link to each publication. Approval stays on the publication page.
+
+An item list given to an account over the REST API is shown as such and kept until you go back to the base.
+
+## Over the REST API
+
+Saving, previewing and applying need an `editor` key.
+
+### Save and preview
+
+```bash
+curl -X PUT "$AHEM_URL/api/v1/posts/$POST_ID/composition" \
+  -H "Authorization: Bearer $AHEM_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "The experiment",
+    "body": "What we tried, and what happened.",
+    "media": ["<image id>", "<pdf id>"],
+    "targets": [
+      {"accountId": "<x account>", "override": {"text": "The short version."}},
+      {"accountId": "<linkedin account>"},
+      {"accountId": "<instagram account>", "scheduledAt": "2027-03-01T12:00:00Z"}
+    ]
+  }'
+
+curl -X POST "$AHEM_URL/api/v1/posts/$POST_ID/composition/preview" \
+  -H "Authorization: Bearer $AHEM_KEY" -H "Content-Type: application/json"
+```
+
+The preview writes nothing. It also takes a composition in the body, to look at one that is not saved.
+`GET .../composition` answers with the revision in `ETag`; send it back as `If-Match` on `PUT` so that
+you do not overwrite a change made meanwhile.
+
+### Apply
+
+```bash
+curl -X POST "$AHEM_URL/api/v1/posts/$POST_ID/composition/apply" \
+  -H "Authorization: Bearer $AHEM_KEY" -H "Content-Type: application/json" -d '{}'
+```
+
+When a target has an error nothing is written. Send `{"onlyValid": true}` to write the others. Applying
+again updates the drafts that you did not edit yourself and leaves the rest alone, saying why: the status
+of the publication, `customized`, `unchanged` or `target removed`. Removing a target does not remove its
+publication: cancel it if you no longer want it.
+
+## How a target is built
+
+- Without a `format`, the media decide (see below for documents built from images). X: a thread. LinkedIn: a video, else a PDF document, else a post.
+  Instagram: a Reel, a carousel or a single image. YouTube: a Short when the video fits its limits, else a
+  video.
+- Each format takes the media it accepts, in order. Files that do not fit are an error, not dropped.
+- A text over a limit is an error with the limit, the length and the excess. It is never cut.
+- On X the body is split at blank lines, then at sentence ends. `"single": true` keeps one post.
+- A format that needs a title uses the composition title, or the title of the post.
+- Only one account per network can receive a composition.
+- `aiGenerated` on the composition and `madeForKids` on a YouTube target are copied to the drafts.
+
+`override` replaces `title`, `text` or `media` for one target, or gives the full list of `items`.
+
+## LinkedIn documents from slides
+
+Choose `"format": "LINKEDIN_DOCUMENT"` on the LinkedIn target and give it images, and you do not have to
+upload a PDF: applying builds one, with one page per image, in the order of the media. Without a `format`,
+images still make a LinkedIn post. If the target has a PDF, that PDF is used and the images are ignored.
+A full list of `items` is taken as written, so it needs a PDF of its own.
+
+The preview only says that a document will be built. After applying, open the draft to get the media asset
+id and check the file with `GET /api/v1/media/{id}/content` before you schedule and approve it. The
+document is an ordinary media asset named `slides.pdf`. Applying again with the same slides uses the same
+asset. When you change the slides, the earlier document stays in your media until you delete it.
+
+- JPEG slides are copied into the PDF as they are. CMYK files and files rotated by their EXIF orientation
+  are refused: export them as upright RGB or greyscale.
+- PNG slides are turned into JPEG at their own size, with the background colour and quality of
+  `AHEM_MEDIA_INSTAGRAM_JPEG_*`. A PNG slide takes at most 8,000,000 pixels.
+- A document takes at most 300 pages and 100 MB (LinkedIn's limits).
+
+The preview reports all of these except two, which only show when applying: a damaged PNG, and a document
+that passes 100 MB once its PNG slides are turned into JPEG.
+
+## Findings and limits
+
+Findings have a `severity` (`ERROR`, `WARNING` or `INFO`), the `accountId`, the `field`, a `message` and,
+for counts, `limit`, `found` and `excess`. `GET /api/v1/formats` serves the limits the server enforces.
+
+Media that is part of a composition cannot be deleted until you take it out of the composition.

@@ -20,6 +20,8 @@ import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 
+import org.hibernate.exception.ConstraintViolationException;
+
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
@@ -34,6 +36,8 @@ import io.quarkus.panache.common.Sort;
 
 @ApplicationScoped
 class PublicationRepositoryAdapter implements PublicationRepository {
+
+    private static final String COMPOSED_ACCOUNT_INDEX = "uq_publication_composed_account";
 
     private final PanachePublicationRepository publications;
     private final EntityManager entityManager;
@@ -66,6 +70,11 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         try {
             publications.persistAndFlush(entity);
         } catch (OptimisticLockException stale) {
+            throw new ConcurrentUpdateException("Publication", publication.id());
+        } catch (ConstraintViolationException duplicate) {
+            if (!COMPOSED_ACCOUNT_INDEX.equals(duplicate.getConstraintName())) {
+                throw duplicate;
+            }
             throw new ConcurrentUpdateException("Publication", publication.id());
         }
         return toDomain(entity);

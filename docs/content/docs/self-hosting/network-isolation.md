@@ -174,11 +174,12 @@ To keep it across reboots, add `include "/etc/ahem-egress.nft"` to your `nftable
 
 ### Check the result
 
-The first command must report `blocked` and the second `reachable`. Use your router's address and a port it serves:
+The server image has no shell, so a second container shares its network. The first check must report `blocked` and the second `reachable`. Use your router's address and a port it serves:
 
 ```shell
-timeout 5 docker compose -f deploy/compose.yaml exec -T ahem bash -c 'exec 3<>/dev/tcp/192.168.1.1/80' && echo reachable || echo blocked
-timeout 5 docker compose -f deploy/compose.yaml exec -T ahem bash -c 'exec 3<>/dev/tcp/api.x.com/443' && echo reachable || echo blocked
+ahem="container:$(docker compose -f deploy/compose.yaml ps -q ahem)"
+docker run --rm --network "$ahem" alpine nc -z -w 5 192.168.1.1 80 && echo reachable || echo blocked
+docker run --rm --network "$ahem" alpine nc -z -w 5 api.x.com 443 && echo reachable || echo blocked
 ```
 
 ## Docker socket and rootless engines

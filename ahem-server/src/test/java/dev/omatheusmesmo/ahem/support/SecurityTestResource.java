@@ -74,6 +74,7 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
                 Map.entry("ahem.vault.active-key-version", String.valueOf(ACTIVE_VAULT_KEY_VERSION)),
                 Map.entry("ahem.media.root", mediaRoot.toString()),
                 Map.entry("ahem.media.uploads-dir", mediaRoot.resolve(".uploads").toString()),
+                Map.entry("ahem.media.min-free-space", "${it.min-free-space:1M}"),
                 Map.entry("ahem.kits.root", kitsRoot.toString()),
                 Map.entry("ahem.public-media.signing-key", PUBLIC_MEDIA_SIGNING_KEY)));
         return properties;

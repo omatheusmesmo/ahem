@@ -90,8 +90,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
         if (state.active()) {
             return List.of();
         }
-        @SuppressWarnings("unchecked")
-        List<Object[]> rows = entityManager.createNativeQuery(CLAIM_SQL)
+        List<?> rows = entityManager.createNativeQuery(CLAIM_SQL)
                 .setParameter("now", now)
                 .setParameter("noGracePeriod", gracePeriod.isZero())
                 .setParameter("approvedBefore", now.minus(gracePeriod))
@@ -102,7 +101,8 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
 
         List<UUID> claimed = new ArrayList<>();
         Set<UUID> claimedAccounts = new HashSet<>();
-        for (Object[] row : rows) {
+        for (Object found : rows) {
+            Object[] row = (Object[]) found;
             UUID publicationId = asUuid(row[0]);
             UUID accountId = asUuid(row[1]);
             if (claimedAccounts.add(accountId)) {

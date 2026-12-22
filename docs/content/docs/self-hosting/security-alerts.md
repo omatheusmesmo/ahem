@@ -64,6 +64,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `KIT_IMPORTED` | A content kit is imported (a dry run is not). |
 | `ACCOUNT_CONNECTED` | A social account is connected. The actor is `oauth-callback`: the network redirect does not say who started the connection. |
 | `STEP_UP_NEW_ADDRESS` | A step-up succeeds from an address with no successful sign-in or step-up of that user within the lookback. |
+| `STORAGE_LOW` | The free space of the media volume drops below twice `AHEM_MEDIA_MIN_FREE_SPACE`. Once, until it has been above three times the reserve. The `actor` is `system` and there is no address. |
 
 `AHEM_NOTIFY_ALERTS_ACTIONS` replaces the whole list. Besides the names above it takes any audit action, such as `PUBLICATION_APPROVED`. A name Ahem does not know is reported with a warning at startup.
 

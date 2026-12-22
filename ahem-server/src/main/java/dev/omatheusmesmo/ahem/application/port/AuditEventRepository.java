@@ -2,6 +2,8 @@ package dev.omatheusmesmo.ahem.application.port;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
@@ -12,6 +14,9 @@ public interface AuditEventRepository {
     AuditEvent save(AuditEvent event);
 
     List<AuditEvent> findAll(PageRequest page);
+
+    /** The action of the newest event that has one of these actions. */
+    Optional<String> latestAction(Set<String> actions);
 
     /**
      * Whether {@code actor} has a successful sign-in from {@code clientAddress} between the two instants, ignoring

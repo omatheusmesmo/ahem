@@ -2,6 +2,8 @@ package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -47,6 +49,15 @@ class AuditEventRepositoryAdapter implements AuditEventRepository {
                 .stream()
                 .map(AuditEventRepositoryAdapter::toDomain)
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public Optional<String> latestAction(Set<String> actions) {
+        return events.find("action in ?1", Sort.descending("at").and("id"), actions)
+                .page(Page.ofSize(1))
+                .firstResultOptional()
+                .map(entity -> entity.action);
     }
 
     @Override

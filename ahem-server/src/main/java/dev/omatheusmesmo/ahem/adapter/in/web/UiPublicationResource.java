@@ -19,6 +19,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
@@ -31,6 +32,7 @@ import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.DetailPage;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
@@ -109,6 +111,10 @@ public class UiPublicationResource {
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
+    /**
+     * The per item fields have names that depend on the publication, so they are read from the whole form.
+     * Quarkus REST does not copy a form to the Vert.x request, which therefore has no form attributes here.
+     */
     @RolesAllowed(Roles.EDITOR)
     @POST
     @Path("edit")
@@ -118,7 +124,8 @@ public class UiPublicationResource {
             @FormParam("version") long version,
             @FormParam("aiGenerated") String aiGenerated,
             @FormParam("madeForKids") String madeForKids,
-            @FormParam("csrf-token") String token) {
+            @FormParam("csrf-token") String token,
+            MultivaluedMap<String, String> form) {
         if (!csrf.valid(routingContext, token)) {
             return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
         }
@@ -126,7 +133,7 @@ public class UiPublicationResource {
         if (!current.canEdit()) {
             return UiWebFlash.redirect("/ui/publication?id=" + id, "This publication cannot be edited.");
         }
-        List<PublicationItem> items = mergeItems(current);
+        List<PublicationItem> items = mergeItems(current, form);
         Boolean ai = current.editableAi() ? aiFlagged(aiGenerated) : null;
         Boolean kids = current.youTube() ? parseMadeForKids(madeForKids) : null;
         publications.update(id, version, null, ai, kids, items);
@@ -228,14 +235,12 @@ public class UiPublicationResource {
         return UiWebFlash.redirect("/ui/publication?id=" + id, "Schedule updated.");
     }
 
-    private List<PublicationItem> mergeItems(DetailPage current) {
+    private List<PublicationItem> mergeItems(DetailPage current, MultivaluedMap<String, String> form) {
         var loaded = publications.getDetail(current.id());
         List<PublicationItem> items = new ArrayList<>();
         for (PublicationItem item : loaded.publication().items()) {
-            String textKey = "text-" + item.position();
-            String titleKey = "title-" + item.position();
-            String text = routingContext.request().getFormAttribute(textKey);
-            String title = routingContext.request().getFormAttribute(titleKey);
+            String text = submittedValue(form, "text-" + item.position());
+            String title = submittedValue(form, "title-" + item.position());
             if (text == null) {
                 text = item.text();
             }
@@ -244,13 +249,36 @@ public class UiPublicationResource {
             } else if (title.isBlank()) {
                 title = null;
             }
-            String altText = routingContext.request().getFormAttribute("altText-" + item.position());
+            String altText = submittedValue(form, "altText-" + item.position());
             if (altText == null) {
                 altText = item.altText();
             }
-            items.add(new PublicationItem(item.id(), item.position(), title, text, item.media(), altText));
+            List<PublicationItemMedia> media = item.media();
+            if (current.mediaAltTextSupported()) {
+                media = media.stream().map(attachment -> withSubmittedAltText(form, item, attachment)).toList();
+                if (!item.media().isEmpty()) {
+                    altText = null;
+                }
+            }
+            items.add(new PublicationItem(item.id(), item.position(), title, text, media, altText));
         }
         return items;
+    }
+
+    private static String submittedValue(MultivaluedMap<String, String> form, String name) {
+        String value = form.getFirst(name);
+        return value == null ? null : value.replace("\r\n", "\n");
+    }
+
+    private static PublicationItemMedia withSubmittedAltText(MultivaluedMap<String, String> form, PublicationItem item,
+            PublicationItemMedia attachment) {
+        String submitted = submittedValue(form, "altText-" + item.position() + "-" + attachment.position());
+        if (submitted == null) {
+            submitted = attachment.altText() != null || item.media().size() != 1 ? attachment.altText()
+                    : item.altText();
+        }
+        return new PublicationItemMedia(attachment.mediaAssetId(), attachment.position(), attachment.role(),
+                submitted);
     }
 
     private static boolean requiresApprover(String action) {

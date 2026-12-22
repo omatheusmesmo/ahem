@@ -8,5 +8,6 @@ import java.util.UUID;
 public record PublicationMediaResponse(
         UUID mediaAssetId,
         int position,
-        String role) {
+        String role,
+        String altText) {
 }

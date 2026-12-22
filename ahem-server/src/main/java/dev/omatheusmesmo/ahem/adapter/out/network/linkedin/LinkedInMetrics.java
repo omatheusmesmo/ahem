@@ -67,7 +67,8 @@ public class LinkedInMetrics implements MetricsPort {
 
     @Override
     public Set<PublicationFormat> formats() {
-        return Set.of(PublicationFormat.LINKEDIN_DOCUMENT, PublicationFormat.LINKEDIN_VIDEO);
+        return Set.of(PublicationFormat.LINKEDIN_DOCUMENT, PublicationFormat.LINKEDIN_VIDEO,
+                PublicationFormat.LINKEDIN_POST);
     }
 
     @Override

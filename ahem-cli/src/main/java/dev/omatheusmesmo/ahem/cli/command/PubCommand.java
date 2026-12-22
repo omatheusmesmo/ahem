@@ -183,6 +183,7 @@ public class PubCommand extends GroupCommand {
         out.put("mediaAssetId", media.mediaAssetId() == null ? null : media.mediaAssetId().toString());
         out.put("position", media.position());
         out.put("role", media.role());
+        out.put("altText", media.altText());
         return out;
     }
 

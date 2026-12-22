@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.kit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -106,5 +107,56 @@ class KitScannerTest {
         KitScanResult result = KitScanner.scan(root);
 
         assertTrue(result.problems().stream().anyMatch(p -> p.kind() == KitProblemKind.INVALID_LAYOUT));
+    }
+
+    @Test
+    void readsTextOnlyLinkedInPost(@TempDir Path root) throws IOException {
+        Path dir = linkedInPostFolder(root);
+
+        KitPublicationDescriptor publication = KitScanner.scan(root).descriptor().posts().getFirst()
+                .publications().getFirst();
+
+        assertEquals(KitPublicationFormat.LINKEDIN_POST, publication.format());
+        assertEquals("Commentary", publication.items().getFirst().text());
+        assertTrue(publication.items().getFirst().media().isEmpty(), dir::toString);
+    }
+
+    @Test
+    void readsNumberedLinkedInImagesInNumericOrderWithTheirAltText(@TempDir Path root) throws IOException {
+        Path dir = linkedInPostFolder(root);
+        Files.writeString(dir.resolve("image-10.png"), "ten");
+        Files.writeString(dir.resolve("image-2.jpg"), "two");
+        Files.writeString(dir.resolve("alt-10.txt"), "Tenth");
+
+        var media = KitScanner.scan(root).descriptor().posts().getFirst().publications().getFirst().items()
+                .getFirst().media();
+
+        assertEquals("image-2.jpg", media.get(0).fileName());
+        assertEquals("image-10.png", media.get(1).fileName());
+        assertNull(media.get(0).altText());
+        assertEquals("Tenth", media.get(1).altText());
+    }
+
+    @Test
+    void reportsAmbiguousImagesAndOrphanAltText(@TempDir Path root) throws IOException {
+        Path dir = linkedInPostFolder(root);
+        Files.writeString(dir.resolve("image.png"), "one");
+        Files.writeString(dir.resolve("image-2.png"), "two");
+
+        assertTrue(KitScanner.scan(root).problems().stream()
+                .anyMatch(p -> p.kind() == KitProblemKind.INVALID_LAYOUT));
+
+        Files.delete(dir.resolve("image.png"));
+        Files.writeString(dir.resolve("alt-3.txt"), "No image");
+
+        assertTrue(KitScanner.scan(root).problems().stream()
+                .anyMatch(p -> p.kind() == KitProblemKind.INVALID_LAYOUT && p.message().contains("alt-2.txt")));
+    }
+
+    private static Path linkedInPostFolder(Path root) throws IOException {
+        Path dir = root.resolve("post-01").resolve("1-linkedin-post");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("post.txt"), "Commentary");
+        return dir;
     }
 }

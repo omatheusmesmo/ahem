@@ -89,6 +89,7 @@ public class PublicationUiService {
                 || publication.status() == PublicationStatus.SCHEDULED;
         boolean youTube = publication.network() == Network.YOUTUBE;
         boolean altTextSupported = publication.format() == PublicationFormat.INSTAGRAM_IMAGE;
+        boolean mediaAltTextSupported = publication.format() == PublicationFormat.LINKEDIN_POST;
         boolean canEdit = actions.contains("edit");
         boolean canSchedule = actions.contains("schedule");
         return new DetailPage(
@@ -112,7 +113,8 @@ public class PublicationUiService {
                 youTube,
                 canEdit,
                 canSchedule,
-                altTextSupported);
+                altTextSupported,
+                mediaAltTextSupported);
     }
 
     @Transactional
@@ -144,16 +146,23 @@ public class PublicationUiService {
     private ItemRow toItemRow(PublicationFormat format, PublicationItem item) {
         Integer xLength = format == PublicationFormat.X_THREAD ? XTextLength.length(item.text()) : null;
         Integer xMax = format == PublicationFormat.X_THREAD ? XTextLength.MAX_LENGTH : null;
-        List<MediaRow> media = item.media().stream().map(this::toMedia).toList();
+        boolean single = item.media().size() == 1;
+        List<MediaRow> media = item.media().stream()
+                .map(attachment -> toMedia(attachment, single ? item.altText() : null))
+                .toList();
         return new ItemRow(item.position(), item.title(), item.text(), item.altText(), xLength, xMax, media);
     }
 
-    private MediaRow toMedia(PublicationItemMedia attachment) {
+    private MediaRow toMedia(PublicationItemMedia attachment, String itemAltText) {
+        String editAltText = attachment.altText() != null ? attachment.altText() : itemAltText;
         String url = "/ui/media/" + attachment.mediaAssetId() + "/content";
         return media.findById(attachment.mediaAssetId())
-                .map(asset -> mediaRow(attachment, url, asset))
+                .map(asset -> mediaRow(attachment, editAltText, url, asset))
                 .orElseGet(() -> new MediaRow(
                         attachment.mediaAssetId(),
+                        attachment.position(),
+                        attachment.altText(),
+                        editAltText,
                         attachment.role().name(),
                         url,
                         "",
@@ -165,13 +174,17 @@ public class PublicationUiService {
                         false));
     }
 
-    private static MediaRow mediaRow(PublicationItemMedia attachment, String url, MediaAsset asset) {
+    private static MediaRow mediaRow(PublicationItemMedia attachment, String editAltText, String url,
+            MediaAsset asset) {
         String type = asset.contentType();
         boolean image = type.startsWith("image/");
         boolean video = type.startsWith("video/");
         boolean pdf = "application/pdf".equals(type);
         return new MediaRow(
                 attachment.mediaAssetId(),
+                attachment.position(),
+                attachment.altText(),
+                editAltText,
                 attachment.role().name(),
                 url,
                 type,
@@ -263,7 +276,8 @@ public class PublicationUiService {
             boolean youTube,
             boolean canEdit,
             boolean canSchedule,
-            boolean altTextSupported) {
+            boolean altTextSupported,
+            boolean mediaAltTextSupported) {
     }
 
     public record ItemRow(
@@ -278,6 +292,9 @@ public class PublicationUiService {
 
     public record MediaRow(
             UUID id,
+            int position,
+            String altText,
+            String editAltText,
             String role,
             String contentUrl,
             String contentType,

@@ -4,6 +4,7 @@
 <p class="ui-alert" role="alert">{form.message}</p>
 {/if}
 <p class="ui-muted">{page.seriesSlug} · {page.network} · {page.format} · {page.status}</p>
+{#if canCompose && page.postId}<p><a href="/ui/compose/{page.postId}">Compose this post</a></p>{/if}
 <p>Scheduled: {page.scheduledAt}</p>
 {#if page.permalink}<p><a href="{page.permalink}">Permalink</a></p>{/if}
 {#if page.failureReason}<p class="ui-alert">{page.failureReason}</p>{/if}

@@ -26,6 +26,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.content.PublicationService.BulkApproval;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.BulkRow;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.ListPage;
@@ -140,10 +141,13 @@ public class UiPublicationsResource {
         }
         boolean forced = force != null && force.equals("true");
         try {
-            publicationsService.bulkApprove(currentActor.userId(), publicationIds, null, null, null, forced);
+            BulkApproval approval = publicationsService.bulkApprove(currentActor.userId(), publicationIds, null, null, null,
+                    forced);
             AuditActorResolver.ActorInfo actor = actorResolver.current();
             audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
                     "count=" + publicationIds.size(), "SUCCESS", actor.clientAddress());
+            approval.due().forEach(due -> audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE",
+                    due.toString(), "SUCCESS", actor.clientAddress()));
             return UiWebFlash.redirect("/ui/publications", "Approved " + publicationIds.size() + " publication(s).");
         } catch (CalendarViolationException violation) {
             String flash = URLEncoder.encode(violation.getMessage(), StandardCharsets.UTF_8);

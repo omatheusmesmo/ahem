@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.net.URL;
@@ -41,6 +42,13 @@ class MediaDiskReserveIT {
 
         HttpResponse<String> chunked = MultipartBodies.uploadChunked(RestAssured.port, key, png);
         assertEquals(507, chunked.statusCode(), chunked.body());
+
+        ApiKeys.asAdmin()
+                .when().get("/api/v1/admin/storage")
+                .then()
+                .statusCode(200)
+                .body("reserveBytes", equalTo(1_099_511_627_776_000L))
+                .body("totalBytes", greaterThan(0L));
 
         RestAssured.given().when().get(readiness).then().statusCode(200);
     }

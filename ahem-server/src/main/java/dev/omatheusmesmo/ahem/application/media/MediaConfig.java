@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.application.media;
 
+import java.time.Duration;
+
 import io.quarkus.runtime.configuration.MemorySize;
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
@@ -22,4 +24,8 @@ public interface MediaConfig {
     /** Uploads, kit imports and variants that would leave less than this free are refused. Zero turns it off. */
     @WithDefault("5G")
     MemorySize minFreeSpace();
+
+    /** How often the free space is compared with the reserve to warn the administrator. */
+    @WithDefault("5m")
+    Duration spaceCheckInterval();
 }

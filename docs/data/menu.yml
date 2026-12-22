@@ -40,5 +40,7 @@ items:
     url: /docs/cli/
   - title: MCP
     url: /docs/mcp/
+  - title: Problem types
+    url: /docs/reference/problems/
   - title: Architecture
     url: /docs/architecture/

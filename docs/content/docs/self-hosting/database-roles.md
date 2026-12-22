@@ -98,7 +98,7 @@ services:
       QUARKUS_DATASOURCE_PASSWORD: !reset null
     secrets: [db_runtime_password, db_owner_password]
   postgres:
-    secrets: [db_runtime_password]
+    secrets: [db_runtime_password, db_owner_password]
 
 secrets:
   db_runtime_password:
@@ -111,9 +111,10 @@ secrets:
 AHEM_DB_RUNTIME_USER=ahem_app
 AHEM_DB_RUNTIME_PASSWORD_FILE=/run/secrets/db_runtime_password
 AHEM_DB_MIGRATION_PASSWORD_FILE=/run/secrets/db_owner_password
+POSTGRES_PASSWORD_FILE=/run/secrets/db_owner_password
 ```
 
-The files must be readable by the user of each container. `POSTGRES_PASSWORD` is still required by Compose, which hands it to PostgreSQL, and must hold the owner password that PostgreSQL was initialised with. The two `!reset` lines keep it out of the server's environment; the server process can still read the mounted file.
+The files must be readable by the user of each container. `POSTGRES_PASSWORD_FILE` must hold the owner password that PostgreSQL was initialised with, and `POSTGRES_PASSWORD` must then be empty or removed from `deploy/.env`: PostgreSQL refuses to start with both. The two `!reset` lines keep the password variables out of the server's environment; the server process can still read the mounted files. To keep every other secret in files too, see [Secrets from files only](/docs/self-hosting/hardened-deployment/#secrets-from-files-only).
 
 ## Connection hardening
 

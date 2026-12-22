@@ -23,12 +23,43 @@ import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.port.NetworkAppRepository;
+import dev.omatheusmesmo.ahem.application.port.UserSettingsRepository;
+import dev.omatheusmesmo.ahem.application.port.UserSettingsRepository.Stored;
+import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
 import dev.omatheusmesmo.ahem.domain.Secret;
 
 class VaultMigrationUnitTest {
+
+    private static UserSettingsService noUserSettings(KeyProviderRegistry registry) {
+        return new UserSettingsService(new NoUserSettings(), null, registry.active(), registry,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private static final class NoUserSettings implements UserSettingsRepository {
+
+        @Override
+        public Optional<Stored> find(UUID ownerId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void save(UUID ownerId, Stored settings, Instant now) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean resealWebhook(UUID ownerId, SealedValue expected, SealedValue sealed) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<UUID> ownersWithWebhookAcrossOwners() {
+            return List.of();
+        }
+    }
 
     private static NetworkAppService noNetworkApps(KeyProviderRegistry registry) {
         return networkApps(new MemoryNetworkApps(), registry);
@@ -137,6 +168,7 @@ class VaultMigrationUnitTest {
         EncryptedCredentialVault afterVault = new EncryptedCredentialVault(rows, registry.active(), registry,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         VaultMigrationService migrationService = new VaultMigrationService(rows, afterVault, null, noNetworkApps(registry),
+                noUserSettings(registry),
                 registry.active());
 
         assertThrows(KeyProviderUnavailableException.class, () -> migrationService.migrate("config"));

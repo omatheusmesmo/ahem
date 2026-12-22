@@ -36,14 +36,16 @@ class XReadCostRepositoryAdapter implements XReadCostRepository {
 
     @Override
     @Transactional
-    public BigDecimal sumCostUsd(Instant from, Instant to) {
+    public BigDecimal sumCostUsd(UUID ownerId, Instant from, Instant to) {
         return entityManager.createQuery("""
                 select coalesce(sum(c.costUsd), 0) from XReadCostEntity c
                 where c.recordedAt >= :from
                   and c.recordedAt < :to
+                  and c.accountId in (select a.id from SocialAccountEntity a where a.ownerUserId = :owner)
                 """, BigDecimal.class)
                 .setParameter("from", from)
                 .setParameter("to", to)
+                .setParameter("owner", ownerId)
                 .getSingleResult();
     }
 }

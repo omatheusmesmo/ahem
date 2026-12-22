@@ -303,11 +303,12 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
     @Override
     @Transactional
-    public BigDecimal sumEstimatedCostUsdForNetworkMonthAcrossOwners(Network network, Instant monthStart, Instant monthEnd,
+    public BigDecimal sumEstimatedCostUsdForNetworkMonth(UUID ownerId, Network network, Instant monthStart, Instant monthEnd,
             UUID excludePublicationId) {
         StringBuilder jpql = new StringBuilder("""
                 select coalesce(sum(p.estimatedCostUsd), 0) from PublicationEntity p
                 where p.network = :network
+                  and p.ownerUserId = :owner
                   and p.status <> :cancelled
                   and p.createdAt >= :from
                   and p.createdAt < :to
@@ -317,6 +318,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         }
         TypedQuery<BigDecimal> query = entityManager.createQuery(jpql.toString(), BigDecimal.class);
         query.setParameter("network", network);
+        query.setParameter("owner", ownerId);
         query.setParameter("cancelled", PublicationStatus.CANCELLED);
         query.setParameter("from", monthStart);
         query.setParameter("to", monthEnd);

@@ -14,10 +14,9 @@ import jakarta.enterprise.event.Observes;
 
 import org.jboss.logging.Logger;
 
-import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStatusChanged;
-import dev.omatheusmesmo.ahem.domain.AppUser;
+import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 
@@ -37,50 +36,57 @@ public class WebhookNotifier {
 
     private final SignedWebhook webhook;
     private final PublicationRepository publications;
-    private final AppUserRepository users;
+    private final UserSettingsService settings;
 
-    public WebhookNotifier(SignedWebhook webhook, PublicationRepository publications, AppUserRepository users) {
+    public WebhookNotifier(SignedWebhook webhook, PublicationRepository publications,
+            UserSettingsService settings) {
         this.webhook = webhook;
         this.publications = publications;
-        this.users = users;
+        this.settings = settings;
     }
 
     void onStatusChanged(@Observes PublicationStatusChanged event) {
         if (!shouldNotify(event.to())) {
             return;
         }
-        if (!webhook.isConfigured()) {
-            return;
-        }
         try {
-            Optional<Publication> found = publications.findByIdAcrossOwners(event.publicationId())
-                    .filter(publication -> belongsToOperator(publication.ownerId()));
+            Optional<Publication> found = publications.findByIdAcrossOwners(event.publicationId());
             if (found.isEmpty()) {
                 return;
             }
             Publication publication = found.get();
+            Optional<UserSettingsService.Webhook> own = settings.webhook(publication.ownerId());
+            if (own.isEmpty() && !usesInstanceWebhook(publication.ownerId())) {
+                return;
+            }
             String network = publication.network().name();
-            String permalink = publication.permalink();
-            String reason = truncate(publication.failureReason());
-            webhook.send(EVENT_NAME, new WebhookPayload(
+            WebhookPayload payload = new WebhookPayload(
                     EVENT_NAME,
                     text(event.to(), network),
                     event.publicationId().toString(),
                     event.to().name(),
                     event.from() != null ? event.from().name() : null,
                     network,
-                    permalink,
-                    reason,
-                    event.at()));
+                    publication.permalink(),
+                    truncate(publication.failureReason()),
+                    event.at());
+            if (own.isPresent()) {
+                webhook.send(own.get().url(), own.get().secret(), EVENT_NAME, payload);
+            } else {
+                webhook.send(EVENT_NAME, payload);
+            }
         } catch (RuntimeException failure) {
             LOG.warnf("Webhook delivery failed for publication %s: %s", event.publicationId(),
                     failure.getClass().getSimpleName());
         }
     }
 
-    /** The webhook belongs to the operator, so nobody else's permalinks or failure reasons reach it. */
-    private boolean belongsToOperator(UUID ownerId) {
-        return users.findById(ownerId).filter(AppUser::isInstanceAdmin).isPresent();
+    /**
+     * The instance webhook belongs to the operator, so nobody else's permalinks or failure reasons reach it. It also
+     * serves the operator's publications while they set no webhook of their own.
+     */
+    boolean usesInstanceWebhook(UUID ownerId) {
+        return webhook.isConfigured() && settings.isOperator(ownerId);
     }
 
     private static String text(PublicationStatus status, String network) {

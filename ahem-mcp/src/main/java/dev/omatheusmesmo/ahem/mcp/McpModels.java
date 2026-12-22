@@ -27,7 +27,7 @@ public final class McpModels {
             @NotBlank String mediaAssetId,
             @Min(0) int position,
             @NotBlank String role,
-            @Size(max = 1000) String altText) {
+            String altText) {
     }
 
     public record ItemInput(
@@ -35,7 +35,7 @@ public final class McpModels {
             @Size(max = 255) String title,
             @NotNull String text,
             List<@Valid MediaInput> media,
-            @Size(max = 1000) String altText) {
+            String altText) {
 
         public ItemInput {
             media = media == null ? List.of() : List.copyOf(media);
@@ -130,14 +130,6 @@ public final class McpModels {
             int warningCount,
             int infoCount,
             List<CalendarFindingSummary> findings) {
-    }
-
-    public record CalendarRulesResult(
-            String minLeadTime,
-            Map<String, String> defaultSlots,
-            Map<String, String> rules,
-            Map<String, Integer> dailyPublishingCaps,
-            String sourceNote) {
     }
 
     public record ApplyCalendarResult(

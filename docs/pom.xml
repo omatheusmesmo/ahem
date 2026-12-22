@@ -102,6 +102,16 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <!-- The Agent Skill has one source, in the CLI. The site shows that text. -->
+                <directory>../ahem-cli/src/main/resources/skill</directory>
+                <targetPath>agent-skill</targetPath>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>${quarkus.platform.group-id}</groupId>

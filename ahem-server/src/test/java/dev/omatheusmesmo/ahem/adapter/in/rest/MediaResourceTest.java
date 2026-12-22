@@ -126,6 +126,16 @@ class MediaResourceTest {
                 .extract().asByteArray();
         assertArrayEquals(pngBytes, downloaded);
 
+        byte[] headBody = ApiKeys.withKey(ApiKeys.secretWith("reader"))
+                .when().head("/api/v1/media/" + id + "/content")
+                .then()
+                .statusCode(200)
+                .header("Accept-Ranges", equalTo("bytes"))
+                .header("Content-Length", equalTo(String.valueOf(pngBytes.length)))
+                .contentType("image/png")
+                .extract().asByteArray();
+        assertArrayEquals(new byte[0], headBody);
+
         byte[] partial = ApiKeys.withKey(ApiKeys.secretWith("reader"))
                 .header("Range", "bytes=8-23")
                 .when().get("/api/v1/media/" + id + "/content")
@@ -136,11 +146,15 @@ class MediaResourceTest {
                 .extract().asByteArray();
         assertArrayEquals(Arrays.copyOfRange(pngBytes, 8, 24), partial);
 
-        ApiKeys.withKey(ApiKeys.secretWith("reader"))
+        byte[] ignored = ApiKeys.withKey(ApiKeys.secretWith("reader"))
                 .header("Range", "bytes=999999-1000000")
                 .when().get("/api/v1/media/" + id + "/content")
                 .then()
-                .statusCode(416);
+                .statusCode(200)
+                .header("Content-Length", equalTo(String.valueOf(pngBytes.length)))
+                .contentType("image/png")
+                .extract().asByteArray();
+        assertArrayEquals(pngBytes, ignored);
 
         UUID assetId = UUID.fromString(id);
         UUID accountId = UUID.randomUUID();

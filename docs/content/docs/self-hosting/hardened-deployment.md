@@ -98,7 +98,7 @@ Check the result:
 - In a private browser window, open `https://ahem.example.com/ui/login`. Access should ask for your email, and after the code, Ahem's sign-in page should appear.
 - Open a path that is not listed, for example `https://ahem.example.com/api/v1/` or `https://ahem.example.com/q/health/live`. The connector answers 404.
 
-To maintain Ahem, run commands inside the container, for example `docker compose -f deploy/compose.yaml -f deploy/compose.cloudflared.yaml exec ahem ...`. Do not add a `ports` entry to make the server reachable locally.
+The server image has no shell ([Hardening](/docs/self-hosting/hardening/)). To check on Ahem, read `docker compose -f deploy/compose.yaml -f deploy/compose.cloudflared.yaml logs ahem` or run the same command with `exec ahem /work/healthcheck --print`. Do not add a `ports` entry to make the server reachable locally.
 
 ## Secrets from files only
 

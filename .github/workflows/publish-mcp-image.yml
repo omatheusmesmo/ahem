@@ -232,7 +232,19 @@ jobs:
           EXPECTED_VERSION: ${{ steps.expected.outputs.version }}
         run: |
           set -euo pipefail
-          docker run --rm --entrypoint test "$IMAGE" -s /work/THIRD-PARTY.txt
+          cid=$(docker create "$IMAGE")
+          docker export "$cid" > image.tar
+          docker rm "$cid" > /dev/null
+          [ -n "$(tar -xOf image.tar work/THIRD-PARTY.txt | head -c 1)" ]
+          if tar -tf image.tar | grep -E '^(usr/)?s?bin/.'; then
+            echo "::error::The image contains programs outside /work: it must have no shell, coreutils or package manager"
+            exit 1
+          fi
+          rm image.tar
+          if docker run --rm --entrypoint /bin/sh "$IMAGE" -c true 2> /dev/null; then
+            echo "::error::The image runs /bin/sh"
+            exit 1
+          fi
 
           project="ahem-mcp-smoke-$$"
           export AHEM_MCP_IMAGE="$IMAGE"

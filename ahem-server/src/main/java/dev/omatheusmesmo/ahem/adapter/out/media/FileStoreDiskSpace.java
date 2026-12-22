@@ -21,6 +21,15 @@ public class FileStoreDiskSpace implements DiskSpace {
         }
     }
 
+    @Override
+    public long totalBytes(Path directory) {
+        try {
+            return Files.getFileStore(existing(directory)).getTotalSpace();
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Failed to read the size of the media volume", failure);
+        }
+    }
+
     private static Path existing(Path directory) {
         Path candidate = directory.toAbsolutePath();
         while (candidate.getParent() != null && !Files.exists(candidate)) {

@@ -56,6 +56,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `INVITATION_CREATED`, `INVITATION_ACCEPTED` | A [user](/docs/self-hosting/users/) is invited or accepts an invitation. |
 | `USER_ROLE_CHANGED`, `USER_DISABLED`, `USER_ENABLED` | An instance administrator changes a user. |
 | `PASSWORD_CHANGED` | A user changes their password. |
+| `STORAGE_LOW` | The free space of the media volume drops below twice `AHEM_MEDIA_MIN_FREE_SPACE`. Once, until it has been above three times the reserve. The `actor` is `system` and there is no address. |
 
 `AHEM_NOTIFY_ALERTS_ACTIONS` replaces the whole list. Besides the names above it takes any audit action, such as `PUBLICATION_APPROVED`. A name Ahem does not know is reported with a warning at startup.
 

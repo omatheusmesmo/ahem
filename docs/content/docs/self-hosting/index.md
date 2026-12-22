@@ -177,6 +177,8 @@ Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/cal
 
 The web UI at `/ui/` requires a TOTP second factor (`AHEM_SECURITY_TOTP_REQUIRED=true`, the default). The admin enrols an authenticator app at first sign-in and receives 10 single-use recovery codes.
 
+A TOTP code can be phished in real time by a fake sign-in page. Passkeys are not supported yet; [ADR 0007](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0007-passkeys-webauthn.md) records the decision on how they will be added.
+
 Step-up is a fresh TOTP verification for sensitive actions in the web UI. A verification stays fresh for `AHEM_SECURITY_STEP_UP_MAX_AGE` (ISO-8601, default `PT15M`). When an action needs a fresh verification and there is none, the browser goes to `/ui/security/step-up` and, after a valid code, returns to the confirmation page of that action (for a kit import, to the import form, where the import is started again; for an account connection, to the connect request itself). One verification covers every action inside the window. A user without a second factor enrolled is not asked.
 
 The web actions that ask for step-up:

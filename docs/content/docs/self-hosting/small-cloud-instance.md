@@ -63,5 +63,5 @@ instance or the charges, and Ahem keeps publishing. That is usually what you wan
 can also lose a scheduled post.
 
 The X API is paid per use and is billed by X, not by your cloud provider.
-`AHEM_NETWORKS_X_MONTHLY_BUDGET` sets a limit inside Ahem. With Compose it needs an
-override file, see the [Configuration reference](/docs/configuration/).
+`AHEM_NETWORKS_X_MONTHLY_BUDGET` sets a limit inside Ahem, see the
+[Configuration reference](/docs/configuration/).

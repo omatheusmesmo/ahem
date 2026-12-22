@@ -52,7 +52,7 @@ AHEM_NETWORKS_YOUTUBE_CLIENT_ID=<your-google-client-id>
 AHEM_NETWORKS_YOUTUBE_CLIENT_SECRET=<your-google-client-secret>
 ```
 
-Optional daily cap override (add to `deploy/compose.yaml` if overriding):
+Optional daily cap override, set in `deploy/.env`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |

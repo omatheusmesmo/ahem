@@ -80,7 +80,7 @@ AHEM_NETWORKS_LINKEDIN_CLIENT_ID=<your-client-id>
 AHEM_NETWORKS_LINKEDIN_CLIENT_SECRET=<your-client-secret>
 ```
 
-Optional overrides (add them to `deploy/compose.yaml` if overriding defaults):
+Optional overrides, set in `deploy/.env`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |

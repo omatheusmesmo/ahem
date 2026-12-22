@@ -15,16 +15,16 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Pure JDK RFC 6238 TOTP (HMAC-SHA1, 30s period, 6 digits, +/-1 step skew) and RFC 4648 Base32.
+ * Pure JDK RFC 6238 TOTP (HMAC-SHA256, 30s period, 6 digits, +/-1 step skew) and RFC 4648 Base32.
  */
 public final class TotpCodec {
 
-    public static final int SECRET_BYTES = 20;
+    public static final int SECRET_BYTES = 32;
     public static final long PERIOD_SECONDS = 30L;
     public static final int DIGITS = 6;
     public static final int ALLOWED_SKEW_STEPS = 1;
 
-    private static final String HMAC_SHA1 = "HmacSHA1";
+    private static final String HMAC_SHA256 = "HmacSHA256";
     private static final char[] BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".toCharArray();
     private static final int[] BASE32_LOOKUP = buildLookup();
 
@@ -53,7 +53,7 @@ public final class TotpCodec {
             throw new IllegalArgumentException("Unsupported TOTP digit count: " + digits);
         }
         byte[] counter = ByteBuffer.allocate(8).putLong(step).array();
-        byte[] hmac = hmacSha1(secret, counter);
+        byte[] hmac = hmacSha256(secret, counter);
         int offset = hmac[hmac.length - 1] & 0x0F;
         int binary = ((hmac[offset] & 0x7F) << 24)
                 | ((hmac[offset + 1] & 0xFF) << 16)
@@ -153,7 +153,7 @@ public final class TotpCodec {
         return "otpauth://totp/" + label
                 + "?secret=" + urlEncode(base32Secret)
                 + "&issuer=" + urlEncode(safeIssuer)
-                + "&algorithm=SHA1&digits=" + DIGITS
+                + "&algorithm=SHA256&digits=" + DIGITS
                 + "&period=" + PERIOD_SECONDS;
     }
 
@@ -161,19 +161,13 @@ public final class TotpCodec {
         return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
-    /**
-     * HMAC-SHA1 is the algorithm of RFC 6238 that every authenticator app implements; several of them ignore the
-     * {@code algorithm} parameter of the enrolment URI, so another hash would produce codes they cannot match.
-     * The security of HMAC does not depend on the collision resistance that SHA-1 lost (RFC 6151, RFC 2104).
-     */
-    @SuppressWarnings("java:S4790")
-    private static byte[] hmacSha1(byte[] secret, byte[] message) {
+    private static byte[] hmacSha256(byte[] secret, byte[] message) {
         try {
-            Mac mac = Mac.getInstance(HMAC_SHA1);
-            mac.init(new SecretKeySpec(secret, HMAC_SHA1));
+            Mac mac = Mac.getInstance(HMAC_SHA256);
+            mac.init(new SecretKeySpec(secret, HMAC_SHA256));
             return mac.doFinal(message);
         } catch (GeneralSecurityException failure) {
-            throw new IllegalStateException("HmacSHA1 is unavailable", failure);
+            throw new IllegalStateException("HmacSHA256 is unavailable", failure);
         }
     }
 

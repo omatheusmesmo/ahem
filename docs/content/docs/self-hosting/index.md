@@ -207,7 +207,7 @@ An instance administrator sees and revokes the sessions of every user with `GET 
 
 ## Configuration reference
 
-Every variable of `deploy/.env.example` is in the [Configuration reference](/docs/configuration/), which also says which ones Compose passes to the server. The tables below cover the most used.
+Every variable of `deploy/.env.example` is in the [Configuration reference](/docs/configuration/), with its default. The tables below cover the most used.
 
 All environment variables below come from `deploy/.env.example`, `deploy/compose.yaml`, `application.properties`, and the `@ConfigMapping` interfaces in `ahem-server`. Every variable is read at runtime unless noted.
 
@@ -295,43 +295,41 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | `#RRGGBB` fill color used when flattening transparent PNGs to JPEG for Instagram. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality (0 to 1) for Instagram variants. |
 | `AHEM_MEDIA_MIN_FREE_SPACE` | `5G` | Free space kept on the media volume. An upload, kit import or generated variant that would leave less gets `507 Insufficient Storage`. An upload of known size needs room for twice its size while the temporary file and the stored copy exist. Publishing stored media keeps working and readiness does not fail. `0` turns it off. The instance administrator sees total, free and media bytes on the Storage page and at `GET /api/v1/admin/storage`, and gets the `STORAGE_LOW` [security alert](/docs/self-hosting/security-alerts/) below twice this value. |
-| `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports, which only the instance administrator can run (not passed through Compose by default; add to `deploy/compose.yaml` if overriding). |
+| `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports, which only the instance administrator can run. |
 
 ### Publishing engine, caps, and calendar
 
-Variables marked "not in Compose" can be added to the `environment:` block of `deploy/compose.yaml` when you need to override the server default.
-
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing (not in Compose). LinkedIn and Instagram always enforce approval even if set to `false`. |
-| `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications (not in Compose). |
-| `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap (not in Compose). |
-| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account (not in Compose). |
-| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative daily cap per LinkedIn account (not in Compose). |
-| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_INSTAGRAM` | `10` | Conservative daily cap per Instagram account (not in Compose). |
-| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE` | `5` | Conservative daily cap per YouTube channel (not in Compose). |
-| `AHEM_CALENDAR_MIN_LEAD_TIME` | `5m` | Minimum lead time before a scheduled slot (not in Compose). |
-| `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule (not in Compose). |
+| `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing. LinkedIn and Instagram always enforce approval even if set to `false`. |
+| `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications. |
+| `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative daily cap per LinkedIn account. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_INSTAGRAM` | `10` | Conservative daily cap per Instagram account. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE` | `5` | Conservative daily cap per YouTube channel. |
+| `AHEM_CALENDAR_MIN_LEAD_TIME` | `5m` | Minimum lead time before a scheduled slot. |
+| `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule. |
 
 The server reports the values it enforces, with this configuration applied: `GET /api/v1/rules` (role `reader`), `ahem rules`, and the MCP resource `ahem://rules/calendar`. The response holds the calendar policy and, per network and format, the daily cap and the text and media limits.
 
 ### Network credentials and options
 
-Per-network variables are documented in detail in the individual network guides under [Networks](/docs/networks/). Compose passes the core OAuth client variables for all four networks plus the Instagram Reel options; add X pricing or LinkedIn version/scope overrides to `deploy/compose.yaml` if you change their defaults.
+Per-network variables are documented in detail in the individual network guides under [Networks](/docs/networks/). Compose passes all of them to the server when you set them in `deploy/.env`.
 
 | Variable | Default | Network |
 | --- | --- | --- |
 | `AHEM_NETWORKS_X_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [X](/docs/networks/x/) |
-| `AHEM_NETWORKS_X_PRICE_POST` | `0.015` | [X](/docs/networks/x/) (not in Compose) |
-| `AHEM_NETWORKS_X_PRICE_POST_WITH_URL` | `0.20` | [X](/docs/networks/x/) (not in Compose) |
-| `AHEM_NETWORKS_X_PRICE_POST_READ` | `0.001` | [X](/docs/networks/x/) (not in Compose) |
-| `AHEM_NETWORKS_X_MONTHLY_BUDGET` | unset | [X](/docs/networks/x/) (not in Compose) |
+| `AHEM_NETWORKS_X_PRICE_POST` | `0.015` | [X](/docs/networks/x/) |
+| `AHEM_NETWORKS_X_PRICE_POST_WITH_URL` | `0.20` | [X](/docs/networks/x/) |
+| `AHEM_NETWORKS_X_PRICE_POST_READ` | `0.001` | [X](/docs/networks/x/) |
+| `AHEM_NETWORKS_X_MONTHLY_BUDGET` | unset | [X](/docs/networks/x/) |
 | `AHEM_NETWORKS_LINKEDIN_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [LinkedIn](/docs/networks/linkedin/) |
-| `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | [LinkedIn](/docs/networks/linkedin/) (not in Compose) |
-| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | [LinkedIn](/docs/networks/linkedin/) (not in Compose) |
+| `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | [LinkedIn](/docs/networks/linkedin/) |
+| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | [LinkedIn](/docs/networks/linkedin/) |
 | `AHEM_NETWORKS_INSTAGRAM_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_API_VERSION` | `v27.0` | [Instagram](/docs/networks/instagram/) |
-| `AHEM_NETWORKS_INSTAGRAM_SCOPES` | `instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights` | [Instagram](/docs/networks/instagram/) (not in Compose) |
+| `AHEM_NETWORKS_INSTAGRAM_SCOPES` | `instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_SHARE_TO_FEED` | `true` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_REEL_THUMB_OFFSET_MS` | `0` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_REEL_POLL_INTERVAL` | `1m` | [Instagram](/docs/networks/instagram/) |

@@ -35,6 +35,7 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationStepDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationSummary;
 import io.quarkiverse.mcp.server.JsonRpcErrorCodes;
 import io.quarkiverse.mcp.server.McpException;
+import io.quarkiverse.mcp.server.TextContent;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.ext.web.RoutingContext;
@@ -149,6 +150,24 @@ public class McpSupport {
             }
         }
         return null;
+    }
+
+    /** The payload as structured content, repeated as text for clients that read only that. */
+    ToolResponse structured(boolean error, Object payload) {
+        return new ToolResponse(error, List.of(new TextContent(toJson(payload))), payload, null);
+    }
+
+    /** The body of a problem that carries findings, or {@code null} when it is something else. */
+    <T> T refusal(WebApplicationException failure, Class<T> type) {
+        Response response = failure.getResponse();
+        if (response == null || response.getStatus() != 422 || !response.bufferEntity()) {
+            return null;
+        }
+        try {
+            return response.readEntity(type);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
     }
 
     ToolResponse ok(Object payload) {

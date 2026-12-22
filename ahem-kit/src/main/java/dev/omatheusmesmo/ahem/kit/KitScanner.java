@@ -58,15 +58,46 @@ public final class KitScanner {
             LocalDate planned = manifestPost.map(KitManifest.KitManifestPost::date).orElse(null);
             Boolean postAi = manifestPost.map(KitManifest.KitManifestPost::aiGenerated).orElse(null);
             String title = humanize(folder);
-            List<KitPublicationDescriptor> publications = scanPublications(seriesRoot, postDir, manifestPost.orElse(null),
-                    problems);
+            KitManifest.KitManifestComposition composed = manifestPost
+                    .map(KitManifest.KitManifestPost::composition)
+                    .orElse(null);
+            boolean networkFolders = hasNetworkFolders(postDir);
+            if (composed != null && networkFolders) {
+                problems.add(new KitProblem(
+                        KitProblemKind.INVALID_LAYOUT,
+                        KitFiles.relativePath(seriesRoot, postDir),
+                        "A post has network folders or a composition, not both: the composition is ignored"));
+            }
+            KitCompositionDescriptor composition = composed == null || networkFolders ? null
+                    : KitCompositionScanner.scan(seriesRoot, postDir, composed, problems).orElse(null);
+            List<KitPublicationDescriptor> publications = composed != null && !networkFolders ? List.of()
+                    : scanPublications(seriesRoot, postDir, manifestPost.orElse(null), problems);
             posts.add(new KitPostDescriptor(folder, postOrdinal, slugFromFolder(folder), title, planned, postAi,
-                    publications));
+                    publications, composition));
             ordinal++;
         }
 
         List<KitAccountBinding> accounts = accountBindings(manifest);
         return new KitScanResult(new KitDescriptor(series, posts, accounts), List.copyOf(problems));
+    }
+
+    /** Whether every composition of the manifest is in the scan: one with a problem is left out of it. */
+    public static boolean compositionsRead(KitManifest manifest, KitScanResult result) {
+        if (manifest == null || manifest.posts() == null) {
+            return true;
+        }
+        return manifest.posts().stream()
+                .filter(post -> post.composition() != null)
+                .allMatch(post -> result.descriptor().posts().stream()
+                        .anyMatch(scanned -> scanned.kitFolder().equals(post.folder())
+                                && scanned.composition() != null));
+    }
+
+    private static boolean hasNetworkFolders(Path postDir) throws IOException {
+        try (var children = KitFiles.sortedChildren(postDir)) {
+            return children.filter(Files::isDirectory)
+                    .anyMatch(child -> NETWORK_FOLDER.matcher(child.getFileName().toString()).matches());
+        }
     }
 
     private static KitSeriesDescriptor seriesFromManifest(KitManifest manifest, String defaultSlug) {

@@ -18,11 +18,15 @@ import jakarta.ws.rs.core.Response;
 
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.kits.KitCompositionRefusedException;
 import dev.omatheusmesmo.ahem.application.media.InsufficientStorageException;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
@@ -41,6 +45,8 @@ public class UiKitImportResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
+    private final AuditService audit;
+    private final AuditActorResolver actorResolver;
     private final CurrentActor currentActor;
 
     @Inject
@@ -50,7 +56,12 @@ public class UiKitImportResource {
             KitImportUiService views,
             StepUpGuard stepUp,
             UiCsrf csrf,
-            RoutingContext routingContext, CurrentActor currentActor) {
+            RoutingContext routingContext,
+            AuditService audit,
+            AuditActorResolver actorResolver,
+            CurrentActor currentActor) {
+        this.audit = audit;
+        this.actorResolver = actorResolver;
         this.currentActor = currentActor;
         this.kitImport = kitImport;
         this.kitResult = kitResult;
@@ -114,7 +125,17 @@ public class UiKitImportResource {
             return UiSecurityResource.redirectToStepUp("/ui/import");
         }
         boolean ai = aiFlagged(importAi);
-        KitImportResponse response = views.run(currentActor.userId(), path, startDate, ai);
+        KitImportResponse response;
+        try {
+            response = views.run(currentActor.userId(), path, startDate, ai);
+        } catch (KitCompositionRefusedException refused) {
+            return UiWebFlash.redirect("/ui/import",
+                    refused.getMessage() + " Preview the folder to see the findings.");
+        } catch (DomainException refused) {
+            return UiWebFlash.redirect("/ui/import", refused.getMessage());
+        }
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "KIT_IMPORTED", path, "SUCCESS", actor.clientAddress());
         return UiWebFlash.redirect(
                 "/ui/import",
                 "Import finished: created "

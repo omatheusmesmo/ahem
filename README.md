@@ -149,7 +149,7 @@ Generic Streamable HTTP MCP client:
   }
 }
 ```
-- **Users**: an administrator invites people by link; each gets a role ceiling (`reader`, `editor` or `approver`) and a second factor. Each user has their own content; social accounts are still shared. See [Users and invitations](docs/content/docs/self-hosting/users.md).
+- **Users**: an administrator invites people by link; each gets a role ceiling (`reader`, `editor` or `approver`) and a second factor. Each user has their own content and social accounts. See [Users and invitations](docs/content/docs/self-hosting/users.md).
 - **Roles**: `reader`, `editor`, `approver`, `admin`, each including the ones before it. Give an agent an `editor` key: it can draft and schedule, and only an `approver` can approve or publish.
 - **OAuth clients**: the built-in authorization server at `/oauth/authorize` never preselects `approver`, requires a fresh web step-up for an `approver` grant when TOTP is enrolled, and names non-loopback redirect hosts. Turn public client registration off with `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false`.
 - **Retention**: a background job prunes old audit events (180 days by default), OAuth clients that never got a grant and expired OAuth rows; see [Retention and cleanup](docs/content/docs/self-hosting/index.md#retention-and-cleanup) (`AHEM_RETENTION_*`).

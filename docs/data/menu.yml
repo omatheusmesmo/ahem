@@ -11,6 +11,8 @@ items:
   - title: Self-hosting
     url: /docs/self-hosting/
     children:
+      - title: Configuration reference
+        url: /docs/configuration/
       - title: Users and invitations
         url: /docs/self-hosting/users/
       - title: Public access

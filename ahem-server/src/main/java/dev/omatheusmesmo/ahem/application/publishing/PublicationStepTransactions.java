@@ -15,11 +15,14 @@ import jakarta.transaction.Transactional;
 import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.network.x.XBudgetGuard;
+import dev.omatheusmesmo.ahem.application.port.LockdownRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
+import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
+import dev.omatheusmesmo.ahem.domain.Lockdown;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
@@ -44,11 +47,12 @@ class PublicationStepTransactions {
     private final Clock clock;
     private final XBudgetGuard xBudgetGuard;
     private final ManualTasks manualTasks;
+    private final LockdownRepository lockdown;
 
     PublicationStepTransactions(PublicationRepository publications, PublicationStepRepository steps,
             PublicationClaimRepository claims, PublisherRegistry publishers, SchedulerConfig schedulerConfig,
             ApprovalConfig approvalConfig, PublishingCapsConfig capsConfig, XBudgetGuard xBudgetGuard,
-            ManualTasks manualTasks, Clock clock) {
+            ManualTasks manualTasks, LockdownRepository lockdown, Clock clock) {
         this.publications = publications;
         this.steps = steps;
         this.claims = claims;
@@ -58,6 +62,7 @@ class PublicationStepTransactions {
         this.capsConfig = capsConfig;
         this.xBudgetGuard = xBudgetGuard;
         this.manualTasks = manualTasks;
+        this.lockdown = lockdown;
         this.clock = clock;
     }
 
@@ -71,6 +76,14 @@ class PublicationStepTransactions {
         Instant now = clock.instant();
         Publication publication = found.get();
         List<PublicationStatusChanged> transitions = new ArrayList<>();
+        Lockdown state = lockdown.readShared();
+        if (state.active()) {
+            claims.releaseLease(publicationId);
+            return new PreparedRun(null, List.of(), List.of());
+        }
+        if (state.holds(publication)) {
+            return hold(publication, now, transitions);
+        }
 
         if (publication.status() == PublicationStatus.SCHEDULED) {
             if (approvalConfig.required() || publication.network() == Network.LINKEDIN
@@ -162,10 +175,24 @@ class PublicationStepTransactions {
         return new PreparedRun(null, List.of(), List.of());
     }
 
+    private PreparedRun hold(Publication publication, Instant now, List<PublicationStatusChanged> transitions) {
+        if (publication.status() == PublicationStatus.PUBLISHING) {
+            return prepareNeedsAttention(publication, LockdownService.INTERRUPTED_REASON, now, transitions);
+        }
+        if (publication.status() == PublicationStatus.APPROVED) {
+            publications.save(publication.heldByLockdown(LockdownService.HELD_REASON, now));
+            transitions.add(new PublicationStatusChanged(publication.id(), PublicationStatus.APPROVED,
+                    PublicationStatus.SCHEDULED, now));
+        }
+        claims.releaseLease(publication.id());
+        return new PreparedRun(null, List.of(), List.copyOf(transitions));
+    }
+
     @Transactional(TxType.REQUIRES_NEW)
     Optional<PublicationStep> markStepInProgress(UUID publicationId, PublicationStep step, String workerId) {
         Optional<Publication> currentPub = publications.findById(publicationId);
-        if (currentPub.isEmpty() || currentPub.get().status() != PublicationStatus.PUBLISHING) {
+        if (currentPub.isEmpty() || currentPub.get().status() != PublicationStatus.PUBLISHING
+                || lockdown.readShared().blocks(currentPub.get())) {
             claims.releaseLease(publicationId);
             return Optional.empty();
         }

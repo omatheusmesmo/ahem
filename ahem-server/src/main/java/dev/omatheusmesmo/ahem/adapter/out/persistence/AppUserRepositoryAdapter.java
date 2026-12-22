@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -69,6 +70,12 @@ class AppUserRepositoryAdapter implements AppUserRepository {
     @Transactional
     public boolean isEmpty() {
         return users.count() == 0;
+    }
+
+    @Override
+    @Transactional
+    public void incrementAllSessionVersions(Instant now) {
+        users.update("sessionVersion = sessionVersion + 1, updatedAt = ?1", now);
     }
 
     private static AppUser toDomain(AppUserEntity entity) {

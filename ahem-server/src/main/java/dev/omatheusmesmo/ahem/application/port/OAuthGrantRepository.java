@@ -19,4 +19,6 @@ public interface OAuthGrantRepository {
     void recordUse(UUID id, Instant usedAt, Instant unlessUsedAfter);
 
     boolean revoke(UUID id, Instant revokedAt, String reason);
+
+    void revokeAll(Instant revokedAt, String reason);
 }

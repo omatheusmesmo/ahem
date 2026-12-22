@@ -17,8 +17,9 @@ import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
 
 /**
  * Gives the application under test, also the packaged one of the integration tests, a bootstrap API
- * key, an admin password, vault keys, a temporary media directory and the relaxed rate limits. All are made up
- * for the tests and open nothing else.
+ * key, an admin password, vault keys, a temporary media directory, the relaxed rate limits and the two database
+ * roles: the server connects as the runtime role and migrates as the owner. All are made up for the tests and
+ * open nothing else.
  * <p>
  * The values of this resource are the lowest-priority overrides, so a {@code QuarkusTestProfile} that sets the
  * same key wins. In unit tests the profile is a configuration source with the {@code TEST_PROFILE} ordinal
@@ -35,6 +36,10 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
     public static final String VAULT_KEY_2 = base64("test-only-vault-key-number-two-0");
     public static final String PUBLIC_MEDIA_SIGNING_KEY = "test-only-public-media-signing-key";
     public static final int ACTIVE_VAULT_KEY_VERSION = 2;
+    public static final String RUNTIME_DB_USER = "ahem_app";
+    public static final String RUNTIME_DB_PASSWORD = "test-only-runtime-password";
+    public static final String OWNER_DB_USER = "quarkus";
+    public static final String OWNER_DB_PASSWORD = "quarkus";
     private static volatile Path mediaRootPath;
     private static final int TEST_ARGON2_MEMORY_KB = 64;
     private static final int TEST_ARGON2_ITERATIONS = 1;
@@ -54,6 +59,10 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
         }
         Map<String, String> properties = new HashMap<>(RelaxedRateLimits.overrides());
         properties.putAll(Map.ofEntries(
+                Map.entry("quarkus.datasource.username", RUNTIME_DB_USER),
+                Map.entry("quarkus.datasource.password", RUNTIME_DB_PASSWORD),
+                Map.entry("AHEM_DB_MIGRATION_USER", OWNER_DB_USER),
+                Map.entry("AHEM_DB_MIGRATION_PASSWORD", OWNER_DB_PASSWORD),
                 Map.entry("ahem.bootstrap.api-key", ADMIN_KEY),
                 Map.entry("ahem.admin.password-hash", new Argon2idPasswordHasher().hash(ADMIN_PASSWORD.toCharArray(),
                         TEST_ARGON2_MEMORY_KB, TEST_ARGON2_ITERATIONS, TEST_ARGON2_PARALLELISM)),

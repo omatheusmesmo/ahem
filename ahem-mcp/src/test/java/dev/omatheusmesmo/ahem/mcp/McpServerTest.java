@@ -92,6 +92,29 @@ class McpServerTest {
     }
 
     @Test
+    void reportsTheLockDownStateWithoutOfferingToChangeIt() {
+        wiremock.register(get(urlPathEqualTo("/api/v1/admin/lockdown"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"active":true,"enteredAt":"2026-12-21T10:00:00Z","enteredBy":"admin"}
+                                """)));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("get_lockdown_status", Map.of(), response -> {
+                        assertFalse(response.isError());
+                        assertTrue(new JsonObject(firstText(response)).getBoolean("active"));
+                    })
+                    .toolsList(page -> assertEquals(1, page.tools().stream()
+                            .filter(tool -> tool.name().contains("lockdown"))
+                            .count()))
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
     void forwardsOAuthAccessTokenVerbatimToServer() {
         String oauthToken = "aht_oauth_access_token_01234567890123456789";
         wiremock.register(get(urlPathEqualTo("/api/v1/accounts/health"))
@@ -137,6 +160,7 @@ class McpServerTest {
                                 "get_metrics",
                                 "list_manual_tasks",
                                 "get_agenda",
+                                "get_lockdown_status",
                                 "scan_kit",
                                 "import_kit",
                                 "create_publication",

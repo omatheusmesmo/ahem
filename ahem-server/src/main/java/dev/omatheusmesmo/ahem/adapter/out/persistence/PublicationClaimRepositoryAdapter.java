@@ -11,7 +11,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 
+import dev.omatheusmesmo.ahem.application.port.LockdownRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
+import dev.omatheusmesmo.ahem.domain.Lockdown;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 
 @ApplicationScoped
@@ -32,7 +34,8 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
               and (
                   (p.status = 'APPROVED' and p.scheduled_at <= :now)
                   or (:includeUnapproved = true and p.status = 'SCHEDULED'
-                      and p.network not in ('LINKEDIN', 'INSTAGRAM') and p.scheduled_at <= :now)
+                      and p.network not in ('LINKEDIN', 'INSTAGRAM') and p.scheduled_at <= :now
+                      and p.scheduled_at > :liftedAt)
                   or (
                       p.status = 'PUBLISHING'
                       and exists (
@@ -56,8 +59,11 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
 
     private final EntityManager entityManager;
 
-    PublicationClaimRepositoryAdapter(EntityManager entityManager) {
+    private final LockdownRepository lockdown;
+
+    PublicationClaimRepositoryAdapter(EntityManager entityManager, LockdownRepository lockdown) {
         this.entityManager = entityManager;
+        this.lockdown = lockdown;
     }
 
     @Override
@@ -67,10 +73,15 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
         if (limit <= 0) {
             return List.of();
         }
+        Lockdown state = lockdown.readShared();
+        if (state.active()) {
+            return List.of();
+        }
         @SuppressWarnings("unchecked")
         List<Object[]> rows = entityManager.createNativeQuery(CLAIM_SQL)
                 .setParameter("now", now)
                 .setParameter("includeUnapproved", includeScheduledWithoutApproval)
+                .setParameter("liftedAt", state.liftedAt() == null ? Instant.EPOCH : state.liftedAt())
                 .setMaxResults(Math.max(limit * 4, limit))
                 .getResultList();
 

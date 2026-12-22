@@ -50,7 +50,7 @@ public class SecurityAlertNotifier {
             "TOTP_REPLACED", "SIGN_OUT_EVERYWHERE", "API_KEY_CREATED", "API_KEY_REVOKED", "OAUTH_APPROVER_GRANTED",
             "ACCOUNT_CONNECT_STARTED", "ACCOUNT_CONNECTED", "ACCOUNT_DISCONNECTED", "VAULT_ROTATED", "VAULT_MIGRATED",
             "PUBLICATION_APPROVED", "PUBLICATION_BULK_APPROVED", "PUBLICATION_PUBLISH_NOW", "PUBLICATION_RETRIED",
-            "RETENTION_PURGE");
+            "RETENTION_PURGE", "LOCKDOWN_ENTERED", "LOCKDOWN_LIFTED");
     private static final Pattern NAME = Pattern.compile("[A-Z0-9_]{1,64}");
     private static final Pattern ADDRESS = Pattern.compile("[0-9A-Fa-f:.]{2,45}");
     private static final int MAX_QUEUE_CAPACITY = 10_000;

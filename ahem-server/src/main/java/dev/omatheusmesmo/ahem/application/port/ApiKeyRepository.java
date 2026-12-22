@@ -28,4 +28,11 @@ public interface ApiKeyRepository {
      * This keeps a busy client from writing to the database on every request.
      */
     void recordUse(UUID id, Instant usedAt, Instant unlessUsedAfter);
+
+    /**
+     * Revokes every key that is not revoked yet, except the given one, which may be {@code null}.
+     *
+     * @return how many keys were revoked
+     */
+    int revokeAllExcept(UUID keep, Instant revokedAt);
 }

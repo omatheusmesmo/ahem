@@ -38,6 +38,8 @@ import dev.omatheusmesmo.ahem.api.InfoResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.LockdownRequest;
+import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualMetricsRequest;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
@@ -322,4 +324,13 @@ public interface AhemApi {
             @HeaderParam("Authorization") String authorization,
             @QueryParam("page") int page,
             @QueryParam("size") int size);
+
+    @GET
+    @Path("/admin/lockdown")
+    LockdownResponse lockdown(@HeaderParam("Authorization") String authorization);
+
+    @POST
+    @Path("/admin/lockdown")
+    @Consumes(MediaType.APPLICATION_JSON)
+    LockdownResponse enterLockdown(@HeaderParam("Authorization") String authorization, LockdownRequest request);
 }

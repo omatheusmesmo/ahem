@@ -47,6 +47,10 @@ docker compose -f deploy/compose.yaml -f deploy/compose.mcp-port.yaml --profile 
 
 See [Run the MCP server](../docs/content/docs/self-hosting/index.md#run-the-mcp-server).
 
+## Database roles
+
+By default the server uses `POSTGRES_USER` for everything. Set `AHEM_DB_RUNTIME_USER` and `AHEM_DB_RUNTIME_PASSWORD` to have it connect as a role that cannot run DDL or rewrite the audit log, created by `postgres/10-runtime-role.sh`. See [Database roles](../docs/content/docs/self-hosting/database-roles.md), including the steps for an existing installation.
+
 ## Upgrading
 
 1. Back up the database, media volume and `deploy/.env` (see below).

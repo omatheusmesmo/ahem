@@ -207,6 +207,8 @@ An instance administrator sees and revokes the sessions of every user with `GET 
 
 ## Configuration reference
 
+Every variable of `deploy/.env.example` is in the [Configuration reference](/docs/configuration/), which also says which ones Compose passes to the server. The tables below cover the most used.
+
 All environment variables below come from `deploy/.env.example`, `deploy/compose.yaml`, `application.properties`, and the `@ConfigMapping` interfaces in `ahem-server`. Every variable is read at runtime unless noted.
 
 ### Core and security

@@ -13,5 +13,5 @@ import jakarta.validation.constraints.Size;
 public record PublicationScheduleRequest(
         OffsetDateTime scheduledAt,
         LocalDateTime localDateTime,
-        @Size(max = 64) String zone) {
+        @Size(max = 64, message = "must have at most {max} characters") String zone) {
 }

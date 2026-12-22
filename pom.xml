@@ -49,6 +49,8 @@
         <quarkus-bucket4j.version>4.0.0</quarkus-bucket4j.version>
         <aesh.version>3.19.3</aesh.version>
         <jjq.version>0.3.0</jjq.version>
+        <qrcodegen.version>1.8.0</qrcodegen.version>
+        <zxing.version>3.6.0</zxing.version>
         <cyclonedx-plugin.version>2.9.3</cyclonedx-plugin.version>
         <license-plugin.version>2.10.1</license-plugin.version>
         <versions-plugin.version>2.26.0</versions-plugin.version>
@@ -116,6 +118,16 @@
                 <groupId>io.quarkiverse.bucket4j</groupId>
                 <artifactId>quarkus-bucket4j</artifactId>
                 <version>${quarkus-bucket4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.nayuki</groupId>
+                <artifactId>qrcodegen</artifactId>
+                <version>${qrcodegen.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>core</artifactId>
+                <version>${zxing.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

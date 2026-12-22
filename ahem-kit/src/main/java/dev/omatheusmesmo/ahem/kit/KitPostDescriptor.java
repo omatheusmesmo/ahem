@@ -10,7 +10,8 @@ public record KitPostDescriptor(
         String title,
         LocalDate plannedDate,
         Boolean aiGenerated,
-        List<KitPublicationDescriptor> publications) {
+        List<KitPublicationDescriptor> publications,
+        KitCompositionDescriptor composition) {
 
     public KitPostDescriptor {
         publications = publications == null ? List.of() : List.copyOf(publications);

@@ -63,7 +63,8 @@ class SkillMatchesToolsTest {
 
     private static Set<String> tools() {
         Set<String> names = new TreeSet<>();
-        for (Class<?> type : List.of(McpReadTools.class, McpWriteTools.class, McpApprovalTools.class)) {
+        for (Class<?> type : List.of(McpReadTools.class, McpWriteTools.class, McpApprovalTools.class,
+                McpCompositionTools.class)) {
             for (Method method : type.getDeclaredMethods()) {
                 Tool tool = method.getAnnotation(Tool.class);
                 if (tool != null) {

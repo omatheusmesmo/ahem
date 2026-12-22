@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.content;
 
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -24,6 +25,8 @@ import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Filter;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.SearchPage;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.application.publishing.ApprovalConfig;
+import dev.omatheusmesmo.ahem.application.publishing.PublishingCapsConfig;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -51,9 +54,15 @@ public class PublicationService {
 
     private final LockdownService lockdown;
 
+    private final ApprovalConfig approval;
+    private final PublishingCapsConfig publishing;
+
     PublicationService(PublicationRepository publications, PublicationStepRepository steps, PostRepository posts,
             SeriesRepository seriesRepository, PublicationValidator validator, CalendarService calendar, Clock clock,
-            XCostEstimator xCostEstimator, LockdownService lockdown) {
+            XCostEstimator xCostEstimator, LockdownService lockdown, ApprovalConfig approval,
+            PublishingCapsConfig publishing) {
+        this.approval = approval;
+        this.publishing = publishing;
         this.publications = publications;
         this.steps = steps;
         this.posts = posts;
@@ -178,6 +187,10 @@ public class PublicationService {
     public PublicationDetail unapprove(UUID ownerId, UUID id) {
         Publication current = requirePublication(ownerId, id);
         Instant now = clock.instant();
+        if (current.unapprovalWouldSend(approval.required(), publishing.gracePeriod(), now)) {
+            throw new DomainException("This publication needs no approval, so unapproving it would not stop it. "
+                    + "Cancel it instead.");
+        }
         Publication saved = publications.save(current.transitionTo(PublicationStatus.SCHEDULED, now));
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
@@ -210,22 +223,22 @@ public class PublicationService {
     }
 
     @Transactional
-    public List<UUID> bulkApprove(UUID ownerId, List<UUID> ids, String seriesSlug, Instant from, Instant to, boolean force) {
+    public BulkApproval bulkApprove(UUID ownerId, List<UUID> ids, String seriesSlug, Instant from, Instant to,
+            boolean force) {
         boolean hasIds = ids != null && !ids.isEmpty();
         boolean hasSeries = seriesSlug != null && !seriesSlug.isBlank();
         if (hasIds == hasSeries) {
             throw new DomainException("Provide either ids or series for bulk approval");
         }
         Instant now = clock.instant();
-        List<UUID> approvedIds = new ArrayList<>();
+        List<Publication> approved = new ArrayList<>();
         if (hasIds) {
             for (UUID id : ids) {
                 Publication current = requirePublication(ownerId, id);
                 calendar.assertApprovable(current, force);
-                Publication saved = publications.save(current.transitionTo(PublicationStatus.APPROVED, now));
-                approvedIds.add(saved.id());
+                approved.add(publications.save(current.transitionTo(PublicationStatus.APPROVED, now)));
             }
-            return List.copyOf(approvedIds);
+            return BulkApproval.of(approved, publishing.gracePeriod());
         }
         seriesRepository.findBySlug(ownerId, seriesSlug)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
@@ -235,10 +248,9 @@ public class PublicationService {
                 candidates.stream().map(Publication::id).toList(),
                 force);
         for (Publication candidate : candidates) {
-            Publication saved = publications.save(candidate.transitionTo(PublicationStatus.APPROVED, now));
-            approvedIds.add(saved.id());
+            approved.add(publications.save(candidate.transitionTo(PublicationStatus.APPROVED, now)));
         }
-        return List.copyOf(approvedIds);
+        return BulkApproval.of(approved, publishing.gracePeriod());
     }
 
     private Publication requirePublication(UUID ownerId, UUID id) {
@@ -290,6 +302,27 @@ public class PublicationService {
             return publication;
         }
         return publication.withEstimatedCost(xCostEstimator.estimateThread(items), now);
+    }
+
+    /**
+     * Whether the approval of this publication was an immediate one, which is what the due alert reports.
+     */
+    public boolean approvedImmediately(Publication publication) {
+        return publication.approvedImmediately(publishing.gracePeriod());
+    }
+
+    /**
+     * The result of a bulk approval. {@code due} lists the approved publications that were approved immediately.
+     */
+    public record BulkApproval(List<UUID> approved, List<UUID> due) {
+
+        static BulkApproval of(List<Publication> publications, Duration gracePeriod) {
+            return new BulkApproval(publications.stream().map(Publication::id).toList(),
+                    publications.stream()
+                            .filter(publication -> publication.approvedImmediately(gracePeriod))
+                            .map(Publication::id)
+                            .toList());
+        }
     }
 
     public record PublicationDetail(Publication publication, List<PublicationStep> steps) {

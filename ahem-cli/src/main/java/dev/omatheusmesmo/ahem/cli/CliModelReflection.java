@@ -63,6 +63,7 @@ import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.api.TextRulesResponse;
+import dev.omatheusmesmo.ahem.api.WebSessionResponse;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 @RegisterForReflection(targets = {
@@ -129,6 +130,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         NetworkRulesResponse.class,
         PublishingRulesResponse.class,
         TextRulesResponse.class,
+        WebSessionResponse.class,
         StoredProxy.class,
         StoredProxy.StoredHeader.class,
         StoredProxy.StoredTokenCommand.class

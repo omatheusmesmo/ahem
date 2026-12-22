@@ -226,6 +226,26 @@ The built-in OAuth 2.1 authorization server at `/oauth/authorize` issues tokens 
 
 Approver grants issued before this change stay valid until their refresh tokens expire (30 days by default). Nothing revokes them automatically. To revoke them, sign in to the web UI, open `/ui/access` and click revoke on each OAuth grant whose role is `approver`. Grants with the `reader` or `editor` role are not affected.
 
+### Retention and cleanup
+
+Several tables grow from requests that need no authentication: failed sign-ins and refused requests add audit events, and every `POST /oauth/register` adds an OAuth client. A background job removes what has outlived its retention, in batches of `AHEM_RETENTION_BATCH_SIZE` rows, one transaction each. A run deletes at most 20 batches of each kind and leaves the rest to the next run.
+
+| Variable | Default | Minimum | What is removed |
+| --- | --- | --- | --- |
+| `AHEM_RETENTION_INTERVAL` | `PT1H` | `PT1M` | How often the job runs. |
+| `AHEM_RETENTION_BATCH_SIZE` | `500` | `1` (maximum `5000`) | Rows deleted per transaction. |
+| `AHEM_RETENTION_AUDIT_EVENTS` | `P180D` | `P30D` | Audit events older than this. |
+| `AHEM_RETENTION_UNUSED_CLIENT_AGE` | `PT24H` | `PT1H` | OAuth clients registered this long ago that have no grant and no live authorization code. |
+| `AHEM_RETENTION_MAX_UNUSED_CLIENTS` | `500` | `1` | Not a removal: registration is refused while this many clients have no grant. |
+| `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | `PT1H` | Authorization codes, access and refresh tokens and pending account connections, this long after they expire. |
+| `AHEM_RETENTION_REVOKED_GRANTS` | `P30D` | `P1D` | Revoked grants and their tokens, this long after the revocation. Also grants with no token left that were last used this long ago. |
+
+An active grant is never removed, and neither is its client or any token of it that has not expired. A client whose grants have all been removed is removed too, so a tool that stored its `client_id` has to register again.
+
+Every batch that removes something writes a `RETENTION_PURGE` audit event, in the same transaction, naming what was removed, how many rows and the cutoff. Deleted rows cannot be recovered. If you must keep the audit log for longer, raise `AHEM_RETENTION_AUDIT_EVENTS` or export it with `GET /api/v1/admin/audit`.
+
+When registration is refused with `temporarily_unavailable` and the description names `ahem.retention.max-unused-clients`, something registers clients without completing the authorization. Wait for the cleanup, raise the limit, or set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false`.
+
 ### Login lockout
 
 Password failures of a user with TOTP are throttled per username and client address. After `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` failures from one address, that address is refused for that username for `AHEM_SECURITY_LOCKOUT_DURATION`. The correct password from another address still reaches the second factor, so an anonymous client cannot hold the owner's login closed. Second-factor failures (the login code and web step-up) and password failures of a user without TOTP lock the account for `AHEM_SECURITY_LOCKOUT_DURATION`. REST step-up failures (`X-Ahem-Totp`) are counted per API key or OAuth grant and refuse only that credential, so a locked web login never blocks an API key. Responses never reveal whether a username exists or is throttled, and every failed sign-in pauses for the same `AHEM_SECURITY_LOCKOUT_BASE_DELAY`.

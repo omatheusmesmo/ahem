@@ -32,18 +32,21 @@ ahem auth check
 
 `ahem config set` accepts `server`, `output` (`json` or `table`), `pretty`, `no-color` and `default-series`. A server behind an identity-aware proxy needs extra headers: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).
 
+To act as more than one user from the same computer, or to see whom a key belongs to, see [Profiles and whoami](/docs/cli/profiles/).
+
 ## Output and exit codes
 
 The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable.
 
 ## Commands
 
-Every command that calls the server takes `--server`, `--api-key`, `--output`, `--pretty`, `--no-color` and `-v` (`--verbose`). A test checks this table against the command tree of the CLI.
+Every command that calls the server takes `--server`, `--api-key`, `--profile`, `--output`, `--pretty`, `--no-color` and `-v` (`--verbose`). A test checks this table against the command tree of the CLI.
 
 | Command | What it does |
 |---|---|
 | `ahem version` | CLI version |
 | `ahem info` | Server name, version and build time |
+| `ahem whoami` | The user the credential belongs to and what it may do |
 | `ahem auth login` | Browser sign-in with OAuth (`--role`, `--no-browser`) |
 | `ahem auth logout` | Revoke the OAuth session |
 | `ahem auth set` | Store the server and an API key |
@@ -54,6 +57,9 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem config get` | One setting |
 | `ahem config set` | Change one setting |
 | `ahem config unset` | Remove one setting |
+| `ahem config profile set` | Create or replace a profile (`--server`, `--api-key-env`, `--api-key-file`) |
+| `ahem config profile list` | List the profiles |
+| `ahem config profile remove` | Remove a profile |
 | `ahem accounts list` | Connected accounts |
 | `ahem accounts get` | One account |
 | `ahem accounts health` | Token expiry and health |

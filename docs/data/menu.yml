@@ -40,6 +40,9 @@ items:
     url: /docs/kit-format/
   - title: CLI
     url: /docs/cli/
+    children:
+      - title: Profiles and whoami
+        url: /docs/cli/profiles/
   - title: MCP
     url: /docs/mcp/
   - title: Architecture

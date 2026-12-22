@@ -72,11 +72,13 @@ Disabling ends the web sessions and revokes the API keys, OAuth grants, tokens a
 
 Disabling does not change the password or the second factor, and Ahem cannot reset them for another user yet. If somebody else may hold them, leave the user disabled.
 
-### Review what they approved
+### What waits, and what to review
 
-**Approvals stay.** A publication the user approved remains approved and is still published at its time. Right after disabling somebody, review the publications in the approved state and unapprove or cancel what you do not want to go out.
+While a user is disabled, their publications and the collection of their metrics wait. Their tokens are still refreshed, so that enabling them does not mean connecting every account again. After you enable them, a publication that is more than `ahem.scheduler.max-lateness` (2 hours) past its time goes to needs attention instead of being sent.
 
-The audit log says who approved: look for `PUBLICATION_APPROVED` (one publication, in `target`) and `PUBLICATION_BULK_APPROVED` (only a count) with the user's id in `actorUserId`, from `GET /api/v1/admin/audit`. There is no filter parameter, so page through the log and filter the result. A bulk approval does not name its publications, so after one, review everything that is approved. Entries older than the audit retention (`AHEM_RETENTION_AUDIT_EVENTS`) are gone. A [lock down](/docs/self-hosting/compromised/) pauses all publishing while you look.
+**Approvals by them stay.** A user with the `approver` role approves their own publications, and those are the ones that wait. If the account was compromised, review them before you enable it again.
+
+The audit log says who approved: look for `PUBLICATION_APPROVED` (one publication, in `target`) and `PUBLICATION_BULK_APPROVED` (only a count) with the user's id in `actorUserId`, from `GET /api/v1/admin/audit`. There is no filter parameter, so page through the log and filter the result. Entries older than the audit retention (`AHEM_RETENTION_AUDIT_EVENTS`) are gone. A [lock down](/docs/self-hosting/compromised/) pauses all publishing while you look.
 
 ## Upgrading
 

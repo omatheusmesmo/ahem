@@ -29,6 +29,7 @@ import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.UserStatus;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 
@@ -256,12 +257,15 @@ class PublicationRepositoryAdapter implements PublicationRepository {
                         and m.hoursAfterPublish = :checkpointHours
                         and m.source <> :manual
                   )
-                order by p.publishedAt asc, p.id asc
+                  and p.ownerUserId in (select u.id from AppUserEntity u where u.status = :active)
+                order by row_number() over (partition by p.ownerUserId order by p.publishedAt, p.id),
+                         p.publishedAt, p.id
                 """, PublicationEntity.class);
         query.setParameter("published", PublicationStatus.PUBLISHED);
         query.setParameter("cutoff", cutoff);
         query.setParameter("checkpointHours", checkpointHours);
         query.setParameter("manual", MetricSource.MANUAL);
+        query.setParameter("active", UserStatus.ACTIVE.name());
         query.setMaxResults(limit);
         return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }

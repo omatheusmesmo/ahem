@@ -69,7 +69,7 @@ Disabling is how a compromised or departed user is cut off, so it revokes, in on
 
 The user row is locked while this runs, and whatever issues a key, code or token reads that row with a shared lock, so a credential issued at the same moment is either refused or revoked with the rest.
 
-Publications the user approved stay approved and are published at their time: a publication records when it was approved, not by whom. The administrator reviews the approved queue after disabling, using the approval events of that user in the audit log. Recording the approver and holding their pending approvals belongs to a later part, when publications get owners.
+Publications of a disabled user wait (issue #146): the dispatcher claims nothing of theirs and their metrics are not collected. Tokens are still refreshed. After enabling, a publication past the maximum lateness needs attention and is not sent late. Nothing is cancelled, so disabling stays reversible.
 
 The password and the second factor do not change. If they are compromised, keep the user disabled: there is no administrator reset of them yet.
 
@@ -87,6 +87,10 @@ From the second comment on #85. There is one switch per network, `ahem.networks.
 Startup rejects a shared app for X and YouTube. Each user sets their own X budget, because X bills each of them directly.
 
 Before the first other user connects through a shared LinkedIn app, its description in the developer portal has to stop saying "personal use", and LinkedIn API Terms Sec 7.1.d (report a security incident within 24 hours) covers other members' data too.
+
+### Background jobs
+
+Users take turns in the dispatcher: each with due work gets a slot before anyone gets a second one, the one served longest ago first (`dispatch_turn`), and one tick claims at most `ahem.scheduler.per-owner-batch-size` publications of a user. Metrics collection takes turns the same way within its batch. Publishing has one circuit breaker per user and network, so that the failing app or account of one user does not stop the others, and a token or key that cannot be read skips that account only.
 
 ## Consequences
 

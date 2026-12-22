@@ -290,6 +290,7 @@ Variables marked "not in Compose" can be added to the `environment:` block of `d
 | --- | --- | --- |
 | `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing (not in Compose). LinkedIn and Instagram always enforce approval even if set to `false`. |
 | `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications (not in Compose). |
+| `AHEM_SCHEDULER_PER_OWNER_BATCH_SIZE` | `4` | How many publications of one user a single tick claims (not in Compose). Users take turns, so a backlog of one does not hold up another. |
 | `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap (not in Compose). |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account (not in Compose). |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative daily cap per LinkedIn account (not in Compose). |

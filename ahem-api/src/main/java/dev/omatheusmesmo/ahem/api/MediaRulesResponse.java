@@ -10,6 +10,7 @@ import java.util.List;
  * @param maxSizeBytes size of one attachment
  * @param maxJpegSizeBytes tighter size limit of a JPEG attachment
  * @param maxThumbnailBytes tighter size limit of a thumbnail or cover
+ * @param maxImagePixels width times height of one image attachment
  */
 public record MediaRulesResponse(
         Integer maxAttachments,
@@ -30,5 +31,6 @@ public record MediaRulesResponse(
         Integer maxAudioSampleRate,
         List<Integer> audioChannels,
         Long maxThumbnailBytes,
-        Long maxThumbnailPixels) {
+        Long maxThumbnailPixels,
+        Long maxImagePixels) {
 }

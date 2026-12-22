@@ -16,6 +16,9 @@ class PublishingRulesResourceTest {
     private static final String YOUTUBE_SHORT = "networks.find { it.network == 'YOUTUBE' }"
             + ".formats.find { it.format == 'YOUTUBE_SHORT' }";
 
+    private static final String LINKEDIN_POST = "networks.find { it.network == 'LINKEDIN' }"
+            + ".formats.find { it.format == 'LINKEDIN_POST' }";
+
     @Test
     void aReaderSeesTheDefaultCalendarPolicyAndLimits() {
         ApiKeys.withKey(ApiKeys.secretWith("reader"))
@@ -32,6 +35,13 @@ class PublishingRulesResourceTest {
                 .body("networks.find { it.network == 'LINKEDIN' }.dailyPublishingCapPerAccount", equalTo(5))
                 .body("networks.find { it.network == 'X' }.formats[0].text.maxCharacters", equalTo(280))
                 .body("networks.find { it.network == 'X' }.formats[0].media.maxAttachmentsPerItem", equalTo(4))
+                .body(LINKEDIN_POST + ".singleItem", equalTo(true))
+                .body(LINKEDIN_POST + ".text.maxCharacters", equalTo(3000))
+                .body(LINKEDIN_POST + ".text.maxAltTextCharacters", equalTo(1000))
+                .body(LINKEDIN_POST + ".media.maxAttachments", equalTo(20))
+                .body(LINKEDIN_POST + ".media.maxSizeBytes", equalTo(5_000_000))
+                .body(LINKEDIN_POST + ".media.maxImagePixels", equalTo(36_152_319))
+                .body(LINKEDIN_POST + ".media.contentTypes", contains("image/jpeg", "image/png"))
                 .body(YOUTUBE_SHORT + ".text.maxTitleCharacters", equalTo(100))
                 .body(YOUTUBE_SHORT + ".media.maxDurationMs", equalTo(180000))
                 .body(YOUTUBE_SHORT + ".media.contentTypes", hasItem("video/mp4"));

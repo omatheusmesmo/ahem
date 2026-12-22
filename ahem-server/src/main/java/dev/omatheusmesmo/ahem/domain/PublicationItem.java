@@ -9,7 +9,7 @@ import java.util.UUID;
 /**
  * One unit of content of a publication: one post of an X thread, or the title and description of a
  * YouTube upload, together with its ordered media references. The alternative text describes the image
- * of an Instagram image post.
+ * of a post that has exactly one image (Instagram image, LinkedIn post).
  */
 public record PublicationItem(UUID id, int position, String title, String text, List<PublicationItemMedia> media,
         String altText) {

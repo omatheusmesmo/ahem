@@ -233,7 +233,10 @@ class McpServerTest {
                                 {"calendar":{"minLeadTime":"%s","maxPublicationsPerNetworkPerDay":1,\
                                 "defaultSlots":[{"network":"X","localTime":"10:00"}],\
                                 "rules":[{"rule":"MIN_LEAD_TIME","severity":"ERROR"}]},\
-                                "networks":[{"network":"X","dailyPublishingCapPerAccount":%d,"formats":[]}]}
+                                "networks":[{"network":"X","dailyPublishingCapPerAccount":%d,"formats":[]},\
+                                {"network":"LINKEDIN","dailyPublishingCapPerAccount":5,"formats":[\
+                                {"format":"LINKEDIN_POST","singleItem":true,\
+                                "media":{"maxAttachments":20,"maxSizeBytes":5000000,"maxImagePixels":36152319}}]}]}
                                 """.formatted(minLeadTime, xDailyCap))));
     }
 
@@ -243,6 +246,8 @@ class McpServerTest {
         assertEquals(minLeadTime, json.getJsonObject("calendar").getString("minLeadTime"));
         assertEquals(xDailyCap, json.getJsonArray("networks").getJsonObject(0)
                 .getInteger("dailyPublishingCapPerAccount"));
+        assertEquals(36_152_319, json.getJsonArray("networks").getJsonObject(1).getJsonArray("formats")
+                .getJsonObject(0).getJsonObject("media").getInteger("maxImagePixels"));
     }
 
     @Test

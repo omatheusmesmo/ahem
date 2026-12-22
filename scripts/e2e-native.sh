@@ -111,9 +111,11 @@ stub '{"request":{"method":"POST","urlPath":"/2/tweets"},"response":{"status":20
 stub '{"request":{"method":"GET","urlPathPattern":"/2/tweets.*"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[{"id":"1900000000000000001","public_metrics":{"impression_count":1500,"like_count":45,"reply_count":6,"retweet_count":14,"bookmark_count":15},"non_public_metrics":{"impression_count":1500,"user_profile_clicks":18,"url_link_clicks":9}}]}}}'
 stub '{"request":{"method":"GET","urlPathPattern":"/2/users/[^/]+/tweets.*"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[]}}}'
 
-# LinkedIn OAuth + Document/Video Publishing stubs
+# LinkedIn OAuth + Image/Document/Video Publishing stubs
 stub '{"request":{"method":"POST","urlPath":"/oauth/v2/accessToken"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"access_token":"li-access-token","expires_in":5184000,"scope":"openid profile w_member_social"}}}'
 stub '{"request":{"method":"GET","urlPath":"/v2/userinfo"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"sub":"li-user-1","name":"E2E LinkedIn"}}}'
+stub '{"request":{"method":"POST","urlPath":"/rest/images"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"value":{"uploadUrl":"http://wiremock:8080/upload/linkedin-image","image":"urn:li:image:e2e-img-1"}}}}'
+stub '{"request":{"method":"PUT","urlPath":"/upload/linkedin-image"},"response":{"status":201}}'
 stub '{"request":{"method":"POST","urlPath":"/rest/documents"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"value":{"uploadUrl":"http://wiremock:8080/upload/linkedin-doc","document":"urn:li:document:e2e-doc-1"}}}}'
 stub '{"request":{"method":"PUT","urlPath":"/upload/linkedin-doc"},"response":{"status":201}}'
 stub '{"request":{"method":"POST","urlPath":"/rest/videos","queryParameters":{"action":{"equalTo":"initializeUpload"}}},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"value":{"video":"urn:li:video:e2e-vid-1","uploadToken":"tok-1","uploadInstructions":[{"uploadUrl":"http://wiremock:8080/upload/linkedin-video","firstByte":0,"lastByte":701}]}}}}'
@@ -303,7 +305,7 @@ export AHEM_SERVER="$base_url"
 export AHEM_API_KEY="$api_key"
 
 start_date=$(date -u -d "+1 day" +%Y-%m-%d 2>/dev/null || date -u -v+1d +%Y-%m-%d)
-log "Importing 2-day fixture kit via native CLI (start=$start_date)"
+log "Importing 3-day fixture kit via native CLI (start=$start_date)"
 "$cli_bin" kit import "$fixture_dir" --start "$start_date" > "$tmp_dir/import.json"
 
 log "Validating calendar via native CLI"
@@ -386,8 +388,8 @@ log "Publishing the fixture kit slot by slot on the test clock"
 pubs_json=$(list_series_publications)
 rows=$(publication_rows "$pubs_json")
 total=$(printf '%s\n' "$rows" | awk 'NF { count++ } END { print count + 0 }')
-if [ "$total" -ne 6 ]; then
-  fail_publish_phase "Expected 6 scheduled publications in $series_slug, found $total"
+if [ "$total" -ne 7 ]; then
+  fail_publish_phase "Expected 7 scheduled publications in $series_slug, found $total"
 fi
 slots=$(printf '%s\n' "$rows" | awk 'NF { print $2 }' | sort -n -u)
 while IFS= read -r slot_epoch; do
@@ -395,7 +397,7 @@ while IFS= read -r slot_epoch; do
   advance_clock_to "$((slot_epoch + 60))"
   wait_until_published_through "$slot_epoch"
 done <<< "$slots"
-log "All 6 publications published across X, LinkedIn, Instagram, and YouTube"
+log "All 7 publications published across X, LinkedIn, Instagram, and YouTube"
 
 log "Advancing test clock by 49 hours for metrics collection"
 curl -fsS -X POST -H "Authorization: Bearer $api_key" -H "Content-Type: application/json" \
@@ -427,14 +429,17 @@ log "Recording manual LinkedIn metrics via native CLI"
 linkedin_json=$("$cli_bin" pub list --series "$series_slug" --network LINKEDIN --output json)
 linkedin_document_id=$(publication_id_for_format "$linkedin_json" LINKEDIN_DOCUMENT)
 linkedin_video_id=$(publication_id_for_format "$linkedin_json" LINKEDIN_VIDEO)
-if [ -z "$linkedin_document_id" ] || [ -z "$linkedin_video_id" ]; then
-  echo "Could not find the LinkedIn document and video publications in $series_slug" >&2
+linkedin_post_id=$(publication_id_for_format "$linkedin_json" LINKEDIN_POST)
+if [ -z "$linkedin_document_id" ] || [ -z "$linkedin_video_id" ] || [ -z "$linkedin_post_id" ]; then
+  echo "Could not find the LinkedIn document, video and image publications in $series_slug" >&2
   exit 1
 fi
 "$cli_bin" metrics set "$linkedin_document_id" --impressions 950 --likes 64 --comments 9 --reposts 11 \
   --saves 19 --note "e2e manual" >/dev/null
 "$cli_bin" metrics set "$linkedin_video_id" --impressions 800 --likes 52 --comments 8 --reposts 6 \
   --saves 16 --video-views 540 --note "e2e manual" >/dev/null
+"$cli_bin" metrics set "$linkedin_post_id" --impressions 500 --likes 30 --comments 4 --reposts 2 \
+  --saves 10 --note "e2e manual" >/dev/null
 
 log "Exporting series metrics CSV via native CLI"
 "$cli_bin" metrics csv "$series_slug" --out "$tmp_dir/actual-metrics.csv"
@@ -446,8 +451,8 @@ if [ -f "$golden_csv" ]; then
     exit 1
   fi
   actual_rows=$(($(wc -l < "$tmp_dir/normalized-metrics.csv") - 1))
-  if [ "$actual_rows" -lt 6 ]; then
-    echo "Expected at least 6 rows in metrics CSV, got $actual_rows" >&2
+  if [ "$actual_rows" -lt 7 ]; then
+    echo "Expected at least 7 rows in metrics CSV, got $actual_rows" >&2
     cat "$tmp_dir/normalized-metrics.csv" >&2
     exit 1
   fi

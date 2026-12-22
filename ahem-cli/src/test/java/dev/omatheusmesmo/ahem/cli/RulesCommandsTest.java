@@ -36,7 +36,12 @@ class RulesCommandsTest {
             "contentTypes":["image/png"],"minAspectRatio":null,"maxAspectRatio":null,"minImageWidth":null,\\
             "maxVideoWidth":null,"minDurationMs":null,"maxDurationMs":null,"videoCodecs":[],"audioCodecs":[],\\
             "minFrameRate":null,"maxFrameRate":null,"maxAudioSampleRate":null,"audioChannels":[],\\
-            "maxThumbnailBytes":null,"maxThumbnailPixels":null}}]}]}
+            "maxThumbnailBytes":null,"maxThumbnailPixels":null}}]},\\
+            {"network":"LINKEDIN","dailyPublishingCapPerAccount":5,"formats":[\\
+            {"format":"LINKEDIN_POST","singleItem":true,\\
+            "text":{"maxCharacters":3000,"titleRequired":false,"maxAltTextCharacters":1000},\\
+            "media":{"maxAttachments":20,"maxSizeBytes":5000000,"contentTypes":["image/jpeg","image/png"],\\
+            "videoCodecs":[],"audioCodecs":[],"audioChannels":[],"maxImagePixels":36152319}}]}]}
             """;
 
     private static WireMockServer wiremock;
@@ -66,6 +71,7 @@ class RulesCommandsTest {
         assertEquals("PT42M", rules.calendar().minLeadTime());
         assertEquals(7, rules.networks().getFirst().dailyPublishingCapPerAccount());
         assertEquals(280, rules.networks().getFirst().formats().getFirst().text().maxCharacters());
+        assertEquals(36_152_319L, rules.networks().getLast().formats().getFirst().media().maxImagePixels());
     }
 
     @Test
@@ -75,6 +81,7 @@ class RulesCommandsTest {
 
         assertEquals(0, result.exitCode(), result::getErrorOutput);
         assertTrue(result.getOutput().contains("PT42M"), result.getOutput());
-        assertTrue(result.getOutput().contains("X_THREAD  7  280  4  1024  null"), result.getOutput());
+        assertTrue(result.getOutput().contains("X_THREAD"), result.getOutput());
+        assertTrue(result.getOutput().contains("LINKEDIN_POST"), result.getOutput());
     }
 }

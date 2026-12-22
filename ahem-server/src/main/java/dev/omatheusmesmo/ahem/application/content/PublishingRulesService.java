@@ -86,6 +86,8 @@ public class PublishingRulesService {
                     hashtags, null, null);
             case LINKEDIN_VIDEO -> new TextRulesResponse(PublicationValidator.LINKEDIN_MAX_TEXT, null, false, null,
                     hashtags, null, null);
+            case LINKEDIN_POST -> new TextRulesResponse(PublicationValidator.LINKEDIN_MAX_TEXT, null, false, null,
+                    hashtags, null, PublicationValidator.LINKEDIN_MAX_ALT_TEXT);
             case INSTAGRAM_CAROUSEL, INSTAGRAM_REEL -> new TextRulesResponse(constraints.maxCaptionCharacters(), null,
                     false, null, hashtags, null, null);
             case INSTAGRAM_IMAGE -> new TextRulesResponse(constraints.maxCaptionCharacters(), null, false, null,
@@ -100,6 +102,9 @@ public class PublishingRulesService {
         boolean feedImage = format == PublicationFormat.INSTAGRAM_IMAGE;
         boolean reel = format == PublicationFormat.INSTAGRAM_REEL;
         boolean youtube = format.network() == Network.YOUTUBE;
+        Long maxImagePixels = format == PublicationFormat.LINKEDIN_POST
+                ? PublicationValidator.LINKEDIN_IMAGE_PIXEL_LIMIT - 1
+                : null;
         Long maxThumbnailBytes = null;
         if (reel) {
             maxThumbnailBytes = InstagramImagePolicy.MAX_FILE_SIZE_BYTES;
@@ -125,7 +130,8 @@ public class PublishingRulesService {
                 constraints.maxAudioSampleRate(),
                 sorted(constraints.acceptedAudioChannels()),
                 maxThumbnailBytes,
-                reel ? InstagramImagePolicy.MAX_REEL_COVER_PIXELS : null);
+                reel ? InstagramImagePolicy.MAX_REEL_COVER_PIXELS : null,
+                maxImagePixels);
     }
 
     private static <T extends Comparable<T>> List<T> sorted(Set<T> values) {

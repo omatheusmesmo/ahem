@@ -18,4 +18,11 @@ public interface AuditEventRepository {
      * the event with id {@code excluded}.
      */
     boolean hasSuccessfulSignIn(String actor, String clientAddress, Instant since, Instant until, UUID excluded);
+
+    /**
+     * Whether the user signed in or passed a step-up from {@code clientAddress} between the two instants, ignoring
+     * the event with id {@code excluded}.
+     */
+    boolean hasSuccessfulAuthentication(UUID userId, String clientAddress, Instant since, Instant until,
+            UUID excluded);
 }

@@ -60,6 +60,18 @@ class AuditEventRepositoryAdapter implements AuditEventRepository {
                 .isPresent();
     }
 
+    @Override
+    @Transactional
+    public boolean hasSuccessfulAuthentication(UUID userId, String clientAddress, Instant since, Instant until,
+            UUID excluded) {
+        return events.find("action in ('LOGIN_SUCCESS', 'STEP_UP_VERIFIED') and outcome = 'SUCCESS'"
+                + " and at >= ?1 and at <= ?2 and actorUserId = ?3 and clientAddress = ?4 and id <> ?5",
+                since, until, userId, clientAddress, excluded)
+                .page(Page.ofSize(1))
+                .firstResultOptional()
+                .isPresent();
+    }
+
     private static AuditEvent toDomain(AuditEventEntity entity) {
         return new AuditEvent(
                 entity.id,

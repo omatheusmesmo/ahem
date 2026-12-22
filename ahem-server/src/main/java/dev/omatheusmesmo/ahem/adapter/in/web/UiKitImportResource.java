@@ -16,8 +16,10 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.web.KitImportUiService;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
@@ -36,6 +38,9 @@ public class UiKitImportResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
+    private final AuditService audit;
+    private final AuditActorResolver actorResolver;
+
     @Inject
     UiKitImportResource(
             @Location("ui/import.html") Template kitImport,
@@ -43,7 +48,11 @@ public class UiKitImportResource {
             KitImportUiService views,
             StepUpGuard stepUp,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext,
+            AuditService audit,
+            AuditActorResolver actorResolver) {
+        this.audit = audit;
+        this.actorResolver = actorResolver;
         this.kitImport = kitImport;
         this.kitResult = kitResult;
         this.views = views;
@@ -104,6 +113,8 @@ public class UiKitImportResource {
         }
         boolean ai = aiFlagged(importAi);
         KitImportResponse response = views.run(path, startDate, ai);
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "KIT_IMPORTED", path, "SUCCESS", actor.clientAddress());
         return UiWebFlash.redirect(
                 "/ui/import",
                 "Import finished: created "

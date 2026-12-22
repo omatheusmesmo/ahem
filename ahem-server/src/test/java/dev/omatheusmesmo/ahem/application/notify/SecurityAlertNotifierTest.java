@@ -9,13 +9,19 @@ import static dev.omatheusmesmo.ahem.support.SecurityTestResource.ADMIN_PASSWORD
 import static dev.omatheusmesmo.ahem.support.SecurityTestResource.ADMIN_USERNAME;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -25,6 +31,7 @@ import java.util.stream.Stream;
 
 import jakarta.inject.Inject;
 
+import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,13 +45,28 @@ import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.port.PostRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.oauth.PkceVerifier;
+import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Post;
+import dev.omatheusmesmo.ahem.domain.Publication;
+import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.Series;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.AuditLogCleanup;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
@@ -75,6 +97,18 @@ class SecurityAlertNotifierTest {
     @Inject
     AppUserService users;
 
+    @Inject
+    PublicationRepository publications;
+
+    @Inject
+    PostRepository posts;
+
+    @Inject
+    SeriesRepository seriesRepository;
+
+    @Inject
+    SocialAccountRepository accounts;
+
     @BeforeEach
     void setUp() {
         webhookServer.resetAll();
@@ -100,7 +134,12 @@ class SecurityAlertNotifierTest {
                 Arguments.of("ACCOUNT_DISCONNECTED", "ACCOUNT_DISCONNECTED", "account-id"),
                 Arguments.of("VAULT_ROTATED", "VAULT_ROTATED", "v2 (0)"),
                 Arguments.of("VAULT_MIGRATED", "VAULT_MIGRATED", "config"),
-                Arguments.of("SIGN_OUT_EVERYWHERE", "SIGN_OUT_EVERYWHERE", "admin"));
+                Arguments.of("SIGN_OUT_EVERYWHERE", "SIGN_OUT_EVERYWHERE", "admin"),
+                Arguments.of("PUBLICATION_PUBLISH_NOW", "PUBLICATION_PUBLISH_NOW", "publication-id"),
+                Arguments.of("PUBLICATION_APPROVED_DUE", "PUBLICATION_APPROVED_DUE", "publication-id"),
+                Arguments.of("KIT_IMPORTED", "KIT_IMPORTED", "series-slug"),
+                Arguments.of("ACCOUNT_CONNECTED", "ACCOUNT_CONNECTED", "account-id"),
+                Arguments.of("STEP_UP_NEW_ADDRESS", "STEP_UP_VERIFIED", "totp"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -184,6 +223,97 @@ class SecurityAlertNotifierTest {
     }
 
     @Test
+    void stepUpAlertsOnlyForAnAddressTheUserDidNotAuthenticateFrom() {
+        nextWindow();
+        AppUser owner = users.bootstrapAdmin().orElseThrow();
+        String address = "198.51.100." + SLOT.get();
+        audit.recordFor(owner.id(), owner.username(), "web", "LOGIN_FAILED", "password", "FAILURE", address);
+        await("STEP_UP_NEW_ADDRESS", stepUp(owner, address));
+
+        clock.advance(Duration.ofDays(29));
+        AuditEvent seen = stepUp(owner, address);
+        awaitSentinel();
+        assertNotSent("STEP_UP_NEW_ADDRESS", seen);
+
+        clock.advance(Duration.ofDays(31));
+        await("STEP_UP_NEW_ADDRESS", stepUp(owner, address));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("outwardOperations")
+    void outwardPublicationAlertsCarryTheTitleAndNeverTheText(String alert, String operation) {
+        String title = "Alert title " + UUID.randomUUID();
+        String text = "post-body-" + UUID.randomUUID();
+        UUID publication = publication(title, text, Instant.now().minusSeconds(60));
+
+        ApiKeys.asAdmin()
+                .when().post("/api/v1/publications/" + publication + operation)
+                .then().statusCode(200);
+
+        LoggedRequest request = awaitMatching(json -> alert.equals(json.getField("alert").asText())
+                && publication.toString().equals(json.getField("publicationId").asText()));
+        String body = request.getBodyAsString();
+        assertEquals(WebhookNotifier.sign(WebhookTestResource.SECRET, body),
+                request.getHeader("X-Ahem-Signature-256"));
+        assertEquals(title, JqValues.parse(body).getField("title").asText());
+        assertFalse(body.contains(text), "The alert carries the post text");
+        assertFalse(body.contains(SecurityTestResource.ADMIN_KEY), "The alert carries the API key");
+        ApiKeys.asAdmin().when().post("/api/v1/publications/" + publication + "/cancel");
+    }
+
+    static Stream<Arguments> outwardOperations() {
+        return Stream.of(
+                Arguments.of("PUBLICATION_PUBLISH_NOW", "/publish-now"),
+                Arguments.of("PUBLICATION_APPROVED_DUE", "/approve?force=true"));
+    }
+
+    @Test
+    void bulkApprovalAlertsOnlyForThePublicationsThatWereDue() {
+        UUID due = publication("Bulk due", "Bulk body", Instant.now().minusSeconds(60));
+        UUID later = publication("Bulk later", "Bulk body", Instant.now().plus(Duration.ofDays(30)));
+
+        ApiKeys.asAdmin()
+                .contentType(ContentType.JSON)
+                .body(Map.of("ids", List.of(due, later), "force", true))
+                .when().post("/api/v1/publications/approve")
+                .then().statusCode(200);
+
+        awaitMatching(alertAbout("PUBLICATION_APPROVED_DUE", "publicationId", due.toString()));
+        awaitSentinel();
+        assertTrue(alerts(alertAbout("PUBLICATION_APPROVED_DUE", "publicationId", later.toString())).isEmpty(),
+                "A publication approved ahead must not alert");
+        ApiKeys.asAdmin().when().post("/api/v1/publications/" + due + "/cancel");
+        ApiKeys.asAdmin().when().post("/api/v1/publications/" + later + "/cancel");
+    }
+
+    @Test
+    void importingAKitAlertsWithoutThePostTextAndADryRunDoesNot() throws IOException {
+        Instant now = Instant.now();
+        String slug = "alert-kit-" + UUID.randomUUID().toString().substring(0, 8);
+        String handle = "@" + slug;
+        String text = "kit-body-" + UUID.randomUUID();
+        accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, slug, handle, "Kit", AccountStatus.ACTIVE, now,
+                now));
+        Path kit = Path.of(ConfigProvider.getConfig().getValue("ahem.kits.root", String.class)).resolve(slug);
+        Path thread = Files.createDirectories(kit.resolve("post-01-launch").resolve("1-x-thread"));
+        Files.writeString(kit.resolve("ahem.json"), """
+                {"series": {"slug": "%s", "title": "Alert kit", "timezone": "UTC"}, "accounts": {"x": "%s"}}
+                """.formatted(slug, handle));
+        Files.writeString(thread.resolve("1-post.txt"), text);
+
+        importKit(slug, true);
+        awaitSentinel();
+        assertTrue(alerts(alertAbout("KIT_IMPORTED", "target", slug)).isEmpty(), "A dry run must not alert");
+
+        importKit(slug, false);
+        LoggedRequest request = awaitMatching(alertAbout("KIT_IMPORTED", "target", slug));
+        String body = request.getBodyAsString();
+        assertEquals(WebhookNotifier.sign(WebhookTestResource.SECRET, body),
+                request.getHeader("X-Ahem-Signature-256"));
+        assertFalse(body.contains(text), "The alert carries the post text");
+    }
+
+    @Test
     void approverConsentIsAuditedAndAlerted() {
         String redirect = "http://127.0.0.1:8765/callback";
         String challenge = PkceVerifier.computeChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
@@ -263,6 +393,37 @@ class SecurityAlertNotifierTest {
 
     private AuditEvent record(String actor, String action, String target) {
         return audit.record(actor, "web", action, target, "SUCCESS", ADDRESS);
+    }
+
+    private AuditEvent stepUp(AppUser user, String address) {
+        return audit.recordFor(user.id(), user.username(), "web", "STEP_UP_VERIFIED", "totp", "SUCCESS", address);
+    }
+
+    private static void importKit(String path, boolean dryRun) {
+        ApiKeys.asAdmin()
+                .contentType(ContentType.JSON)
+                .body(Map.of("path", path, "startDate", "2028-03-01", "dryRun", dryRun))
+                .when().post("/api/v1/kits/import-path")
+                .then().statusCode(200);
+    }
+
+    private static Predicate<JqValue> alertAbout(String alert, String field, String value) {
+        return json -> alert.equals(json.getField("alert").asText()) && value.equals(json.getField(field).asText());
+    }
+
+    private UUID publication(String title, String text, Instant slot) {
+        Instant now = Instant.now();
+        UUID id = UUID.randomUUID();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), "alerts-" + id, "Alerts",
+                ZoneOffset.UTC));
+        Post post = posts.save(new Post(UUID.randomUUID(), series.id(), 1, "alert", title, null));
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "alerts-" + id, "@alerts-" + id,
+                "Alerts", AccountStatus.ACTIVE, now, now)).id();
+        Publication scheduled = Publication.draft(id, post.id(), account, PublicationFormat.X_THREAD, false,
+                List.of(new PublicationItem(UUID.randomUUID(), 0, null, text)), now)
+                .scheduledFor(slot, now)
+                .transitionTo(PublicationStatus.SCHEDULED, now);
+        return publications.save(scheduled).id();
     }
 
     private static ExtractableResponse<Response> signIn() {

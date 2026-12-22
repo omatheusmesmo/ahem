@@ -7,7 +7,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         KitManifest.class,
         KitManifest.KitManifestSeries.class,
         KitManifest.KitManifestPost.class,
-        KitManifest.KitManifestPublication.class
+        KitManifest.KitManifestPublication.class,
+        KitManifest.KitManifestComposition.class,
+        KitManifest.KitManifestTarget.class
 })
 final class KitManifestReflection {
     private KitManifestReflection() {

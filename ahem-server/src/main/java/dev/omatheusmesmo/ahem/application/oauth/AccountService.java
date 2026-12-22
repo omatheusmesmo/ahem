@@ -70,6 +70,7 @@ public class AccountService {
             OAuthTokens tokens) {
         Instant now = clock.instant();
         SocialAccount saved = accounts.findByNetworkAndExternalId(ownerId, network, identity.externalId())
+                .flatMap(existing -> accounts.findByIdForUpdateAcrossOwners(existing.id()))
                 .map(existing -> existing.reconnected(identity.handle(), identity.displayName(), now)
                         .withGrantedScopes(tokens.grantedScopes(), now))
                 .orElseGet(() -> new SocialAccount(UUID.randomUUID(), ownerId, network, identity.externalId(),

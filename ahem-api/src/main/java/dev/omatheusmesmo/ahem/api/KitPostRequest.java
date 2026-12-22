@@ -14,7 +14,8 @@ public record KitPostRequest(
         @NotBlank @Size(max = 255) String title,
         LocalDate plannedDate,
         Boolean aiGenerated,
-        @Size(max = 50) List<@Valid KitPublicationRequest> publications) {
+        @Size(max = 50) List<@Valid KitPublicationRequest> publications,
+        @Valid KitCompositionRequest composition) {
 
     public KitPostRequest {
         publications = publications == null ? List.of() : List.copyOf(publications);

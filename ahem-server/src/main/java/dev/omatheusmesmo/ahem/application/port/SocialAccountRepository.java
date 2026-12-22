@@ -28,6 +28,12 @@ public interface SocialAccountRepository {
     /** For work that starts from a stored account id, such as token refresh after a network call. */
     Optional<SocialAccount> findByIdAcrossOwners(UUID id);
 
+    /**
+     * Reads the account and locks its row until the current transaction ends. For token refresh, which starts
+     * from a stored account id.
+     */
+    Optional<SocialAccount> findByIdForUpdateAcrossOwners(UUID id);
+
     /** For background jobs. */
     List<SocialAccount> listAcrossOwners(PageRequest page);
 

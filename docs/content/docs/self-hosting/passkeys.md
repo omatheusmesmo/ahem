@@ -1,11 +1,13 @@
 ---
 title: Passkeys
-description: Register and remove passkeys, and the setting that names the address they belong to.
+description: Sign in and confirm actions with a passkey, register and remove them, and the setting that names the address they belong to.
 ---
 
 # Passkeys
 
-You can register and remove passkeys. Nothing asks for one yet: signing in and confirming an action still take a code from your authenticator app or a recovery code, so a passkey does not protect you against phishing until that ships. The second factor today is [TOTP](/docs/self-hosting/#second-factor-and-step-up).
+A passkey is a second factor beside [TOTP](/docs/self-hosting/#second-factor-and-step-up) in the web UI. It does not replace your password, and it does not replace the authenticator app: you choose at each step which of the two to use.
+
+A browser uses a passkey only on the address it was made for, so a fake sign-in page cannot relay it. A code can still be asked for and relayed by such a page, and Ahem keeps accepting codes, so a passkey protects you only when you use it and are wary of a page that asks for a code instead.
 
 ## Add or remove a passkey
 
@@ -20,7 +22,22 @@ The page lists each passkey with its name, host, when it was added and when it w
 
 Adding or removing a passkey signs out your other web sessions. Both are written to the audit log (`PASSKEY_REGISTERED`, `PASSKEY_REMOVED`) and are among the [security alerts](/docs/self-hosting/security-alerts/) that are on by default. Nobody else can remove your passkeys, an administrator neither.
 
-The page that creates a passkey is the only one in the web UI that runs a script. It is served by Ahem itself.
+## Sign in with a passkey
+
+1. Enter your username and password.
+2. On **Two-factor verification**, choose **Use a passkey**, then **Use passkey**. Your browser asks for a fingerprint, a face, a PIN or a security key.
+
+The button is there when you have a passkey of the host name the server is set up for. A code or a recovery code still works on the same page.
+
+A passkey sign-in opens the same web session as a code: the same timeouts, lockout, rate limits and [access proxy](/docs/self-hosting/public-access/) binding. A refused passkey counts towards the lockout like a wrong code. The audit log records `LOGIN_SUCCESS`, `LOGIN_TOTP_FAILED` or `LOGIN_LOCKED` with `passkey` as the target.
+
+## Confirm an action with a passkey
+
+When an action asks for a fresh second factor, **Confirm your identity** offers **Use a passkey** too. It counts exactly as a code does, for the same time and from the same client address, and is audited as `STEP_UP_VERIFIED` or `STEP_UP_FAILED` with `passkey` as the target.
+
+This is for the web UI only. REST, the CLI and MCP cannot run a passkey ceremony: a REST call that needs step-up takes a code in the `X-Ahem-Totp` header, as before. The consent page of an OAuth client opens in your browser, where a passkey step-up counts.
+
+The pages that use a passkey are the only ones in the web UI that run a script, and Ahem serves it itself. They need JavaScript; without it, enter a code.
 
 ## The passkey origin
 

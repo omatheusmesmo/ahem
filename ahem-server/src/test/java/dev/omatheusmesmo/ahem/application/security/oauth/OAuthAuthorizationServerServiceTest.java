@@ -256,6 +256,16 @@ class OAuthAuthorizationServerServiceTest {
         };
         RetentionConfig retentionConfig = new RetentionConfig() {
             @Override
+            public Duration mediaPublished() {
+                return Duration.ofDays(7);
+            }
+
+            @Override
+            public Duration mediaUnused() {
+                return Duration.ofDays(30);
+            }
+
+            @Override
             public Duration interval() {
                 return Duration.ofHours(1);
             }

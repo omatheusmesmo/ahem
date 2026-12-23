@@ -28,8 +28,11 @@ class CompositionRepositoryAdapter implements CompositionRepository {
 
     private final PanacheCompositionRepository compositions;
 
-    CompositionRepositoryAdapter(PanacheCompositionRepository compositions) {
+    private final MediaReferenceGuard media;
+
+    CompositionRepositoryAdapter(PanacheCompositionRepository compositions, MediaReferenceGuard media) {
         this.compositions = compositions;
+        this.media = media;
     }
 
     @Override
@@ -62,6 +65,7 @@ class CompositionRepositoryAdapter implements CompositionRepository {
         if (composition.revision() == null ? stored != null : !composition.revision().equals(stored)) {
             throw new ConcurrentUpdateException(WHAT, composition.postId());
         }
+        media.lockAvailable(composition.mediaIds().toList());
         if (entity == null) {
             entity = new CompositionEntity();
             entity.postId = composition.postId();

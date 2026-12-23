@@ -11,14 +11,19 @@ import io.smallrye.common.annotation.RunOnVirtualThread;
 public class RetentionJob {
 
     private final RetentionService retention;
+    private final MediaRetentionService media;
 
-    public RetentionJob(RetentionService retention) {
+    public RetentionJob(RetentionService retention, MediaRetentionService media) {
         this.retention = retention;
+        this.media = media;
     }
 
     @Scheduled(every = "{ahem.retention.interval}", concurrentExecution = ConcurrentExecution.SKIP, skipExecutionIf = Scheduled.ApplicationNotRunning.class)
     @RunOnVirtualThread
     void run() {
-        LogFields.job("retention").run(retention::purge);
+        LogFields.job("retention").run(() -> {
+            retention.purge();
+            media.purge();
+        });
     }
 }

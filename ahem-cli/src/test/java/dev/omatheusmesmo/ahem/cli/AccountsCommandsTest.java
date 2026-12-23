@@ -153,6 +153,8 @@ class AccountsCommandsTest {
         assertTrue(output.connected());
         assertEquals(ACCOUNT_ID, output.id());
         assertTrue(result.getErrorOutput().contains("https://auth.example/start"), result::getErrorOutput);
+        assertTrue(result.getErrorOutput().contains(RecordingBrowserLauncher.PREFIX + "https://auth.example/start"),
+                result::getErrorOutput);
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/accounts/connect/linkedin")));
     }
 

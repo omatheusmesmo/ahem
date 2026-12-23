@@ -83,7 +83,9 @@ that are already done are not run again.
 
 ## Retry
 
-Retry approves the publication again and makes it due at once. It is refused during a lock down.
+Retry approves the publication again. It is sent after the [cancel window](/docs/self-hosting/#cancel-window)
+(2 minutes by default), like publish now, so you can still cancel or unapprove it. Retry is refused during a
+lock down.
 
 ## Cancelled
 

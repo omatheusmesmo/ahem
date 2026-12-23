@@ -74,7 +74,7 @@ public class PubScheduleCommand extends AhemCommand {
         return new PublicationScheduleRequest(null, local, zone);
     }
 
-    private static LocalDateTime parseLocal(String value) {
+    static LocalDateTime parseLocal(String value) {
         for (DateTimeFormatter formatter : new DateTimeFormatter[] {
                 DateTimeFormatter.ISO_LOCAL_DATE_TIME,
                 SPACE_LOCAL,

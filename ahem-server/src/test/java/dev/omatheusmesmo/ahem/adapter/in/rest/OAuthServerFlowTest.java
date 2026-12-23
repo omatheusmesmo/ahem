@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -277,6 +278,77 @@ class OAuthServerFlowTest {
                 .statusCode(200)
                 .body(containsString("will receive the authorization code"))
                 .body(containsString("<strong>client.example.com</strong>"));
+    }
+
+    @Test
+    void localhostClientSignsInOnAnotherPort() {
+        String clientId = registerClient("oauth-localhost-test-" + UUID.randomUUID(),
+                "http://localhost:8765/callback");
+        String dynamicRedirect = "http://localhost:43210/callback";
+        String session = adminSession();
+
+        String consentHtml = given().cookie(SESSION_COOKIE, session)
+                .queryParam("response_type", "code")
+                .queryParam("client_id", clientId)
+                .queryParam("redirect_uri", dynamicRedirect)
+                .queryParam("code_challenge", CHALLENGE)
+                .queryParam("code_challenge_method", "S256")
+                .when().get("/oauth/authorize")
+                .then()
+                .statusCode(200)
+                .body(not(containsString("will receive the authorization code")))
+                .extract().asString();
+
+        String location = given().redirects().follow(false)
+                .cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", extract(CSRF_PATTERN, consentHtml))
+                .formParam("decision", "approve")
+                .formParam("client_id", clientId)
+                .formParam("redirect_uri", dynamicRedirect)
+                .formParam("code_challenge", CHALLENGE)
+                .formParam("code_challenge_method", "S256")
+                .formParam("role", "reader")
+                .when().post("/oauth/authorize")
+                .then()
+                .statusCode(302)
+                .header("Location", startsWith(dynamicRedirect + "?code="))
+                .extract().header("Location");
+
+        given()
+                .formParam("grant_type", "authorization_code")
+                .formParam("code", queryParams(location).get("code"))
+                .formParam("redirect_uri", dynamicRedirect)
+                .formParam("client_id", clientId)
+                .formParam("code_verifier", VERIFIER)
+                .when().post("/oauth/token")
+                .then()
+                .statusCode(200)
+                .body("access_token", notNullValue());
+
+        given().cookie(SESSION_COOKIE, session)
+                .queryParam("response_type", "code")
+                .queryParam("client_id", clientId)
+                .queryParam("redirect_uri", "http://127.0.0.1:43210/callback")
+                .queryParam("code_challenge", CHALLENGE)
+                .queryParam("code_challenge_method", "S256")
+                .when().get("/oauth/authorize")
+                .then()
+                .statusCode(400)
+                .body(containsString("redirect_uri does not match"))
+                .body(not(containsString("value=\"approve\"")));
+    }
+
+    @Test
+    void registrationRefusesALocalhostLookAlikeAndNamesTheAcceptedForms() {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{\"client_name\":\"look-alike\",\"redirect_uris\":[\"http://localhost.example.com:8765/callback\"],"
+                        + "\"token_endpoint_auth_method\":\"none\"}")
+                .when().post("/oauth/register")
+                .then()
+                .statusCode(400)
+                .body("error", equalTo("invalid_redirect_uri"))
+                .body("error_description", containsString("localhost, 127.0.0.1 or [::1]"));
     }
 
     @Test

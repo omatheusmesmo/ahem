@@ -15,7 +15,7 @@ A browser ties a passkey to the address of the page that created it. Set `AHEM_S
 AHEM_SECURITY_PASSKEYS_ORIGIN=https://ahem.home.example
 ```
 
-This is a setting of its own because it often differs from `AHEM_PUBLIC_BASE_URL`: in the [public access](/docs/self-hosting/public-access/) setup the public address serves only the OAuth callback and public media, and the web UI stays private.
+This is a setting of its own, and Ahem does not fill it from `AHEM_PUBLIC_BASE_URL`, even when both name the same address. A passkey is tied to one host name, so the name is something you choose on purpose.
 
 | Value | Accepted |
 |-------|----------|

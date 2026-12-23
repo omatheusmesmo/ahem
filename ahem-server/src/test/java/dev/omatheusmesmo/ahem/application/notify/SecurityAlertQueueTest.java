@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
+import dev.omatheusmesmo.ahem.application.port.PostRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 
 class SecurityAlertQueueTest {
@@ -49,7 +51,8 @@ class SecurityAlertQueueTest {
             return null;
         }).when(webhook).send(eq(SecurityAlertNotifier.EVENT_NAME), any());
         SecurityAlertNotifier notifier = new SecurityAlertNotifier(config, webhook, mock(AuditEventRepository.class),
-                mock(AppUserRepository.class), Clock.systemUTC());
+                mock(AppUserRepository.class), mock(PublicationRepository.class), mock(PostRepository.class),
+                Clock.systemUTC());
 
         try {
             AuditEvent inFlight = event();

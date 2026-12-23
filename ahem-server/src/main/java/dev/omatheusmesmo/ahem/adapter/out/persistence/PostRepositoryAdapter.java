@@ -80,6 +80,23 @@ class PostRepositoryAdapter implements PostRepository {
                 .toList();
     }
 
+    @Override
+    @Transactional
+    public int highestOrdinal(UUID ownerId, UUID seriesId) {
+        return posts.find("seriesId = ?1 and " + OWNED_SERIES, Sort.descending("ordinal"), seriesId, ownerId)
+                .firstResultOptional()
+                .map(entity -> entity.ordinal)
+                .orElse(0);
+    }
+
+    @Override
+    @Transactional
+    public boolean existsByOwner(UUID ownerId) {
+        return posts.find("seriesId in (select s.id from SeriesEntity s where s.ownerUserId = ?1)", ownerId)
+                .firstResultOptional()
+                .isPresent();
+    }
+
     private static Post toDomain(PostEntity entity) {
         return new Post(entity.id, entity.seriesId, entity.ordinal, entity.slug, entity.title, entity.plannedDate);
     }

@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -21,7 +22,7 @@ public class ConcurrentUpdateExceptionMapper extends ExceptionMapperBase<Concurr
 
     @Override
     protected HttpProblem toProblem(ConcurrentUpdateException exception) {
-        return HttpProblem.builder().withStatus(409).withTitle("Conflict").withDetail(exception.getMessage())
+        return ProblemType.CONCURRENT_UPDATE.problem().withDetail(exception.getMessage())
                 .build();
     }
 }

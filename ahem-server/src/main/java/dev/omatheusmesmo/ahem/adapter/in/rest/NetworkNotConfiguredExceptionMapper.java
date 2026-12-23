@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkNotConfiguredException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -18,7 +19,7 @@ public class NetworkNotConfiguredExceptionMapper extends ExceptionMapperBase<Net
 
     @Override
     protected HttpProblem toProblem(NetworkNotConfiguredException exception) {
-        return HttpProblem.builder().withStatus(422).withTitle("Unprocessable Content")
+        return ProblemType.NETWORK_NOT_CONFIGURED.problem()
                 .withDetail(exception.getMessage()).build();
     }
 }

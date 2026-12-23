@@ -25,14 +25,11 @@ import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.DuplicateResourceException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
-import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.limits.Limits;
 import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.limits.Usage;
 import dev.omatheusmesmo.ahem.application.security.CreatedInvitation;
 import dev.omatheusmesmo.ahem.application.security.InvitationService;
-import dev.omatheusmesmo.ahem.application.security.LastInstanceAdminException;
-import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.security.UserAdminService;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.DomainException;
@@ -55,9 +52,6 @@ public class UiAdminUsersResource {
     private static final String PAGE = "/ui/admin/users";
     private static final int PAGE_SIZE = 50;
     private static final int MAX_EMAIL_LENGTH = 320;
-    private static final String DISABLED_FLASH = "User disabled. Their sessions, API keys and OAuth grants are"
-            + " revoked. Publications they approved stay approved: review the approved ones, using the audit log"
-            + " entries PUBLICATION_APPROVED and PUBLICATION_BULK_APPROVED of this user.";
 
     private final Template usersTemplate;
     private final Template invitedTemplate;
@@ -102,7 +96,10 @@ public class UiAdminUsersResource {
     public TemplateInstance page(
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("flash") String flash) {
-        int safePage = Math.max(0, page);
+        return usersPage(Math.max(0, page), UiNotice.text(flash), UiForm.NONE);
+    }
+
+    private TemplateInstance usersPage(int safePage, String flash, UiForm form) {
         PageRequest request = new PageRequest(safePage, PAGE_SIZE);
         Instant now = clock.instant();
         List<UserView> rows = users.list(request).stream().map(this::toView).toList();
@@ -111,7 +108,8 @@ public class UiAdminUsersResource {
                 .toList();
         TemplateInstance rendered = usersTemplate
                 .data("active", "users")
-                .data("flash", flash == null || flash.isBlank() ? null : flash)
+                .data("flash", flash)
+                .data("form", form)
                 .data("users", rows)
                 .data("invitations", pending)
                 .data("page", safePage)
@@ -130,23 +128,25 @@ public class UiAdminUsersResource {
             @FormParam("email") String email,
             @FormParam("role") String role,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(PAGE);
         }
-        if (email == null || email.isBlank() || email.length() > MAX_EMAIL_LENGTH || !email.contains("@")
-                || role == null || !List.of("reader", "editor", "approver").contains(role)) {
-            return UiWebFlash.redirect(PAGE, "Enter an e-mail address and choose a role.");
+        if (email == null || email.isBlank() || email.length() > MAX_EMAIL_LENGTH || !email.contains("@")) {
+            return refusedInvite(422, email, role, "email", "Enter an e-mail address.");
+        }
+        if (role == null || !List.of("reader", "editor", "approver").contains(role)) {
+            return refusedInvite(422, email, role, "role", "Choose a role.");
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         CreatedInvitation created;
         try {
             created = invitations.create(email, Role.fromRoleName(role), currentActor.userId(), actor.actor(),
                     actor.actorType(), actor.clientAddress());
-        } catch (DuplicateResourceException | DomainException refused) {
-            return UiWebFlash.redirect(PAGE, refused.getMessage());
+        } catch (DuplicateResourceException taken) {
+            return refusedInvite(409, email, role, "email", taken.getMessage());
+        } catch (DomainException refused) {
+            return refusedInvite(422, email, role, "email", refused.getMessage());
         }
         TemplateInstance rendered = invitedTemplate
                 .data("active", "users")
@@ -161,7 +161,7 @@ public class UiAdminUsersResource {
     @Path("/invitations/{id}/revoke")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response revoke(@PathParam("id") UUID id, @FormParam("csrf-token") String token) {
-        return act(token, "Invitation revoked.", actor -> invitations.revoke(id, actor.actor(), actor.actorType(),
+        return act(token, UiNotice.INVITATION_REVOKED, actor -> invitations.revoke(id, actor.actor(), actor.actorType(),
                 actor.clientAddress()));
     }
 
@@ -169,7 +169,7 @@ public class UiAdminUsersResource {
     @Path("/{id}/disable")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response disable(@PathParam("id") UUID id, @FormParam("csrf-token") String token) {
-        return act(token, DISABLED_FLASH,
+        return act(token, UiNotice.USER_DISABLED,
                 actor -> users.disable(id, actor.actor(), actor.actorType(),
                         actor.clientAddress()));
     }
@@ -178,22 +178,21 @@ public class UiAdminUsersResource {
     @Path("/{id}/enable")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response enable(@PathParam("id") UUID id, @FormParam("csrf-token") String token) {
-        return act(token, "User enabled.", actor -> users.enable(id, actor.actor(), actor.actorType(),
+        return act(token, UiNotice.USER_ENABLED, actor -> users.enable(id, actor.actor(), actor.actorType(),
                 actor.clientAddress()));
     }
 
-    private Response act(String token, String done, Action action) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+    private Response refusedInvite(int status, String email, String role, String field, String message) {
+        UiForm form = UiForm.of("", UiForm.pairs("email", email, "role", role), field, message);
+        return Response.status(status).type(MediaType.TEXT_HTML).entity(usersPage(0, null, form)).build();
+    }
+
+    private Response act(String token, UiNotice done, Action action) {
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(PAGE);
         }
-        try {
-            action.run(actorResolver.current());
-        } catch (ResourceNotFoundException | LastInstanceAdminException | LockdownActiveException refused) {
-            return UiWebFlash.redirect(PAGE, refused.getMessage());
-        }
+        action.run(actorResolver.current());
         return UiWebFlash.redirect(PAGE, done);
     }
 

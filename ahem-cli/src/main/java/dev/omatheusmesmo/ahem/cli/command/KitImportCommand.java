@@ -45,7 +45,7 @@ import dev.omatheusmesmo.ahem.kit.KitPublicationDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitScanResult;
 import dev.omatheusmesmo.ahem.kit.KitSeriesDescriptor;
 
-@CommandDefinition(name = "import", description = "Import a local kit into the server")
+@CommandDefinition(generateHelp = true, name = "import", description = "Import a local kit into the server")
 public class KitImportCommand extends AhemCommand {
 
     @Mixin

@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -18,7 +19,7 @@ public class OAuthProviderExceptionMapper extends ExceptionMapperBase<OAuthProvi
 
     @Override
     protected HttpProblem toProblem(OAuthProviderException exception) {
-        return HttpProblem.builder().withStatus(502).withTitle("Bad Gateway")
+        return ProblemType.OAUTH_PROVIDER_ERROR.problem()
                 .withDetail(exception.getMessage()).build();
     }
 }

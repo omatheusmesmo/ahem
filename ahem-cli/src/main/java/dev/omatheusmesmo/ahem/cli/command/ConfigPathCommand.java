@@ -11,7 +11,7 @@ import org.aesh.command.option.Mixin;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "path", description = "Print the path to the global CLI configuration file")
+@CommandDefinition(generateHelp = true, name = "path", description = "Print the path to the global CLI configuration file")
 public class ConfigPathCommand extends AhemCommand {
 
     @Mixin

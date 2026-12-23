@@ -186,12 +186,13 @@ Step-up is a fresh TOTP verification for sensitive actions in the web UI. A veri
 The web actions that ask for step-up:
 
 - Approve, publish now and retry of a single publication.
+- Schedule and approve, which is what scheduling is for an `approver`.
 - Bulk approval of publications, at any size.
 - Kit import run.
 - Starting an account connection.
 - Disconnecting an account.
 
-The web actions that do not ask: scheduling, editing, unapproving and cancelling a publication. They do not send anything outward.
+The web actions that do not ask: scheduling by an `editor`, moving on the calendar, editing, unapproving and cancelling a publication. They do not send anything outward.
 
 REST and MCP keep their own rules. When a second factor is enrolled, the REST calls that require step-up need a valid code in the `X-Ahem-Totp` header. The bulk approval threshold (`AHEM_SECURITY_STEP_UP_BULK_APPROVE_THRESHOLD`, default `5`) applies to REST only; the web UI asks for bulk approval at any size.
 

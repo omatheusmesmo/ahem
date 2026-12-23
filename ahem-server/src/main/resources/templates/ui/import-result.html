@@ -1,31 +1,42 @@
 {#include ui/layout title='Import preview' active=active}
-<h1 class="ui-title">{#if dryRun}Import preview{#else}Import result{/if}</h1>
-<p>Folder: {path} · Start: {startDate} · AI flag: {#if importAi}yes{#else}no{/if}</p>
+<div class="ui-page-header">
+  <div>
+    <h1 class="ui-title">{#if dryRun}Import preview{#else}Import result{/if}</h1>
+    <p class="ui-muted">Folder: {path} · Start: {startDate} · AI flag: {#if importAi}yes{#else}no{/if}</p>
+  </div>
+</div>
 
+<section class="ui-panel">
 <h2>Created ({response.created.size()})</h2>
 <ul class="ui-list">
   {#for row in response.created}
-  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
+  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format.human} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
   {/for}
 </ul>
+</section>
 
+<section class="ui-panel">
 <h2>Updated ({response.updated.size()})</h2>
 <ul class="ui-list">
   {#for row in response.updated}
-  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
+  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format.human} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
   {/for}
 </ul>
+</section>
 
 {#if !response.scanProblems.isEmpty()}
+<section class="ui-panel">
 <h2>Kit problems</h2>
 <ul class="ui-list">
   {#for p in response.scanProblems}
   <li>{p.kind} · {p.path} · {p.message}</li>
   {/for}
 </ul>
+</section>
 {/if}
 
 {#if !response.compositionFindings.isEmpty()}
+<section class="ui-panel">
 <h2>Composition findings</h2>
 <ul class="ui-list">
   {#for f in response.compositionFindings}
@@ -33,22 +44,25 @@
   {/for}
 </ul>
 {#if dryRun}<p class="ui-muted">An error here means the import is refused and nothing is written.</p>{/if}
+</section>
 {/if}
 
+<section class="ui-panel">
 <h2>Calendar findings</h2>
 {#if response.calendarFindings.isEmpty()}
 <p class="ui-muted">No findings.</p>
 {#else}
-<ul class="ui-list">
+<ul class="ui-findings">
   {#for f in response.calendarFindings}
-  <li>{f.rule} · {f.severity} · {f.message}</li>
+  <li class="severity-{f.severity}"><strong>{f.rule.human}</strong> {f.severity.human}<br>{f.message}</li>
   {/for}
 </ul>
 {/if}
+</section>
 
 {#if dryRun}
 {#if !stepUpFresh}
-<p class="ui-muted">This action needs your second factor: you will be asked for a fresh code before it runs.</p>
+<p class="ui-note">{#icon name='security' /} This action needs your second factor: you will be asked for a fresh code before it runs.</p>
 {/if}
 <form method="post" action="/ui/import/run">
   <input type="hidden" name="csrf-token" value="{csrfToken}">

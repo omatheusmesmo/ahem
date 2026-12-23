@@ -22,7 +22,7 @@ Every network uses the same callback pattern:
 
 Use the exact same URI in both the developer portal and `AHEM_PUBLIC_BASE_URL`. A trailing slash, scheme difference (`http` vs `https`), or different port causes a redirect mismatch.
 
-Only `/oauth/callback/` and `/public/media/` need to be reachable externally. See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx examples.
+Your browser has to reach `/oauth/callback/`, which a private network can be enough for ([which address each network needs](/docs/self-hosting/#which-address-each-network-needs)). Only `/public/media/`, for Instagram, has to be reachable from the internet, at `AHEM_PUBLIC_MEDIA_BASE_URL`. See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx examples.
 
 ## Shared platform rules
 
@@ -46,11 +46,14 @@ The instance administrator also sees which server settings are missing, by varia
 
 - `AHEM_NETWORKS_<NETWORK>_ENABLED`, when the network is off.
 - `AHEM_NETWORKS_<NETWORK>_CLIENT_ID` and `AHEM_NETWORKS_<NETWORK>_CLIENT_SECRET`, when they are not set.
-- `AHEM_PUBLIC_BASE_URL`, when it is not an `https` address.
 
 These need a restart. The client id and secret variables are not needed for an app saved on the page. The page never shows the value of a setting other than the redirect URL.
 
-With an `http` public address, **Connect** is still offered for a network that has its credentials: some networks accept an `http` callback for local use, others refuse it.
+## Checks before connecting
+
+Before it sends you to a network, the Accounts page checks what can be checked on the server and says what to change. A check stops the connection only where the network documents a refusal: an `http` callback address that is not on the same machine, an IP address as the YouTube callback host, and, for Instagram, a public media address that is not `https` or is on the same machine. The rest is advice, for example that X documents `127.0.0.1` rather than `localhost`. The REST API starts a connection without these checks.
+
+When the network sends you back without a connection (declined consent, callback address mismatch, wrong app type, wrong client secret, expired code), the page names the cause and the fix, with the exact callback address where that is the fix. API clients keep receiving `application/problem+json`.
 
 While no account is connected, the dashboard points to the Accounts page.
 

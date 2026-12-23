@@ -11,7 +11,7 @@ Facts in this guide were verified against the official X documentation on 2026-1
 
 - An X account and an X Developer account with a project and app.
 - Pay-per-use credits loaded in the X Developer Console.
-- A public HTTPS (or reachable) callback origin configured as `AHEM_PUBLIC_BASE_URL`.
+- A callback address configured as `AHEM_PUBLIC_BASE_URL`: `https`, or `http` on the same machine at `127.0.0.1`. Only your browser follows it; whether X accepts a private network name is not tested.
 
 ## Create the app step by step
 

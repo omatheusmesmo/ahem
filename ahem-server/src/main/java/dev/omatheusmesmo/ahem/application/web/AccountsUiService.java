@@ -13,9 +13,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
-import dev.omatheusmesmo.ahem.application.media.PublicMediaReadiness;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionCheck;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionChecks;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
@@ -33,7 +34,11 @@ public class AccountsUiService {
     private final NetworkAppService apps;
     private final OAuthService oauth;
 
-    AccountsUiService(AccountService accounts, OAuthConfig oauthConfig, NetworkAppService apps, OAuthService oauth) {
+    private final ConnectionChecks checks;
+
+    AccountsUiService(AccountService accounts, OAuthConfig oauthConfig, NetworkAppService apps, OAuthService oauth,
+            ConnectionChecks checks) {
+        this.checks = checks;
         this.oauth = oauth;
         this.accounts = accounts;
         this.oauthConfig = oauthConfig;
@@ -63,7 +68,8 @@ public class AccountsUiService {
             Setup setup = administrator ? setup(network) : null;
             panels.add(new NetworkPanel(network, connectEnabled, instanceApp, ownClientId,
                     NetworkClientSettings.callbackUrl(oauthConfig, network), DeveloperPortal.of(network),
-                    NetworkClientSettings.slug(network), setup, byNetwork.get(network)));
+                    NetworkClientSettings.slug(network), setup, checks.check(network, administrator),
+                    byNetwork.get(network)));
         }
         return new Page(panels);
     }
@@ -72,11 +78,10 @@ public class AccountsUiService {
         List<String> missing = NetworkClientSettings.missingSettings(oauthConfig, network).stream()
                 .map(setting -> setting.variable(network))
                 .toList();
-        boolean needsHttps = !PublicMediaReadiness.https(oauthConfig.publicBaseUrl());
-        if (missing.isEmpty() && !needsHttps) {
+        if (missing.isEmpty()) {
             return null;
         }
-        return new Setup(missing, needsHttps, oauth.callbackUrl(network));
+        return new Setup(missing, oauth.callbackUrl(network));
     }
 
     private static AccountCard toCard(AccountHealth health) {
@@ -123,11 +128,12 @@ public class AccountsUiService {
     }
 
     public record NetworkPanel(Network network, boolean connectEnabled, boolean instanceApp, String ownClientId,
-            String callbackUrl, DeveloperPortal portal, String guide, Setup setup, List<AccountCard> accounts) {
+            String callbackUrl, DeveloperPortal portal, String guide, Setup setup, List<ConnectionCheck> checks,
+            List<AccountCard> accounts) {
     }
 
     /** What an instance administrator still has to do: names only, never a configured value. */
-    public record Setup(List<String> missing, boolean needsHttps, String callbackUrl) {
+    public record Setup(List<String> missing, String callbackUrl) {
     }
 
     public record AccountCard(

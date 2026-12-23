@@ -15,6 +15,12 @@ public interface PublicMediaConfig {
      */
     Optional<String> signingKey();
 
+    /**
+     * Origin that networks download media from ({@code AHEM_PUBLIC_MEDIA_BASE_URL}). Empty means
+     * {@code ahem.public-base-url}, see {@link PublicMediaAddress}.
+     */
+    Optional<String> baseUrl();
+
     @WithDefault("PT15M")
     Duration ttl();
 }

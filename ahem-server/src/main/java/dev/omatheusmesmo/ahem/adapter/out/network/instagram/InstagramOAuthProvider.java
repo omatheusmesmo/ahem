@@ -19,6 +19,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthC
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthClient.MeResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthApiClient.ShortLivedTokenResponse;
 import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConfig;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionFailure;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
@@ -144,11 +145,11 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
 
     private static void requireProfessional(String accountType) {
         if (accountType == null) {
-            throw new OAuthProviderException(PERSONAL_ACCOUNT_MESSAGE);
+            throw new OAuthProviderException(PERSONAL_ACCOUNT_MESSAGE, ConnectionFailure.PERSONAL_ACCOUNT);
         }
         String normalized = accountType.trim().toUpperCase(Locale.ROOT);
         if (!"BUSINESS".equals(normalized) && !"MEDIA_CREATOR".equals(normalized)) {
-            throw new OAuthProviderException(PERSONAL_ACCOUNT_MESSAGE);
+            throw new OAuthProviderException(PERSONAL_ACCOUNT_MESSAGE, ConnectionFailure.PERSONAL_ACCOUNT);
         }
     }
 

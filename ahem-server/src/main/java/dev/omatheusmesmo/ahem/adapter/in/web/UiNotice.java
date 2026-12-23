@@ -15,6 +15,8 @@ enum UiNotice {
     API_KEY_INVALID("Give the key a name, a role you hold and, if you want it to expire, a number of days from 1"
             + " to 9999."),
     ACCOUNT_DISCONNECTED("Account disconnected."),
+    CONNECT_BLOCKED("Nothing was sent to the network. Fix what the panel of that network lists, then connect"
+            + " again."),
     NO_DEVELOPER_APP("There is no developer app to connect with. Add your own below, or ask the administrator"
             + " to enable this network."),
     APP_SAVED("Developer app saved."),

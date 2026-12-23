@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.nativeimage;
 
+import dev.omatheusmesmo.ahem.adapter.in.rest.ConnectionFailurePage;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -9,6 +10,7 @@ import dev.omatheusmesmo.ahem.api.MetricsComparisonGroupResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionCheck;
 import dev.omatheusmesmo.ahem.application.web.AccountsUiService;
 import dev.omatheusmesmo.ahem.application.web.AgendaUiService;
 import dev.omatheusmesmo.ahem.application.web.CalendarUiService;
@@ -36,6 +38,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         AccountsUiService.DeveloperPortal.class,
         AccountsUiService.Setup.class,
         AccountsUiService.AccountCard.class,
+        ConnectionCheck.class,
+        ConnectionFailurePage.class,
         TasksUiService.Page.class,
         TasksUiService.DayGroup.class,
         TasksUiService.TaskItem.class,

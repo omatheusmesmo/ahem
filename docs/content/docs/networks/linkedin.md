@@ -10,7 +10,7 @@ Facts in this guide were verified against the official LinkedIn / Microsoft Lear
 ## What you need
 
 - A LinkedIn account and a **LinkedIn Page** to associate with the developer app.
-- A public HTTPS callback origin configured as `AHEM_PUBLIC_BASE_URL`.
+- An `https` callback address configured as `AHEM_PUBLIC_BASE_URL`. Only your browser follows it, and a private Tailscale name was accepted in a test on 2026-12-22.
 - Only if you want automated post analytics via the Community Management API (App B below): a registered legal organization, verified business email, website, privacy policy, and a LinkedIn Page whose super admin verifies the app.
 
 ## Two separate apps (posting vs analytics)

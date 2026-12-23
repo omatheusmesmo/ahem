@@ -25,6 +25,10 @@ abstract class AhemCommand implements Command<CommandInvocation> {
 
     protected abstract void run(Session session) throws CliException;
 
+    protected Settings settings(SettingsResolver resolver, GlobalOptions options) throws CliException {
+        return resolver.resolve(options.server(), options.apiKey(), options.profile());
+    }
+
     @Override
     public CommandResult execute(CommandInvocation invocation) {
         GlobalOptions options = options();
@@ -48,7 +52,13 @@ abstract class AhemCommand implements Command<CommandInvocation> {
             new CliOutput(mapper, false, false).error(e);
             return CommandResult.valueOf(e.exitCode());
         }
-        Settings settings = resolver.resolve(options.server(), options.apiKey()).withVerbose(options.verbose());
+        Settings settings;
+        try {
+            settings = settings(resolver, options).withVerbose(options.verbose());
+        } catch (CliException e) {
+            output.error(e);
+            return CommandResult.valueOf(e.exitCode());
+        }
         return CliFailures.guard(() -> run(settings, output), failure -> CommandResult.valueOf(
                 CliFailures.report(output, failure, options.verbose(), redactor(settings))));
     }

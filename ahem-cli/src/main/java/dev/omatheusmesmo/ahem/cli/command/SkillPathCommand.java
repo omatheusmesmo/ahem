@@ -14,7 +14,7 @@ import dev.omatheusmesmo.ahem.cli.skill.SkillInstaller;
 import dev.omatheusmesmo.ahem.cli.skill.SkillTarget;
 
 @CommandDefinition(generateHelp = true, name = "path", description = "List where the skill is installed")
-public class SkillPathCommand extends AhemCommand {
+public class SkillPathCommand extends LocalCommand {
 
     @Mixin
     GlobalOptions options;

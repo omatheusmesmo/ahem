@@ -112,6 +112,23 @@ class ComposeWebTest {
     }
 
     @Test
+    void thePreviewOfADocumentBuiltFromSlidesShowsThemInOrder() {
+        String first = upload("page-one.png");
+        String second = upload("page-two.png");
+        Map<String, Object> form = form("", "Text", linkedIn);
+        form.put("media-base", List.of(second, first));
+        form.put("format-" + linkedIn, "LINKEDIN_DOCUMENT");
+
+        String previewed = submit(form, "preview");
+
+        int start = previewed.indexOf("class=\"compose-preview\"");
+        assertTrue(start >= 0, previewed);
+        String preview = previewed.substring(start, previewed.indexOf("</section>", start));
+        assertTrue(preview.indexOf("page-two.png") >= 0, preview);
+        assertTrue(preview.indexOf("page-one.png") > preview.indexOf("page-two.png"), preview);
+    }
+
+    @Test
     void mediaAreReorderedAndOverridesOpenedAndDroppedWithoutSaving() {
         String first = upload("first.png");
         String second = upload("second.png");

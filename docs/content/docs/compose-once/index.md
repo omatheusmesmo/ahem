@@ -22,7 +22,8 @@ post** on one of its publications. It needs the `editor` role.
 - **Customise for this network** opens a title, a text and a media list for one account. An empty field
   keeps the base. **Back to the base** removes them.
 - **Preview** shows each post as it would be sent, with the thread split and the counter of that network.
-  It saves nothing. The page needs no JavaScript, so counters change when you preview.
+  It saves nothing. The page needs no JavaScript, so counters change when you preview. For a LinkedIn
+  document built from image slides, the preview lists the slides in the order of the pages.
 - **Save** stores the composition. **Create drafts** saves it and applies it, then lists what was created,
   updated, skipped and refused, with a link to each publication. Approval stays on the publication page.
 

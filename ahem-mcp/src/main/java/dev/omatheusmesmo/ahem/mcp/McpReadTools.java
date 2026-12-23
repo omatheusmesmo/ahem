@@ -47,6 +47,14 @@ public class McpReadTools {
         this.support = support;
     }
 
+    @Tool(name = "whoami", description = "Show the user your credential belongs to, the instance role, the role ceiling and the roles the credential carries. Read only.", annotations = @Tool.Annotations(readOnlyHint = true))
+    public ToolResponse whoami() {
+        return support.execute(() -> {
+            String auth = support.authorizationHeader();
+            return support.ok(support.call(() -> serverClient.me(auth)));
+        });
+    }
+
     @Tool(name = "list_accounts", description = "List connected social accounts and their token health, expiry timestamps, daily quota usage, and permission hints. Use this first to pick accountId values and check for accounts needing re-authorization. Never returns tokens or secrets. Publishing requires human approval.", annotations = @Tool.Annotations(readOnlyHint = true))
     public ToolResponse listAccounts(
             @ToolArg(description = "Zero-based page index (default 0).", required = false, defaultValue = "0") int page,

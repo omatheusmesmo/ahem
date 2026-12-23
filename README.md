@@ -14,7 +14,7 @@ Ahem is a self-hosted social publishing service for your own accounts, built for
 | `ahem-api` | Request and response records shared by the server and the CLI. No Quarkus runtime dependency. |
 | `ahem-kit` | Pure Java library for the content kit scanner. No Quarkus. |
 | `ahem-password` | Pure Java password policy and Argon2id PHC hashing, shared by `ahem-server` and `ahem-cli`. No Quarkus. |
-| `ahem-client` | Pure Java proxy credentials for the clients (extra headers, token command, sign-in page detection), shared by `ahem-cli` and `ahem-mcp`. No Quarkus. |
+| `ahem-client` | What `ahem-cli` and `ahem-mcp` share: proxy credentials (extra headers, token command, sign-in page detection) and REST interfaces. No Quarkus runtime. |
 | `ahem-vault-spi` | Pluggable `KeyProvider` port and exceptions for the token vault. No Quarkus runtime dependency. |
 | `ahem-vault-transit` | Optional HashiCorp Vault / OpenBao Transit key provider (included only when building with `-Pvault-transit`). |
 | `ahem-server` | The Quarkus application: REST, scheduler, web UI and network adapters (`jjq`-based). |
@@ -129,6 +129,8 @@ The OAuth callback, signed public media URLs, the endpoints of the built-in OAut
 ### MCP client configuration
 
 The [MCP page](docs/content/docs/mcp/index.md) has the full setup, and `ahem mcp config` prints these.
+
+If somebody invited you to their instance, follow [If you were invited](docs/content/docs/self-hosting/invited.md).
 
 Claude Code (`claude mcp add`):
 

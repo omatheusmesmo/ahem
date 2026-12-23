@@ -100,7 +100,7 @@ public class XMetrics implements MetricsPort {
                 : threadIds;
 
         BigDecimal estimatedCost = costEstimator.estimateRead(requestIds.size());
-        Optional<String> budgetExceeded = budgetGuard.budgetExceededReasonForRead(estimatedCost);
+        Optional<String> budgetExceeded = budgetGuard.budgetExceededReasonForRead(publication.ownerId(), estimatedCost);
         if (budgetExceeded.isPresent()) {
             return new CollectResult.Unavailable(budgetExceeded.get());
         }

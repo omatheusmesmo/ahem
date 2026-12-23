@@ -15,7 +15,7 @@ permissions:
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -38,7 +38,9 @@ jobs:
             m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Compile, check formatting and run the unit and Quarkus tests with coverage
         # install, not verify: the analysis step is a second Maven run and resolves the modules from the local repository.
-        run: ./mvnw -B install -DskipITs=true -Pcoverage
+        # The Quarkus tests restart the application once per test profile inside one JVM, and the default
+        # heap of a quarter of the runner's memory no longer holds them all.
+        run: ./mvnw -B install -DskipITs=true -Pcoverage -Dahem.test.heap-args=-Xmx8g
       - name: Analyse with SonarQube Cloud
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

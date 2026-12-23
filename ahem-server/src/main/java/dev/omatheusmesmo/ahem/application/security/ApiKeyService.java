@@ -71,6 +71,20 @@ public class ApiKeyService {
     }
 
     /**
+     * Creates a key for a person signed in to the web UI. A lock down refuses it, like any other new authorization
+     * asked for with a session.
+     *
+     * @throws LockdownActiveException while locked down
+     */
+    @Transactional
+    public CreatedApiKey createUnlessLockedDown(UUID ownerUserId, String name, Set<Role> roles, Instant expiresAt) {
+        if (!lockdown.tryAllowNewGrant()) {
+            throw new LockdownActiveException();
+        }
+        return create(ownerUserId, name, roles, expiresAt);
+    }
+
+    /**
      * The valid key that matches the secret and its owner, if any. A revoked, expired or unknown key, and the key
      * of a disabled user, look the same.
      */
@@ -125,7 +139,7 @@ public class ApiKeyService {
 
     /**
      * Creates an admin key for the user when no active administrator has an active one, which happens when a lock
-     * down revoked every key from the web UI. Nothing else could create one again.
+     * down revoked every key from the web UI, so that the CLI and REST work again without a visit to the web UI.
      */
     @Transactional
     public Optional<CreatedApiKey> createIfNoActiveAdmin(UUID ownerUserId, String name) {

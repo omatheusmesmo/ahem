@@ -13,15 +13,19 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
-import dev.omatheusmesmo.ahem.application.media.PublicMediaReadiness;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
+import dev.omatheusmesmo.ahem.application.oauth.AccountHealthStatus;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionCheck;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionChecks;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
+import dev.omatheusmesmo.ahem.application.oauth.PastedTokenService;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 @ApplicationScoped
 public class AccountsUiService {
@@ -33,7 +37,13 @@ public class AccountsUiService {
     private final NetworkAppService apps;
     private final OAuthService oauth;
 
-    AccountsUiService(AccountService accounts, OAuthConfig oauthConfig, NetworkAppService apps, OAuthService oauth) {
+    private final ConnectionChecks checks;
+    private final PastedTokenService pastedTokens;
+
+    AccountsUiService(AccountService accounts, OAuthConfig oauthConfig, NetworkAppService apps, OAuthService oauth,
+            ConnectionChecks checks, PastedTokenService pastedTokens) {
+        this.pastedTokens = pastedTokens;
+        this.checks = checks;
         this.oauth = oauth;
         this.accounts = accounts;
         this.oauthConfig = oauthConfig;
@@ -42,7 +52,7 @@ public class AccountsUiService {
 
     @Transactional
     public Page snapshot(UUID ownerId, boolean administrator) {
-        List<AccountHealth> health = accounts.health(ownerId, PageRequest.first(100));
+        List<AccountHealth> health = accounts.expiry(ownerId, PageRequest.first(100));
         Map<Network, List<AccountCard>> byNetwork = new EnumMap<>(Network.class);
         for (Network network : Network.values()) {
             byNetwork.put(network, new ArrayList<>());
@@ -62,7 +72,9 @@ public class AccountsUiService {
                     .orElse(null);
             Setup setup = administrator ? setup(network) : null;
             panels.add(new NetworkPanel(network, connectEnabled, instanceApp, ownClientId,
-                    "/oauth/callback/" + NetworkClientSettings.slug(network), setup, byNetwork.get(network)));
+                    NetworkClientSettings.callbackUrl(oauthConfig, network), DeveloperPortal.of(network),
+                    NetworkClientSettings.slug(network), setup, checks.check(network, administrator),
+                    byNetwork.get(network), pastedTokens.accepts(network)));
         }
         return new Page(panels);
     }
@@ -71,48 +83,76 @@ public class AccountsUiService {
         List<String> missing = NetworkClientSettings.missingSettings(oauthConfig, network).stream()
                 .map(setting -> setting.variable(network))
                 .toList();
-        boolean needsHttps = !PublicMediaReadiness.https(oauthConfig.publicBaseUrl());
-        if (missing.isEmpty() && !needsHttps) {
+        if (missing.isEmpty()) {
             return null;
         }
-        return new Setup(missing, needsHttps, oauth.callbackUrl(network), NetworkClientSettings.slug(network));
+        return new Setup(missing, oauth.callbackUrl(network));
     }
 
     private static AccountCard toCard(AccountHealth health) {
+        SocialAccount account = health.account();
+        Instant expiresAt = health.connectionExpiresAt();
         return new AccountCard(
-                health.account().id(),
-                health.account().handle(),
-                health.account().displayName(),
-                health.account().status().name(),
+                account.id(),
+                account.handle(),
+                account.displayName(),
+                account.status().name(),
                 health.healthStatus().name(),
-                format(health.accessTokenExpiresAt()),
-                format(health.refreshTokenExpiresAt()),
-                format(health.reauthRequiredBy()));
-    }
-
-    private static String format(Instant instant) {
-        return instant == null ? "" : WHEN.format(instant);
+                expiresAt == null ? "" : WHEN.format(expiresAt),
+                health.renewable(),
+                health.healthStatus() != AccountHealthStatus.HEALTHY,
+                account.networkAppId() == null ? "instance" : "own");
     }
 
     public record Page(List<NetworkPanel> panels) {
+
+        /** The network of this name, when the user has a developer app of their own for it; otherwise null. */
+        public Network networkWithOwnApp(String name) {
+            return panels.stream()
+                    .filter(panel -> panel.ownClientId() != null && panel.network().name().equals(name))
+                    .map(NetworkPanel::network)
+                    .findFirst()
+                    .orElse(null);
+        }
+    }
+
+    /** Where the owner of an account registers a developer app. */
+    public record DeveloperPortal(String name, String url) {
+
+        static DeveloperPortal of(Network network) {
+            return switch (network) {
+                case X -> new DeveloperPortal("X Developer Console", "https://console.x.com");
+                case LINKEDIN -> new DeveloperPortal("LinkedIn Developer Apps",
+                        "https://www.linkedin.com/developers/apps");
+                case INSTAGRAM -> new DeveloperPortal("Meta App Dashboard", "https://developers.facebook.com/apps/");
+                case YOUTUBE -> new DeveloperPortal("Google Auth Platform clients",
+                        "https://console.developers.google.com/auth/clients");
+            };
+        }
     }
 
     public record NetworkPanel(Network network, boolean connectEnabled, boolean instanceApp, String ownClientId,
-            String callbackPath, Setup setup, List<AccountCard> accounts) {
+            String callbackUrl, DeveloperPortal portal, String guide, Setup setup, List<ConnectionCheck> checks,
+            List<AccountCard> accounts, boolean pasteToken) {
     }
 
     /** What an instance administrator still has to do: names only, never a configured value. */
-    public record Setup(List<String> missing, boolean needsHttps, String callbackUrl, String guide) {
+    public record Setup(List<String> missing, String callbackUrl) {
     }
 
+    /**
+     * @param attention whether the connection has ended or ends soon and only the user can renew it
+     * @param app which developer app a reconnect uses, the one that connected the account
+     */
     public record AccountCard(
             UUID id,
             String handle,
             String displayName,
             String accountStatus,
             String healthStatus,
-            String accessExpiresAt,
-            String refreshExpiresAt,
-            String reauthBy) {
+            String expiresAt,
+            boolean renewable,
+            boolean attention,
+            String app) {
     }
 }

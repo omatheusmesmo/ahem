@@ -17,7 +17,6 @@ import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.media.PublicMediaToken.Claims;
-import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
@@ -38,21 +37,21 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
 
     private final byte[] signingKey;
     private final PublicMediaConfig config;
-    private final OAuthConfig oauth;
+    private final PublicMediaAddress address;
     private final Clock clock;
     private final MediaAssetRepository assets;
     private final PublicationRepository publications;
     private final MediaStore store;
     private final MediaVariantRepository variants;
 
-    public HmacPublicMediaLinks(PublicMediaConfig config, OAuthConfig oauth, Clock clock, MediaAssetRepository assets,
-            PublicationRepository publications, MediaStore store, MediaVariantRepository variants,
-            OwnerScope ownerScope) {
+    public HmacPublicMediaLinks(PublicMediaConfig config, PublicMediaAddress address, Clock clock,
+            MediaAssetRepository assets, PublicationRepository publications, MediaStore store,
+            MediaVariantRepository variants, OwnerScope ownerScope) {
         this.ownerScope = ownerScope;
         this.signingKey = config.signingKey().map(PublicMediaToken::keyBytes)
                 .orElseThrow(PublicMediaToken::missingKey);
         this.config = config;
-        this.oauth = oauth;
+        this.address = address;
         this.clock = clock;
         this.assets = assets;
         this.publications = publications;
@@ -165,12 +164,9 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
     }
 
     private URI publicUri(String token, String filename) {
-        String base = oauth.publicBaseUrl() == null ? "" : oauth.publicBaseUrl().strip();
-        while (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
+        String base = address.baseUrl();
         if (base.isEmpty()) {
-            throw new IllegalStateException("ahem.public-base-url is not set");
+            throw new IllegalStateException("Neither ahem.public-media.base-url nor ahem.public-base-url is set");
         }
         return URI.create(base + "/public/media/" + token + "/" + filename);
     }

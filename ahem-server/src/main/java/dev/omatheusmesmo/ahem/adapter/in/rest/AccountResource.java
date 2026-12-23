@@ -5,9 +5,12 @@ import java.util.Locale;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
@@ -25,6 +28,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
 import dev.omatheusmesmo.ahem.api.AccountResponse;
+import dev.omatheusmesmo.ahem.api.PastedTokenRequest;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
@@ -34,8 +38,10 @@ import dev.omatheusmesmo.ahem.application.oauth.AppSource;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthAuthorization;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
+import dev.omatheusmesmo.ahem.application.oauth.PastedTokenService;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Roles;
+import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 @Path("/api/v1/accounts")
@@ -49,6 +55,7 @@ public class AccountResource {
     private final AuditActorResolver actorResolver;
 
     private final CurrentActor currentActor;
+    private final PastedTokenService pastedTokens;
 
     public AccountResource(
             OAuthService oauthService,
@@ -56,7 +63,9 @@ public class AccountResource {
             StepUpGuard stepUp,
             AuditService audit,
             AuditActorResolver actorResolver,
-            CurrentActor currentActor) {
+            CurrentActor currentActor,
+            PastedTokenService pastedTokens) {
+        this.pastedTokens = pastedTokens;
         this.currentActor = currentActor;
         this.oauthService = oauthService;
         this.accountService = accountService;
@@ -77,6 +86,21 @@ public class AccountResource {
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED",
                 NetworkClientSettings.slug(network), "SUCCESS", actor.clientAddress());
         return new AccountConnectResponse(authorization.authorizationUrl(), authorization.expiresAt());
+    }
+
+    @POST
+    @Path("/connect/{network}/token")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @RolesAllowed(Roles.APPROVER)
+    public AccountResponse connectWithToken(@PathParam("network") String rawNetwork,
+            @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode, @Valid @NotNull PastedTokenRequest request) {
+        stepUp.requireRestStepUp(totpCode);
+        SocialAccount account = pastedTokens.connect(currentActor.userId(), NetworkPathParser.parse(rawNetwork),
+                Secret.of(request.token().strip()));
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECTED", account.id().toString(), "SUCCESS",
+                actor.clientAddress());
+        return toResponse(account);
     }
 
     @GET

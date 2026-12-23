@@ -655,6 +655,22 @@ if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
   log "MCP session verified"
 fi
 
+log "Deleting the second user with the native CLI"
+second_id=$(docker exec -e "PGPASSWORD=$pg_password" "$pg_cid" \
+  psql -tA -h 127.0.0.1 -U ahem -d ahem -c "select id from app_user where username = 'e2e-second'")
+"$cli_bin" admin users delete "$second_id" --yes > "$tmp_dir/first.out"
+grep -q '"deleted":' "$tmp_dir/first.out" || fail_isolation "admin users delete did not answer"
+for attempt in $(seq 1 90); do
+  "$cli_bin" admin users list > "$tmp_dir/first.out"
+  grep -q 'e2e-second' "$tmp_dir/first.out" || break
+  [ "$attempt" -lt 90 ] || fail_isolation "the second user was not deleted"
+  sleep 2
+done
+if as_second whoami > "$tmp_dir/second.out" 2>&1; then
+  fail_isolation "the key of a deleted user still works"
+fi
+grep -q '"status":401' "$tmp_dir/second.out" || fail_isolation "expected HTTP 401 for the key of a deleted user"
+
 if [ -n "$admin_hash" ]; then
   log "Verifying Web UI login and calendar page"
   cookie_jar="$tmp_dir/cookies.txt"

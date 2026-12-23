@@ -69,7 +69,7 @@ public class WebhookNotifier {
             }
             Publication publication = found.get();
             ownerScope.actingAs(publication.ownerId(), () -> {
-                notifyOwner(event, publication);
+                notifyOfStatus(event, publication);
                 return null;
             });
         } catch (RuntimeException failure) {
@@ -78,7 +78,7 @@ public class WebhookNotifier {
         }
     }
 
-    private void notifyOwner(PublicationStatusChanged event, Publication publication) {
+    private void notifyOfStatus(PublicationStatusChanged event, Publication publication) {
         Optional<UserSettingsService.Webhook> own = settings.webhook(publication.ownerId());
         if (own.isEmpty() && !usesInstanceWebhook(publication.ownerId())) {
             return;
@@ -99,6 +99,28 @@ public class WebhookNotifier {
         } else {
             webhook.send(EVENT_NAME, payload);
         }
+    }
+
+    /**
+     * Sends a notice about something of this user to their webhook, or to the instance webhook for the operator.
+     *
+     * @return false when there is no webhook for this user
+     */
+    public boolean notifyOwner(UUID ownerId, String eventType, Object payload) {
+        return ownerScope.actingAs(ownerId, () -> send(ownerId, eventType, payload));
+    }
+
+    private boolean send(UUID ownerId, String eventType, Object payload) {
+        Optional<UserSettingsService.Webhook> own = settings.webhook(ownerId);
+        if (own.isPresent()) {
+            webhook.send(own.get().url(), own.get().secret(), eventType, payload);
+            return true;
+        }
+        if (!usesInstanceWebhook(ownerId)) {
+            return false;
+        }
+        webhook.send(eventType, payload);
+        return true;
     }
 
     /** An address chosen by a user may be slow, and must not hold up publishing. */

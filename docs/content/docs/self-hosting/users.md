@@ -3,7 +3,7 @@ title: Users and invitations
 description: Invite people you trust, choose what they may do, and disable them.
 ---
 
-One Ahem instance can have several users. There is no public sign-up and Ahem sends no e-mail: an administrator creates an invitation and passes the link along.
+One Ahem instance can have several users. There is no public sign-up and Ahem sends no e-mail: an administrator creates an invitation and passes the link along. [Letting other people use your instance](/docs/self-hosting/other-people/) has the steps and what changes for you, and [Connect your accounts as an invited user](/docs/networks/invited-users/) is the page to send them.
 
 **Read this first.** Series, posts, publications, media, tasks and metrics belong to one user, and nobody else can see or change them, the administrator included (through the application; whoever runs the server can read its database and files). **Social accounts have an owner too**: nobody else sees them or publishes to them. Users with the `approver` role connect their own, through a developer app of their own (below). Publications they had approved for a shared account are not sent: they move to needs attention.
 
@@ -14,6 +14,8 @@ Disconnecting an account deletes its tokens and the metrics read from the networ
 ## Your budget and webhook
 
 `PUT /api/v1/me/settings` (`approver`, with `X-Ahem-Totp`) replaces your settings: `xMonthlyBudgetUsd`, `webhookUrl` and `webhookSecret`. A value you leave out is removed. `GET` shows the budget and whether a webhook is set, never its address. Without a budget of your own, the instance one (`AHEM_NETWORKS_X_MONTHLY_BUDGET`) applies to your spend alone. Your webhook reports your publications and must be a public `https` address, except the administrator's. The instance webhook keeps the security alerts, and the administrator's publications while they set none of their own.
+
+The **Settings** page of the web UI does the same one value at a time, shows your usage against your limits and changes your password. Changing anything there needs a fresh second factor.
 
 ## Developer apps
 
@@ -68,7 +70,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/admin/invitations \
 
 A user signs in from an MCP client or `ahem auth login` and gets an OAuth token with at most their role. With it they can manage their own API keys over `/api/v1/api-keys`. Creating or revoking a key needs a fresh `X-Ahem-Totp` code, and a key never carries more than the credential that creates it. The administrator's keys are managed with an `admin` key, as before.
 
-Every user changes their password with `PUT /api/v1/me/password` (current password, new password and TOTP code) and reads their own profile with `GET /api/v1/me`. The second factor and "sign out everywhere" are under **Security** in the web UI.
+Every user changes their password with `PUT /api/v1/me/password` (current password, new password and TOTP code) and reads their own profile with `GET /api/v1/me`. The second factor and "sign out everywhere" are under **Security** in the web UI. API keys are created and revoked, and OAuth grants revoked, under **Access**, with a fresh second factor.
 
 ## Disable
 
@@ -104,7 +106,7 @@ A limit only refuses new work. Nothing that is stored, connected or scheduled is
 
 ## Delete
 
-Deleting is for good and needs a fresh TOTP code (`DELETE /api/v1/admin/users/{id}`, or **Delete** on the Users page). You cannot delete your own user, so the administrator stays.
+Deleting is for good and needs a fresh TOTP code (`DELETE /api/v1/admin/users/{id}`, `ahem admin users delete`, or **Delete** on the Users page). You cannot delete your own user, so the administrator stays.
 
 At once the user is cut off as by disabling, and their scheduled and approved publications are cancelled. Then, for every connected account, the token is revoked where the network supports it and the credentials, profile and metrics are removed, followed by their series, posts, publications, tasks, developer apps, settings, media directory and finally the user. Audit events stay, with the user id. What was already published stays at the network.
 

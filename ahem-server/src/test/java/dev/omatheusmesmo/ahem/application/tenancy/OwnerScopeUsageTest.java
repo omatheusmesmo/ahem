@@ -70,8 +70,9 @@ class OwnerScopeUsageTest {
                     "@findByIdAcrossOwners @findPublishedDueForCheckpointAcrossOwners @holdDueAcrossOwners"),
             Map.entry("adapter/out/persistence/RetentionRepositoryAdapter", "@delete"),
             Map.entry("adapter/out/persistence/SocialAccountRepositoryAdapter",
-                    "@findByIdAcrossOwners @findByIdForUpdateAcrossOwners"
-                            + " @isSharedThroughInstanceAppAcrossOwners @listAcrossOwners"),
+                    "@expiryWarnedForAcrossOwners @findByIdAcrossOwners @findByIdForUpdateAcrossOwners"
+                            + " @isSharedThroughInstanceAppAcrossOwners @listAcrossOwners"
+                            + " @markExpiryWarnedAcrossOwners"),
             Map.entry("adapter/out/persistence/UserPurgeRepositoryAdapter",
                     "@cancelQueuedPublications @detachRecordedSpend @dropPendingAuthorizations @handOverQuotaUsage @purge"
                             + " @unsharedMediaOutsideOwnDirectory @usersBeingDeleted"),
@@ -94,7 +95,9 @@ class OwnerScopeUsageTest {
             Map.entry("application/oauth/AccountService",
                     ".deleteNonManualByAccountAcrossOwners .findByIdAcrossOwners"
                             + " .findByIdForUpdateAcrossOwners .isSharedThroughInstanceAppAcrossOwners .listAcrossOwners"
-                            + " @healthAcrossOwners"),
+                            + " @expiryAcrossOwners @healthAcrossOwners"),
+            Map.entry("application/oauth/ExpiryWarningService",
+                    ".expiryAcrossOwners .expiryWarnedForAcrossOwners .markExpiryWarnedAcrossOwners"),
             Map.entry("application/oauth/NetworkAppService",
                     ".listAcrossOwners @countNeedingReencryption @reencrypt"),
             Map.entry("application/oauth/OAuthService", "actingAs"),

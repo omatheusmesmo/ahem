@@ -193,6 +193,20 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
                 ownerId, network, externalId) > 0;
     }
 
+    @Override
+    @AcrossOwners
+    @Transactional
+    public Optional<Instant> expiryWarnedForAcrossOwners(UUID id) {
+        return accounts.findByIdOptional(id).map(entity -> entity.expiryWarnedFor);
+    }
+
+    @Override
+    @AcrossOwners
+    @Transactional
+    public void markExpiryWarnedAcrossOwners(UUID id, Instant expiresAt) {
+        accounts.findByIdOptional(id).ifPresent(entity -> entity.expiryWarnedFor = expiresAt);
+    }
+
     private static SocialAccount toDomain(SocialAccountEntity entity) {
         return new SocialAccount(entity.id, entity.ownerUserId, entity.network, entity.externalId, entity.handle,
                 entity.displayName,

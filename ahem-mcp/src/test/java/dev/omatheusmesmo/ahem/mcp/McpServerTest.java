@@ -1,6 +1,8 @@
 package dev.omatheusmesmo.ahem.mcp;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
@@ -200,6 +202,50 @@ class McpServerTest {
                     })
                     .thenAssertResults();
         }
+    }
+
+    @Test
+    void withApprovalOffSchedulePublicationLooksExactlyAsWithoutApproval() {
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsList(page -> {
+                        McpAssured.ToolInfo schedule = page.tools().stream()
+                                .filter(tool -> tool.name().equals("schedule_publication"))
+                                .findFirst()
+                                .orElseThrow();
+                        assertEquals(
+                                "Schedule a publication using either an explicit ISO-8601 offset timestamp (scheduledAt) or a local date-time (localDateTime) with optional IANA timezone. Never approves, whatever the role of the key: publishing still requires human approval.",
+                                schedule.description());
+                        assertEquals(new JsonObject("""
+                                {"type":"object","properties":{
+                                "id":{"type":"string","description":"Publication UUID."},
+                                "scheduledAt":{"type":"string","description":"Optional ISO-8601 timestamp with offset."},
+                                "localDateTime":{"type":"string","description":"Optional local date-time (YYYY-MM-DDTHH:MM)."},
+                                "zone":{"type":"string","description":"Optional IANA timezone for localDateTime."}},
+                                "required":["id"]}
+                                """), schedule.inputSchema());
+                        assertFalse(schedule.annotations().orElseThrow().destructiveHint());
+                    })
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
+    void withApprovalOffSchedulingWithApproveIsRefusedBeforeAnythingIsSent() {
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("schedule_publication", Map.of(
+                            "id", PUB_ID.toString(),
+                            "scheduledAt", "2030-12-25T15:00:00Z",
+                            "approve", true,
+                            "confirmationHash", "anything"), response -> {
+                                assertTrue(response.isError());
+                                assertTrue(firstText(response).contains("nothing was scheduled"), firstText(response));
+                            })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(0, anyRequestedFor(anyUrl()));
     }
 
     @Test

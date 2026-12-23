@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -44,6 +45,8 @@ class McpApprovalGateTest {
     private static final UUID ACCOUNT_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
     private static final UUID PUB_ID = UUID.fromString("44444444-4444-4444-4444-444444444444");
     private static final UUID ITEM_ID = UUID.fromString("55555555-5555-5555-5555-555555555555");
+    private static final String EDITOR_KEY = "ahm_editor_key";
+    private static final String SCHEDULE_PATH = "/api/v1/publications/" + PUB_ID + "/schedule";
 
     @TestHTTPResource("/")
     URI baseUri;
@@ -115,28 +118,152 @@ class McpApprovalGateTest {
     }
 
     @Test
-    void schedulingOverMcpNeverAsksForApprovalWhateverTheKeyMayDo() {
-        wiremock.register(post(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule"))
-                .willReturn(aResponse()
-                        .withHeader("Content-Type", "application/json")
-                        .withBody(publicationJson("SCHEDULED"))));
+    void schedulingWithoutApproveNeverApprovesWhateverTheKeyMayDo() {
+        stubSchedule(APPROVER_KEY, "SCHEDULED");
 
         try (McpStreamableTestClient client = clientWithKey(APPROVER_KEY)) {
             client.when()
+                    .toolsList(page -> {
+                        McpAssured.ToolInfo schedule = page.tools().stream()
+                                .filter(tool -> tool.name().equals("schedule_publication"))
+                                .findFirst()
+                                .orElseThrow();
+                        assertTrue(schedule.description().contains("approve=true"), schedule.description());
+                        JsonObject properties = schedule.inputSchema().getJsonObject("properties");
+                        assertEquals("boolean", properties.getJsonObject("approve").getString("type"));
+                        assertTrue(properties.containsKey("confirmationHash"));
+                    })
                     .toolsCall("schedule_publication", Map.of(
                             "id", PUB_ID.toString(),
-                            "scheduledAt", "2030-12-25T15:00:00Z",
-                            "approve", true), response -> {
+                            "scheduledAt", "2030-12-25T15:00:00Z"), response -> {
                                 assertFalse(response.isError(), firstText(response));
                                 assertEquals("SCHEDULED", new JsonObject(firstText(response)).getString("status"));
                             })
                     .thenAssertResults();
         }
 
-        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule"))
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(SCHEDULE_PATH)));
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo(SCHEDULE_PATH))
                 .withRequestBody(matchingJsonPath("$[?(@.approve == true)]")));
-        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule")));
+    }
+
+    @Test
+    void schedulingWithApproveNeedsTheHashOfTheCurrentPreview() {
+        stubGet(APPROVER_KEY, "SCHEDULED", 1);
+        stubSchedule(APPROVER_KEY, "APPROVED");
+
+        try (McpStreamableTestClient client = clientWithKey(APPROVER_KEY)) {
+            AtomicReference<String> hashRef = new AtomicReference<>();
+            client.when()
+                    .toolsCall("get_publication", Map.of("id", PUB_ID.toString()), response -> hashRef
+                            .set(new JsonObject(firstText(response)).getString("confirmationHash")))
+                    .toolsCall("schedule_publication", approving(null), response -> {
+                        assertTrue(response.isError());
+                        assertTrue(firstText(response).contains("confirmationHash"), firstText(response));
+                    })
+                    .toolsCall("schedule_publication", approving("0000stale"), response -> {
+                        assertTrue(response.isError());
+                        assertTrue(firstText(response).contains("stale"), firstText(response));
+                    })
+                    .thenAssertResults();
+
+            wiremock.resetMappings();
+            stubGet(APPROVER_KEY, "SCHEDULED", 2);
+            stubSchedule(APPROVER_KEY, "APPROVED");
+
+            client.when()
+                    .toolsCall("schedule_publication", approving(hashRef.get()), response -> {
+                        assertTrue(response.isError());
+                        assertTrue(firstText(response).contains("stale"), firstText(response));
+                    })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo(SCHEDULE_PATH)));
+    }
+
+    @Test
+    void anApproverSchedulesAndApprovesInOneRequest() {
+        stubGet(APPROVER_KEY, "SCHEDULED", 1);
+        stubSchedule(APPROVER_KEY, "APPROVED");
+
+        try (McpStreamableTestClient client = clientWithKey(APPROVER_KEY)) {
+            AtomicReference<String> hashRef = new AtomicReference<>();
+            client.when()
+                    .toolsCall("get_publication", Map.of("id", PUB_ID.toString()), response -> hashRef
+                            .set(new JsonObject(firstText(response)).getString("confirmationHash")))
+                    .thenAssertResults();
+
+            client.when()
+                    .toolsCall("schedule_publication", approving(hashRef.get()), response -> {
+                        assertFalse(response.isError(), firstText(response));
+                        assertEquals("APPROVED", new JsonObject(firstText(response)).getString("status"));
+                    })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(SCHEDULE_PATH))
+                .withRequestBody(matchingJsonPath("$[?(@.approve == true)]")));
         wiremock.verify(0, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/approve")));
+    }
+
+    @Test
+    void anEditorIsRefusedClearlyAfterOneRefusedRequest() {
+        stubGet(EDITOR_KEY, "SCHEDULED", 1);
+        wiremock.register(post(urlPathEqualTo(SCHEDULE_PATH))
+                .willReturn(aResponse()
+                        .withStatus(403)
+                        .withHeader("Content-Type", "application/problem+json")
+                        .withBody("""
+                                {"type":"about:blank","title":"Forbidden","status":403,"instance":"%s"}
+                                """.formatted(SCHEDULE_PATH))));
+
+        try (McpStreamableTestClient client = clientWithKey(EDITOR_KEY)) {
+            AtomicReference<String> hashRef = new AtomicReference<>();
+            client.when()
+                    .toolsCall("get_publication", Map.of("id", PUB_ID.toString()), response -> hashRef
+                            .set(new JsonObject(firstText(response)).getString("confirmationHash")))
+                    .thenAssertResults();
+
+            client.when()
+                    .toolsCall("schedule_publication", approving(hashRef.get()), response -> {
+                        assertTrue(response.isError());
+                        assertTrue(firstText(response).contains("approver role. Nothing was scheduled"),
+                                firstText(response));
+                    })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(SCHEDULE_PATH))
+                .withRequestBody(matchingJsonPath("$[?(@.approve == true)]")));
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(SCHEDULE_PATH)));
+    }
+
+    private static Map<String, Object> approving(String confirmationHash) {
+        Map<String, Object> args = new HashMap<>(Map.of(
+                "id", PUB_ID.toString(),
+                "scheduledAt", "2030-12-25T15:00:00Z",
+                "approve", true));
+        if (confirmationHash != null) {
+            args.put("confirmationHash", confirmationHash);
+        }
+        return args;
+    }
+
+    private void stubGet(String key, String status, long version) {
+        wiremock.register(get(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
+                .withHeader("Authorization", equalTo("Bearer " + key))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(publicationJson(status).replace("\"version\":1", "\"version\":" + version))));
+    }
+
+    private void stubSchedule(String key, String status) {
+        wiremock.register(post(urlPathEqualTo(SCHEDULE_PATH))
+                .withHeader("Authorization", equalTo("Bearer " + key))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(publicationJson(status))));
     }
 
     private McpStreamableTestClient clientWithKey(String key) {

@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig.NetworkClientConfig;
 import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Secret;
 
 /**
  * Validates and resolves per-network OAuth client credentials without ever surfacing secret values
@@ -66,7 +67,8 @@ public final class NetworkClientSettings {
                     "Network " + slug + " is not configured; set: " + properties);
         }
         NetworkClientConfig client = findConfig(config, network).orElseThrow();
-        return new ResolvedClientCredentials(value(client.clientId()), value(client.clientSecret()), true);
+        return new ResolvedClientCredentials(value(client.clientId()), Secret.of(value(client.clientSecret())),
+                true);
     }
 
     private static String value(Optional<String> configured) {
@@ -112,7 +114,7 @@ public final class NetworkClientSettings {
     /**
      * @param instanceApp whether these are the credentials of the app of the instance
      */
-    public record ResolvedClientCredentials(String clientId, String clientSecret, boolean instanceApp) {
+    public record ResolvedClientCredentials(String clientId, Secret clientSecret, boolean instanceApp) {
 
         @Override
         public String toString() {

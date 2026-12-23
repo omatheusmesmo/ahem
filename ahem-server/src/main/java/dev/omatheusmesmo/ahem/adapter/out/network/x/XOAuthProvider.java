@@ -135,7 +135,7 @@ public class XOAuthProvider implements OAuthProviderPort {
     }
 
     private static String basicAuthorization(ResolvedClientCredentials credentials) {
-        String pair = credentials.clientId() + ":" + credentials.clientSecret();
+        String pair = credentials.clientId() + ":" + credentials.clientSecret().reveal();
         return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
     }
 

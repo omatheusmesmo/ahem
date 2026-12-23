@@ -207,8 +207,8 @@ public class NetworkAppService {
                 .orElseThrow(() -> new IllegalStateException("Missing secret of developer app " + app.id()));
         byte[] plaintext = decrypt(app, stored);
         try {
-            return new ResolvedClientCredentials(app.clientId(), new String(plaintext, StandardCharsets.UTF_8),
-                    false);
+            return new ResolvedClientCredentials(app.clientId(),
+                    Secret.of(new String(plaintext, StandardCharsets.UTF_8)), false);
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }

@@ -79,7 +79,7 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
                 code,
                 redirectUri.toString(),
                 credentials.clientId(),
-                credentials.clientSecret(),
+                credentials.clientSecret().reveal(),
                 null);
         return toTokens(response);
     }
@@ -93,7 +93,7 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
                     null,
                     null,
                     credentials.clientId(),
-                    credentials.clientSecret(),
+                    credentials.clientSecret().reveal(),
                     refreshToken.reveal());
             return toTokens(response);
         } catch (WebApplicationException failure) {
@@ -127,7 +127,7 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
         if (client.instanceApp() && requestsAnalyticsScope() && linkedInConfig.hasAnalyticsCredentials()) {
             return new ResolvedClientCredentials(
                     linkedInConfig.analytics().clientId().orElseThrow().strip(),
-                    linkedInConfig.analytics().clientSecret().orElseThrow().strip(), true);
+                    Secret.of(linkedInConfig.analytics().clientSecret().orElseThrow().strip()), true);
         }
         return client;
     }

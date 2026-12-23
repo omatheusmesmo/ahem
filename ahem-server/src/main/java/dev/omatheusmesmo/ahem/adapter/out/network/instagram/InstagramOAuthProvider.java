@@ -86,7 +86,7 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
     public OAuthTokens exchangeCode(ResolvedClientCredentials credentials, String code, String pkceVerifier, URI redirectUri) {
         ShortLivedTokenResponse shortLived = oauthApi.accessToken(
                 credentials.clientId(),
-                credentials.clientSecret(),
+                credentials.clientSecret().reveal(),
                 "authorization_code",
                 redirectUri.toString(),
                 code);
@@ -95,7 +95,7 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
             throw new OAuthProviderException("Instagram did not return an access token");
         }
         LongLivedTokenResponse longLived = graphOAuth.exchangeLongLived(
-                "ig_exchange_token", credentials.clientSecret(), shortToken);
+                "ig_exchange_token", credentials.clientSecret().reveal(), shortToken);
         return toLongLivedTokens(longLived);
     }
 

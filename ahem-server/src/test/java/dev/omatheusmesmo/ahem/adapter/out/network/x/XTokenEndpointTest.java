@@ -53,7 +53,7 @@ class XTokenEndpointTest {
     private static final String REVOKE_PATH = "/2/oauth2/revoke";
     private static final String BASIC = basic(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET);
     private static final ResolvedClientCredentials CREDENTIALS = new ResolvedClientCredentials(
-            OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET, true);
+            OAuthTestResource.X_CLIENT_ID, Secret.of(OAuthTestResource.X_CLIENT_SECRET), true);
 
     WireMock wiremock;
 

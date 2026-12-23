@@ -12,6 +12,13 @@
 # docs/content/docs/self-hosting/network-isolation.md can name it.
 name: ahem
 
+# Docker keeps container logs without a limit by default, which fills the disk of a small board.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 # Stops Compose when a required secret is given neither as a value nor as a file. Never reaches a container.
 x-required-secrets:
   postgres-password: ${POSTGRES_PASSWORD_FILE:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD or POSTGRES_PASSWORD_FILE in deploy/.env}}
@@ -33,6 +40,7 @@ services:
     image: ${AHEM_IMAGE:-ghcr.io/omatheusmesmo/ahem:dev}
     restart: unless-stopped
     command: ["-Xmx${AHEM_MAX_HEAP:-256m}"]
+    logging: *logging
     environment:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-ahem}
       QUARKUS_DATASOURCE_USERNAME: ${AHEM_DB_RUNTIME_USER:-${POSTGRES_USER:-ahem}}
@@ -70,6 +78,10 @@ services:
       AHEM_PUBLIC_MEDIA_SIGNING_KEY_FILE:
       AHEM_PUBLIC_MEDIA_TTL: ${AHEM_PUBLIC_MEDIA_TTL:-PT15M}
       AHEM_REQUEST_MAX_BODY_SIZE: ${AHEM_REQUEST_MAX_BODY_SIZE:-1M}
+      AHEM_LOGGING_REQUEST_ID_HEADER:
+      QUARKUS_LOG_CONSOLE_JSON_ENABLED:
+      QUARKUS_LOG_CATEGORY__DEV_OMATHEUSMESMO_AHEM__LEVEL:
+      QUARKUS_LOG_CATEGORY__AHEM_ACCESS__LEVEL:
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: ${QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING:-false}
       QUARKUS_HTTP_PROXY_ALLOW_X_FORWARDED: ${QUARKUS_HTTP_PROXY_ALLOW_X_FORWARDED:-false}
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: ${QUARKUS_HTTP_PROXY_TRUSTED_PROXIES:-127.0.0.1}
@@ -252,6 +264,7 @@ services:
     profiles: ["mcp"]
     restart: unless-stopped
     command: ["-Xmx${AHEM_MCP_MAX_HEAP:-64m}"]
+    logging: *logging
     environment:
       AHEM_MCP_SERVER_URL: http://ahem:8080
       AHEM_MCP_ALLOW_APPROVAL: ${AHEM_MCP_ALLOW_APPROVAL:-false}
@@ -274,6 +287,7 @@ services:
   postgres:
     image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     restart: unless-stopped
+    logging: *logging
     # Starting as the postgres user (uid 999), the entry point needs no capability. A new named volume gets
     # that owner from the image.
     user: postgres

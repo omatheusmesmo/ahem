@@ -22,6 +22,8 @@ services:
       QUARKUS_HTTP_PROXY_ALLOW_X_FORWARDED: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: ${AHEM_CLOUDFLARED_IP:-172.30.250.2}
       QUARKUS_HTTP_PROXY_X_FORWARDED_FOR_INDEX: "1"
+      # Cloudflare gives every request a ray id. With it a log line can be matched to the Cloudflare dashboard.
+      AHEM_LOGGING_REQUEST_ID_HEADER: ${AHEM_LOGGING_REQUEST_ID_HEADER:-Cf-Ray}
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4

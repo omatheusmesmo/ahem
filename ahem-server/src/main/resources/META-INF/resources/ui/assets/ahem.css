@@ -1108,3 +1108,46 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
+
+/* New post: the primary action of the navigation, the form and the link on each calendar day. */
+.ui-nav a.ui-nav-action {
+  font-weight: 700;
+  text-align: center;
+  color: var(--color-on-honey);
+  background: var(--color-honey);
+}
+
+.ui-nav a.ui-nav-action.is-active {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -2px;
+}
+
+.post-form {
+  max-width: 32rem;
+}
+
+.post-form select {
+  width: 100%;
+}
+
+.post-series {
+  margin: 1.5rem 0 0;
+  padding: 0 1rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.cal-new {
+  float: right;
+  min-width: 1.5rem;
+  text-align: center;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: calc(var(--radius) / 2);
+}
+
+.cal-new:hover,
+.cal-new:focus-visible {
+  color: var(--color-on-honey);
+  background: var(--color-honey);
+}

@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.api.NetworkAppRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.oauth.AppSource;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionChecks;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppInUseException;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
@@ -61,6 +62,7 @@ public class UiAccountsResource {
 
     private final CurrentActor currentActor;
     private final NetworkAppService apps;
+    private final ConnectionChecks checks;
 
     @Inject
     UiAccountsResource(
@@ -76,7 +78,9 @@ public class UiAccountsResource {
             RoutingContext routingContext,
             CurrentActor currentActor,
             NetworkAppService apps,
-            UiNavModel navigation) {
+            UiNavModel navigation,
+            ConnectionChecks checks) {
+        this.checks = checks;
         this.apps = apps;
         this.navigation = navigation;
         this.currentActor = currentActor;
@@ -127,6 +131,9 @@ public class UiAccountsResource {
         if (!stepUp.isWebStepUpFresh()) {
             String query = source == null ? "" : "?app=" + source.name().toLowerCase(Locale.ROOT);
             return UiSecurityResource.redirectToStepUp("/ui/accounts/connect/" + network.name() + query);
+        }
+        if (checks.blocked(network)) {
+            return UiWebFlash.redirect("/ui/accounts", UiNotice.CONNECT_BLOCKED);
         }
         OAuthAuthorization authorization;
         try {

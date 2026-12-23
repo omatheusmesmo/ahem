@@ -26,6 +26,11 @@
   {#if panel.connectEnabled}
   <p class="ui-muted">This server has a {panel.network.human} developer app set by environment variables.{#if !panel.instanceApp} Only the administrator connects with it.{/if}</p>
   {/if}
+  {#if canManage}
+  {#for check in panel.checks}
+  <p class="{#if check.blocking}ui-alert{#else}ui-muted{/if}">{check.problem} {check.fix}</p>
+  {/for}
+  {/if}
   {#if panel.accounts.isEmpty()}
   <p class="ui-muted">No connected accounts.</p>
   {#else}
@@ -89,13 +94,8 @@
       {#for name in panel.setup.missing}
       <li><code>{name}</code></li>
       {/for}
-      {#if panel.setup.needsHttps}
-      <li><code>AHEM_PUBLIC_BASE_URL</code> with an https address</li>
-      {/if}
     </ul>
-    {#if !panel.setup.missing.isEmpty()}
     <p>They give the server an app of its own. A developer app saved above works without them.</p>
-    {/if}
     <p>Callback URL to register at the network:</p>
     <p><code class="network-callback">{panel.setup.callbackUrl}</code></p>
     <p><a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.guide}.md" rel="noopener">Setup guide for {panel.network.human}</a></p>

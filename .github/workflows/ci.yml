@@ -19,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          # The analysis needs the history to attribute lines to commits.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -34,8 +36,18 @@ jobs:
           key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
           restore-keys: |
             m2-${{ runner.os }}-${{ runner.arch }}-
-      - name: Compile, check formatting and run the unit and Quarkus tests
-        run: ./mvnw -B verify -DskipITs=true
+      - name: Compile, check formatting and run the unit and Quarkus tests with coverage
+        # install, not verify: the analysis step is a second Maven run and resolves the modules from the local repository.
+        run: ./mvnw -B install -DskipITs=true -Pcoverage
+      - name: Analyse with SonarQube Cloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::notice::SonarQube Cloud analysis skipped: this run has no SONAR_TOKEN (pull requests from forks and from Dependabot receive no secrets)."
+            exit 0
+          fi
+          ./mvnw -B -Pcoverage org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
 
   integration-tests:
     runs-on: ubuntu-latest
@@ -58,8 +70,9 @@ jobs:
           key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
           restore-keys: |
             m2-${{ runner.os }}-${{ runner.arch }}-
+      # The passkey probe is compiled in for the CI builds only, so that PasskeyProbeIT runs the ceremonies (#324).
       - name: Package and run the integration tests against the packaged applications
-        run: ./mvnw -B verify -Dahem.skipUnitTests=true
+        run: ./mvnw -B verify -Dahem.skipUnitTests=true -Dahem.test.passkey-probe.enabled=true
       - name: Save the Maven repository
         if: success() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.m2.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -105,7 +118,7 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files=$(git diff --name-only "$BASE" "$GITHUB_SHA")
+          files=$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA")
           if echo "$files" | grep -qE '^(docs/|ahem-cli/src/main/resources/skill/|deploy/\.env\.example$|\.github/workflows/ci\.yml$)'; then
             echo "docs=true" >> "$GITHUB_OUTPUT"
           else
@@ -181,9 +194,9 @@ jobs:
             m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Build the native executables and run the integration tests against them
         # The unit-tests job already runs the JVM unit tests, so this job skips them (Surefire only, Failsafe still runs).
-        run: ./mvnw -B verify -Dnative -Dquarkus.native.enable-reports=true -Dahem.skipUnitTests=true
+        run: ./mvnw -B verify -Dnative -Dquarkus.native.enable-reports=true -Dahem.skipUnitTests=true -Dahem.test.passkey-probe.enabled=true
       - name: Test image transcoding in the native container
-        run: ./mvnw -B -pl ahem-server -am verify -Dnative -Dquarkus.native.reuse-existing=true -Dquarkus.container-image.build=true -Dahem.skipUnitTests=true -Dit.test=InstagramImageTranscodingIT
+        run: ./mvnw -B -pl ahem-server -am verify -Dnative -Dquarkus.native.reuse-existing=true -Dquarkus.container-image.build=true -Dahem.skipUnitTests=true -Dit.test=InstagramImageTranscodingIT -Dahem.test.passkey-probe.enabled=true
       - name: Save the Maven repository
         if: success() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.m2.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,6 +23,16 @@ import io.restassured.response.Response;
 class ForwardedHeadersUntrustedProxyTest {
 
     private static final Set<String> LOOPBACK = Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1");
+
+    @Test
+    void requestIdOfAClientThatIsNotATrustedProxyIsReplaced() {
+        given()
+                .header("X-Request-Id", "chosen-by-the-client")
+                .header("X-Forwarded-Trusted-Proxy", "true")
+                .when().get("/ui/login")
+                .then().statusCode(200)
+                .header("X-Request-Id", matchesPattern("[0-9a-f-]{36}"));
+    }
 
     @Test
     void forwardedHeadersFromAPeerOutsideTheTrustedProxiesAreIgnored() {

@@ -19,12 +19,16 @@ items:
         url: /docs/self-hosting/users/
       - title: Letting other people use your instance
         url: /docs/self-hosting/other-people/
+      - title: If you were invited
+        url: /docs/self-hosting/invited/
       - title: Public access
         url: /docs/self-hosting/public-access/
       - title: Network isolation
         url: /docs/self-hosting/network-isolation/
       - title: If you think you were compromised
         url: /docs/self-hosting/compromised/
+      - title: Logs and troubleshooting
+        url: /docs/self-hosting/logging/
       - title: Security alerts and audit log
         url: /docs/self-hosting/security-alerts/
       - title: Database roles
@@ -57,6 +61,10 @@ items:
     children:
       - title: Agent skill
         url: /docs/cli/agent-skill/
+      - title: Profiles and whoami
+        url: /docs/cli/profiles/
+      - title: Users, network apps and settings
+        url: /docs/cli/administration/
   - title: MCP
     url: /docs/mcp/
   - title: REST API

@@ -6,6 +6,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Duration;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.github.tomakehurst.wiremock.client.BasicCredentials;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 
@@ -42,6 +44,7 @@ import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
@@ -54,6 +57,7 @@ import io.quarkus.test.junit.TestProfile;
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "x-api")
+@ConnectWireMock(restClient = "instagram-graph")
 @TestProfile(XPublisherTest.XPublisherProfile.class)
 class XConcurrentRefreshTest {
 
@@ -139,10 +143,19 @@ class XConcurrentRefreshTest {
     @Test
     void refusalOfTheStoredTokenIsAskedOnceAndMarksTheAccount() {
         wiremock.register(post(urlEqualTo(TOKEN_PATH))
-                .willReturn(aResponse().withStatus(400).withFixedDelay(500)));
+                .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
+                .willReturn(aResponse().withStatus(400).withFixedDelay(500)
+                        .withBody("{\"error\":\"invalid_grant\"}")));
 
-        assertThrows(ExecutionException.class, () -> together(this::publish, this::publish));
+        CapturedLog log = CapturedLog.open();
+        try {
+            assertThrows(ExecutionException.class, () -> together(this::publish, this::publish));
 
+            assertEquals(1, log.events("account.refresh_failed", "accountId", accountId).size());
+            assertFalse(log.text().contains(oldRefresh), log.text());
+        } finally {
+            log.close();
+        }
         assertOneRefresh();
         assertStatus(AccountStatus.NEEDS_REAUTH);
     }
@@ -193,6 +206,7 @@ class XConcurrentRefreshTest {
 
     private void stubSingleUseRefresh() {
         wiremock.register(post(urlEqualTo(TOKEN_PATH)).inScenario("single-use")
+                .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
                 .whenScenarioStateIs(Scenario.STARTED)
                 .willSetStateTo("spent")
                 .willReturn(aResponse().withStatus(200).withFixedDelay(500)
@@ -202,12 +216,14 @@ class XConcurrentRefreshTest {
                                  "refresh_token":"new-refresh","refresh_token_expires_in":2592000}
                                 """.formatted(newAccess))));
         wiremock.register(post(urlEqualTo(TOKEN_PATH)).inScenario("single-use")
+                .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
                 .whenScenarioStateIs("spent")
                 .willReturn(aResponse().withStatus(400).withBody("{\"error\":\"invalid_grant\"}")));
     }
 
     private void assertOneRefresh() {
         wiremock.verifyThat(1, postRequestedFor(urlEqualTo(TOKEN_PATH))
+                .withBasicAuth(new BasicCredentials(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET))
                 .withRequestBody(containing("refresh_token=" + oldRefresh)));
     }
 

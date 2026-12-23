@@ -141,6 +141,8 @@ Any interface triggering a YouTube upload must visibly display this exact certif
 
 > By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at https://www.youtube.com/t/terms. Please be sure not to violate others' copyright or privacy rights.
 
+The web UI, the [CLI](/docs/cli/#youtube-publications) and the MCP approval preview show this text.
+
 ### Made for Kids, synthetic media, and paid promotion
 
 - **Made for Kids (`selfDeclaredMadeForKids`)**: explicitly designate whether the video is made for kids before upload (or notify immediately after upload to set it in YouTube Studio). Never hardcode `false` silently without explicit confirmation at approval time.

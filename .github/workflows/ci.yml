@@ -103,6 +103,7 @@ jobs:
     outputs:
       docs: ${{ steps.filter.outputs.docs }}
       code: ${{ steps.filter.outputs.code }}
+      image: ${{ steps.filter.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -114,8 +115,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            echo "docs=true" >> "$GITHUB_OUTPUT"
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            printf 'docs=true\ncode=true\nimage=true\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA")
@@ -128,6 +128,11 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$files" | grep -qE '^(Dockerfile|\.dockerignore|LICENSE|mvnw|\.mvn/.*|pom\.xml|ahem-[^/]+/pom\.xml|ahem-server/src/main/docker/(assemble-rootfs\.sh|healthcheck\.c)|\.github/workflows/ci\.yml)$'; then
+            echo "image=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=false" >> "$GITHUB_OUTPUT"
           fi
 
   docs:
@@ -166,6 +171,20 @@ jobs:
           path: docs/target/roq
           if-no-files-found: error
           retention-days: 7
+
+  # The released images come from ahem-server/src/main/docker, so only this job notices that the root
+  # Dockerfile, which builds from source, no longer works (for example a reactor module it does not copy).
+  dockerfile:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.image == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build the server image from source with the root Dockerfile
+        run: docker build -t ahem:dockerfile-check .
 
   native:
     needs: changes

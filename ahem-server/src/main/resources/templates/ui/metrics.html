@@ -2,7 +2,7 @@
 <div class="ui-page-header">
   <h1 class="ui-title">Metrics</h1>
   {#if page.seriesSlug}
-  <a class="ui-button" href="/ui/metrics/csv?series={page.seriesSlug}">Download CSV</a>
+  <a class="ui-button-secondary" href="/ui/metrics/csv?series={page.seriesSlug}">Download CSV</a>
   {/if}
 </div>
 
@@ -25,7 +25,7 @@
       <option value="format" {#if page.groupBy == 'format'}selected{/if}>Format</option>
     </select>
   </label>
-  <button type="submit" class="ui-button-inline">Apply</button>
+  <button type="submit" class="ui-button-secondary">Apply</button>
 </form>
 
 {#if page.seriesSlug}
@@ -38,12 +38,15 @@
   <p class="ui-alert" role="alert" data-comparison-warning="true">{page.interpretationNote}</p>
   {/if}
   {#if page.comparisonGroups.isEmpty()}
-  <p class="ui-muted">No published metrics to compare yet.</p>
+  <div class="ui-empty">
+    {#icon name='metrics' /}
+    <p>No published metrics to compare yet.</p>
+  </div>
   {#else}
   <div class="comparison-grid">
     {#for group in page.comparisonGroups}
     <article class="comparison-card" data-comparison-group="{group.group}">
-      <h3>{group.group} <span class="ui-muted">(n={group.count})</span></h3>
+      <h3>{group.group.human} <span class="ui-muted">(n={group.count})</span></h3>
       <dl class="comparison-dl">
         <div><dt>Saves / 1k</dt><dd>{group.avgSavesPer1000}</dd></div>
         <div><dt>Likes / 1k</dt><dd>{group.avgLikesPer1000}</dd></div>
@@ -103,9 +106,9 @@
             <a href="/ui/publication?id={row.publicationId}">{row.post}</a>
             {#if row.manual}<span class="ui-badge-manual">manual</span>{/if}
           </td>
-          <td>{row.network}</td>
-          <td>{row.format}</td>
-          <td>{row.postedAtLocal}</td>
+          <td>{row.network.human}</td>
+          <td>{row.format.human}</td>
+          <td class="ui-when">{row.postedAtLocal}</td>
           <td>{row.linkedinFormat}</td>
           <td>{row.impressions}</td>
           <td>{row.likes}</td>
@@ -126,8 +129,9 @@
               <input type="hidden" name="groupBy" value="{page.groupBy}">
               <button type="submit" class="ui-button-secondary">Collect now</button>
             </form>
-            <details class="metrics-edit-details">
-              <summary>Edit manual</summary>
+            <button type="button" class="ui-button-quiet" popovertarget="edit-{row.publicationId}">Edit manual</button>
+            <div class="ui-dialog" id="edit-{row.publicationId}" popover role="dialog" aria-label="Edit manual numbers of {row.post}">
+              <p class="ui-dialog-title">{row.post}</p>
               <form method="post" action="/ui/metrics/{row.publicationId}/manual" class="metrics-inline-form">
                 <input type="hidden" name="csrf-token" value="{csrfToken}">
                 <input type="hidden" name="series" value="{page.seriesSlug}">
@@ -146,10 +150,11 @@
                 </div>
                 <label>Note <input type="text" name="note" maxlength="500" value="{row.rawNotes}"></label>
                 <div class="task-actions">
-                  <button type="submit" class="ui-button-inline">Save manual</button>
+                  <button type="submit">Save manual</button>
+                  <button type="button" class="ui-button-quiet" popovertarget="edit-{row.publicationId}" popovertargetaction="hide">Close</button>
                 </div>
               </form>
-            </details>
+            </div>
           </td>
         </tr>
         {/for}

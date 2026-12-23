@@ -1,5 +1,7 @@
 {#include ui/layout title='Tasks' active=active flash=flash}
-<h1 class="ui-title">Manual tasks</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Manual tasks</h1>
+</div>
 {#if error}
 <p class="ui-alert" role="alert">{error}</p>
 {/if}
@@ -14,27 +16,26 @@
       {/for}
     </select>
   </label>
-  <button type="submit" class="ui-button-inline">Filter</button>
+  <button type="submit" class="ui-button-secondary">Filter</button>
 </form>
 {/if}
 
 {#if page.days.isEmpty()}
-<section class="ui-panel">
-  <p class="ui-muted">No open manual tasks.</p>
-</section>
+<div class="ui-panel ui-empty">
+  {#icon name='tasks' /}
+  <p>No open manual tasks.</p>
+</div>
 {#else}
 {#for day in page.days}
-<section class="ui-panel" data-task-day="{day.date}">
-  <h2>{day.date}</h2>
+<section class="day-group" data-task-day="{day.date}">
+  <h2 class="day-heading">{day.date}</h2>
   {#for task in day.tasks}
-  <article class="task-card" data-task-id="{task.id}" data-task-kind="{task.kind}">
+  <article class="ui-panel task-card" data-task-id="{task.id}" data-task-kind="{task.kind}">
     <div class="task-card-header">
       <div>
         <h3 class="task-title">{task.title}</h3>
         <p class="ui-muted task-meta">
-          {#if task.networkLabel}{task.networkLabel}{/if}
-          {#if task.postTitle} · {task.postTitle}{/if}
-          · <a href="/ui/publication?id={task.publicationId}">View publication</a>
+          {#if task.networkLabel}{task.networkLabel} · {/if}{#if task.postTitle}{task.postTitle} · {/if}<a href="/ui/publication?id={task.publicationId}">View publication</a>
         </p>
       </div>
       {#if task.permalink}
@@ -63,7 +64,7 @@
         </div>
         <label>Note <input type="text" name="note" maxlength="500"></label>
         <div class="task-actions">
-          <button type="submit" class="ui-button-inline">Save numbers</button>
+          <button type="submit" class="ui-button-secondary">Save numbers</button>
         </div>
       </form>
     </details>
@@ -73,12 +74,12 @@
       <form method="post" action="/ui/tasks/{task.id}/complete" class="inline-action-form">
         <input type="hidden" name="csrf-token" value="{csrfToken}">
         <input type="hidden" name="series" value="{page.seriesSlug}">
-        <button type="submit" class="ui-button-inline">Done</button>
+        <button type="submit">Done</button>
       </form>
       <form method="post" action="/ui/tasks/{task.id}/dismiss" class="inline-action-form">
         <input type="hidden" name="csrf-token" value="{csrfToken}">
         <input type="hidden" name="series" value="{page.seriesSlug}">
-        <button type="submit" class="ui-button-secondary">Dismiss</button>
+        <button type="submit" class="ui-button-quiet">Dismiss</button>
       </form>
     </div>
   </article>

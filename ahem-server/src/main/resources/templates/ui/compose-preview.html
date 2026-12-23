@@ -1,7 +1,7 @@
-<section class="compose-preview cal-{card.network}" aria-label="Preview for {card.handle}">
-  <h3>Preview: {card.plan.format}</h3>
+<section class="compose-preview" aria-label="Preview for {card.handle}">
+  <h3>Preview: {card.plan.format.human}</h3>
   {#for item in card.plan.items}
-  <article class="compose-post">
+  <article class="compose-post ui-sheet">
     <p class="ui-muted">{card.handle} · {item.label}</p>
     {#if item.title}<p><strong>{item.title}</strong></p>{/if}
     {#if item.titleCounter}<p class="ui-muted">{item.titleCounter}</p>{/if}

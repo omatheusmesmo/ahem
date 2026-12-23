@@ -1,7 +1,12 @@
 {#include ui/layout title='Edit publication' active=active flash=flash}
-<h1 class="ui-title">Edit {page.postTitle}</h1>
-<p class="ui-muted">{page.seriesSlug} · {page.network} · {page.format}</p>
-<form method="post" action="/ui/publication/edit">
+<div class="ui-page-header">
+  <div>
+    <p class="ui-back"><a href="/ui/publication?id={page.id}">Back to the publication</a> · {page.seriesSlug}</p>
+    <h1 class="ui-title">Edit {page.postTitle}</h1>
+    <p class="ui-facts"><span class="ui-net">{#network value=page.network /} {page.format.human}</span></p>
+  </div>
+</div>
+<form method="post" action="/ui/publication/edit" class="ui-narrow">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <input type="hidden" name="id" value="{page.id}">
   <input type="hidden" name="version" value="{page.version}">
@@ -13,7 +18,7 @@
     </label>
     {/if}
     <label>Text ({item.position})
-      <textarea name="text-{item.position}" rows="8" class="ui-textarea">{item.text}</textarea>
+      <textarea name="text-{item.position}" rows="8" class="ui-textarea ui-sheet">{item.text}</textarea>
     </label>
     {#if page.altTextSupported}
     <label>Alt text ({item.position})

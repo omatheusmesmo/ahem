@@ -1,8 +1,10 @@
 {#include ui/layout title='Invitation' active=active flash=flash}
-<h1 class="ui-title">Invitation created</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Invitation created</h1>
+</div>
 <section class="ui-panel">
-  <p class="ui-alert" role="alert">This link is shown only once. Give it to <strong>{email}</strong> over a channel you trust. It expires at {expiresAt}.</p>
-  <p><code>{link}</code></p>
+  <p class="ui-alert" role="alert">This link is shown only once. Give it to <strong>{email}</strong> over a channel you trust. It expires at {expiresAt.minute}.</p>
+  <p><code class="ui-secret">{link}</code></p>
   <p><a class="ui-button-secondary" href="/ui/admin/users">Back to users</a></p>
 </section>
 {/include}

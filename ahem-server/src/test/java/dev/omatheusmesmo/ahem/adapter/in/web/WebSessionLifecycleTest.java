@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -32,6 +33,8 @@ import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.ExtractableResponse;
+import io.restassured.response.Response;
 
 /**
  * What only shows from inside: when the row is written, which cookies have no row, and what retention removes.
@@ -104,6 +107,29 @@ class WebSessionLifecycleTest {
     }
 
     @Test
+    void cookiesThatFailValidationAreRemovedAndNeverAuthenticate() {
+        TestUsers.TestUser invited = TestUsers.create("editor");
+        AppUser user = users.findByUsername(invited.username()).orElseThrow();
+        Instant now = Instant.now();
+        Instant longAgo = now.minus(Duration.ofDays(2));
+        List<WebSessionInfo> unusable = List.of(
+                sessionOf(user, user.sessionVersion() - 1, now, now),
+                sessionOf(user, user.sessionVersion(), longAgo, now),
+                sessionOf(user, user.sessionVersion(), now, longAgo),
+                new WebSessionInfo(UUID.randomUUID(), UUID.randomUUID(), user.username(), user.sessionVersion(),
+                        now, now, now, false));
+
+        unusable.forEach(info -> assertUnusable(codec.encodeSession(info)));
+
+        String session = signIn("disabled-" + UUID.randomUUID());
+        String ofTheDisabled = codec.encodeSession(sessionOf(user, user.sessionVersion(), now, now));
+        users.save(user.disabled(now));
+
+        assertUnusable(ofTheDisabled);
+        assertSignedIn(session);
+    }
+
+    @Test
     void retentionRemovesRevokedAndExpiredRowsOnly() {
         String revokedAgent = "purge-revoked-" + UUID.randomUUID();
         String keptAgent = "purge-kept-" + UUID.randomUUID();
@@ -127,6 +153,18 @@ class WebSessionLifecycleTest {
 
         assertTrue(sessions.findById(keptId).isEmpty());
         assertSignedOut(kept);
+    }
+
+    private static WebSessionInfo sessionOf(AppUser user, int version, Instant createdAt, Instant lastActiveAt) {
+        return new WebSessionInfo(UUID.randomUUID(), user.id(), user.username(), version, createdAt, lastActiveAt,
+                null, false);
+    }
+
+    private static void assertUnusable(String session) {
+        ExtractableResponse<Response> signInPage = SessionCookieRecoveryTest.get("/ui/login", session);
+        assertEquals(200, signInPage.statusCode());
+        SessionCookieRecoveryTest.assertRemoved(signInPage);
+        assertSignedOut(session);
     }
 
     private WebSession stored(UUID id) {

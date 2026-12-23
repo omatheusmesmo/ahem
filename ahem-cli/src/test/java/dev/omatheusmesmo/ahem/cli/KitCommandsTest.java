@@ -27,9 +27,9 @@ import org.junit.jupiter.api.Test;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 
-import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
 import dev.omatheusmesmo.ahem.kit.KitFiles;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.test.junit.main.LaunchResult;
@@ -103,6 +103,37 @@ class KitCommandsTest {
     }
 
     @Test
+    void kitImportSendsTheCompositionOfTheManifestAndUploadsItsMedia(QuarkusMainLauncher launcher)
+            throws IOException {
+        Path post = Files.createDirectories(ROOT.resolve("02-composed"));
+        Files.writeString(post.resolve("cover.png"), "png-bytes");
+        Files.writeString(ROOT.resolve("ahem.json"), """
+                {"posts":[{"folder":"02-composed","composition":{"text":"Once","media":["cover.png"],
+                "targets":[{"network":"x","media":[]}]}}]}
+                """);
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/media")).willReturn(aResponse().withStatus(404)));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/media")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"id\":\"11111111-1111-1111-1111-111111111111\",\"sha256\":\"00\"}")));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import"))
+                .willReturn(aResponse().withStatus(422).withHeader("Content-Type", "application/problem+json")
+                        .withBody("{\"title\":\"Unprocessable Content\",\"status\":422,\"refused\":[],"
+                                + "\"findings\":[{\"postKitFolder\":\"02-composed\",\"severity\":\"ERROR\","
+                                + "\"field\":\"text\",\"message\":\"Composition says no.\"}]}")));
+
+        LaunchResult result = launcher.launch("kit", "import", ROOT.toString(), "--server", server, "--api-key",
+                "ahm_test");
+
+        assertEquals(5, result.exitCode(), result::getErrorOutput);
+        assertTrue(result.getOutput().contains("Composition says no."), result::getOutput);
+        wiremock.verify(2, postRequestedFor(urlPathEqualTo("/api/v1/media")));
+        wiremock.verify(postRequestedFor(urlPathEqualTo("/api/v1/kits/import"))
+                .withRequestBody(containing("\"composition\":{"))
+                .withRequestBody(containing("\"text\":\"Once\""))
+                .withRequestBody(containing("\"media\":[]")));
+    }
+
+    @Test
     void kitScanPrintsTheDescriptorAndSendsNoRequest(QuarkusMainLauncher launcher) {
         LaunchResult result = launcher.launch("kit", "scan", ROOT.toString());
 
@@ -129,8 +160,15 @@ class KitCommandsTest {
     }
 
     @Test
-    void kitImportDryRunPostsImportPathAndDoesNotUpload(QuarkusMainLauncher launcher) {
-        wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import-path"))
+    void kitImportDryRunSendsTheScannedKitAndUploadsWhatTheServerLacks(QuarkusMainLauncher launcher)
+            throws IOException {
+        Files.createDirectories(ROOT.resolve("01-hello/02-myspace"));
+        String sha256 = KitFiles.sha256(carousel());
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/media")).willReturn(aResponse().withStatus(404)));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/media"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(mediaResponse(sha256))));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import"))
                 .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(IMPORT_RESPONSE)));
 
         LaunchResult result = launcher.launch("kit", "import", ROOT.toString(), "--dry-run", "--server", server,
@@ -138,13 +176,54 @@ class KitCommandsTest {
 
         assertEquals(0, result.exitCode(), result::getErrorOutput);
         KitImportResponse response = MAPPER.fromJson(result.getOutput(), KitImportResponse.class);
-        assertTrue(response.created().isEmpty());
-        var requests = wiremock.findAll(postRequestedFor(urlPathEqualTo("/api/v1/kits/import-path")));
+        assertEquals("01-hello/02-myspace", response.scanProblems().getFirst().path());
+        assertEquals("UNKNOWN_FOLDER", response.scanProblems().getFirst().kind());
+        var requests = wiremock.findAll(postRequestedFor(urlPathEqualTo("/api/v1/kits/import")));
         assertEquals(1, requests.size());
-        KitImportPathRequest body = MAPPER.fromJson(requests.getFirst().getBodyAsString(), KitImportPathRequest.class);
+        KitImportRequest body = MAPPER.fromJson(requests.getFirst().getBodyAsString(), KitImportRequest.class);
         assertTrue(body.effectiveDryRun());
-        assertEquals(ROOT.toString(), body.path());
-        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/api/v1/media")));
+        assertEquals("kit-fixture", body.descriptor().series().slug());
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/media")));
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/api/v1/kits/import-path")));
+    }
+
+    @Test
+    void kitImportReportsTheFoldersItLeftOut(QuarkusMainLauncher launcher) throws IOException {
+        Files.createDirectories(ROOT.resolve("01-hello/02-myspace"));
+        Files.createDirectories(ROOT.resolve("01-hello/03-x-post"));
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/media"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(mediaResponse(KitFiles.sha256(carousel())))));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(IMPORT_RESPONSE)));
+
+        LaunchResult scan = launcher.launch("kit", "scan", ROOT.toString());
+        LaunchResult result = launcher.launch("kit", "import", ROOT.toString(), "--server", server, "--api-key",
+                "ahm_test");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        List<String> scanned = MAPPER.fromJson(scan.getOutput(), KitScanOutput.class).problems().stream()
+                .map(ScanProblem::path)
+                .toList();
+        List<String> reported = MAPPER.fromJson(result.getOutput(), KitImportResponse.class).scanProblems()
+                .stream()
+                .map(KitScanProblemResponse::path)
+                .toList();
+        assertEquals(2, scanned.size(), scan::getOutput);
+        assertEquals(scanned, reported);
+    }
+
+    @Test
+    void kitScanReadsTheManifest(QuarkusMainLauncher launcher) throws IOException {
+        Files.writeString(ROOT.resolve("ahem.json"), """
+                {"series":{"slug":"from-manifest","title":"From the manifest"}}
+                """);
+
+        LaunchResult result = launcher.launch("kit", "scan", ROOT.toString());
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        assertEquals("from-manifest",
+                MAPPER.fromJson(result.getOutput(), KitScanOutput.class).descriptor().series().slug());
     }
 
     @Test

@@ -22,6 +22,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInImagesApiClient.InitializeImageUploadInner;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInImagesApiClient.InitializeImageUploadRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInImagesApiClient.InitializeImageUploadValue;
@@ -69,7 +70,7 @@ public class LinkedInPostPublisher implements PublisherPort {
     private final LinkedInImagesApiClient imagesApi;
     private final LinkedInPostsApiClient postsApi;
     private final LinkedInBinaryUploadClient uploadClient;
-    private final LinkedInPublishingAuth auth;
+    private final PublishingAuth auth;
     private final LinkedInApiResponseHandler errors;
     private final LinkedInNetworkConfig linkedInConfig;
     private final MediaAssetRepository mediaAssets;
@@ -81,7 +82,7 @@ public class LinkedInPostPublisher implements PublisherPort {
             @RestClient LinkedInImagesApiClient imagesApi,
             @RestClient LinkedInPostsApiClient postsApi,
             @RestClient LinkedInBinaryUploadClient uploadClient,
-            LinkedInPublishingAuth auth,
+            PublishingAuth auth,
             LinkedInApiResponseHandler errors,
             LinkedInNetworkConfig linkedInConfig,
             MediaAssetRepository mediaAssets,

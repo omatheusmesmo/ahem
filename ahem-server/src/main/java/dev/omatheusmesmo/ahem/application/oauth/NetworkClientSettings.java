@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig.NetworkClientConfig;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -38,27 +39,38 @@ public final class NetworkClientSettings {
                 .isPresent();
     }
 
+    /** What is absent from the configuration of a network, in the order an operator sets it. */
+    public static List<Setting> missingSettings(OAuthConfig config, Network network) {
+        NetworkClientConfig client = findConfig(config, network).orElse(null);
+        List<Setting> missing = new ArrayList<>();
+        if (client == null || !client.enabled()) {
+            missing.add(Setting.ENABLED);
+        }
+        if (client == null || value(client.clientId()) == null) {
+            missing.add(Setting.CLIENT_ID);
+        }
+        if (client == null || value(client.clientSecret()) == null) {
+            missing.add(Setting.CLIENT_SECRET);
+        }
+        return missing;
+    }
+
     public static ResolvedClientCredentials requireConfigured(OAuthConfig config, Network network) {
         String slug = slug(network);
-        NetworkClientConfig client = findConfig(config, network).orElse(null);
-        List<String> missing = new ArrayList<>();
-        if (client == null || !client.enabled()) {
-            missing.add("ahem.networks." + slug + ".enabled=true");
-        }
-        String clientId = client == null ? null : client.clientId().map(String::strip).filter(v -> !v.isEmpty()).orElse(null);
-        if (clientId == null) {
-            missing.add("ahem.networks." + slug + ".client-id");
-        }
-        String clientSecret = client == null ? null
-                : client.clientSecret().map(String::strip).filter(v -> !v.isEmpty()).orElse(null);
-        if (clientSecret == null) {
-            missing.add("ahem.networks." + slug + ".client-secret");
-        }
+        List<Setting> missing = missingSettings(config, network);
         if (!missing.isEmpty()) {
+            String properties = missing.stream()
+                    .map(setting -> "ahem.networks." + slug + "." + setting.property())
+                    .collect(Collectors.joining(", "));
             throw new NetworkNotConfiguredException(network,
-                    "Network " + slug + " is not configured; set: " + String.join(", ", missing));
+                    "Network " + slug + " is not configured; set: " + properties);
         }
-        return new ResolvedClientCredentials(clientId, clientSecret, true);
+        NetworkClientConfig client = findConfig(config, network).orElseThrow();
+        return new ResolvedClientCredentials(value(client.clientId()), value(client.clientSecret()), true);
+    }
+
+    private static String value(Optional<String> configured) {
+        return configured.map(String::strip).filter(v -> !v.isEmpty()).orElse(null);
     }
 
     private static Optional<NetworkClientConfig> findConfig(OAuthConfig config, Network network) {
@@ -74,6 +86,27 @@ public final class NetworkClientSettings {
             }
         }
         return Optional.empty();
+    }
+
+    public enum Setting {
+        ENABLED("enabled=true"),
+        CLIENT_ID("client-id"),
+        CLIENT_SECRET("client-secret");
+
+        private final String property;
+
+        Setting(String property) {
+            this.property = property;
+        }
+
+        String property() {
+            return property;
+        }
+
+        /** The environment variable that sets this for a network. */
+        public String variable(Network network) {
+            return "AHEM_NETWORKS_" + network.name() + "_" + name();
+        }
     }
 
     /**

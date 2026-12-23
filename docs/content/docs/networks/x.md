@@ -49,7 +49,7 @@ AHEM_NETWORKS_X_CLIENT_ID=<your-client-id>
 AHEM_NETWORKS_X_CLIENT_SECRET=<your-client-secret>
 ```
 
-Optional pricing, budget, and daily cap overrides (add them to `deploy/compose.yaml` if overriding defaults):
+Optional pricing, budget, and daily cap overrides, set in `deploy/.env`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -73,6 +73,7 @@ Suggested use-case description (from ADR 0002):
 - Access tokens last **2 hours**.
 - Because Ahem requests `offline.access`, X issues a refresh token so Ahem refreshes automatically before expiry (within `ahem.oauth.refresh-window`, default `PT30M`).
 - Ahem persists whatever refresh token X returns on refresh, so rotation is handled safely.
+- X refresh tokens are single use. Ahem refreshes one account at a time, also with more than one server instance, so a publication and the scheduled refresh that run together do not ask you to reconnect.
 
 ## Limits, pricing, and daily caps
 

@@ -4,6 +4,9 @@ import java.util.List;
 
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.KitAccountRequest;
+import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
+import dev.omatheusmesmo.ahem.api.KitCompositionRequest;
+import dev.omatheusmesmo.ahem.api.KitCompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -16,6 +19,8 @@ import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
 import dev.omatheusmesmo.ahem.api.KitSeriesRequest;
 import dev.omatheusmesmo.ahem.domain.CalendarFinding;
 import dev.omatheusmesmo.ahem.kit.KitAccountBinding;
+import dev.omatheusmesmo.ahem.kit.KitCompositionDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitCompositionTarget;
 import dev.omatheusmesmo.ahem.kit.KitDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitItemDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitMediaRef;
@@ -53,7 +58,28 @@ final class KitDescriptors {
                 post.title(),
                 post.plannedDate(),
                 post.aiGenerated(),
-                publications);
+                publications,
+                post.composition() == null ? null : fromComposition(post.composition()));
+    }
+
+    private static KitCompositionDescriptor fromComposition(KitCompositionRequest composition) {
+        List<KitCompositionTarget> targets = composition.targets().stream()
+                .map(target -> new KitCompositionTarget(target.network(), target.account(), target.format(),
+                        target.at(), target.single(), target.madeForKids(), target.title(), target.text(),
+                        target.media() == null ? null : fromMedia(target.media())))
+                .toList();
+        return new KitCompositionDescriptor(composition.title(), composition.text(), fromMedia(composition.media()),
+                targets);
+    }
+
+    private static List<KitMediaRef> fromMedia(List<KitMediaRequest> media) {
+        return media.stream()
+                .map(m -> new KitMediaRef(
+                        m.relativePath() == null ? m.fileName() : m.relativePath(),
+                        m.sha256(),
+                        m.fileName() == null ? "media" : m.fileName(),
+                        m.altText()))
+                .toList();
     }
 
     private static KitPublicationDescriptor fromPublication(KitPublicationRequest publication) {
@@ -69,14 +95,8 @@ final class KitDescriptors {
     }
 
     private static KitItemDescriptor fromItem(KitItemRequest item) {
-        List<KitMediaRef> media = item.media().stream()
-                .map(m -> new KitMediaRef(
-                        m.relativePath() == null ? m.fileName() : m.relativePath(),
-                        m.sha256(),
-                        m.fileName() == null ? "media" : m.fileName(),
-                        m.altText()))
-                .toList();
-        return new KitItemDescriptor(item.position(), item.title(), item.text(), media, item.altText());
+        return new KitItemDescriptor(item.position(), item.title(), item.text(), fromMedia(item.media()),
+                item.altText());
     }
 
     static KitDescriptorRequest toRequest(KitDescriptor descriptor) {
@@ -102,7 +122,24 @@ final class KitDescriptors {
                 post.title(),
                 post.plannedDate(),
                 post.aiGenerated(),
-                publications);
+                publications,
+                post.composition() == null ? null : toComposition(post.composition()));
+    }
+
+    private static KitCompositionRequest toComposition(KitCompositionDescriptor composition) {
+        List<KitCompositionTargetRequest> targets = composition.targets().stream()
+                .map(target -> new KitCompositionTargetRequest(target.network(), target.account(), target.format(),
+                        target.at(), target.single(), target.madeForKids(), target.title(), target.text(),
+                        target.media() == null ? null : toMedia(target.media())))
+                .toList();
+        return new KitCompositionRequest(composition.title(), composition.text(), toMedia(composition.media()),
+                targets);
+    }
+
+    private static List<KitMediaRequest> toMedia(List<KitMediaRef> media) {
+        return media.stream()
+                .map(m -> new KitMediaRequest(m.sha256(), m.relativePath(), m.fileName(), m.altText()))
+                .toList();
     }
 
     private static KitPublicationRequest toPublication(KitPublicationDescriptor publication) {
@@ -116,10 +153,7 @@ final class KitDescriptors {
     }
 
     private static KitItemRequest toItem(KitItemDescriptor item) {
-        List<KitMediaRequest> media = item.media().stream()
-                .map(m -> new KitMediaRequest(m.sha256(), m.relativePath(), m.fileName(), m.altText()))
-                .toList();
-        return new KitItemRequest(item.position(), item.title(), item.text(), media, item.altText());
+        return new KitItemRequest(item.position(), item.title(), item.text(), toMedia(item.media()), item.altText());
     }
 
     static KitImportResponse toResponse(
@@ -127,7 +161,8 @@ final class KitDescriptors {
             List<KitImportPublicationResult> updated,
             List<KitImportSkippedResult> skipped,
             List<KitProblem> scanProblems,
-            List<CalendarFinding> calendarFindings) {
+            List<CalendarFinding> calendarFindings,
+            List<KitCompositionFindingResponse> compositionFindings) {
         List<KitScanProblemResponse> problems = scanProblems.stream()
                 .map(p -> new KitScanProblemResponse(p.kind().name(), p.path(), p.message()))
                 .toList();
@@ -139,6 +174,6 @@ final class KitDescriptors {
                         f.publicationIds(),
                         f.message()))
                 .toList();
-        return new KitImportResponse(created, updated, skipped, problems, findings);
+        return new KitImportResponse(created, updated, skipped, problems, findings, compositionFindings);
     }
 }

@@ -1,0 +1,68 @@
+{#include ui/layout title='Settings' active=active flash=flash}
+<div class="ui-page-header">
+  <h1 class="ui-title">Settings</h1>
+</div>
+{#if refusal??}
+<p class="ui-alert" role="alert">{refusal}</p>
+{/if}
+{#if !stepUpFresh}
+<p class="ui-note" role="status"><a href="{stepUpUrl}">Verify your second factor</a> before changing anything here.</p>
+{/if}
+<section class="ui-panel">
+  <h2>Profile</h2>
+  <p>Signed in as <code>{username}</code>{#if displayName} ({displayName}){/if}.</p>
+  <p class="ui-muted">E-mail: {email ?: 'none'}. Role: <code>{role}</code>.</p>
+  <p><a href="/ui/security">Two-factor authentication and sessions</a> · <a href="/ui/access">API keys and OAuth grants</a> · <a href="/ui/accounts">Accounts and developer apps</a></p>
+</section>
+<section class="ui-panel">
+  <h2>Usage and limits</h2>
+  <table class="ui-table">
+    <tbody>
+      <tr><th>Media stored</th><td>{media}</td></tr>
+      <tr><th>Connected accounts</th><td>{accounts}</td></tr>
+      <tr><th>Publications today (UTC)</th><td>{publications}</td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="ui-panel">
+  <h2>X monthly budget</h2>
+  <p class="ui-muted">{#if budget}Your budget is {budget} USD.{#else}You have not set a budget.{/if}
+    {#if defaultBudget}The default of this instance is {defaultBudget} USD.{#else}This instance has no default budget.{/if}</p>
+  {#if canChange}
+  <form method="post" action="/ui/settings/budget">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <label>Budget in USD (blank: the default of the instance) <input type="text" name="budget" inputmode="decimal" maxlength="12" value="{budget ?: ''}"></label>
+    <button type="submit">Save budget</button>
+  </form>
+  {/if}
+</section>
+<section class="ui-panel">
+  <h2>Notify webhook</h2>
+  <p class="ui-muted">{#if webhookConfigured}A webhook is configured. Its address and secret are not shown again.{#else}No webhook is configured.{/if}</p>
+  {#if canChange}
+  <form method="post" action="/ui/settings/webhook">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <label>Address <input type="url" name="url" required maxlength="2048" autocomplete="off"></label>
+    <label>Signing secret (blank: deliveries are not signed) <input type="password" name="secret" minlength="16" maxlength="512" autocomplete="new-password"></label>
+    <button type="submit">{#if webhookConfigured}Replace webhook{#else}Save webhook{/if}</button>
+  </form>
+  {#if webhookConfigured}
+  <form method="post" action="/ui/settings/webhook/remove">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <button type="submit" class="ui-button-secondary">Remove webhook</button>
+  </form>
+  {/if}
+  {/if}
+</section>
+<section class="ui-panel">
+  <h2>Password</h2>
+  <p class="ui-muted">Changing it signs you out everywhere.</p>
+  <form method="post" action="/ui/settings/password">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <label>Current password <input type="password" name="currentPassword" required maxlength="256" autocomplete="current-password"></label>
+    <label>New password <input type="password" name="newPassword" required maxlength="256" autocomplete="new-password"></label>
+    <label>New password again <input type="password" name="confirmPassword" required maxlength="256" autocomplete="new-password"></label>
+    <button type="submit">Change password</button>
+  </form>
+</section>
+{/include}

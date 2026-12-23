@@ -19,6 +19,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthC
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthClient.MeResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthApiClient.ShortLivedTokenResponse;
 import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConfig;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionFailure;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
@@ -46,6 +47,7 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
     private static final String AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize";
     private static final int TOKEN_ERROR_CODE = 190;
     private static final String IDENTITY_FIELDS = "user_id,username,account_type";
+    private static final Duration RENEWAL_WINDOW = Duration.ofDays(7);
 
     private final InstagramOAuthApiClient oauthApi;
     private final InstagramGraphOAuthClient graphOAuth;
@@ -129,7 +131,27 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
 
     @Override
     public RefreshPolicy refreshPolicy() {
-        return RefreshPolicy.refreshable(Duration.ofDays(7), Duration.ofDays(7), Duration.ofHours(24));
+        return RefreshPolicy.refreshable(RENEWAL_WINDOW, config.oauth().warningWindow(), Duration.ofHours(24));
+    }
+
+    @Override
+    public boolean acceptsPastedToken() {
+        return true;
+    }
+
+    /**
+     * Instagram does not say when a pasted token ends. Ahem assumes one renewal window from now, so the scheduled
+     * refresh renews it as soon as it is old enough, and the answer gives the real date.
+     */
+    @Override
+    public OAuthTokens pastedTokens(Secret token) {
+        Instant expiry = clock.instant().plus(RENEWAL_WINDOW);
+        return new OAuthTokens(token, expiry, token, expiry);
+    }
+
+    @Override
+    public boolean refreshNeedsClient() {
+        return false;
     }
 
     private OAuthTokens toLongLivedTokens(LongLivedTokenResponse response) {
@@ -144,11 +166,11 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
 
     private static void requireProfessional(String accountType) {
         if (accountType == null) {
-            throw new OAuthProviderException(PERSONAL_ACCOUNT_MESSAGE);
+            throw new OAuthProviderException(PERSONAL_ACCOUNT_MESSAGE, ConnectionFailure.PERSONAL_ACCOUNT);
         }
         String normalized = accountType.trim().toUpperCase(Locale.ROOT);
         if (!"BUSINESS".equals(normalized) && !"MEDIA_CREATOR".equals(normalized)) {
-            throw new OAuthProviderException(PERSONAL_ACCOUNT_MESSAGE);
+            throw new OAuthProviderException(PERSONAL_ACCOUNT_MESSAGE, ConnectionFailure.PERSONAL_ACCOUNT);
         }
     }
 

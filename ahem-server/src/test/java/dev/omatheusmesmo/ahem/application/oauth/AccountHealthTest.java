@@ -1,7 +1,9 @@
 package dev.omatheusmesmo.ahem.application.oauth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -65,6 +67,35 @@ class AccountHealthTest {
 
         assertEquals(AccountHealthStatus.HEALTHY, health.healthStatus());
         assertNull(health.reauthRequiredBy());
+    }
+
+    @Test
+    void aRefreshablePolicyWithoutARefreshTokenCannotRenewItself() {
+        SocialAccount account = account(Network.LINKEDIN, AccountStatus.ACTIVE);
+        Instant accessExpiry = NOW.plus(Duration.ofDays(3));
+
+        AccountHealth health = AccountService.computeHealth(account, true, accessExpiry, false, null,
+                RefreshPolicy.refreshable(Duration.ofMinutes(30)), Duration.ofDays(7), NOW);
+
+        assertFalse(health.renewable());
+        assertEquals(AccountHealthStatus.EXPIRING_SOON, health.healthStatus());
+        assertEquals(accessExpiry, health.connectionExpiresAt());
+    }
+
+    @Test
+    void aTokenRenewedShortlyBeforeItEndsNeedsTheUserOnlyOnceThatRenewalIsOverdue() {
+        SocialAccount account = account(Network.INSTAGRAM, AccountStatus.ACTIVE);
+        RefreshPolicy policy = RefreshPolicy.refreshable(Duration.ofDays(7), Duration.ofDays(14),
+                Duration.ofHours(24));
+
+        AccountHealth waiting = AccountService.computeHealth(account, true, NOW.plus(Duration.ofDays(10)), true,
+                NOW.plus(Duration.ofDays(10)), policy, Duration.ofDays(14), NOW);
+        AccountHealth overdue = AccountService.computeHealth(account, true, NOW.plus(Duration.ofDays(5)), true,
+                NOW.plus(Duration.ofDays(5)), policy, Duration.ofDays(14), NOW);
+
+        assertTrue(waiting.renewable());
+        assertEquals(AccountHealthStatus.HEALTHY, waiting.healthStatus());
+        assertEquals(AccountHealthStatus.EXPIRING_SOON, overdue.healthStatus());
     }
 
     private static SocialAccount account(Network network, AccountStatus status) {

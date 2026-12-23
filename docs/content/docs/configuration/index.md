@@ -146,7 +146,8 @@ See [Public access](/docs/self-hosting/public-access/).
 
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |
-| `AHEM_PUBLIC_BASE_URL` | `http://localhost:8080` | Address networks use to reach Ahem. Instagram needs https. | When you connect a network from outside this machine. |
+| `AHEM_PUBLIC_BASE_URL` | `http://localhost:8080` | Address you open Ahem at. OAuth callbacks and invitation links are built from it. Only your browser follows them. | When you open Ahem at another address. |
+| `AHEM_PUBLIC_MEDIA_BASE_URL` | `AHEM_PUBLIC_BASE_URL` | Address Instagram downloads media from. Must be a public https origin. | When only the media is published on the internet. |
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY` | required | Signs the short lived media links. | Replacing it breaks links that are still valid. |
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY_FILE` | empty | File with that key. | With Docker secrets. |
 | `AHEM_PUBLIC_MEDIA_TTL` | `PT15M` | How long a media link works. | Rarely. |
@@ -171,6 +172,19 @@ Fields, events and levels are described in [Logs and troubleshooting](/docs/self
 | `QUARKUS_LOG_CATEGORY__AHEM_ACCESS__LEVEL` | `INFO` | Level of the line per HTTP request. | WARN to keep only server failures. |
 | `QUARKUS_LOG_CATEGORY__AHEM_OUTBOUND__LEVEL` | `INFO` | Level of the line per call to a network. | WARN to keep only refused calls. |
 | `AHEM_LOGGING_REQUEST_ID_HEADER` | `X-Request-Id` | Header with the request id of a trusted proxy. `Cf-Ray` with the tunnel overlay. | To match your proxy. |
+
+## Tracing
+
+OpenTelemetry traces of the server and the MCP server. See [Traces](/docs/self-hosting/logging/#traces) for what is sent.
+
+| Variable | Default | Meaning | When to change |
+| --- | --- | --- | --- |
+| `AHEM_TRACING_ENABLED` | `false` | Traces are made and sent. `true` or `false`, in lower case. | When you run a collector. |
+| `AHEM_TRACING_ENDPOINT` | `http://localhost:4318` | Address of the OTLP collector. | With tracing on. Inside a container `localhost` is the container itself. |
+| `AHEM_TRACING_PROTOCOL` | `http/protobuf` | `http/protobuf` or `grpc`. | Your collector listens only for gRPC, usually on port 4317. |
+| `AHEM_TRACING_SAMPLE_RATIO` | `1.0` | Share of requests and publishing steps that are traced. A caller that sends `traceparent` decides for its own request. | Too much data for your collector. |
+| `AHEM_TRACING_HEADERS` | none | `name=value` pairs, comma separated, sent to the collector. A secret. | Your collector wants a token. |
+| `AHEM_TRACING_HEADERS_FILE` | none | The same, read from a file. | With Docker secrets. |
 
 ## Container and network
 
@@ -201,7 +215,7 @@ A background job deletes old rows. Deleted rows cannot be recovered.
 
 ## Network apps
 
-Enable a network only after setting its client id and secret. See [Networks](/docs/networks/).
+Each user can save their own developer app on the Accounts page, stored encrypted and in use without a restart. The variables below give the server a default app instead: they are optional, and a change to them needs a restart. Enable a network here only after setting its client id and secret. See [Networks](/docs/networks/).
 
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |
@@ -330,9 +344,10 @@ See [Security alerts and audit log](/docs/self-hosting/security-alerts/).
 
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |
-| `AHEM_NOTIFY_WEBHOOK_URL` | empty | Address told about published, failed and needs attention. | To be notified. |
+| `AHEM_NOTIFY_WEBHOOK_URL` | empty | Address told about published, failed and needs attention, and about [connections that end soon](/docs/networks/#when-a-connection-ends). | To be notified. |
 | `AHEM_NOTIFY_WEBHOOK_SECRET` | empty | Signs the webhook requests. | With a webhook. |
 | `AHEM_NOTIFY_WEBHOOK_TIMEOUT` | `PT5S` | Time limit of one delivery. | Rarely. |
+| `AHEM_OAUTH_WARNING_WINDOW` | `P7D` | How long before a connection ends that only you can renew Ahem starts to warn. | To be warned earlier or later. |
 | `AHEM_NOTIFY_ALERTS_ENABLED` | `true` | Also send security alerts to the webhook. | Rarely. |
 | `AHEM_NOTIFY_ALERTS_ACTIONS` | see the example file | Audit actions that raise an alert. | To get fewer or more alerts. |
 | `AHEM_NOTIFY_ALERTS_QUEUE_CAPACITY` | `100` | Alerts waiting to be sent. | Rarely. |

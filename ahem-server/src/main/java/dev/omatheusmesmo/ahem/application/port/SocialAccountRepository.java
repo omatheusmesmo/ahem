@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,4 +47,9 @@ public interface SocialAccountRepository {
      * @return false when the account is disconnected or does not exist
      */
     boolean lockConnected(UUID id);
+
+    /** The expiry that a warning was last sent for. */
+    Optional<Instant> expiryWarnedForAcrossOwners(UUID id);
+
+    void markExpiryWarnedAcrossOwners(UUID id, Instant expiresAt);
 }

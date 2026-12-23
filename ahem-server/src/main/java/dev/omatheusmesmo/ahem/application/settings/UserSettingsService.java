@@ -77,6 +77,19 @@ public class UserSettingsService {
         return new Settings(xMonthlyBudgetUsd, webhook != null);
     }
 
+    /** Changes only the budget. A null budget removes it. */
+    @Transactional
+    public void changeXMonthlyBudget(UUID ownerId, BigDecimal xMonthlyBudgetUsd) {
+        SealedValue webhook = settings.find(ownerId).map(Stored::webhook).orElse(null);
+        settings.save(ownerId, new Stored(xMonthlyBudgetUsd, webhook), clock.instant());
+    }
+
+    /** Changes only the webhook. A missing address removes it. */
+    @Transactional
+    public void changeWebhook(UUID ownerId, String webhookUrl, String webhookSecret) {
+        save(ownerId, xMonthlyBudget(ownerId).orElse(null), webhookUrl, webhookSecret);
+    }
+
     /**
      * The webhook of the user, unless it stopped being an address they may use.
      */

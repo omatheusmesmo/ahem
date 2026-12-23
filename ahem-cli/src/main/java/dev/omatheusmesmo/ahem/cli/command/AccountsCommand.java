@@ -11,7 +11,7 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 
 @CommandDefinition(generateHelp = true, name = "accounts", description = "Manage connected social accounts", groupCommands = {
         AccountsListCommand.class, AccountsGetCommand.class, AccountsConnectCommand.class,
-        AccountsHealthCommand.class, AccountsRemoveCommand.class })
+        AccountsConnectTokenCommand.class, AccountsHealthCommand.class, AccountsRemoveCommand.class })
 public class AccountsCommand extends GroupCommand {
 
     static Map<String, Object> fields(AccountResponse account) {

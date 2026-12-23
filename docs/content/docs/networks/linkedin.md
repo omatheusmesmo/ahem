@@ -5,13 +5,19 @@ description: Developer app setup, separate Community Management app rules, text,
 
 Ahem publishes approved text and image posts, PDF document posts and native MP4 videos to your own LinkedIn member profile using the official versioned Posts, Images, Documents, and Videos APIs.
 
-Facts in this guide were verified against the official LinkedIn / Microsoft Learn documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
+The reference sections were verified against the official LinkedIn / Microsoft Learn documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
-## What you need
+The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. The portal changes often: if a label differs, follow the official page.
 
-- A LinkedIn account and a **LinkedIn Page** to associate with the developer app.
-- A public HTTPS callback origin configured as `AHEM_PUBLIC_BASE_URL`.
-- Only if you want automated post analytics via the Community Management API (App B below): a registered legal organization, verified business email, website, privacy policy, and a LinkedIn Page whose super admin verifies the app.
+Were you invited to somebody's instance? Read [Connect your accounts as an invited user](/docs/networks/invited-users/) first: you may need no app at all.
+
+## Before you start
+
+- A LinkedIn account and a **LinkedIn Page** to attach the app to. LinkedIn asks for a Page to publish the app, the app stays tied to it for good, and you can create a Page from the app form ([Create a new app for a LinkedIn Page](https://www.linkedin.com/help/linkedin/answer/a1667239), checked 2026-12-23).
+- A privacy policy at a public URL and a logo: the app form asks for both (same page, checked 2026-12-23).
+- The `approver` role in Ahem and an authenticator app: saving an app and connecting need a fresh second factor.
+- An `https` callback address, `AHEM_PUBLIC_BASE_URL`, set by whoever runs the server ([Authorization Code Flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow), checked 2026-12-23). Only your browser follows it, and a private Tailscale name was accepted in a test on 2026-12-22.
+- For analytics only (App B below): a registered legal organization, a verified business email, a website, a privacy policy and a Page whose super admin verifies the app.
 
 ## Two separate apps (posting vs analytics)
 
@@ -22,24 +28,89 @@ LinkedIn does **not** allow adding the Community Management API to an app that a
 
 ## Create App A (posting, required)
 
-1. Go to [LinkedIn Developer Apps](https://www.linkedin.com/developers/apps) and create a new app.
-2. Do not put "LinkedIn" or "Microsoft" in the app name. Associate the app with your LinkedIn Page.
-3. Under **Products**, request both self-serve products:
-   - **Sign In with LinkedIn using OpenID Connect**
-   - **Share on LinkedIn**
-4. Under **Auth**, add this **Authorized redirect URL**:
+First copy the **Redirect URL to register in your developer app** from the LinkedIn panel of the **Accounts** page. It ends in `/oauth/callback/linkedin`.
 
-   ```text
-   {AHEM_PUBLIC_BASE_URL}/oauth/callback/linkedin
-   ```
+1. Open [LinkedIn Developer Apps](https://www.linkedin.com/developers/apps), then **Create app**.
+2. Fill **App name** (without "LinkedIn" or "Microsoft"), **LinkedIn Page** and **Privacy policy URL**, use **Upload a logo**, select **I have read and agree to these terms** and press **Create app** ([Create a new app](https://www.linkedin.com/help/linkedin/answer/a1667239), checked 2026-12-23).
+3. To verify the Page association: open the app, **Settings** tab, **Verify**, **Generate URL**, **Copy URL**, and send it to a super admin of the Page, who has 30 days to approve. You can be that admin yourself ([Send an app verification request](https://www.linkedin.com/help/linkedin/answer/a1665329), checked 2026-12-23).
+4. On the **Products** tab, add both products:
+   - **Sign In with LinkedIn using OpenID Connect** ([guide](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2))
+   - **Share on LinkedIn** ([guide](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin))
 
-   LinkedIn requires an absolute HTTPS URL with no `#` fragment.
-5. Do **not** add Community Management to this app.
-6. Copy the **Client ID** and **Client Secret** into `deploy/.env`.
+   (both checked 2026-12-23)
+5. On the **Auth** tab, select the edit pencil next to **Authorized redirect URLs for your app**, then **Add redirect URL**, paste the redirect URL and **Update** ([example on Microsoft Learn](https://learn.microsoft.com/en-us/azure/active-directory-b2c/identity-provider-linkedin), checked 2026-12-23). The URL must be absolute, `https` and without `#` ([Authorization Code Flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow), checked 2026-12-23).
+6. Do **not** add Community Management to this app.
+7. Copy the **Client ID** and **Client Secret** from the **Auth** tab. Never commit or share them.
 
 ### First-connection check (unconfirmed in official docs)
 
 LinkedIn's Documents and Videos API pages list the `w_member_social` permission without explicitly naming the Share on LinkedIn product, and the older Share on LinkedIn page only documents `/v2/ugcPosts` and `/v2/assets`. Before relying on App A in production, run one live test with a throwaway PDF to verify that your Share on LinkedIn app can call `POST https://api.linkedin.com/rest/documents?action=initializeUpload` and that `urn:li:person:{sub}` (from `/v2/userinfo`) is accepted as the document owner and post author.
+
+## Give Ahem the credentials
+
+The **LinkedIn** panel of the **Accounts** page needs the `approver` role.
+
+1. In the panel, open **Add your developer app**, fill **Client id** and **Client secret**, then **Save**. If your last second factor check is older than 15 minutes, Ahem shows **Confirm your identity** first: enter a **Verification code or recovery code**, **Confirm**, then enter the two values again, because the form is not kept.
+2. Ahem answers **Developer app saved.** The secret is stored encrypted and never shown again. No restart is needed.
+
+The form checks only that each value has no spaces or special characters inside. LinkedIn checks the values themselves when you authorize. The same is available over the API with `PUT /api/v1/me/network-apps/linkedin`.
+
+## Authorize
+
+1. Press **Continue to LinkedIn authorization** at the top of the page (or **Connect LinkedIn with your app** in the panel later).
+2. Sign in to LinkedIn and press **Allow** ([Authorization Code Flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow), checked 2026-12-23).
+3. LinkedIn sends your browser back and the account appears in the panel, with **Connection expires** and **Renewal**.
+
+Open Ahem at the same address as the redirect URL: the sign-in cookie of another address does not come back with you.
+
+## How long the connection lasts
+
+60 days, and Ahem cannot renew it: LinkedIn gives refresh tokens only to some partners ([Authorization Code Flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow), checked 2026-12-23). Press **Reconnect** on the account before the date. [When a connection ends](/docs/networks/#when-a-connection-ends) has the warnings.
+
+- Self-serve LinkedIn apps issue access tokens that last **60 days** (`expires_in` 5,184,000 seconds) with **no refresh token**.
+- Authorization codes live 30 minutes.
+- Ahem models LinkedIn as `reauthOnly` with a 7-day warning window before expiry (`GET /api/v1/accounts/health`). Reconnect before day 60; if you are logged in to `linkedin.com` and the previous token has not expired, LinkedIn skips the consent screen.
+- Requesting a different scope than before invalidates earlier access tokens.
+
+## If connecting fails
+
+Before it sends you to LinkedIn, the Accounts page checks the address of the server and lists what to change in the panel; [Checks before connecting](/docs/networks/#checks-before-connecting) has the rules. If LinkedIn sends you back without a connection, Ahem shows **LinkedIn was not connected** with the cause:
+
+| What Ahem says | What to do |
+| --- | --- |
+| The request was declined at LinkedIn, or the sign-in was cancelled. | Connect again and approve every permission. |
+| LinkedIn refused the callback address. It may differ from the one registered in your developer app, or the authorization code expired. | Register exactly the address the page shows, then connect again. |
+| Your developer app is not allowed to do this: its type or its products do not match. | Add the products Sign In with LinkedIn using OpenID Connect and Share on LinkedIn to the app, and register the redirect URL. |
+| LinkedIn did not accept the client id and client secret. | Copy both again from the Auth tab, save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
+| The authorization code expired or was already used. | Connect again and do not reload the page that comes back from LinkedIn. |
+| LinkedIn could not finish the request right now. | Wait a few minutes and connect again. |
+| The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
+
+LinkedIn documents `user_cancelled_login` and `user_cancelled_authorize` for a member who cancels, and "Redirect_uri doesn't match" for an address that differs from the registered one ([Authorization Code Flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow), checked 2026-12-23). Errors that appear later, while publishing, are in [Common errors and what Ahem shows](#common-errors-and-what-ahem-shows).
+
+## Server app from environment variables
+
+The variables give the server a default app, used by the instance administrator (and by other users only with `AHEM_NETWORKS_LINKEDIN_SHARED_APP_ENABLED`, see [Letting other people use your instance](/docs/self-hosting/other-people/)). A change needs a restart, and the Accounts page says when a network is set up this way. An app saved in the web UI takes precedence for its owner.
+
+An app saved in the web UI never asks for `r_member_postAnalytics`: post analytics need the app of the server.
+
+```dotenv
+AHEM_NETWORKS_LINKEDIN_ENABLED=true
+AHEM_NETWORKS_LINKEDIN_CLIENT_ID=<your-client-id>
+AHEM_NETWORKS_LINKEDIN_CLIENT_SECRET=<your-client-secret>
+```
+
+Optional overrides, set in `deploy/.env`:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | `Linkedin-Version` header sent on versioned `/rest/*` calls. Version `202601` sunsets on 2027-01-15. |
+| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | Space-separated OAuth scopes requested during connect. Add `r_member_postAnalytics` only with an approved Community Management app. |
+| `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_ID` | *(empty)* | Client ID of the separate Community Management API app (App B) for post analytics. |
+| `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_SECRET` | *(empty)* | Client secret of the separate Community Management API app (App B) for post analytics. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative per-account daily post cap enforced locally by Ahem. |
+
+Every versioned call also sends `X-Restli-Protocol-Version: 2.0.0`.
 
 ## Optional: App B (Community Management API for analytics)
 
@@ -71,26 +142,6 @@ Default scopes requested by Ahem (`AHEM_NETWORKS_LINKEDIN_SCOPES`):
 When your organization has been approved for the separate Community Management API app (App B), add `r_member_postAnalytics` to `AHEM_NETWORKS_LINKEDIN_SCOPES` and set `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_ID` and `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_SECRET`. Granted scopes are stored on the account at connect time.
 
 Changing `AHEM_NETWORKS_LINKEDIN_SCOPES` invalidates previously issued tokens and forces you to reconnect.
-
-## Environment variables
-
-```dotenv
-AHEM_NETWORKS_LINKEDIN_ENABLED=true
-AHEM_NETWORKS_LINKEDIN_CLIENT_ID=<your-client-id>
-AHEM_NETWORKS_LINKEDIN_CLIENT_SECRET=<your-client-secret>
-```
-
-Optional overrides, set in `deploy/.env`:
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | `Linkedin-Version` header sent on versioned `/rest/*` calls. Version `202601` sunsets on 2027-01-15. |
-| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | Space-separated OAuth scopes requested during connect. Add `r_member_postAnalytics` only with an approved Community Management app. |
-| `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_ID` | *(empty)* | Client ID of the separate Community Management API app (App B) for post analytics. |
-| `AHEM_NETWORKS_LINKEDIN_ANALYTICS_CLIENT_SECRET` | *(empty)* | Client secret of the separate Community Management API app (App B) for post analytics. |
-| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative per-account daily post cap enforced locally by Ahem. |
-
-Every versioned call also sends `X-Restli-Protocol-Version: 2.0.0`.
 
 ## Post analytics and manual metrics
 
@@ -147,13 +198,6 @@ Both **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn** ar
 Suggested use-case description (from ADR 0002):
 
 > Ahem is a private, self-hosted personal publishing workspace for my own LinkedIn account (`w_member_social`, `openid`, `profile`). I author my own PDF document posts and native videos locally, explicitly review and approve every post and schedule slot in the UI, and Ahem submits only my approved posts via the official versioned Posts, Documents and Videos APIs. No automated engagement, scraping, third-party onboarding, or unattended bot posting is performed.
-
-## Token lifetime and re-authorization
-
-- Self-serve LinkedIn apps issue access tokens that last **60 days** (`expires_in` 5,184,000 seconds) with **no refresh token**.
-- Authorization codes live 30 minutes.
-- Ahem models LinkedIn as `reauthOnly` with a 7-day warning window before expiry (`GET /api/v1/accounts/health`). Reconnect before day 60; if you are logged in to `linkedin.com` and the previous token has not expired, LinkedIn skips the consent screen.
-- Requesting a different scope than before invalidates earlier access tokens.
 
 ## Rate limits and daily caps
 

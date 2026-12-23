@@ -49,9 +49,9 @@ Reach the web UI in one of these ways:
   [Hardened deployment](/docs/self-hosting/hardened-deployment/).
 - **A private network** such as a VPN, or SSH port forwarding, to the port on the instance.
 
-Connecting a network needs the address in `AHEM_PUBLIC_BASE_URL` for the callback, and Instagram also
-downloads your media from it, so Instagram needs a public `https` address. A public address has to expose
-only `/oauth/callback/` and `/public/media/`. See [Public access](/docs/self-hosting/public-access/).
+Connecting a network needs your browser to reach the address in `AHEM_PUBLIC_BASE_URL` for the callback.
+Instagram also downloads your media from `AHEM_PUBLIC_MEDIA_BASE_URL` (unset, the same address), so it needs a
+public `https` address there. A public address has to expose only `/oauth/callback/` and `/public/media/`. See [Public access](/docs/self-hosting/public-access/).
 
 Cloud instances often have a metadata service on the local network. The rules in
 [Network isolation](/docs/self-hosting/network-isolation/) limit what the server can reach.

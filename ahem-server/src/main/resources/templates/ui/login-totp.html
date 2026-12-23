@@ -7,7 +7,7 @@
 <form method="post" action="/ui/login/totp">
   <label>
     <span>Authenticator or recovery code</span>
-    <input name="code" autocomplete="one-time-code" inputmode="text" required>
+    <input name="code" autocomplete="one-time-code" inputmode="text" required {#if showError}aria-invalid="true" autofocus{/if}>
   </label>
   <button type="submit">Verify</button>
 </form>

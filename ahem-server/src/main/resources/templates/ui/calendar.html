@@ -8,6 +8,9 @@
   <a class="ui-button-secondary" href="/ui/posts/new?series={page.seriesSlug}">{#icon name='plus' /} New post</a>
   {/if}
 </div>
+{#if form.failed}
+<p class="ui-alert" role="alert">{form.message}</p>
+{/if}
 <form method="get" action="/ui/calendar" class="ui-filters">
   <label>Series
     <select name="series">
@@ -66,17 +69,20 @@
             <a href="/ui/publications/{event.id}">{event.time} {event.title}</a>
             <span class="cal-meta">{#network value=event.network /} {event.network.human} · {event.status.human}</span>
             {#if event.movable}
-            <details class="cal-move">
+            {#let f=form.row(event.id)}
+            <details class="cal-move"{#if f.failed} open{/if}>
               <summary aria-label="Move {event.title} on {event.network.human}">Move</summary>
               <form method="post" action="/ui/calendar/reschedule" class="cal-move-form">
                 <input type="hidden" name="csrf-token" value="{csrfToken}">
                 <input type="hidden" name="id" value="{event.id}">
                 <input type="hidden" name="series" value="{page.seriesSlug}">
                 <input type="hidden" name="month" value="{page.month}">
-                <label>New time <input type="datetime-local" name="localDateTime" value="{event.scheduledAt}" required></label>
+                <label>New time <input type="datetime-local" name="localDateTime" value="{f.value('localDateTime', event.scheduledAt)}" required {f.attributes('localDateTime').raw}></label>
+                {#fieldError form=f name='localDateTime' /}
                 <button type="submit">Move</button>
               </form>
             </details>
+            {/let}
             {/if}
           </li>
           {/for}

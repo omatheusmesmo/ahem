@@ -2928,3 +2928,18 @@ article.compose-post {
     translate: 100% 0;
   }
 }
+
+.ui-field-error {
+  display: block;
+  color: var(--color-cherry);
+}
+
+[aria-invalid="true"] {
+  border-color: var(--color-cherry);
+}
+
+.metrics-edit-open {
+  min-width: 24rem;
+  margin-top: var(--space-3);
+  white-space: normal;
+}

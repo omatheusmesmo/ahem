@@ -15,6 +15,7 @@
     <li><a href="#{problem.anchor}">{problem.message}</a></li>
     {/for}
   </ul>
+  {#if stale}<p><a href="/ui/compose/{page.postId}">Open the current version</a></p>{/if}
 </div>
 {/if}
 
@@ -22,7 +23,7 @@
 <section class="ui-panel" aria-labelledby="result-title" id="result">
   <h2 id="result-title">{#if result.blocked}Nothing was created{#else}Drafts{/if}</h2>
   {#if result.blocked}
-  <p>Some accounts have errors, listed on their cards. Fix them, or create the drafts of the others.</p>
+  <p class="ui-alert" role="alert" tabindex="-1" autofocus>Some accounts have errors, listed on their cards. Fix them, or create the drafts of the others.</p>
   {#else}
   {#include ui/compose-outcomes heading='Created' outcomes=result.created /}
   {#include ui/compose-outcomes heading='Updated' outcomes=result.updated /}
@@ -89,13 +90,13 @@
         {#if card.status != 'ACTIVE'}<p class="ui-muted">Account status: {card.status.human}</p>{/if}
         {#if card.selected}
         <label for="format-{card.id}">Format</label>
-        <select id="format-{card.id}" name="format-{card.id}">
+        <select id="format-{card.id}" name="format-{card.id}" {#if card.formatInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
           {#for choice in card.formats}
           <option value="{choice.value}" {#if choice.selected}selected{/if}>{choice.label}</option>
           {/for}
         </select>
         <label for="scheduledAt-{card.id}">Scheduled time, {page.zoneId} (optional)</label>
-        <input type="datetime-local" id="scheduledAt-{card.id}" name="scheduledAt-{card.id}" value="{card.scheduledAt}">
+        <input type="datetime-local" id="scheduledAt-{card.id}" name="scheduledAt-{card.id}" value="{card.scheduledAt}" {#if card.timeInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
         {#if card.x}
         <label class="compose-check"><input type="checkbox" name="single-{card.id}" value="true" {#if card.single}checked{/if}> One post, not a thread</label>
         {#else if card.single}
@@ -119,9 +120,9 @@
         <p class="ui-muted">This account has its own list of posts, set through the API. It is kept as it is.</p>
         {#else}
         <label for="title-{card.id}">Title for this account (empty keeps the base)</label>
-        <input id="title-{card.id}" name="title-{card.id}" value="{card.title}">
+        <input id="title-{card.id}" name="title-{card.id}" value="{card.title}" {#if card.titleInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
         <label for="text-{card.id}">Text for this account (empty keeps the base)</label>
-        <textarea id="text-{card.id}" name="text-{card.id}" rows="6" class="ui-textarea ui-sheet">
+        <textarea id="text-{card.id}" name="text-{card.id}" rows="6" class="ui-textarea ui-sheet" {#if card.textInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
 {card.text}</textarea>
         {#if card.ownMedia}
         <input type="hidden" name="ownMedia-{card.id}" value="true">

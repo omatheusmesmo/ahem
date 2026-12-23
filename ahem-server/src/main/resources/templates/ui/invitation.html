@@ -1,26 +1,30 @@
 {#include ui/auth title='Accept invitation'}
 <h1 class="ui-title">Accept invitation</h1>
 <p class="tagline">You were invited. Choose a user name and a password.</p>
-{#if error}
-<p class="ui-alert" role="alert">{error}</p>
+{#if form.unplaced}
+<p class="ui-alert" role="alert">{form.message}</p>
 {/if}
 <form method="post" action="/ui/invitation">
   <input type="hidden" name="token" value="{token}">
   <label>
     <span>Username</span>
-    <input name="username" autocomplete="username" minlength="3" maxlength="64" value="{username}" required>
+    <input name="username" autocomplete="username" minlength="3" maxlength="64" value="{username}" required {form.attributes('username').raw}>
+    {#fieldError form=form name='username' /}
   </label>
   <label>
     <span>Display name (optional)</span>
-    <input name="displayName" autocomplete="name" maxlength="128" value="{displayName}">
+    <input name="displayName" autocomplete="name" maxlength="128" value="{displayName}" {form.attributes('displayName').raw}>
+    {#fieldError form=form name='displayName' /}
   </label>
   <label>
     <span>Password (a long passphrase)</span>
-    <input name="password" type="password" autocomplete="new-password" required>
+    <input name="password" type="password" autocomplete="new-password" required {form.attributes('password').raw}>
+    {#fieldError form=form name='password' /}
   </label>
   <label>
     <span>Repeat the password</span>
-    <input name="passwordConfirm" type="password" autocomplete="new-password" required>
+    <input name="passwordConfirm" type="password" autocomplete="new-password" required {form.attributes('passwordConfirm').raw}>
+    {#fieldError form=form name='passwordConfirm' /}
   </label>
   <button type="submit">Continue</button>
 </form>

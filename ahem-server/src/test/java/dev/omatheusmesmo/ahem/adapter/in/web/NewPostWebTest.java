@@ -173,7 +173,7 @@ class NewPostWebTest {
     void aFormWithoutItsTokenCreatesNothing() {
         Browser editor = Browser.signIn("editor");
 
-        String location = given().redirects().follow(false)
+        given().redirects().follow(false)
                 .cookie(TestUsers.SESSION_COOKIE, editor.session())
                 .formParam("csrf-token", "forged")
                 .formParam("title", "Forged")
@@ -181,9 +181,8 @@ class NewPostWebTest {
                 .formParam("seriesName", "Forged")
                 .formParam("timezone", "UTC")
                 .post("/ui/posts")
-                .then().statusCode(303).extract().header("Location");
+                .then().statusCode(403);
 
-        assertTrue(location.contains("/ui/error"), location);
         assertFalse(editor.get("/ui/posts/new").contains("<select id=\"post-series\""));
     }
 

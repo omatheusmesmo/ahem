@@ -58,7 +58,7 @@ class ProblemContractTest {
     }
 
     @ParameterizedTest
-    @EnumSource(mode = EnumSource.Mode.EXCLUDE, names = { "INVALID_REQUEST", "PROXY_ASSERTION_REFUSED",
+    @EnumSource(mode = EnumSource.Mode.EXCLUDE, names = { "CSRF_TOKEN_INVALID", "INVALID_REQUEST", "PROXY_ASSERTION_REFUSED",
             "PROXY_ASSERTION_UNAVAILABLE" })
     void eachMapperAnswersItsTypeUnderALoggedErrorId(ProblemType type) {
         String path = "/api/v1/probe/problem/" + type.name();

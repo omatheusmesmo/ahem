@@ -13,6 +13,7 @@ public enum ProblemType {
 
     CALENDAR_RULE_VIOLATED("calendar-rule-violated", 409, "Calendar rule violated"),
     CONCURRENT_UPDATE("concurrent-update", 409, "Changed by someone else"),
+    CSRF_TOKEN_INVALID("csrf-token-invalid", 403, "Form out of date"),
     DUPLICATE_RESOURCE("duplicate-resource", 409, "Already exists"),
     ILLEGAL_STATUS_TRANSITION("illegal-status-transition", 409, "Status change not allowed"),
     INVALID_REQUEST("invalid-request", 400, "Invalid request"),

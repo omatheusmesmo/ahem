@@ -173,7 +173,7 @@ class MultiUserTest {
         String foreign = revokeGrant(session, csrf, grant.group(1));
         String absent = revokeGrant(session, csrf, UUID.randomUUID().toString());
 
-        assertEquals(absent, foreign);
+        assertEquals(Problems.withoutErrorId(absent), Problems.withoutErrorId(foreign));
         withBearer(tokens.accessToken()).when().get("/api/v1/info").then().statusCode(200);
     }
 
@@ -403,8 +403,8 @@ class MultiUserTest {
                 .formParam("csrf-token", csrf)
                 .formParam("id", grantId)
                 .when().post("/ui/access/grants/revoke")
-                .then().statusCode(303)
-                .extract().header("Location");
+                .then().statusCode(404)
+                .extract().asString();
     }
 
     private static Response refresh(Tokens tokens) {

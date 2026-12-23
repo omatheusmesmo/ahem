@@ -7,6 +7,7 @@ import jakarta.enterprise.event.Observes;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ErrorPages;
 import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
 import dev.omatheusmesmo.ahem.application.security.RequestLimitsConfig;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
@@ -35,9 +36,12 @@ public class RequestGuardFilter {
     private final RequestLimitsConfig limits;
     private final JqMapper json;
     private final MemorySize uploadLimit;
+    private final ErrorPages pages;
 
     public RequestGuardFilter(RequestLimitsConfig limits, JqMapper json,
-            @ConfigProperty(name = "quarkus.http.limits.max-body-size") MemorySize uploadLimit) {
+            @ConfigProperty(name = "quarkus.http.limits.max-body-size") MemorySize uploadLimit,
+            ErrorPages pages) {
+        this.pages = pages;
         this.limits = limits;
         this.json = json;
         this.uploadLimit = uploadLimit;
@@ -69,6 +73,11 @@ public class RequestGuardFilter {
     }
 
     private void refuse(RoutingContext context, RequestBodyLimit.Refusal refusal) {
+        if (context.normalizedPath().startsWith("/ui/")) {
+            context.response().putHeader(HttpHeaders.CONNECTION, "close");
+            pages.reject(context, refusal.status(), refusal.title(), refusal.detail(), null);
+            return;
+        }
         context.response()
                 .setStatusCode(refusal.status())
                 .putHeader(HttpHeaders.CONTENT_TYPE, "application/problem+json")

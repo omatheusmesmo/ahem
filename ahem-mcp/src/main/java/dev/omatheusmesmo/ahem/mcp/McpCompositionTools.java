@@ -34,6 +34,13 @@ public class McpCompositionTools {
     private static final String COMPOSITION_ARGUMENT = "The whole composition: base title, body and media, and one "
             + "target per connected account, each with optional overrides. It replaces the stored one. Omit it to use "
             + "the stored composition.";
+    private static final String ADAPTATION_RULES = "Each account gets one publication. Without a format, the media "
+            + "choose it: X a thread; LinkedIn a video, else a PDF document, else a post; Instagram a Reel, a carousel "
+            + "or a single image; YouTube a Short when the video fits, else a video. Each format takes, in order, the "
+            + "media it accepts, and LINKEDIN_DOCUMENT without a PDF is built from the images. The X text is split at "
+            + "blank lines, then at sentence ends, unless single is true. An override replaces only its own field, and "
+            + "items replace title, text and media. Only one account per network is accepted. Text is never cut and "
+            + "media are never silently dropped: what does not fit is an ERROR to fix with an override. ";
 
     private final AhemServerClient serverClient;
     private final McpSupport support;
@@ -46,7 +53,7 @@ public class McpCompositionTools {
     @Tool(name = "preview_composition", description = "Show what composing a post once for several networks would "
             + "produce: the publications per account and the findings, with severity ERROR, WARNING or INFO and, for "
             + "counts, the limit, the length found and the excess. It writes nothing. An ERROR means compose_post "
-            + "would not write that account. Text is never cut to fit: shorten it or override it for that account. "
+            + "would not write that account. " + ADAPTATION_RULES
             + "Requires an editor key.", annotations = @Tool.Annotations(readOnlyHint = true))
     public ToolResponse previewComposition(
             @ToolArg(description = POST_ARGUMENT) String post,
@@ -68,7 +75,8 @@ public class McpCompositionTools {
             + "approves each draft afterwards, and a scheduledAt on a target is only stored on the draft. When a "
             + "target has a finding of severity ERROR nothing is written and the findings are returned as an error, "
             + "unless onlyValid is true. Publications that are no longer drafts, or that a person edited, are left "
-            + "alone and reported with the reason. Requires an editor key.", annotations = @Tool.Annotations(destructiveHint = false, idempotentHint = true))
+            + "alone and reported with the reason. " + ADAPTATION_RULES
+            + "Requires an editor key.", annotations = @Tool.Annotations(destructiveHint = false, idempotentHint = true))
     public ToolResponse composePost(
             @ToolArg(description = POST_ARGUMENT) String post,
             @ToolArg(description = COMPOSITION_ARGUMENT, required = false) CompositionInput composition,

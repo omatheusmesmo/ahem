@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.validation.ConstraintViolation;
@@ -353,7 +354,8 @@ public class ComposeUiService {
                     FormatLimits limits = FormatLimits.of(planned.format());
                     int count = planned.items().size();
                     List<ComposePage.Item> items = planned.items().stream()
-                            .map(item -> item(ownerId, limits, item, count, files))
+                            .map(item -> item(ownerId, limits, item, count,
+                                    item.position() == 0 ? planned.slides() : List.of(), files))
                             .toList();
                     return new ComposePage.Plan(planned.format().name(), items);
                 })
@@ -361,7 +363,7 @@ public class ComposeUiService {
     }
 
     private ComposePage.Item item(UUID ownerId, FormatLimits limits, PublicationItem item, int count,
-            Map<UUID, ComposePage.Media> files) {
+            List<UUID> slides, Map<UUID, ComposePage.Media> files) {
         int length = limits.textUnit().measure(item.text());
         String unit = limits.textUnit() == TextUnit.X_WEIGHTED ? "weighted characters" : "characters";
         String titleCounter = null;
@@ -369,9 +371,11 @@ public class ComposeUiService {
             titleCounter = "Title: " + TextUnit.CODE_POINTS.measure(item.title()) + " of " + limits.maxTitle()
                     + " characters";
         }
-        List<ComposePage.Media> attached = item.media().stream()
-                .map(attachment -> withAltText(file(ownerId, attachment.mediaAssetId(), files),
-                        attachment.altText()))
+        List<ComposePage.Media> attached = Stream.concat(
+                item.media().stream()
+                        .map(attachment -> withAltText(file(ownerId, attachment.mediaAssetId(), files),
+                                attachment.altText())),
+                slides.stream().map(slide -> file(ownerId, slide, files)))
                 .toList();
         return new ComposePage.Item(count == 1 ? "Post" : "Post " + (item.position() + 1) + " of " + count,
                 item.title(), titleCounter, item.text(), length + " of " + limits.maxText() + " " + unit,

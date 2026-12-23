@@ -15,7 +15,7 @@ import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.CapturedLog;
-import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
@@ -29,21 +29,22 @@ class AccountLogTest {
     @Test
     void lifeOfAConnectionIsLoggedWithoutTokensOrNames() {
         String suffix = UUID.randomUUID().toString();
+        UUID owner = TestUsers.create("approver").id();
         CapturedLog log = CapturedLog.open();
         try {
-            SocialAccount account = accounts.upsertConnectedAccount(Owners.admin(), null, Network.X,
+            SocialAccount account = accounts.upsertConnectedAccount(owner, null, Network.X,
                     new OAuthIdentity("ext-" + suffix, "@handle-" + suffix, "Name " + suffix), tokens("first-" + suffix));
             accounts.storeRefreshedTokens(account.id(), tokens("second-" + suffix));
             accounts.markNeedsReauth(account.id());
             accounts.markNeedsReauth(account.id());
-            accounts.delete(Owners.admin(), account.id());
+            accounts.delete(owner, account.id());
 
             for (String event : List.of("account.connected", "account.refreshed", "account.needs_reauth",
                     "account.disconnected")) {
                 List<CapturedLog.Line> lines = log.events(event, "accountId", account.id());
                 assertEquals(1, lines.size(), event);
                 assertEquals("X", lines.getFirst().get("network"), event);
-                assertEquals(Owners.admin().toString(), lines.getFirst().get("ownerId"), event);
+                assertEquals(owner.toString(), lines.getFirst().get("ownerId"), event);
             }
             assertEquals(1, log.events("vault.deleted", "accountId", account.id()).size());
             assertEquals(4, log.events("vault.stored", "accountId", account.id()).size());

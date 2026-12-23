@@ -14,6 +14,9 @@ run-name: Publish images ${{ inputs.version || 'dev' }}
 #
 # A push to main is told apart by an empty version input, not by the event name: a called workflow
 # sees the event of its caller, which for a release can be a tag push.
+#
+# Nothing is pushed unless .github/scripts/require-reviewed-commit.sh, taken from main, allows the
+# commit: dev from the history of main, a release version only from the release commit of its tag.
 
 on:
   push:
@@ -91,9 +94,27 @@ jobs:
       source_url: ${{ steps.resolve.outputs.source_url }}
       created: ${{ steps.resolve.outputs.created }}
     steps:
+      - name: Check out main, which holds the publishing guard
+        if: github.event_name == 'push' || inputs.push
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          path: guard
+          fetch-depth: 0
+          persist-credentials: false
+      - id: guard
+        name: Refuse to publish a commit that did not go through main
+        if: github.event_name == 'push' || inputs.push
+        working-directory: guard
+        env:
+          PUBLISH_REF: ${{ inputs.ref || github.sha }}
+          PUBLISH_VERSION: ${{ inputs.version || 'dev' }}
+          RUN_REF: ${{ github.ref }}
+          EXPECTED_COMMIT: ${{ inputs.commit }}
+        run: bash .github/scripts/require-reviewed-commit.sh
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ steps.guard.outputs.commit || inputs.ref || github.ref }}
           persist-credentials: false
       - id: resolve
         name: Resolve tags and flags
@@ -105,6 +126,7 @@ jobs:
           REPO_OWNER: ${{ github.repository_owner }}
           REPOSITORY: ${{ github.repository }}
           GITHUB_REF_VALUE: ${{ github.ref }}
+          GUARDED_COMMIT: ${{ steps.guard.outputs.commit }}
         run: |
           set -euo pipefail
           if [ -z "$INPUT_VERSION" ]; then
@@ -136,7 +158,7 @@ jobs:
           image_name="ghcr.io/${owner}/ahem"
           source_url="https://github.com/${REPOSITORY}"
           created=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          checkout_ref="${INPUT_REF:-$GITHUB_REF_VALUE}"
+          checkout_ref="${GUARDED_COMMIT:-${INPUT_REF:-$GITHUB_REF_VALUE}}"
           commit="${INPUT_COMMIT:-$(git rev-parse HEAD)}"
 
           {

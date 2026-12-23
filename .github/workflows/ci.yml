@@ -38,9 +38,8 @@ jobs:
             m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Compile, check formatting and run the unit and Quarkus tests with coverage
         # install, not verify: the analysis step is a second Maven run and resolves the modules from the local repository.
-        # The Quarkus tests restart the application once per test profile inside one JVM, and the default
-        # heap of a quarter of the runner's memory no longer holds them all.
-        run: ./mvnw -B install -DskipITs=true -Pcoverage -Dtest.jvm.heap-args=-Xmx8g
+        # test-slices: the server tests run in three JVMs, because one JVM for the whole suite outgrows the runner.
+        run: ./mvnw -B install -DskipITs=true -Pcoverage,test-slices
       - name: Analyse with SonarQube Cloud
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

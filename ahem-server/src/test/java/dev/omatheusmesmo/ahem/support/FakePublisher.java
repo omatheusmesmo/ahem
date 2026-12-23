@@ -83,7 +83,7 @@ public class FakePublisher implements PublisherPort {
         String ref = "ext-" + position;
         if (isLast && context.publication().externalId() == null) {
             return StepResult.Done.published(ref, null, "x-post-" + publicationId,
-                    "https://x.test/user/status/" + publicationId);
+                    "https://x.com/user/status/" + publicationId);
         }
         return StepResult.Done.of(ref);
     }
@@ -164,7 +164,7 @@ public class FakePublisher implements PublisherPort {
             boolean isLast = pos == context.steps().size() - 1;
             if (isLast && context.publication().externalId() == null) {
                 return StepResult.Done.published("ext-" + pos, null, "x-post-" + pubId,
-                        "https://x.test/user/status/" + pubId);
+                        "https://x.com/user/status/" + pubId);
             }
             return StepResult.Done.of("ext-" + pos);
         }

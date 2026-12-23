@@ -172,7 +172,7 @@ class UserDeletionTest {
         TestUser other = TestUsers.create("approver");
         execute("update app_user set instance_role = 'INSTANCE_ADMIN' where id = ?", other.id());
         try {
-            ApiKeys.asAdmin().when().delete("/api/v1/admin/users/" + Owners.admin()).then().statusCode(409)
+            ApiKeys.asAdmin().when().delete("/api/v1/admin/users/" + Owners.freshAdmin()).then().statusCode(409)
                     .body("detail", containsString("your own"));
         } finally {
             execute("update app_user set instance_role = 'USER' where id = ?", other.id());

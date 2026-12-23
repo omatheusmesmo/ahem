@@ -325,6 +325,22 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
     @Override
     @Transactional
+    public List<Publication> findRecentlyPublished(UUID ownerId, int limit) {
+        TypedQuery<PublicationEntity> query = entityManager.createQuery("""
+                select p from PublicationEntity p
+                where p.ownerUserId = :owner
+                  and p.status = :status
+                  and p.publishedAt is not null
+                order by p.publishedAt desc, p.id asc
+                """, PublicationEntity.class);
+        query.setParameter("owner", ownerId);
+        query.setParameter("status", PublicationStatus.PUBLISHED);
+        query.setMaxResults(limit);
+        return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
     public List<Publication> findNextScheduled(UUID ownerId, Instant from, int limit) {
         TypedQuery<PublicationEntity> query = entityManager.createQuery("""
                 select p from PublicationEntity p

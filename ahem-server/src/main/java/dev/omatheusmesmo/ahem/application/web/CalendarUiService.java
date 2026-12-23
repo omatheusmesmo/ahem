@@ -162,7 +162,8 @@ public class CalendarUiService {
                 publication.status(),
                 time,
                 scheduledAt,
-                movable);
+                movable,
+                publication.publishedLink());
     }
 
     private String postTitle(Publication publication) {
@@ -215,7 +216,8 @@ public class CalendarUiService {
             PublicationStatus status,
             String time,
             String scheduledAt,
-            boolean movable) {
+            boolean movable,
+            String link) {
     }
 
     public record FindingRow(String rule, String severity, LocalDate date, String message) {

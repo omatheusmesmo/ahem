@@ -64,8 +64,15 @@ A step that fails for a passing reason is tried again with a growing delay, up t
 
 ## Published
 
-The publication page shows the permalink when the network gave one. Ahem collects metrics for published
-posts. See the [Metrics page](/docs/web-ui/#metrics).
+Ahem keeps the link of the post. The publication page, the publications list, the calendar, the agenda and
+the dashboard show it as **View on X**, **View on LinkedIn**, **View on Instagram** or **View on YouTube**.
+Each account has its own publication, so a post sent to several accounts has one link for each. See
+[Links to published posts](/docs/web-ui/#links-to-published-posts).
+
+A publication that failed or needs attention after part of it went out (the first post of an X thread, an
+uploaded YouTube video) shows the link on its own page only.
+
+Ahem collects metrics for published posts. See the [Metrics page](/docs/web-ui/#metrics).
 
 ## Failed
 

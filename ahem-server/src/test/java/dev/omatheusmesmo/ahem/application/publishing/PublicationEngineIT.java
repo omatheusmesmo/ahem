@@ -107,7 +107,7 @@ class PublicationEngineIT {
 
             assertEquals("PUBLISHED", finalStatus, "Timed out waiting for packaged scheduler to publish");
             assertEquals("loopback-" + pubId, externalId);
-            assertEquals("https://x.test/loopback/loopback-" + pubId, permalink);
+            assertEquals("https://x.com/loopback/status/loopback-" + pubId, permalink);
             assertNotNull(publishedAt);
             assertNull(lockedUntil);
 

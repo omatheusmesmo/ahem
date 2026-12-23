@@ -4,7 +4,6 @@ import static dev.omatheusmesmo.ahem.support.TestUsers.SESSION_COOKIE;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -40,7 +39,7 @@ class UiInstanceAdminTest {
         usage(user.id()).then().body("mediaBytesLimit", equalTo((int) bytes), "accountsLimit", equalTo(3));
 
         for (String refused : List.of("-1", "abc", "999999999999")) {
-            post(session, page + "/limits", Map.of("csrf-token", csrf, "mediaMebibytes", refused), 303);
+            post(session, page + "/limits", Map.of("csrf-token", csrf, "mediaMebibytes", refused), 422);
         }
         usage(user.id()).then().body("accountsLimit", equalTo(3));
 
@@ -62,9 +61,8 @@ class UiInstanceAdminTest {
         String page = "/ui/admin/users/" + user.id();
         String foreign = TestUsers.csrfOf(user.signIn(), "/ui/settings");
         for (String action : List.of("/limits", "/role")) {
-            ExtractableResponse<Response> refused = post(session, page + action,
-                    Map.of("csrf-token", foreign, "accounts", "1", "role", "reader"), 303);
-            assertTrue(refused.header("Location").contains("/ui/error"), action);
+            post(session, page + action,
+                    Map.of("csrf-token", foreign, "accounts", "1", "role", "reader"), 403);
         }
         usage(user.id()).then().body("accountsLimit", equalTo(10));
 

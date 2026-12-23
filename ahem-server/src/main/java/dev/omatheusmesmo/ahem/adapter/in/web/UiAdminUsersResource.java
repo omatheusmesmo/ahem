@@ -358,7 +358,7 @@ public class UiAdminUsersResource {
     }
 
     private interface Change {
-        String apply(AuditActorResolver.ActorInfo actor);
+        UiNotice apply(AuditActorResolver.ActorInfo actor);
     }
 
     private interface Action {

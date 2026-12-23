@@ -10,8 +10,11 @@ import java.util.Optional;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
@@ -34,27 +37,33 @@ public class TokenRefreshService {
 
     private final SocialAccountRepository accounts;
     private final AccountService accountService;
+    private final AccountTokenRefresher refresher;
     private final CredentialVault vault;
     private final Map<Network, OAuthProviderPort> providers;
     private final NetworkAppService apps;
     private final OAuthConfig config;
     private final Clock clock;
+    private final RefreshBackoff backoff;
 
     public TokenRefreshService(
             SocialAccountRepository accounts,
             AccountService accountService,
+            AccountTokenRefresher refresher,
             CredentialVault vault,
             OAuthProviderIndex providers,
             NetworkAppService apps,
             OAuthConfig config,
-            Clock clock) {
+            Clock clock,
+            RefreshBackoff backoff) {
         this.accounts = accounts;
         this.accountService = accountService;
+        this.refresher = refresher;
         this.vault = vault;
         this.providers = providers.all();
         this.apps = apps;
         this.config = config;
         this.clock = clock;
+        this.backoff = backoff;
     }
 
     public void refreshExpiringTokens() {
@@ -76,8 +85,7 @@ public class TokenRefreshService {
         try {
             processAccount(account, now);
         } catch (RuntimeException failure) {
-            LOG.warnf("Token refresh skipped for account %s on %s (%s); it is tried again at the next run",
-                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+            logFailure("account.refresh_incomplete", account, failure.getClass().getSimpleName());
         }
     }
 
@@ -111,8 +119,7 @@ public class TokenRefreshService {
 
         Optional<Credential> refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN);
         if (refresh.isEmpty() || (refresh.get().expiresAt() != null && !refresh.get().expiresAt().isAfter(now))) {
-            LOG.warnf("Account %s on %s has no valid refresh token; marking NEEDS_REAUTH",
-                    account.id(), NetworkClientSettings.slug(account.network()));
+            logFailure("account.refresh_failed", account, "no valid refresh token");
             accountService.markNeedsReauth(account.id());
             return;
         }
@@ -123,15 +130,25 @@ public class TokenRefreshService {
             return;
         }
 
+        if (backoff.remaining(account.id()) != null) {
+            return;
+        }
+
         try {
-            OAuthTokens refreshed = provider.refresh(client.get(), refresh.get().secret());
-            accountService.storeRefreshedTokens(account.id(), refreshed);
+            refresher.refresh(account.id(), access.map(Credential::secret).orElse(null));
         } catch (KeyProviderUnavailableException unavailable) {
             throw unavailable;
         } catch (RuntimeException failure) {
-            LOG.warnf("Token refresh failed for account %s on %s (%s); marking NEEDS_REAUTH",
-                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
-            accountService.markNeedsReauth(account.id());
+            logFailure("account.refresh_incomplete", account, failure.getClass().getSimpleName());
         }
+    }
+
+    private static void logFailure(String event, SocialAccount account, String reason) {
+        LogFields.event(event)
+                .and(LogField.ACCOUNT_ID, account.id())
+                .and(LogField.OWNER_ID, account.ownerId())
+                .and(LogField.NETWORK, account.network())
+                .and(LogField.REASON, reason)
+                .log(LOG, Level.WARN, "tokens not refreshed");
     }
 }

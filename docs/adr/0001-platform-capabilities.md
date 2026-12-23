@@ -161,6 +161,8 @@ Consequence for Ahem:
 - Recommended Google setup for a single maintainer: a Personal mode project (see checklist). If the channel turns out to be a Brand Account channel that Personal mode rejects, publish the External app to Production (accepting the unverified app screen, 100 user cap) instead of staying in Testing.
 - Default upload capacity (100 per day) is far above the need.
 
+**Added on 2026-12-22.** The Google device flow is not an option for Ahem: it does not allow `youtube.upload`. "The OAuth 2.0 flow for devices is supported only for the following scopes:", and the YouTube list is only `youtube` and `youtube.readonly` (https://developers.google.com/identity/protocols/oauth2/limited-input-device, checked 2026-12-22, Confirmed). See [ADR 0008](0008-connecting-accounts.md).
+
 ## Q4. X
 
 **Answer: endpoints confirmed; the scope name changed; prices confirmed.**
@@ -190,6 +192,8 @@ Consequence for Ahem:
 - Cost accounting defaults of $0.015 and $0.20 are correct. A thread (post, image reply, link reply) costs about $0.015 + $0.015 + $0.200 = $0.23 plus unconfirmed media costs. The link reply is by far the expensive item; this is a product decision for the maintainer (put the link in the profile or in an image instead).
 - Videos over 20 minutes or 512 MB need X Premium on the posting account; Ahem videos are short, so this does not bind.
 
+**Added on 2026-12-22.** X refresh tokens are single use and last about six months: "Access token: 2 hours. Refresh token: about 6 months, single-use" (https://docs.x.com/fundamentals/authentication/oauth-2-0/oauth-1-0a-token-exchange, checked 2026-12-22, Confirmed). This settles the rotation question that was open above. Whether each rotation restarts the six months is Unconfirmed. Two refreshes of one account must not run in parallel (#278). See [ADR 0008](0008-connecting-accounts.md).
+
 ## Q5. LinkedIn posting with `w_member_social`
 
 **Answer: documented at the permission level for documents and videos owned by a person URN. Access tokens last 60 days. A self-serve app gets no refresh token.**
@@ -211,7 +215,7 @@ Unconfirmed:
 
 - Whether an app that holds only "Share on LinkedIn" (not Community Management) can call the versioned `/rest/documents` and `/rest/videos` endpoints. The Share on LinkedIn page (updated 2025-02-05) documents only the older `/v2/ugcPosts` and `/v2/assets` path and never mentions documents. The Documents and Videos pages are under the Community Management section and list `w_member_social` without naming a product. The permission level is consistent with the answer "yes", but no page states it. One live call with a Share on LinkedIn only app settles this.
 - That `urn:li:person:{sub}` is valid: the OIDC discovery document declares `subject_types_supported: ["pairwise"]`, and the Share page only says to see the OIDC page for the person URN. The URN format with `sub` is plausible but not stated. Test with a real token.
-- The permalink format `https://www.linkedin.com/feed/update/{urn}`: not found in the pages read.
+- The permalink format `https://www.linkedin.com/feed/update/{urn}`: not found in the pages read. Confirmed on 2026-12-22 (#295): the [Posts API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11) page documents `https://www.linkedin.com/feed/update/urn:li:ugcPost:<id>/` as the way to view a published post.
 - Daily limits for posting: the Share on LinkedIn page lists 150 requests per member and 100,000 per application per day, but that page is old; no current figure for `/rest/posts` was read.
 
 Consequence for Ahem:
@@ -249,7 +253,7 @@ The affected issues were edited with these corrections on 2026-12-17.
 - Default `ahem.networks.linkedin.api-version` is `202611` (the latest on 2026-12-17). Version 202601 is sunset on 2027-01-15.
 - Add `#` to the escaper's reserved list: `| { } @ [ ] ( ) < > # \ * _ ~`.
 - Document limits: 100 MB, 300 pages, PDF, PPT, PPTX, DOC or DOCX.
-- The post id in `x-restli-id` can be `urn:li:share:` or `urn:li:ugcPost:`. Store it as returned; the permalink pattern is unconfirmed.
+- The post id in `x-restli-id` can be `urn:li:share:` or `urn:li:ugcPost:`. Store it as returned; the permalink pattern is `https://www.linkedin.com/feed/update/{urn}` (confirmed on 2026-12-22, #295).
 - The upload target is the `uploadUrl` from initialize; send the bearer token.
 - Requesting a different scope invalidates earlier tokens: changing `ahem.networks.linkedin.scopes` (see #31) forces every account to reconnect.
 - `refreshPolicy()` should use a refresh token when the token response includes one (partner apps do). A self-serve app does not get one.

@@ -14,6 +14,7 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.TokenRefreshFailures;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.GoogleOAuthApiClient.TokenResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.ChannelItem;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.ChannelsResponse;
@@ -24,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
 import dev.omatheusmesmo.ahem.application.oauth.RefreshPolicy;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefusedException;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
@@ -44,7 +46,6 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
 
     private final GoogleOAuthApiClient oauthApi;
     private final YouTubeApiClient youtubeApi;
-    private final YouTubeApiResponseHandler errors;
     private final OAuthConfig config;
     private final YouTubeNetworkConfig youtubeConfig;
     private final Clock clock;
@@ -52,13 +53,11 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
     YouTubeOAuthProvider(
             @RestClient GoogleOAuthApiClient oauthApi,
             @RestClient YouTubeApiClient youtubeApi,
-            YouTubeApiResponseHandler errors,
             OAuthConfig config,
             YouTubeNetworkConfig youtubeConfig,
             Clock clock) {
         this.oauthApi = oauthApi;
         this.youtubeApi = youtubeApi;
-        this.errors = errors;
         this.config = config;
         this.youtubeConfig = youtubeConfig;
         this.clock = clock;
@@ -109,11 +108,12 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
                     refreshToken.reveal());
             return toTokens(response);
         } catch (WebApplicationException failure) {
-            String body = YouTubeApiResponseHandler.readBody(failure.getResponse());
-            if (errors.isInvalidGrant(body)) {
-                throw new OAuthProviderException(INVALID_GRANT_HINT, failure);
+            OAuthProviderException classified = TokenRefreshFailures.classify(network(), failure,
+                    TokenRefreshFailures::isInvalidGrant, clock);
+            if (classified instanceof TokenRefusedException) {
+                throw new TokenRefusedException(INVALID_GRANT_HINT);
             }
-            throw failure;
+            throw classified;
         }
     }
 

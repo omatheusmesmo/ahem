@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.Problems;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.Code;
@@ -140,7 +141,8 @@ class MultiUserTest {
         UUID missing = UUID.randomUUID();
         String foreign = deleteKey(bearer, intruder.freshCode(), adminKey.id());
         String absent = deleteKey(bearer, intruder.freshCode(), missing);
-        assertEquals(absent.replace(missing.toString(), "ID"), foreign.replace(adminKey.id().toString(), "ID"));
+        assertEquals(Problems.withoutErrorId(absent.replace(missing.toString(), "ID")),
+                Problems.withoutErrorId(foreign.replace(adminKey.id().toString(), "ID")));
         ApiKeys.withKey(adminKey.secret()).when().get("/api/v1/info").then().statusCode(200);
     }
 
@@ -171,7 +173,7 @@ class MultiUserTest {
         String foreign = revokeGrant(session, csrf, grant.group(1));
         String absent = revokeGrant(session, csrf, UUID.randomUUID().toString());
 
-        assertEquals(absent, foreign);
+        assertEquals(Problems.withoutErrorId(absent), Problems.withoutErrorId(foreign));
         withBearer(tokens.accessToken()).when().get("/api/v1/info").then().statusCode(200);
     }
 
@@ -203,7 +205,7 @@ class MultiUserTest {
         assertEquals(unknown.statusCode(), disabled.statusCode());
         assertEquals(unknown.header("Location"), disabled.header("Location"));
         assertEquals(unknown.header("Location"), wrong.header("Location"));
-        assertEquals(unknown.asString(), disabled.asString());
+        assertEquals(Problems.withoutErrorId(unknown.asString()), Problems.withoutErrorId(disabled.asString()));
 
         ApiKeys.asAdmin().when().post("/api/v1/admin/users/" + user.id() + "/enable")
                 .then().statusCode(200).body("status", equalTo("ACTIVE"));
@@ -401,8 +403,8 @@ class MultiUserTest {
                 .formParam("csrf-token", csrf)
                 .formParam("id", grantId)
                 .when().post("/ui/access/grants/revoke")
-                .then().statusCode(303)
-                .extract().header("Location");
+                .then().statusCode(404)
+                .extract().asString();
     }
 
     private static Response refresh(Tokens tokens) {

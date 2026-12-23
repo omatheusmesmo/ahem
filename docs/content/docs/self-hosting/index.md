@@ -177,27 +177,30 @@ Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/cal
 
 The web UI at `/ui/` requires a TOTP second factor (`AHEM_SECURITY_TOTP_REQUIRED=true`, the default). The admin enrols an authenticator app at first sign-in and receives 10 single-use recovery codes.
 
-Codes use SHA-256, so the authenticator app has to support it. An app that ignores the setting shows codes that Ahem refuses while you enrol, and the second factor is not activated. A second factor enrolled in a version that used SHA-1 stops working after the upgrade: sign in with a recovery code and replace the authenticator in `/ui/security` (which asks for another recovery code), or reset it in the database as the [README](https://github.com/omatheusmesmo/ahem#readme) describes.
+Codes use SHA-256, so the authenticator app has to support it. An app that ignores the setting shows codes that Ahem refuses while you enrol, and the second factor is not activated: the page answers "That code did not match". Use an app that supports SHA-256, remove older Ahem entries from it and scan the current QR code again. When typing the key by hand, choose SHA-256, 6 digits and 30 seconds. The QR code is valid for 10 minutes; after that the page shows a new one, and an entry scanned from the old one no longer works. A second factor enrolled in a version that used SHA-1 stops working after the upgrade: sign in with a recovery code and replace the authenticator in `/ui/security` (which asks for another recovery code), or reset it in the database as the [README](https://github.com/omatheusmesmo/ahem#readme) describes.
 
-A TOTP code can be phished in real time by a fake sign-in page. Passkeys are not supported yet; [ADR 0007](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0007-passkeys-webauthn.md) records the decision on how they will be added.
+A TOTP code can be phished in real time by a fake sign-in page. Passkeys are not supported yet; [ADR 0007](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0007-passkeys-webauthn.md) records the decision on how they will be added, and [ADR 0009](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0009-passkeys-recheck-and-plan.md) proposes the implementation plan.
 
 Step-up is a fresh TOTP verification for sensitive actions in the web UI. A verification stays fresh for `AHEM_SECURITY_STEP_UP_MAX_AGE` (ISO-8601, default `PT15M`). When an action needs a fresh verification and there is none, the browser goes to `/ui/security/step-up` and, after a valid code, returns to the confirmation page of that action (for a kit import, to the import form, where the import is started again; for an account connection, to the connect request itself). One verification covers every action inside the window. A user without a second factor enrolled is not asked.
 
 The web actions that ask for step-up:
 
 - Approve, publish now and retry of a single publication.
+- Schedule and approve, which is what scheduling is for an `approver`.
 - Bulk approval of publications, at any size.
 - Kit import run.
 - Starting an account connection.
 - Disconnecting an account.
 
-The web actions that do not ask: scheduling, editing, unapproving and cancelling a publication. They do not send anything outward.
+The web actions that do not ask: scheduling by an `editor`, moving on the calendar, editing, unapproving and cancelling a publication. They do not send anything outward.
 
 REST and MCP keep their own rules. When a second factor is enrolled, the REST calls that require step-up need a valid code in the `X-Ahem-Totp` header. The bulk approval threshold (`AHEM_SECURITY_STEP_UP_BULK_APPROVE_THRESHOLD`, default `5`) applies to REST only; the web UI asks for bulk approval at any size.
 
 ## Web sessions
 
 Every web sign-in has a session on the server, listed under **Security** with the browser, when it was started and last seen, and the client addresses of both. The current one is marked. **Sign out** ends one session: signing out another session than the current one asks for step-up. **Sign out everywhere** ends all of them, and a plain sign-out ends the current one, so a copy of its cookie stops working too. A revoked session is refused on its next request. The last seen time is updated at most once a minute.
+
+A session cookie that the server cannot accept (unreadable, for example after the session key changed, expired or revoked) counts as no session: the server removes it in that response. The sign-in page still opens, and any other page sends the browser there with a note that the session expired.
 
 A second factor verification counts only from the address it was made from. When the client address of a session changes, the session stays signed in, but the next sensitive action asks for the code again, also after the old address returns. The audit log records `STEP_UP_VOIDED`. Behind a reverse proxy this needs [proxy forwarding](/docs/self-hosting/public-access/) so that Ahem sees the client address and not the proxy.
 
@@ -206,6 +209,8 @@ An instance administrator sees and revokes the sessions of every user with `GET 
 **Upgrading** to a release with server-side sessions signs every web user out once: cookies issued before have no session on the server and are refused.
 
 ## Configuration reference
+
+Every variable of `deploy/.env.example` is in the [Configuration reference](/docs/configuration/), with its default. The tables below cover the most used.
 
 All environment variables below come from `deploy/.env.example`, `deploy/compose.yaml`, `application.properties`, and the `@ConfigMapping` interfaces in `ahem-server`. Every variable is read at runtime unless noted.
 
@@ -263,12 +268,22 @@ Several tables grow from requests that need no authentication: failed sign-ins a
 | `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | `PT1H` | Authorization codes, access and refresh tokens, pending account connections and web sessions, this long after they expire (web sessions also after they are revoked). |
 | `AHEM_RETENTION_REVOKED_GRANTS` | `P30D` | `P1D` | Revoked grants and their tokens, this long after the revocation. Also grants with no token left that were last used this long ago. |
 | `AHEM_RETENTION_INVITATIONS` | `P30D` | `P1D` | Invitations, this long after they expired, whether used, revoked or not. |
+| `AHEM_RETENTION_MEDIA_PUBLISHED` | `P7D` | `PT1H` (`0` turns it off) | Media files whose publications all ended (published or cancelled) this long ago. |
+| `AHEM_RETENTION_MEDIA_UNUSED` | `P30D` | `PT1H` (`0` turns it off) | Media files that no publication or composition ever used, this long after their last upload. |
 
 An active grant is never removed, and neither is its client or any token of it that has not expired. A client whose grants have all been removed is removed too, so a tool that stored its `client_id` has to register again.
 
 Every batch that removes something writes a `RETENTION_PURGE` audit event, in the same transaction, naming what was removed, how many rows and the cutoff. Deleted rows cannot be recovered. If you must keep the audit log for longer, raise `AHEM_RETENTION_AUDIT_EVENTS` or export it with `GET /api/v1/admin/audit`.
 
 When registration is refused with `temporarily_unavailable` and the description names `ahem.retention.max-unused-clients`, something registers clients without completing the authorization. Wait for the cleanup, raise the limit, or set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false`.
+
+#### Media cleanup
+
+Ahem publishes content, it is not a media library, so the files leave the disk once they are no longer needed. The cleanup is **on by default**, also after an upgrade: the first run logs how many files and bytes it removes. To keep every file, set both variables to `0` before you upgrade.
+
+A file stays as long as a publication in draft, scheduled, approved, publishing, failed or needs-attention state uses it, or a composition holds it and has not been published since its last change. The row of a removed file stays with its hash, name and size, so the history of a publication still says what was sent, and the web UI shows "File removed after publishing". Removed bytes no longer count for the per user limit. To use the content again, upload the same file again.
+
+A bare number is read as seconds: write `P7D`, not `7`.
 
 ### Audit log lines and security alerts
 
@@ -292,46 +307,67 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | `AHEM_MEDIA_UPLOADS_DIR` | `/data/media/.uploads` | Temporary multipart and upload staging directory. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | `#RRGGBB` fill color used when flattening transparent PNGs to JPEG for Instagram. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality (0 to 1) for Instagram variants. |
-| `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports, which only the instance administrator can run (not passed through Compose by default; add to `deploy/compose.yaml` if overriding). |
+| `AHEM_MEDIA_MIN_FREE_SPACE` | `5G` | Free space kept on the media volume. An upload, kit import or generated variant that would leave less gets `507 Insufficient Storage`. An upload of known size needs room for twice its size while the temporary file and the stored copy exist. Publishing stored media keeps working and readiness does not fail. `0` turns it off. The instance administrator sees total, free and media bytes on the Storage page and at `GET /api/v1/admin/storage`, and gets the `STORAGE_LOW` [security alert](/docs/self-hosting/security-alerts/) below twice this value. |
+| `AHEM_KITS_ROOT` | `/data/kits` | Root directory for local kit imports, which only the instance administrator can run. |
 
 ### Publishing engine, caps, and calendar
 
-Variables marked "not in Compose" can be added to the `environment:` block of `deploy/compose.yaml` when you need to override the server default.
-
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing (not in Compose). LinkedIn and Instagram always enforce approval even if set to `false`. |
-| `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications (not in Compose). |
-| `AHEM_SCHEDULER_PER_OWNER_BATCH_SIZE` | `4` | How many publications of one user a single tick claims (not in Compose). Users take turns, so a backlog of one does not hold up another. |
-| `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap (not in Compose). |
-| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account (not in Compose). |
-| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative daily cap per LinkedIn account (not in Compose). |
-| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_INSTAGRAM` | `10` | Conservative daily cap per Instagram account (not in Compose). |
-| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE` | `5` | Conservative daily cap per YouTube channel (not in Compose). |
-| `AHEM_CALENDAR_MIN_LEAD_TIME` | `5m` | Minimum lead time before a scheduled slot (not in Compose). |
-| `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule (not in Compose). |
+| `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing. LinkedIn and Instagram always enforce approval even if set to `false`. |
+| `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications. |
+| `AHEM_SCHEDULER_PER_OWNER_BATCH_SIZE` | `4` | How many publications of one user a single tick claims. Users take turns, so a backlog of one does not hold up another. |
+| `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](#cancel-window) before a publication that would go out at once. `0` disables it. |
+| `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_LINKEDIN` | `5` | Conservative daily cap per LinkedIn account. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_INSTAGRAM` | `10` | Conservative daily cap per Instagram account. |
+| `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE` | `5` | Conservative daily cap per YouTube channel. |
+| `AHEM_CALENDAR_MIN_LEAD_TIME` | `5m` | Minimum lead time before a scheduled slot. |
+| `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule. |
+
+The server reports the values it enforces, with this configuration applied: `GET /api/v1/rules` (role `reader`), `ahem rules`, and the MCP resource `ahem://rules/calendar`. The response holds the calendar policy and, per network and format, the daily cap and the text and media limits.
+
+#### Cancel window
+
+Publish now, a retry, and an approval given after the scheduled time or less than the grace period before it do not publish at once. The publication waits for `AHEM_PUBLISHING_GRACE_PERIOD` (2 minutes by default), counted from that action, so that you can still stop it: cancel or unapprove it in the web UI, with `ahem pub cancel` or `ahem pub unapprove`, or with the REST API. The publication page shows the time left. A publication approved at least one grace period ahead of its scheduled time is not delayed. Keep the grace period below `AHEM_CALENDAR_MIN_LEAD_TIME`, or ordinary approvals close to the slot go out after their scheduled time. With `AHEM_APPROVAL_REQUIRED=false`, an X or YouTube publication that is due or inside its window cannot be unapproved, because it would then be sent without approval: cancel it instead.
 
 ### Network credentials and options
 
-Per-network variables are documented in detail in the individual network guides under [Networks](/docs/networks/). Compose passes the core OAuth client variables for all four networks plus the Instagram Reel options; add X pricing or LinkedIn version/scope overrides to `deploy/compose.yaml` if you change their defaults.
+Per-network variables are documented in detail in the individual network guides under [Networks](/docs/networks/). Compose passes all of them to the server when you set them in `deploy/.env`.
 
 | Variable | Default | Network |
 | --- | --- | --- |
 | `AHEM_NETWORKS_X_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [X](/docs/networks/x/) |
-| `AHEM_NETWORKS_X_PRICE_POST` | `0.015` | [X](/docs/networks/x/) (not in Compose) |
-| `AHEM_NETWORKS_X_PRICE_POST_WITH_URL` | `0.20` | [X](/docs/networks/x/) (not in Compose) |
-| `AHEM_NETWORKS_X_PRICE_POST_READ` | `0.001` | [X](/docs/networks/x/) (not in Compose) |
-| `AHEM_NETWORKS_X_MONTHLY_BUDGET` | unset | [X](/docs/networks/x/) (not in Compose) |
+| `AHEM_NETWORKS_X_PRICE_POST` | `0.015` | [X](/docs/networks/x/) |
+| `AHEM_NETWORKS_X_PRICE_POST_WITH_URL` | `0.20` | [X](/docs/networks/x/) |
+| `AHEM_NETWORKS_X_PRICE_POST_READ` | `0.001` | [X](/docs/networks/x/) |
+| `AHEM_NETWORKS_X_MONTHLY_BUDGET` | unset | [X](/docs/networks/x/) |
 | `AHEM_NETWORKS_LINKEDIN_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [LinkedIn](/docs/networks/linkedin/) |
-| `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | [LinkedIn](/docs/networks/linkedin/) (not in Compose) |
-| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | [LinkedIn](/docs/networks/linkedin/) (not in Compose) |
+| `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | [LinkedIn](/docs/networks/linkedin/) |
+| `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | [LinkedIn](/docs/networks/linkedin/) |
 | `AHEM_NETWORKS_INSTAGRAM_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_API_VERSION` | `v27.0` | [Instagram](/docs/networks/instagram/) |
-| `AHEM_NETWORKS_INSTAGRAM_SCOPES` | `instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights` | [Instagram](/docs/networks/instagram/) (not in Compose) |
+| `AHEM_NETWORKS_INSTAGRAM_SCOPES` | `instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_SHARE_TO_FEED` | `true` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_REEL_THUMB_OFFSET_MS` | `0` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_REEL_POLL_INTERVAL` | `1m` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_YOUTUBE_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [YouTube](/docs/networks/youtube/) |
+
+## Token refresh failures
+
+Ahem renews the access tokens of X, YouTube, Instagram and LinkedIn (when LinkedIn issued a refresh token) on its own. An account is marked `NEEDS_REAUTH`, and has to be connected again, only when the network answers that the grant is no longer valid:
+
+| Network | Answer that marks the account |
+| --- | --- |
+| X | HTTP 400 or 401 with `invalid_grant`, or `invalid_request` saying the token was invalid |
+| LinkedIn | HTTP 400 or 401 with `invalid_grant`, or `invalid_request` saying the grant is invalid, expired or revoked |
+| YouTube | HTTP 400 or 401 with `invalid_grant` |
+| Instagram | HTTP 400 or 401 with Graph error code `190` |
+
+A timeout, a connection failure, a 5xx, a 429 or any other answer (a wrong client secret, for example) leaves the account connected and the stored tokens untouched. The delay before the next attempt starts at `AHEM_SCHEDULER_BASE_BACKOFF` (`5s`), doubles up to `AHEM_SCHEDULER_MAX_BACKOFF` (`10m`), and is longer when the network asks for it through `Retry-After` or its rate limit headers. The scheduled refresh runs every `AHEM_OAUTH_REFRESH_EVERY` (`5m`), so in practice that is the shortest interval between scheduled attempts.
+
+After `AHEM_SCHEDULER_MAX_ATTEMPTS` (`5`) failures in a row the account health reads `REFRESH_FAILING` (accounts page, `GET /api/v1/accounts/health`, `ahem accounts health`), and Ahem keeps trying at the delays above until the refresh succeeds, the network refuses the grant or the refresh token expires. The count is kept in memory by each server instance, so a restart starts it again.
 
 ## Backups and restore
 
@@ -353,6 +389,8 @@ docker compose -f deploy/compose.yaml exec -T postgres \
 docker run --rm -v ahem_ahem-data:/data:ro -v "$(pwd)":/backup alpine \
   tar czf /backup/ahem-data-$(date +%Y%m%d).tar.gz -C /data .
 ```
+
+A backup job that only adds files keeps every removed media file forever, and the backup storage fills up. To mirror the removals with a grace period, back up into a new dated snapshot and delete old snapshots (restic `forget --prune`, borg `prune`), or keep removed files aside for some days, for example with `rclone sync /data/media remote:ahem/media --backup-dir remote:ahem/removed/$(date +%Y%m%d)` and a rule that expires `removed/` after your grace period. Dump the database in the same run, so that rows and files match.
 
 ### Restore
 
@@ -435,16 +473,22 @@ The installer script of the repository does the download and the checksum in one
 
 ## Run the MCP server
 
-`ahem-mcp` is a separate process that gives agents the Ahem tools over Streamable HTTP on `/mcp`. It holds no key: each MCP client sends its own API key, and the server forwards it to Ahem. Give an agent an `editor` key.
+`ahem-mcp` is a separate process that gives agents the Ahem tools over Streamable HTTP on `/mcp`. It holds no key: each MCP client sends its own OAuth access token or API key, and the server forwards it to Ahem.
 
 ### With Docker Compose
 
-The Compose file has an `ahem-mcp` service that starts only with the `mcp` profile. It calls Ahem at `http://ahem:8080`, joins only the outbound network (never the database network), and is limited to 128 MB of memory (`-Xmx64m`, `AHEM_MCP_MAX_HEAP`).
+The Compose file has an `ahem-mcp` service that starts only with the `mcp` profile. It calls Ahem at `http://ahem:8080` (`AHEM_MCP_API_URL`) and announces `AHEM_PUBLIC_BASE_URL` to OAuth clients (`AHEM_MCP_SERVER_URL`), joins only the outbound network (never the database network), and is limited to 128 MB of memory (`-Xmx64m`, `AHEM_MCP_MAX_HEAP`).
 
 The base file publishes no port for it. Add `deploy/compose.mcp-port.yaml` to publish it on the loopback address of the host, port `AHEM_MCP_PORT` (default `8081`):
 
 ```shell
 docker compose -f deploy/compose.yaml -f deploy/compose.mcp-port.yaml --profile mcp up -d
+claude mcp add --transport http ahem http://127.0.0.1:8081/mcp
+```
+
+Then run `/mcp` in a session, choose `ahem` and authenticate: the browser opens the Ahem consent page. For a client without OAuth, or an agent that runs unattended, use an `editor` key instead:
+
+```shell
 claude mcp add --transport http ahem http://127.0.0.1:8081/mcp --header "Authorization: Bearer ahm_..."
 ```
 
@@ -452,7 +496,7 @@ Pass the same files and `--profile mcp` to later `docker compose` commands, or t
 
 From another machine, use an SSH tunnel (`ssh -L 8081:127.0.0.1:8081 user@host`) and the same URL. To serve it through a reverse proxy on the host instead, terminate TLS there and set `AHEM_MCP_PUBLIC_BASE_URL` to the public origin, for example `https://ahem.example.com`. Do not publish `/mcp` on the internet without reading [Public access](/docs/self-hosting/public-access/).
 
-Sign in with an API key. The OAuth discovery document of `ahem-mcp` names `AHEM_MCP_SERVER_URL` as the authorization server, which in this stack is an internal address that clients cannot reach. Ahem sees every MCP client at the address of the MCP container, so they share one budget of refused requests (`AHEM_SECURITY_RATE_LIMIT_API_401_PER_MINUTE`).
+For OAuth, the client and your browser must be able to open the sign-in endpoints of the server at `AHEM_PUBLIC_BASE_URL`. The default, `http://localhost:8080`, works only for a client on the host itself, or through a tunnel of that port too. A [public access](/docs/self-hosting/public-access/) setup that exposes only the media gateway and the OAuth callback does not expose those endpoints. The two addresses are explained in [MCP](/docs/mcp/#the-two-addresses). Ahem sees every MCP client at the address of the MCP container, so they share one budget of refused requests (`AHEM_SECURITY_RATE_LIMIT_API_401_PER_MINUTE`).
 
 ### The image
 
@@ -473,6 +517,8 @@ Releases also carry `ahem-mcp-<version>-linux-<arch>.tar.gz` with its `.sha256` 
 ```shell
 QUARKUS_HTTP_HOST=127.0.0.1 AHEM_MCP_SERVER_URL=http://localhost:8080 ./ahem-mcp
 ```
+
+When the binary reaches Ahem at another address than clients do, set `AHEM_MCP_SERVER_URL` to the public one and `AHEM_MCP_API_URL` to the other.
 
 ## Verify the image before you run it
 

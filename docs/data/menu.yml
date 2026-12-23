@@ -4,9 +4,17 @@
 items:
   - title: Getting started
     url: /docs/getting-started/
+  - title: Web UI
+    url: /docs/web-ui/
+  - title: Publication states
+    url: /docs/publication-states/
   - title: Self-hosting
     url: /docs/self-hosting/
     children:
+      - title: Configuration reference
+        url: /docs/configuration/
+      - title: Small cloud instance
+        url: /docs/self-hosting/small-cloud-instance/
       - title: Users and invitations
         url: /docs/self-hosting/users/
       - title: If you were invited
@@ -17,6 +25,8 @@ items:
         url: /docs/self-hosting/network-isolation/
       - title: If you think you were compromised
         url: /docs/self-hosting/compromised/
+      - title: Logs and troubleshooting
+        url: /docs/self-hosting/logging/
       - title: Security alerts and audit log
         url: /docs/self-hosting/security-alerts/
       - title: Database roles
@@ -45,11 +55,17 @@ items:
   - title: CLI
     url: /docs/cli/
     children:
+      - title: Agent skill
+        url: /docs/cli/agent-skill/
       - title: Profiles and whoami
         url: /docs/cli/profiles/
       - title: Users, network apps and settings
         url: /docs/cli/administration/
   - title: MCP
     url: /docs/mcp/
+  - title: REST API
+    url: /docs/rest-api/
+  - title: Problem types
+    url: /docs/reference/problems/
   - title: Architecture
     url: /docs/architecture/

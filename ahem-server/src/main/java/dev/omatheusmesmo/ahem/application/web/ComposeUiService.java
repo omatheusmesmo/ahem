@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.validation.ConstraintViolation;
@@ -139,7 +140,7 @@ public class ComposeUiService {
         ComposePage.MediaList base = mediaList(ownerId, "base", draft.media(), files, focus);
         List<ComposePage.Card> cards = new ArrayList<>();
         for (SocialAccount account : accountsFor(ownerId, draft)) {
-            cards.add(card(ownerId, account, draft, plan, files, focus));
+            cards.add(card(ownerId, account, draft, plan, shown, files, focus));
         }
         return new ComposePage(postId.toString(), post.title(), owningSeries.slug(), owningSeries.timezone().getId(),
                 draft.revision() == null ? "" : draft.revision().toString(), draft.title(), draft.body(),
@@ -209,10 +210,19 @@ public class ComposeUiService {
         String anchor = "compose-" + field;
         for (int index = 0; index < selected.size(); index++) {
             if (path.startsWith("targets[" + index + "].")) {
-                anchor = "card-" + selected.get(index);
+                anchor = overridden(path) + "-" + selected.get(index);
             }
         }
         return new ComposePage.Problem(anchor, label(field) + ": " + violation.getMessage() + ".");
+    }
+
+    private static String overridden(String path) {
+        for (String field : List.of("title", "text", "media")) {
+            if (path.contains(".override." + field)) {
+                return field;
+            }
+        }
+        return "card";
     }
 
     private static String label(String field) {
@@ -252,7 +262,7 @@ public class ComposeUiService {
             }
         }
         throw new InvalidDraftException(
-                List.of(new ComposePage.Problem("card-" + card.accountId(), "Choose a format from the list.")));
+                List.of(new ComposePage.Problem("format-" + card.accountId(), "Choose a format from the list.")));
     }
 
     private static Instant scheduledAt(ComposeDraft.Card card, CompositionTarget before, ZoneId zone) {
@@ -263,7 +273,7 @@ public class ComposeUiService {
         if (before != null && before.scheduledAt() != null && submitted.equals(local(before.scheduledAt(), zone))) {
             return before.scheduledAt();
         }
-        ComposePage.Problem unreadable = new ComposePage.Problem("card-" + card.accountId(),
+        ComposePage.Problem unreadable = new ComposePage.Problem("scheduledAt-" + card.accountId(),
                 "Give the scheduled time as a date and a time, for example 2027-03-01T09:30.");
         if (submitted.length() > LOCAL_MAX_LENGTH) {
             throw new InvalidDraftException(List.of(unreadable));
@@ -308,7 +318,7 @@ public class ComposeUiService {
     }
 
     private ComposePage.Card card(UUID ownerId, SocialAccount account, ComposeDraft draft, CompositionPlan plan,
-            Map<UUID, ComposePage.Media> files, String focus) {
+            List<ComposePage.Problem> problems, Map<UUID, ComposePage.Media> files, String focus) {
         ComposeDraft.Card card = draft.cards().getOrDefault(account.id(), ComposeDraft.Card.unselected(account.id()));
         String id = account.id().toString();
         return new ComposePage.Card(id, account.handle(), account.network().name(), account.status().name(),
@@ -318,7 +328,9 @@ public class ComposeUiService {
                 card.scheduledAt(), card.title(), card.text(),
                 mediaList(ownerId, id, card.media(), files, focus),
                 plan == null || !card.selected() ? List.of() : findings(plan, account.id()),
-                plan == null || !card.selected() ? null : preview(ownerId, account.id(), plan, files));
+                plan == null || !card.selected() ? null : preview(ownerId, account.id(), plan, files),
+                invalid(problems, "format-" + id), invalid(problems, "scheduledAt-" + id),
+                invalid(problems, "title-" + id), invalid(problems, "text-" + id));
     }
 
     private static List<ComposePage.Choice> formats(SocialAccount account, ComposeDraft.Card card) {
@@ -342,7 +354,8 @@ public class ComposeUiService {
                     FormatLimits limits = FormatLimits.of(planned.format());
                     int count = planned.items().size();
                     List<ComposePage.Item> items = planned.items().stream()
-                            .map(item -> item(ownerId, limits, item, count, files))
+                            .map(item -> item(ownerId, limits, item, count,
+                                    item.position() == 0 ? planned.slides() : List.of(), files))
                             .toList();
                     return new ComposePage.Plan(planned.format().name(), items);
                 })
@@ -350,7 +363,7 @@ public class ComposeUiService {
     }
 
     private ComposePage.Item item(UUID ownerId, FormatLimits limits, PublicationItem item, int count,
-            Map<UUID, ComposePage.Media> files) {
+            List<UUID> slides, Map<UUID, ComposePage.Media> files) {
         int length = limits.textUnit().measure(item.text());
         String unit = limits.textUnit() == TextUnit.X_WEIGHTED ? "weighted characters" : "characters";
         String titleCounter = null;
@@ -358,9 +371,11 @@ public class ComposeUiService {
             titleCounter = "Title: " + TextUnit.CODE_POINTS.measure(item.title()) + " of " + limits.maxTitle()
                     + " characters";
         }
-        List<ComposePage.Media> attached = item.media().stream()
-                .map(attachment -> withAltText(file(ownerId, attachment.mediaAssetId(), files),
-                        attachment.altText()))
+        List<ComposePage.Media> attached = Stream.concat(
+                item.media().stream()
+                        .map(attachment -> withAltText(file(ownerId, attachment.mediaAssetId(), files),
+                                attachment.altText())),
+                slides.stream().map(slide -> file(ownerId, slide, files)))
                 .toList();
         return new ComposePage.Item(count == 1 ? "Post" : "Post " + (item.position() + 1) + " of " + count,
                 item.title(), titleCounter, item.text(), length + " of " + limits.maxText() + " " + unit,
@@ -388,7 +403,7 @@ public class ComposeUiService {
                     ComposePage.Media file = file(ownerId, id, files);
                     return new ComposePage.Media(file.id(), file.name(), file.contentType(), file.image(),
                             file.video(), file.url(), null, ("up:" + scope + ":" + id).equals(focus),
-                            ("down:" + scope + ":" + id).equals(focus));
+                            ("down:" + scope + ":" + id).equals(focus), file.removed());
                 })
                 .toList();
         return new ComposePage.MediaList(scope, listed);
@@ -403,17 +418,17 @@ public class ComposeUiService {
     private static ComposePage.Media file(MediaAsset asset) {
         return new ComposePage.Media(asset.id().toString(), asset.originalFilename(), asset.contentType(),
                 asset.contentType().startsWith("image/"), asset.contentType().startsWith("video/"),
-                "/ui/media/" + asset.id() + "/content", null, false, false);
+                "/ui/media/" + asset.id() + "/content", null, false, false, asset.purged());
     }
 
     private static ComposePage.Media withAltText(ComposePage.Media file, String altText) {
         return new ComposePage.Media(file.id(), file.name(), file.contentType(), file.image(), file.video(),
-                file.url(), altText, false, false);
+                file.url(), altText, false, false, file.removed());
     }
 
     private ComposePage.Library library(UUID ownerId, ComposeDraft draft) {
         int page = draft.libraryPage();
-        List<MediaAsset> found = media.list(ownerId, new PageRequest(page, LIBRARY_PAGE_SIZE));
+        List<MediaAsset> found = media.listAvailable(ownerId, new PageRequest(page, LIBRARY_PAGE_SIZE));
         return new ComposePage.Library(page, page + 1, page > 0, found.size() == LIBRARY_PAGE_SIZE,
                 found.stream().map(ComposeUiService::file).toList());
     }

@@ -15,7 +15,7 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.StoredSettings;
 
-@CommandDefinition(name = "set", description = "Store the server and API key in the configuration file")
+@CommandDefinition(generateHelp = true, name = "set", description = "Store the server and API key in the configuration file")
 public class AuthSetCommand extends DefaultAccountCommand {
 
     @Mixin

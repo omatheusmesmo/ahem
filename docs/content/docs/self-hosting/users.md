@@ -72,7 +72,7 @@ Every user changes their password with `PUT /api/v1/me/password` (current passwo
 
 ## Disable
 
-Disabling ends the web sessions and revokes the API keys, OAuth grants, tokens and pending authorization codes of the user, and the pending invitations they created, at once. The audit log records how many of each. Enabling lets the user sign in again and brings nothing else back: they create new keys and authorize their clients again. The last active administrator cannot be disabled. A lock down revokes pending invitations.
+Disabling ends the web sessions and revokes the API keys, OAuth grants, tokens and pending authorization codes of the user, and the pending invitations they created, at once. The audit log records how many of each. Enabling lets the user sign in again and brings nothing else back: they create new keys and authorize their clients again. The last active administrator cannot be disabled. A [lock down](/docs/self-hosting/compromised/) revokes pending invitations and, while it lasts, refuses new invitations, new API keys, enabling a user and raising a role.
 
 Disabling does not change the password or the second factor, and Ahem cannot reset them for another user yet. If somebody else may hold them, leave the user disabled.
 
@@ -90,7 +90,7 @@ Every user, the administrator included, has three limits. The instance sets the 
 
 | Limit | Variables (default, maximum) | Refused with |
 | --- | --- | --- |
-| Stored media bytes, variants included | `AHEM_LIMITS_MEDIA_BYTES` (`5G`), `AHEM_LIMITS_MAX_MEDIA_BYTES` (`200G`) | `413` on upload and kit import |
+| Stored media bytes, variants included, files removed by the [media cleanup](/docs/self-hosting/#media-cleanup) excluded | `AHEM_LIMITS_MEDIA_BYTES` (`5G`), `AHEM_LIMITS_MAX_MEDIA_BYTES` (`200G`) | `413` on upload and kit import |
 | Connected accounts | `AHEM_LIMITS_ACCOUNTS` (`10`), `AHEM_LIMITS_MAX_ACCOUNTS` (`100`) | `409` on connect. Reconnecting one is always possible |
 | Publications scheduled per UTC day | `AHEM_LIMITS_PUBLICATIONS_PER_DAY` (`50`), `AHEM_LIMITS_MAX_PUBLICATIONS_PER_DAY` (`500`) | `409` on schedule, approve, publish now, retry and kit import |
 

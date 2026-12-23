@@ -11,7 +11,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "cancel", description = "Cancel a draft, scheduled or approved publication")
+@CommandDefinition(generateHelp = true, name = "cancel", description = "Cancel a draft, scheduled or approved publication")
 public class PubCancelCommand extends AhemCommand {
 
     @Mixin

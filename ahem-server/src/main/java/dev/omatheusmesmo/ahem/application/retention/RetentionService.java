@@ -28,6 +28,7 @@ public class RetentionService {
     private static final Duration MINIMUM_UNUSED_CLIENT_AGE = Duration.ofHours(1);
     private static final Duration MINIMUM_EXPIRED_GRACE = Duration.ofHours(1);
     private static final Duration MINIMUM_REVOKED_GRANT_RETENTION = Duration.ofDays(1);
+    private static final Duration MINIMUM_MEDIA_RETENTION = Duration.ofHours(1);
 
     private final RetentionBatch batch;
     private final RetentionConfig config;
@@ -80,11 +81,19 @@ public class RetentionService {
         atLeast("expired-grace", config.expiredGrace(), MINIMUM_EXPIRED_GRACE);
         atLeast("revoked-grants", config.revokedGrants(), MINIMUM_REVOKED_GRANT_RETENTION);
         atLeast("invitations", config.invitations(), MINIMUM_REVOKED_GRANT_RETENTION);
+        offOrAtLeast("media-published", config.mediaPublished(), MINIMUM_MEDIA_RETENTION);
+        offOrAtLeast("media-unused", config.mediaUnused(), MINIMUM_MEDIA_RETENTION);
         if (config.batchSize() < 1 || config.batchSize() > MAX_BATCH_SIZE) {
             throw invalid("batch-size", "is " + config.batchSize() + ". Set it between 1 and " + MAX_BATCH_SIZE);
         }
         if (config.maxUnusedClients() < 1) {
             throw invalid("max-unused-clients", "is " + config.maxUnusedClients() + ". Set it to 1 or more");
+        }
+    }
+
+    private static void offOrAtLeast(String key, Duration value, Duration minimum) {
+        if (!value.isZero()) {
+            atLeast(key, value, minimum);
         }
     }
 

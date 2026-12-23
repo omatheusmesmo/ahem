@@ -27,12 +27,15 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.InsertVideoRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.PaidProductPlacementDetails;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoItem;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoSnippet;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoStatus;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideosListResponse;
+import dev.omatheusmesmo.ahem.application.content.FormatLimits;
+import dev.omatheusmesmo.ahem.application.content.PublicationValidator;
 import dev.omatheusmesmo.ahem.application.media.MediaConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeNetworkConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaBucket;
@@ -56,9 +59,6 @@ import dev.omatheusmesmo.ahem.domain.PublicationStep;
 @Priority(0)
 public class YouTubePublisher implements PublisherPort {
 
-    private static final int MAX_TITLE_CHARS = 100;
-    private static final int MAX_DESCRIPTION_CHARS = 5000;
-    private static final long MAX_THUMBNAIL_BYTES = 50L * 1024 * 1024;
     private static final long CHUNK_ALIGNMENT_BYTES = 262_144L;
     private static final String INSERT_PARTS = "snippet,status,paidProductPlacementDetails";
     private static final String VERIFY_PARTS = "status,processingDetails";
@@ -67,7 +67,7 @@ public class YouTubePublisher implements PublisherPort {
 
     private final YouTubeApiClient youtubeApi;
     private final YouTubeResumableUploadClient uploadClient;
-    private final YouTubePublishingAuth auth;
+    private final PublishingAuth auth;
     private final YouTubeApiResponseHandler errors;
     private final YouTubeUploadSessionCodec sessionCodec;
     private final YouTubeNetworkConfig youtubeConfig;
@@ -81,7 +81,7 @@ public class YouTubePublisher implements PublisherPort {
     YouTubePublisher(
             @RestClient YouTubeApiClient youtubeApi,
             @RestClient YouTubeResumableUploadClient uploadClient,
-            YouTubePublishingAuth auth,
+            PublishingAuth auth,
             YouTubeApiResponseHandler errors,
             YouTubeUploadSessionCodec sessionCodec,
             YouTubeNetworkConfig youtubeConfig,
@@ -150,7 +150,7 @@ public class YouTubePublisher implements PublisherPort {
         }
         MediaAsset video = requirePrimaryVideo(publication.ownerId(), item);
         Optional<MediaAsset> thumbnail = findThumbnail(publication.ownerId(), item);
-        if (thumbnail.isPresent() && thumbnail.get().sizeBytes() > MAX_THUMBNAIL_BYTES) {
+        if (thumbnail.isPresent() && thumbnail.get().sizeBytes() > PublicationValidator.YOUTUBE_MAX_THUMBNAIL_BYTES) {
             return new StepResult.Fatal("YouTube thumbnail exceeds 50 MiB limit");
         }
         mediaStore.resolve(video.storagePath())
@@ -519,15 +519,16 @@ public class YouTubePublisher implements PublisherPort {
             return "YouTube upload requires a non-blank title";
         }
         int titleLength = item.title().codePointCount(0, item.title().length());
-        if (titleLength > MAX_TITLE_CHARS) {
-            return "YouTube title exceeds " + MAX_TITLE_CHARS + " characters (got " + titleLength + ")";
+        FormatLimits limits = FormatLimits.of(PublicationFormat.YOUTUBE_VIDEO);
+        if (titleLength > limits.maxTitle()) {
+            return "YouTube title exceeds " + limits.maxTitle() + " characters (got " + titleLength + ")";
         }
         if (item.title().indexOf('<') >= 0 || item.title().indexOf('>') >= 0) {
             return "YouTube title cannot contain '<' or '>'";
         }
         int descriptionLength = item.text().codePointCount(0, item.text().length());
-        if (descriptionLength > MAX_DESCRIPTION_CHARS) {
-            return "YouTube description exceeds " + MAX_DESCRIPTION_CHARS + " characters (got " + descriptionLength
+        if (descriptionLength > limits.maxText()) {
+            return "YouTube description exceeds " + limits.maxText() + " characters (got " + descriptionLength
                     + ")";
         }
         return null;

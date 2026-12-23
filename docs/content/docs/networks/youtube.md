@@ -52,7 +52,7 @@ AHEM_NETWORKS_YOUTUBE_CLIENT_ID=<your-google-client-id>
 AHEM_NETWORKS_YOUTUBE_CLIENT_SECRET=<your-google-client-secret>
 ```
 
-Optional daily cap override (add to `deploy/compose.yaml` if overriding):
+Optional daily cap override, set in `deploy/.env`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -96,6 +96,8 @@ YouTube Data API v3 uses two quota buckets that reset at **midnight Pacific Time
 Any interface triggering a YouTube upload must visibly display this exact certification text before approval/upload:
 
 > By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at https://www.youtube.com/t/terms. Please be sure not to violate others' copyright or privacy rights.
+
+The web UI, the [CLI](/docs/cli/#youtube-publications) and the MCP approval preview show this text.
 
 ### Made for Kids, synthetic media, and paid promotion
 

@@ -24,6 +24,8 @@
 #                              list needs more unauthorized answers from one address than the
 #                              production rate limit allows, so raise AHEM_SECURITY_RATE_LIMIT_API_401_*
 #   AHEM_FOOTPRINT_REPORT      Optional path to write the Markdown report
+#   AHEM_TRACING_ENABLED       Set to "true" to measure with tracing on (default: false). Nothing has to
+#                              listen at AHEM_TRACING_ENDPOINT: exports then fail and are dropped
 #   AHEM_BUDGET_IMAGE_MIB      Fail if native container image exceeds this MiB
 #   AHEM_BUDGET_STARTUP_MS     Fail if process start to first ready answer exceeds this ms
 #                              (container creation is not counted)
@@ -454,7 +456,10 @@ else
     -e "AHEM_VAULT_KEYS_1=$AHEM_VAULT_KEYS_1" \
     -e AHEM_VAULT_ACTIVE_KEY_VERSION=1 \
     -e AHEM_PUBLIC_BASE_URL="http://127.0.0.1:${port}" \
+    -e AHEM_MEDIA_MIN_FREE_SPACE=1M \
     -e "AHEM_PUBLIC_MEDIA_SIGNING_KEY=$AHEM_PUBLIC_MEDIA_SIGNING_KEY" \
+    -e "AHEM_TRACING_ENABLED=${AHEM_TRACING_ENABLED:-false}" \
+    -e "AHEM_TRACING_ENDPOINT=${AHEM_TRACING_ENDPOINT:-}" \
     "$image")
   create_ms=$(($(now_ms) - t_create))
 fi
@@ -581,6 +586,7 @@ if [ -n "${AHEM_JVM_IMAGE:-}" ]; then
     -e "AHEM_VAULT_KEYS_1=$AHEM_VAULT_KEYS_1" \
     -e AHEM_VAULT_ACTIVE_KEY_VERSION=1 \
     -e AHEM_PUBLIC_BASE_URL="http://127.0.0.1:${jvm_port}" \
+    -e AHEM_MEDIA_MIN_FREE_SPACE=1M \
     -e "AHEM_PUBLIC_MEDIA_SIGNING_KEY=$AHEM_PUBLIC_MEDIA_SIGNING_KEY" \
     "$jvm_image")
   jvm_ready_result=$(start_and_wait_ready "$jvm_cid") || {

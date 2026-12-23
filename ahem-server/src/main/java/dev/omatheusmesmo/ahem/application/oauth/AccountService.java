@@ -9,12 +9,17 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.transaction.Transactional;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.limits.LimitsService;
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
+import dev.omatheusmesmo.ahem.application.oauth.AccountChange.Kind;
 import dev.omatheusmesmo.ahem.application.port.AccountHealthEnricher;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
@@ -46,7 +51,9 @@ public class AccountService {
     private final Map<Network, OAuthProviderPort> providers;
     private final List<AccountHealthEnricher> enrichers;
     private final OAuthConfig config;
+    private final Event<AccountChange> changes;
     private final Clock clock;
+    private final RefreshBackoff backoff;
     private final LimitsService limits;
 
     public AccountService(
@@ -56,8 +63,10 @@ public class AccountService {
             OAuthProviderIndex providers,
             @All List<AccountHealthEnricher> enrichers,
             OAuthConfig config,
+            Event<AccountChange> changes,
             Clock clock,
-            LimitsService limits) {
+            LimitsService limits,
+            RefreshBackoff backoff) {
         this.limits = limits;
         this.accounts = accounts;
         this.vault = vault;
@@ -65,7 +74,9 @@ public class AccountService {
         this.providers = providers.all();
         this.enrichers = List.copyOf(enrichers);
         this.config = config;
+        this.changes = changes;
         this.clock = clock;
+        this.backoff = backoff;
     }
 
     @Transactional
@@ -77,16 +88,19 @@ public class AccountService {
             limits.requireRoomForAccount(ownerId);
         }
         SocialAccount saved = known
+                .flatMap(existing -> accounts.findByIdForUpdateAcrossOwners(existing.id()))
                 .map(existing -> existing.reconnected(identity.handle(), identity.displayName(), now)
                         .withGrantedScopes(tokens.grantedScopes(), now))
                 .orElseGet(() -> new SocialAccount(UUID.randomUUID(), ownerId, network, identity.externalId(),
                         identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now,
                         tokens.grantedScopes()));
         saved = accounts.save(saved.connectedThrough(appId, now));
+        backoff.clear(saved.id());
         vault.store(saved.id(), CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(saved.id(), CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
         }
+        changes.fire(AccountChange.of(Kind.CONNECTED, saved));
         return saved;
     }
 
@@ -99,11 +113,13 @@ public class AccountService {
         if (tokens.refreshToken() != null) {
             vault.store(accountId, CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
         }
-        if (tokens.grantedScopes() != null && !tokens.grantedScopes().isBlank()) {
-            Instant now = clock.instant();
-            accounts.findByIdAcrossOwners(accountId).ifPresent(
-                    account -> accounts.save(account.withGrantedScopes(tokens.grantedScopes(), now)));
-        }
+        Instant now = clock.instant();
+        accounts.findByIdAcrossOwners(accountId).ifPresent(account -> {
+            if (tokens.grantedScopes() != null && !tokens.grantedScopes().isBlank()) {
+                accounts.save(account.withGrantedScopes(tokens.grantedScopes(), now));
+            }
+            changes.fire(AccountChange.of(Kind.REFRESHED, account));
+        });
     }
 
     @Transactional
@@ -112,6 +128,7 @@ public class AccountService {
         accounts.findByIdAcrossOwners(accountId).ifPresent(account -> {
             if (account.status() != AccountStatus.NEEDS_REAUTH) {
                 accounts.save(account.withStatus(AccountStatus.NEEDS_REAUTH, now));
+                changes.fire(AccountChange.of(Kind.NEEDS_REAUTH, account));
             }
         });
     }
@@ -144,7 +161,7 @@ public class AccountService {
                         account.externalId());
         Secret access = vault.read(id, CredentialKind.ACCESS_TOKEN).map(Credential::secret).orElse(null);
         Secret refresh = vault.read(id, CredentialKind.REFRESH_TOKEN).map(Credential::secret).orElse(null);
-        boolean deleted = purgeAccount(ownerId, id);
+        boolean deleted = purgeAccount(account);
         if (deleted && revocable) {
             revokeTokens(account, access, refresh);
         }
@@ -169,7 +186,7 @@ public class AccountService {
             boolean sent = revokeTokens(account, access.token(), refresh.token());
             revoked = sent && access.readable() && refresh.readable();
         }
-        purgeAccount(account.ownerId(), account.id());
+        purgeAccount(account);
         return revoked;
     }
 
@@ -198,20 +215,29 @@ public class AccountService {
             provider.revoke(access, refresh);
             return true;
         } catch (RuntimeException failure) {
-            LOG.warnf("Token revocation failed for account %s on %s (%s) after the local purge",
-                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+            LogFields.event("account.revoke_failed")
+                    .and(LogField.ACCOUNT_ID, account.id())
+                    .and(LogField.OWNER_ID, account.ownerId())
+                    .and(LogField.NETWORK, account.network())
+                    .and(LogField.REASON, failure.getClass().getSimpleName())
+                    .log(LOG, Level.WARN, "tokens not revoked at the network");
             return false;
         }
     }
 
     @Transactional
-    boolean purgeAccount(UUID ownerId, UUID id) {
-        if (!accounts.lockConnected(id)) {
+    boolean purgeAccount(SocialAccount account) {
+        if (!accounts.lockConnected(account.id())) {
             return false;
         }
-        metricSnapshots.deleteNonManualByAccountAcrossOwners(id);
-        vault.delete(id);
-        return accounts.deleteById(ownerId, id);
+        metricSnapshots.deleteNonManualByAccountAcrossOwners(account.id());
+        vault.delete(account.id());
+        boolean deleted = accounts.deleteById(account.ownerId(), account.id());
+        if (deleted) {
+            backoff.clear(account.id());
+            changes.fire(AccountChange.of(Kind.DISCONNECTED, account));
+        }
+        return deleted;
     }
 
     @Transactional
@@ -240,6 +266,11 @@ public class AccountService {
         RefreshPolicy policy = provider != null ? provider.refreshPolicy() : null;
         AccountHealth health = computeHealth(account, access.isPresent(), accessExpiresAt, refresh.isPresent(),
                 refreshExpiresAt, policy, config.oauth().warningWindow(), now);
+        if (backoff.isFailing(account.id())
+                && (health.healthStatus() == AccountHealthStatus.HEALTHY
+                        || health.healthStatus() == AccountHealthStatus.EXPIRING_SOON)) {
+            health = health.withStatus(AccountHealthStatus.REFRESH_FAILING);
+        }
         for (AccountHealthEnricher enricher : enrichers) {
             if (enricher.network() == account.network()) {
                 health = enricher.enrich(health);

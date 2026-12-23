@@ -1,6 +1,8 @@
 package dev.omatheusmesmo.ahem.mcp;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
@@ -19,15 +21,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
 
+import org.jboss.logmanager.ExtHandler;
+import org.jboss.logmanager.ExtLogRecord;
+import org.jboss.logmanager.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
+import io.quarkiverse.mcp.server.ResourceResponse;
 import io.quarkiverse.mcp.server.TextContent;
 import io.quarkiverse.mcp.server.TextResourceContents;
 import io.quarkiverse.mcp.server.ToolResponse;
@@ -35,6 +42,7 @@ import io.quarkiverse.mcp.server.test.McpAssured;
 import io.quarkiverse.mcp.server.test.McpAssured.McpStreamableTestClient;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.DisabledOnIntegrationTest;
 import io.quarkus.test.junit.QuarkusTest;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -93,6 +101,7 @@ class McpServerTest {
         HttpResponse<String> response = http.send(anonymous, HttpResponse.BodyHandlers.ofString());
         assertEquals(401, response.statusCode());
         assertTrue(response.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
+        assertFalse(new JsonObject(response.body()).getString("errorId").isBlank());
         String challenge = response.headers().firstValue("WWW-Authenticate").orElse("");
         assertTrue(challenge.contains("resource_metadata="), challenge);
         assertTrue(challenge.contains("/.well-known/oauth-protected-resource"), challenge);
@@ -155,7 +164,37 @@ class McpServerTest {
     }
 
     @Test
+    void publicationToolsReturnTheLinkToThePublishedPost() {
+        String link = "https://x.com/ahem/status/1";
+        String publication = """
+                {"id":"%s","accountId":"11111111-1111-1111-1111-111111111111","network":"x","format":"X_THREAD","status":"PUBLISHED","externalId":"1","permalink":"%s","aiGenerated":false,"version":1,"items":[],"steps":[],"allowedActions":[]}
+                """
+                .formatted(PUB_ID, link);
+        wiremock.register(get(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(publication)));
+        wiremock.register(get(urlPathEqualTo("/api/v1/publications"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"items\":[" + publication + "],\"nextCursor\":null}")));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("get_publication", Map.of("id", PUB_ID.toString()), response -> {
+                        assertFalse(response.isError(), () -> firstText(response));
+                        assertEquals(link, new JsonObject(firstText(response)).getString("permalink"));
+                    })
+                    .toolsCall("list_publications", Map.of(), response -> {
+                        assertFalse(response.isError(), () -> firstText(response));
+                        assertEquals(link, new JsonObject(firstText(response)).getJsonArray("items")
+                                .getJsonObject(0).getString("permalink"));
+                    })
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
     void hidesApprovalAndPublishToolsAndExposesCalendarResource() {
+        stubRules("PT5M", 5);
+
         try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
             assertNotNull(client.initResult().instructions());
             assertTrue(client.initResult().instructions().contains("approve"));
@@ -183,7 +222,9 @@ class McpServerTest {
                                 "update_publication",
                                 "schedule_publication",
                                 "apply_calendar",
-                                "cancel_publication")));
+                                "cancel_publication",
+                                "preview_composition",
+                                "compose_post")));
                         assertFalse(names.contains("approve_publication"));
                         assertFalse(names.contains("publish_now"));
                         assertFalse(names.contains("retry_publication"));
@@ -191,11 +232,117 @@ class McpServerTest {
                     .resourcesRead("ahem://rules/calendar", resource -> {
                         TextResourceContents text = (TextResourceContents) resource.contents().getFirst();
                         JsonObject json = new JsonObject(text.text());
-                        assertEquals("PT15M", json.getString("minLeadTime"));
-                        assertEquals(5, json.getJsonObject("dailyPublishingCaps").getInteger("youtube"));
+                        assertEquals("PT5M", json.getJsonObject("calendar").getString("minLeadTime"));
                     })
                     .thenAssertResults();
         }
+    }
+
+    @Test
+    void withApprovalOffSchedulePublicationLooksExactlyAsWithoutApproval() {
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsList(page -> {
+                        McpAssured.ToolInfo schedule = page.tools().stream()
+                                .filter(tool -> tool.name().equals("schedule_publication"))
+                                .findFirst()
+                                .orElseThrow();
+                        assertEquals(
+                                "Schedule a publication using either an explicit ISO-8601 offset timestamp (scheduledAt) or a local date-time (localDateTime) with optional IANA timezone. Never approves, whatever the role of the key: publishing still requires human approval.",
+                                schedule.description());
+                        assertEquals(new JsonObject("""
+                                {"type":"object","properties":{
+                                "id":{"type":"string","description":"Publication UUID."},
+                                "scheduledAt":{"type":"string","description":"Optional ISO-8601 timestamp with offset."},
+                                "localDateTime":{"type":"string","description":"Optional local date-time (YYYY-MM-DDTHH:MM)."},
+                                "zone":{"type":"string","description":"Optional IANA timezone for localDateTime."}},
+                                "required":["id"]}
+                                """), schedule.inputSchema());
+                        assertFalse(schedule.annotations().orElseThrow().destructiveHint());
+                    })
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
+    void withApprovalOffSchedulingWithApproveIsRefusedBeforeAnythingIsSent() {
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("schedule_publication", Map.of(
+                            "id", PUB_ID.toString(),
+                            "scheduledAt", "2030-12-25T15:00:00Z",
+                            "approve", true,
+                            "confirmationHash", "anything"), response -> {
+                                assertTrue(response.isError());
+                                assertTrue(firstText(response).contains("nothing was scheduled"), firstText(response));
+                            })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void theCalendarRulesResourceShowsWhatTheServerAnswersAtThatMoment() {
+        stubRules("PT5M", 5);
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .resourcesRead("ahem://rules/calendar", resource -> assertRules(resource, "PT5M", 5))
+                    .thenAssertResults();
+
+            wiremock.resetMappings();
+            stubRules("PT42M", 7);
+
+            client.when()
+                    .resourcesRead("ahem://rules/calendar", resource -> assertRules(resource, "PT42M", 7))
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
+    void theCalendarRulesResourceReportsARefusalInsteadOfInventingRules() {
+        wiremock.register(get(urlPathEqualTo("/api/v1/rules"))
+                .willReturn(aResponse()
+                        .withStatus(403)
+                        .withHeader("Content-Type", "application/problem+json")
+                        .withBody("""
+                                {"type":"about:blank","title":"Forbidden","status":403,"instance":"/api/v1/rules"}
+                                """)));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .resourcesRead("ahem://rules/calendar")
+                    .withErrorAssert(error -> assertEquals("HTTP 403: Forbidden [/api/v1/rules]", error.message()))
+                    .send()
+                    .thenAssertResults();
+        }
+    }
+
+    private void stubRules(String minLeadTime, int xDailyCap) {
+        wiremock.register(get(urlPathEqualTo("/api/v1/rules"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"calendar":{"minLeadTime":"%s","maxPublicationsPerNetworkPerDay":1,\
+                                "defaultSlots":[{"network":"X","localTime":"10:00"}],\
+                                "rules":[{"rule":"MIN_LEAD_TIME","severity":"ERROR"}]},\
+                                "networks":[{"network":"X","dailyPublishingCapPerAccount":%d,"formats":[]},\
+                                {"network":"LINKEDIN","dailyPublishingCapPerAccount":5,"formats":[\
+                                {"format":"LINKEDIN_POST","singleItem":true,\
+                                "media":{"maxAttachments":20,"maxSizeBytes":5000000,"maxImagePixels":36152319}}]}]}
+                                """.formatted(minLeadTime, xDailyCap))));
+    }
+
+    private static void assertRules(ResourceResponse resource, String minLeadTime, int xDailyCap) {
+        TextResourceContents text = (TextResourceContents) resource.contents().getFirst();
+        JsonObject json = new JsonObject(text.text());
+        assertEquals(minLeadTime, json.getJsonObject("calendar").getString("minLeadTime"));
+        assertEquals(xDailyCap, json.getJsonArray("networks").getJsonObject(0)
+                .getInteger("dailyPublishingCapPerAccount"));
+        assertEquals(36_152_319, json.getJsonArray("networks").getJsonObject(1).getJsonArray("formats")
+                .getJsonObject(0).getJsonObject("media").getInteger("maxImagePixels"));
     }
 
     @Test
@@ -330,5 +477,33 @@ class McpServerTest {
 
     private static String firstText(ToolResponse response) {
         return ((TextContent) response.firstContent()).text();
+    }
+
+    @Test
+    @DisabledOnIntegrationTest("reads the server log")
+    void refusalIsLoggedAsAnEventUnderTheErrorIdOfTheAnswer() throws Exception {
+        List<Map<String, String>> events = new CopyOnWriteArrayList<>();
+        ExtHandler collector = new ExtHandler() {
+            @Override
+            protected void doPublish(ExtLogRecord line) {
+                events.add(line.getMdcCopy());
+            }
+        };
+        Logger category = Logger.getLogger("dev.omatheusmesmo.ahem.problem");
+        category.addHandler(collector);
+        try {
+            HttpResponse<String> refused = HttpClient.newHttpClient().send(HttpRequest.newBuilder()
+                    .uri(baseUri.resolve("/mcp?token=not-for-the-log"))
+                    .POST(HttpRequest.BodyPublishers.noBody())
+                    .build(), HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(1, events.size());
+            assertEquals(new JsonObject(refused.body()).getString("errorId"), events.getFirst().get("requestId"));
+            assertEquals("request.problem", events.getFirst().get("event"));
+            assertEquals("401", events.getFirst().get("status"));
+            assertEquals("/mcp", events.getFirst().get("path"));
+        } finally {
+            category.removeHandler(collector);
+        }
     }
 }

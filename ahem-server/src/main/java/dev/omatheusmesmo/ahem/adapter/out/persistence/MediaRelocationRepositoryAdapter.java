@@ -29,7 +29,8 @@ class MediaRelocationRepositoryAdapter implements MediaRelocationRepository {
     @Override
     @Transactional
     public List<StoredFile> findAssetsOutsideOwnerDirectoryAcrossOwners(UUID afterId, int limit) {
-        return files(query(SELECT_ASSETS + " where a.id > :afterId and a.storagePath" + OUTSIDE + " order by a.id")
+        return files(query(SELECT_ASSETS + " where a.purgedAt is null and a.id > :afterId and a.storagePath" + OUTSIDE
+                + " order by a.id")
                 .setParameter("afterId", afterId)
                 .setMaxResults(limit));
     }
@@ -50,7 +51,8 @@ class MediaRelocationRepositoryAdapter implements MediaRelocationRepository {
     @Transactional
     public List<StoredFile> findBySha256AcrossOwners(String sha256) {
         return Stream.concat(
-                files(query(SELECT_ASSETS + " where a.sha256 = :sha256").setParameter("sha256", sha256)).stream(),
+                files(query(SELECT_ASSETS + " where a.purgedAt is null and a.sha256 = :sha256").setParameter("sha256", sha256))
+                        .stream(),
                 files(query(SELECT_VARIANTS + " where v.sha256 = :sha256").setParameter("sha256", sha256)).stream())
                 .toList();
     }

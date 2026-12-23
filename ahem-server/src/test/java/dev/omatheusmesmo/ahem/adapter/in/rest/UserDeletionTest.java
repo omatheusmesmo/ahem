@@ -172,7 +172,7 @@ class UserDeletionTest {
         TestUser other = TestUsers.create("approver");
         execute("update app_user set instance_role = 'INSTANCE_ADMIN' where id = ?", other.id());
         try {
-            ApiKeys.asAdmin().when().delete("/api/v1/admin/users/" + Owners.admin()).then().statusCode(409)
+            ApiKeys.asAdmin().when().delete("/api/v1/admin/users/" + Owners.freshAdmin()).then().statusCode(409)
                     .body("detail", containsString("your own"));
         } finally {
             execute("update app_user set instance_role = 'USER' where id = ?", other.id());
@@ -233,7 +233,7 @@ class UserDeletionTest {
     private void insertMedia(UUID owner, String storagePath) throws SQLException {
         String hash = (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
         execute("insert into media_asset (id, sha256, original_filename, content_type, size_bytes, storage_path,"
-                + " created_at, owner_user_id) values (?, ?, 'a.png', 'image/png', 7, ?, now(), ?)",
+                + " created_at, last_uploaded_at, owner_user_id) values (?, ?, 'a.png', 'image/png', 7, ?, now(), now(), ?)",
                 UUID.randomUUID(), hash, storagePath, owner);
     }
 

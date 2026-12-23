@@ -1,6 +1,5 @@
 package dev.omatheusmesmo.ahem.cli.command;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -10,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Argument;
@@ -18,8 +18,10 @@ import org.aesh.command.option.Option;
 
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.KitAccountRequest;
+import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
+import dev.omatheusmesmo.ahem.api.KitCompositionRequest;
+import dev.omatheusmesmo.ahem.api.KitCompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
-import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -31,17 +33,19 @@ import dev.omatheusmesmo.ahem.api.KitPublicationRequest;
 import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
 import dev.omatheusmesmo.ahem.api.KitSeriesRequest;
 import dev.omatheusmesmo.ahem.cli.CliException;
+import dev.omatheusmesmo.ahem.cli.CompositionBlockedException;
 import dev.omatheusmesmo.ahem.cli.Session;
+import dev.omatheusmesmo.ahem.kit.KitCompositionDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitItemDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitMediaRef;
 import dev.omatheusmesmo.ahem.kit.KitPostDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitProblem;
 import dev.omatheusmesmo.ahem.kit.KitPublicationDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitScanResult;
-import dev.omatheusmesmo.ahem.kit.KitScanner;
 import dev.omatheusmesmo.ahem.kit.KitSeriesDescriptor;
 
-@CommandDefinition(name = "import", description = "Import a local kit into the server")
+@CommandDefinition(generateHelp = true, name = "import", description = "Import a local kit into the server")
 public class KitImportCommand extends AhemCommand {
 
     @Mixin
@@ -53,7 +57,7 @@ public class KitImportCommand extends AhemCommand {
     @Option(name = "start", description = "Start date of the import (yyyy-MM-dd)")
     String start;
 
-    @Option(name = "dry-run", hasValue = false, description = "Let the server validate the kit without importing")
+    @Option(name = "dry-run", hasValue = false, description = "Let the server check the kit without importing; uploads the media it lacks")
     boolean dryRun;
 
     @Option(name = "ai-generated", hasValue = false, description = "Mark every imported element as AI generated")
@@ -66,30 +70,20 @@ public class KitImportCommand extends AhemCommand {
 
     @Override
     protected void run(Session session) throws CliException {
-        Path root = Path.of(requireDirectory());
+        Path root = Path.of(requireDirectory()).toAbsolutePath().normalize();
         LocalDate startDate = start == null || start.isBlank() ? null : parseDate(start);
 
-        KitScanResult scan;
-        try {
-            scan = KitScanner.scan(root);
-        } catch (IOException e) {
-            throw CliException.usage("Cannot scan kit: " + e.getMessage());
-        }
+        KitScanResult scan = LocalKit.scanForImport(root);
         KitDescriptor descriptor = scan.descriptor();
         KitDescriptorRequest request = toRequest(descriptor, aiGenerated);
-
-        if (dryRun) {
-            KitImportResponse response = session.api().call(session.settings(), (api, auth) -> api.importPath(
-                    auth,
-                    new KitImportPathRequest(root.toString(), startDate, true, aiGenerated),
-                    true));
-            printResponse(session, response);
-            return;
-        }
 
         Map<String, Path> files = mediaFiles(root, descriptor);
         Set<String> known = knownHashes(session, files.keySet());
         int uploaded = 0;
+        if (dryRun && !known.containsAll(files.keySet())) {
+            System.err.println("Dry run: uploading the media the server lacks, so that it can check the kit."
+                    + " Nothing else is saved.");
+        }
         for (Map.Entry<String, Path> entry : files.entrySet()) {
             if (known.contains(entry.getKey())) {
                 continue;
@@ -102,9 +96,36 @@ public class KitImportCommand extends AhemCommand {
             }
         }
 
-        KitImportResponse response = session.api().call(session.settings(), (api, auth) -> api.importKit(auth,
-                new KitImportRequest(request, startDate, false, aiGenerated)));
-        printResponse(session, response);
+        KitImportResponse response;
+        try {
+            response = session.api().call(session.settings(), (api, auth) -> api.importKit(auth,
+                    new KitImportRequest(request, startDate, dryRun, aiGenerated)));
+        } catch (CompositionBlockedException blocked) {
+            printResponse(session, withScanProblems(new KitImportResponse(List.of(), List.of(), List.of(), List.of(),
+                    List.of(), blocked.findings()), scan.problems()));
+            throw blocked;
+        }
+        printResponse(session, withScanProblems(response, scan.problems()));
+        if (dryRun) {
+            failOnErrorFindings(response);
+        }
+    }
+
+    private static KitImportResponse withScanProblems(KitImportResponse response, List<KitProblem> local) {
+        List<KitScanProblemResponse> problems = Stream.concat(
+                local.stream().map(problem -> new KitScanProblemResponse(problem.kind().name(), problem.path(),
+                        problem.message())),
+                response.scanProblems().stream())
+                .toList();
+        return new KitImportResponse(response.created(), response.updated(), response.skipped(), problems,
+                response.calendarFindings(), response.compositionFindings());
+    }
+
+    private static void failOnErrorFindings(KitImportResponse response) throws CliException {
+        if (response.compositionFindings().stream().anyMatch(finding -> "ERROR".equals(finding.severity()))) {
+            throw new CliException(CliException.BLOCKED, 0, "Blocked by findings",
+                    "The import would be refused: see the composition findings of severity ERROR");
+        }
     }
 
     private String requireDirectory() throws CliException {
@@ -140,7 +161,24 @@ public class KitImportCommand extends AhemCommand {
                 .map(publication -> toPublication(publication, aiGenerated))
                 .toList();
         return new KitPostRequest(post.kitFolder(), post.ordinal(), post.slug(), post.title(), post.plannedDate(),
-                postAi, publications);
+                postAi, publications, post.composition() == null ? null : toComposition(post.composition()));
+    }
+
+    private static KitCompositionRequest toComposition(KitCompositionDescriptor composition) {
+        List<KitCompositionTargetRequest> targets = composition.targets().stream()
+                .map(target -> new KitCompositionTargetRequest(target.network(), target.account(), target.format(),
+                        target.at(), target.single(), target.madeForKids(), target.title(), target.text(),
+                        target.media() == null ? null : toMedia(target.media())))
+                .toList();
+        return new KitCompositionRequest(composition.title(), composition.text(), toMedia(composition.media()),
+                targets);
+    }
+
+    private static List<KitMediaRequest> toMedia(List<KitMediaRef> media) {
+        return media.stream()
+                .map(reference -> new KitMediaRequest(reference.sha256(), reference.relativePath(),
+                        reference.fileName(), reference.altText()))
+                .toList();
     }
 
     private static KitPublicationRequest toPublication(KitPublicationDescriptor publication, boolean aiGenerated) {
@@ -151,30 +189,34 @@ public class KitImportCommand extends AhemCommand {
     }
 
     private static KitItemRequest toItem(KitItemDescriptor item) {
-        List<KitMediaRequest> media = item.media().stream()
-                .map(reference -> new KitMediaRequest(reference.sha256(), reference.relativePath(),
-                        reference.fileName(), reference.altText()))
-                .toList();
-        return new KitItemRequest(item.position(), item.title(), item.text(), media, item.altText());
+        return new KitItemRequest(item.position(), item.title(), item.text(), toMedia(item.media()), item.altText());
     }
 
     private static Map<String, Path> mediaFiles(Path root, KitDescriptor descriptor) {
         Map<String, Path> files = new LinkedHashMap<>();
         for (KitPostDescriptor post : descriptor.posts()) {
-            for (KitPublicationDescriptor publication : post.publications()) {
-                for (KitItemDescriptor item : publication.items()) {
-                    for (KitMediaRef reference : item.media()) {
-                        String hash = reference.sha256() == null ? null
-                                : reference.sha256().strip().toLowerCase(Locale.ROOT);
-                        if (hash == null || hash.isBlank() || reference.relativePath() == null) {
-                            continue;
-                        }
-                        files.putIfAbsent(hash, root.resolve(reference.relativePath()));
-                    }
+            referencedMedia(post).forEach(reference -> {
+                String hash = reference.sha256() == null ? null : reference.sha256().strip().toLowerCase(Locale.ROOT);
+                if (hash != null && !hash.isBlank() && reference.relativePath() != null) {
+                    files.putIfAbsent(hash, root.resolve(reference.relativePath()));
                 }
-            }
+            });
         }
         return files;
+    }
+
+    private static Stream<KitMediaRef> referencedMedia(KitPostDescriptor post) {
+        Stream<KitMediaRef> published = post.publications().stream()
+                .flatMap(publication -> publication.items().stream())
+                .flatMap(item -> item.media().stream());
+        KitCompositionDescriptor composition = post.composition();
+        if (composition == null) {
+            return published;
+        }
+        Stream<KitMediaRef> overridden = composition.targets().stream()
+                .filter(target -> target.media() != null)
+                .flatMap(target -> target.media().stream());
+        return Stream.concat(published, Stream.concat(composition.media().stream(), overridden));
     }
 
     private static Set<String> knownHashes(Session session, Set<String> hashes) throws CliException {
@@ -203,12 +245,17 @@ public class KitImportCommand extends AhemCommand {
         fields.put("skipped", response.skipped().size());
         fields.put("scanProblems", response.scanProblems().size());
         fields.put("calendarFindings", response.calendarFindings().size());
+        fields.put("compositionFindings", response.compositionFindings().size());
         session.output().print(fields);
         for (KitScanProblemResponse problem : response.scanProblems()) {
             System.out.println("problem  " + problem.kind() + "  " + problem.path() + "  " + problem.message());
         }
         for (CalendarFindingResponse finding : response.calendarFindings()) {
             System.out.println("finding  " + finding.rule() + "  " + finding.date() + "  " + finding.message());
+        }
+        for (KitCompositionFindingResponse finding : response.compositionFindings()) {
+            System.out.println("composition  " + finding.postKitFolder() + "  " + finding.severity() + "  "
+                    + finding.field() + "  " + finding.message());
         }
     }
 
@@ -220,6 +267,7 @@ public class KitImportCommand extends AhemCommand {
         out.put("scanProblems", response.scanProblems().stream().map(KitImportCommand::toProblemMap).toList());
         out.put("calendarFindings",
                 response.calendarFindings().stream().map(CalendarCommand::findingFields).toList());
+        out.put("compositionFindings", response.compositionFindings());
         return out;
     }
 

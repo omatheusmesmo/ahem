@@ -7,29 +7,21 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ErrorPageText;
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
-import io.vertx.ext.web.RoutingContext;
 
 @Path("/ui")
 public class UiSessionResource {
 
     private final Template sessionExpired;
-    private final Template error;
-    private final UiCsrf csrf;
-    private final RoutingContext routingContext;
 
     @Inject
     UiSessionResource(
-            @Location("ui/session-expired.html") Template sessionExpired,
-            @Location("ui/error.html") Template error,
-            UiCsrf csrf,
-            RoutingContext routingContext) {
+            @Location("ui/session-expired.html") Template sessionExpired) {
         this.sessionExpired = sessionExpired;
-        this.error = error;
-        this.csrf = csrf;
-        this.routingContext = routingContext;
     }
 
     @GET
@@ -39,11 +31,24 @@ public class UiSessionResource {
         return sessionExpired.instance();
     }
 
+    /**
+     * The page of one of the fixed error codes. Nothing else in the address is read.
+     */
     @GET
     @Path("error")
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance errorPage(@QueryParam("message") String message) {
-        TemplateInstance page = error.data("message", message == null || message.isBlank() ? "Something went wrong." : message);
-        return UiTemplateSupport.withCsrf(page, routingContext, csrf);
+    public TemplateInstance errorPage(@QueryParam("code") String code) {
+        ErrorPageText text = ErrorPageText.byCode(code).orElse(ErrorPageText.INVALID_INPUT);
+        throw problemType(text).problem().build();
+    }
+
+    private static ProblemType problemType(ErrorPageText text) {
+        return switch (text) {
+            case CSRF -> ProblemType.CSRF_TOKEN_INVALID;
+            case NOT_FOUND -> ProblemType.RESOURCE_NOT_FOUND;
+            case CONFLICT -> ProblemType.CONCURRENT_UPDATE;
+            case STEP_UP_REQUIRED -> ProblemType.STEP_UP_REQUIRED;
+            default -> ProblemType.INVALID_REQUEST;
+        };
     }
 }

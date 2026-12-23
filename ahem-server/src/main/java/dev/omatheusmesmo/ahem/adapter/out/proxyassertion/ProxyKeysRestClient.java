@@ -7,15 +7,18 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
+import org.eclipse.microprofile.rest.client.annotation.RegisterProvider;
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 import org.jboss.resteasy.reactive.client.api.ClientRequestOptions;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.OutboundRequestLoggingFilter;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqName;
 import io.quarkus.rest.client.reactive.Url;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 @RegisterRestClient(configKey = "proxy-assertion-keys")
+@RegisterProvider(OutboundRequestLoggingFilter.class)
 public interface ProxyKeysRestClient {
 
     @GET

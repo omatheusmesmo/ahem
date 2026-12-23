@@ -32,7 +32,8 @@
 # permit /ui/assets/*: static assets of the sign-in page.
 200	GET	/ui/assets/ahem.css
 200	GET	/ui/assets/favicon.svg
-200	GET	/ui/assets/ahem-mark.svg
+200	GET	/ui/assets/ahem-logo-dark.svg
+200	GET	/ui/assets/icons.svg
 200	GET	/ui/assets/fonts.css
 404	GET	/ui/assets/no-such-file.css
 # permit /_static/*: the font stylesheets and font files that fonts.css leads the sign-in page to.
@@ -47,6 +48,7 @@
 # api policy (API key only): every REST surface asks for a key, including the test clock that this
 # build compiles in, and unknown paths under /api/.
 401	GET	/api/v1/info
+401	GET	/api/v1/rules
 401	GET	/api/v1/publications
 401	POST-JSON	/api/v1/publications
 401	GET	/api/v1/series
@@ -59,6 +61,11 @@
 401	GET	/api/v1/admin/audit
 401	POST-JSON	/api/v1/admin/vault/rotate
 401	GET	/api/v1/test/clock
+# the test-only passkey endpoint, compiled in only for test builds.
+401	POST-JSON	/api/v1/test/passkeys/registration/options
+401	POST-JSON	/api/v1/test/passkeys/registration
+401	POST-JSON	/api/v1/test/passkeys/assertion/options
+401	POST-JSON	/api/v1/test/passkeys/assertion
 401	GET	/api/no-such-path
 # api policy: the OpenAPI document asks for a key.
 401	GET	/q/openapi
@@ -68,6 +75,7 @@
 302	GET	/ui/
 302	GET	/ui/index.html
 302	GET	/ui/dashboard
+302	GET	/ui/posts/new
 302	GET	/ui/publications
 302	GET	/ui/publication
 302	GET	/ui/calendar
@@ -103,6 +111,14 @@
 401	GET	/.env
 401	GET	/.git/config
 401	GET	/.well-known/security.txt
+# everything-else policy (deny): the routes the WebAuthn extension registers. They must stay refused.
+401	GET	/q/webauthn/register-options-challenge?username=admin
+401	GET	/q/webauthn/login-options-challenge?username=admin
+401	GET	/q/webauthn/webauthn.js
+401	GET	/q/webauthn/logout
+401	POST-JSON	/q/webauthn/register
+401	POST-JSON	/q/webauthn/login
+401	GET	/.well-known/webauthn
 401	GET	/oauth/unknown
 401	GET	/oauth/callbackx
 401	GET	/public/other

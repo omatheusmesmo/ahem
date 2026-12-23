@@ -8,10 +8,10 @@ import jakarta.validation.constraints.Size;
 
 public record KitItemRequest(
         int position,
-        @Size(max = 255) String title,
-        @NotNull @Size(max = 50000) String text,
-        @Size(max = 20) List<@Valid KitMediaRequest> media,
-        @Size(max = 1000) String altText) {
+        @Size(max = 255, message = "must have at most {max} characters") String title,
+        @NotNull(message = "is required") @Size(max = 50000, message = "must have at most {max} characters") String text,
+        @Size(max = 20, message = "must have at most {max} entries") List<@Valid KitMediaRequest> media,
+        @Size(max = 1000, message = "must have at most {max} characters") String altText) {
 
     public KitItemRequest {
         media = media == null ? List.of() : List.copyOf(media);

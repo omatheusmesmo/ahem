@@ -16,6 +16,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard.LiftCheck;
@@ -81,7 +82,7 @@ public class UiLockdownResource {
         Lockdown state = lockdown.current();
         TemplateInstance rendered = lockdownTemplate
                 .data("active", "security")
-                .data("flash", flash == null || flash.isBlank() ? null : flash)
+                .data("flash", UiNotice.text(flash))
                 .data("lockedDown", state.active())
                 .data("since", state.active() ? state.enteredAt().toString() : "")
                 .data("by", state.active() ? state.enteredBy() : "")
@@ -95,9 +96,7 @@ public class UiLockdownResource {
     public Response enter(
             @FormParam("revokeApiKeys") String revokeApiKeys,
             @FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, csrfToken);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         lockdown.enter("true".equals(revokeApiKeys), null, actor.actor(), actor.actorType(), actor.clientAddress());
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
@@ -111,12 +110,10 @@ public class UiLockdownResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.TEXT_HTML)
     public Response leave(@FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, csrfToken);
         Lockdown state = lockdown.current();
         if (!state.active()) {
-            return UiWebFlash.redirect(PAGE, "There is no lock down to lift.");
+            throw ProblemType.ILLEGAL_STATUS_TRANSITION.problem().withDetail("There is no lock down to lift.").build();
         }
         LiftCheck check = stepUp.lockdownLiftCheck(state.enteredAt());
         switch (check) {
@@ -124,7 +121,8 @@ public class UiLockdownResource {
                 return Response.seeOther(URI.create("/ui/login?lockdown=1")).build();
             }
             case ENROL_SECOND_FACTOR -> {
-                return UiWebFlash.redirect(PAGE, "Enrol an authenticator app first.");
+                throw ProblemType.SECOND_FACTOR_REQUIRED.problem().withDetail("Enrol an authenticator app first.")
+                        .build();
             }
             case STEP_UP -> {
                 return UiSecurityResource.redirectToStepUp(PAGE);

@@ -39,7 +39,6 @@ import dev.omatheusmesmo.ahem.api.InfoResponse;
 import dev.omatheusmesmo.ahem.api.InvitationCreateRequest;
 import dev.omatheusmesmo.ahem.api.InvitationCreatedResponse;
 import dev.omatheusmesmo.ahem.api.InvitationResponse;
-import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.LockdownRequest;
@@ -51,28 +50,33 @@ import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
 import dev.omatheusmesmo.ahem.api.NetworkAppRequest;
 import dev.omatheusmesmo.ahem.api.NetworkAppResponse;
-import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.api.UserResponse;
 import dev.omatheusmesmo.ahem.api.UserSettingsRequest;
 import dev.omatheusmesmo.ahem.api.UserSettingsResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
+import dev.omatheusmesmo.ahem.client.CompositionApi;
 import dev.omatheusmesmo.ahem.client.IdentityApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
-public interface AhemApi extends IdentityApi {
+public interface AhemApi extends IdentityApi, CompositionApi {
 
     @GET
     @Path("/info")
     InfoResponse info(@HeaderParam("Authorization") String authorization);
+
+    @GET
+    @Path("/rules")
+    PublishingRulesResponse publishingRules(@HeaderParam("Authorization") String authorization);
 
     @GET
     @Path("/accounts")
@@ -99,7 +103,8 @@ public interface AhemApi extends IdentityApi {
 
     @DELETE
     @Path("/accounts/{id}")
-    void removeAccount(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+    void removeAccount(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, @PathParam("id") UUID id);
 
     @POST
     @Path("/media")
@@ -133,14 +138,6 @@ public interface AhemApi extends IdentityApi {
     @GET
     @Path("/series/{slug}")
     SeriesResponse series(@HeaderParam("Authorization") String authorization, @PathParam("slug") String slug);
-
-    @GET
-    @Path("/series/{slug}/posts")
-    List<PostResponse> posts(
-            @HeaderParam("Authorization") String authorization,
-            @PathParam("slug") String slug,
-            @QueryParam("page") int page,
-            @QueryParam("size") int size);
 
     @GET
     @Path("/publications")
@@ -210,7 +207,8 @@ public interface AhemApi extends IdentityApi {
     @POST
     @Path("/publications/approve")
     @Consumes(MediaType.APPLICATION_JSON)
-    BulkApproveResponse bulkApprove(@HeaderParam("Authorization") String authorization, BulkApproveRequest request);
+    BulkApproveResponse bulkApprove(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, BulkApproveRequest request);
 
     @GET
     @Path("/series/{slug}/calendar")
@@ -240,14 +238,6 @@ public interface AhemApi extends IdentityApi {
     @Path("/kits/import")
     @Consumes(MediaType.APPLICATION_JSON)
     KitImportResponse importKit(@HeaderParam("Authorization") String authorization, KitImportRequest request);
-
-    @POST
-    @Path("/kits/import-path")
-    @Consumes(MediaType.APPLICATION_JSON)
-    KitImportResponse importPath(
-            @HeaderParam("Authorization") String authorization,
-            KitImportPathRequest request,
-            @QueryParam("dryRun") boolean dryRun);
 
     @POST
     @Path("/api-keys")

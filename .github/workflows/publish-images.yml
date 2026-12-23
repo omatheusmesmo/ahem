@@ -243,7 +243,7 @@ jobs:
           cid=$(docker create "$IMAGE")
           docker export "$cid" > image.tar
           docker rm "$cid" > /dev/null
-          [ -n "$(tar -xOf image.tar work/THIRD-PARTY.txt | head -c 1)" ]
+          [ "$(tar -xOf image.tar work/THIRD-PARTY.txt | wc -c)" -gt 0 ]
           if tar -tf image.tar | grep -E '^(usr/)?s?bin/.'; then
             echo "::error::The image contains programs outside /work: it must have no shell, coreutils or package manager"
             exit 1
@@ -347,7 +347,19 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          docker push "$IMAGE"
+          pushed=false
+          for attempt in 1 2 3 4; do
+            if docker push "$IMAGE"; then
+              pushed=true
+              break
+            fi
+            echo "::warning::Push attempt ${attempt} of $IMAGE failed"
+            sleep $((attempt * 20))
+          done
+          if [ "$pushed" != "true" ]; then
+            echo "::error::Could not push $IMAGE after 4 attempts"
+            exit 1
+          fi
           digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")
           if [ -z "$digest" ]; then
             echo "::error::Could not determine pushed digest for $IMAGE"

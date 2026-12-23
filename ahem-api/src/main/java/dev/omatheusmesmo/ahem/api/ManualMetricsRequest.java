@@ -7,16 +7,16 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
 public record ManualMetricsRequest(
-        @Min(0) Integer hoursAfterPublish,
-        @Min(0) Long impressions,
-        @Min(0) Long likes,
-        @Min(0) Long comments,
-        @Min(0) Long reposts,
-        @Min(0) Long saves,
-        @Min(0) Long profileVisits,
-        @Min(0) Long follows,
-        @Min(0) Long linkClicks,
-        @Min(0) Long videoViews,
-        @DecimalMin("0") BigDecimal avgWatchSeconds,
-        @Size(max = 2000) String note) {
+        @Min(value = 0, message = "must be {value} or more") Integer hoursAfterPublish,
+        @Min(value = 0, message = "must be {value} or more") Long impressions,
+        @Min(value = 0, message = "must be {value} or more") Long likes,
+        @Min(value = 0, message = "must be {value} or more") Long comments,
+        @Min(value = 0, message = "must be {value} or more") Long reposts,
+        @Min(value = 0, message = "must be {value} or more") Long saves,
+        @Min(value = 0, message = "must be {value} or more") Long profileVisits,
+        @Min(value = 0, message = "must be {value} or more") Long follows,
+        @Min(value = 0, message = "must be {value} or more") Long linkClicks,
+        @Min(value = 0, message = "must be {value} or more") Long videoViews,
+        @DecimalMin(value = "0", message = "must be {value} or more") BigDecimal avgWatchSeconds,
+        @Size(max = 2000, message = "must have at most {max} characters") String note) {
 }

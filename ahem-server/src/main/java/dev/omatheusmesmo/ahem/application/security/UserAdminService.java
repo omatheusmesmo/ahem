@@ -24,7 +24,8 @@ import dev.omatheusmesmo.ahem.domain.Role;
 
 /**
  * What an instance administrator does to other users: list them, change their role ceiling, disable and enable
- * them. None of it gives access to their content.
+ * them. None of it gives access to their content. A lock down refuses what gives access, raising a ceiling and
+ * enabling a user, and allows what takes it away.
  */
 @ApplicationScoped
 public class UserAdminService {
@@ -38,12 +39,13 @@ public class UserAdminService {
     private final OAuthAuthorizationCodeRepository codes;
     private final InvitationRepository invitations;
     private final UserPurgeRepository purge;
+    private final LockdownService lockdown;
     private final AuditService audit;
     private final Clock clock;
 
     public UserAdminService(AppUserRepository users, ApiKeyRepository apiKeys, OAuthGrantRepository grants,
             OAuthTokenRepository tokens, OAuthAuthorizationCodeRepository codes, InvitationRepository invitations,
-            UserPurgeRepository purge, AuditService audit, Clock clock) {
+            UserPurgeRepository purge, LockdownService lockdown, AuditService audit, Clock clock) {
         this.purge = purge;
         this.users = users;
         this.apiKeys = apiKeys;
@@ -51,6 +53,7 @@ public class UserAdminService {
         this.tokens = tokens;
         this.codes = codes;
         this.invitations = invitations;
+        this.lockdown = lockdown;
         this.audit = audit;
         this.clock = clock;
     }
@@ -70,11 +73,19 @@ public class UserAdminService {
         return users.findById(id).map(AppUser::username);
     }
 
+    /**
+     * Changes the highest role the user can act with.
+     *
+     * @throws LockdownActiveException when the ceiling would be raised while locked down
+     */
     @Transactional
     public AppUser changeRoleCeiling(UUID id, Role ceiling, String actor, String actorType, String clientAddress) {
         AppUser user = get(id);
         if (user.account().roleCeiling() == ceiling) {
             return user;
+        }
+        if (ceiling.compareTo(user.account().roleCeiling()) > 0) {
+            requireNewAccessAllowed();
         }
         String change = user.account().roleCeiling().roleName() + " to " + ceiling.roleName();
         AppUser saved = users.save(user.withAccount(user.account().withRoleCeiling(ceiling), clock.instant()));
@@ -146,6 +157,11 @@ public class UserAdminService {
                 + ", codes: " + codesConsumed + ", invitations: " + invitationsRevoked;
     }
 
+    /**
+     * Lets a disabled user sign in again. Enabling a user who is active changes nothing.
+     *
+     * @throws LockdownActiveException while locked down
+     */
     @Transactional
     public AppUser enable(UUID id, String actor, String actorType, String clientAddress) {
         AppUser user = users.lockForUpdate(id)
@@ -156,8 +172,15 @@ public class UserAdminService {
         if (user.isActive()) {
             return user;
         }
+        requireNewAccessAllowed();
         AppUser saved = users.save(user.enabled(clock.instant()));
         audit.recordInCurrentTransaction(actor, actorType, "USER_ENABLED", id.toString(), "SUCCESS", clientAddress);
         return saved;
+    }
+
+    private void requireNewAccessAllowed() {
+        if (!lockdown.tryAllowNewGrant()) {
+            throw new LockdownActiveException();
+        }
     }
 }

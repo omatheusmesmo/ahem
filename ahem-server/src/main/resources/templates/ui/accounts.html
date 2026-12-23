@@ -1,21 +1,43 @@
 {#include ui/layout title='Accounts' active=active flash=flash}
-<h1 class="ui-title">Accounts</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Accounts</h1>
+</div>
+<div class="network-grid">
 {#for panel in page.panels}
-<section class="ui-panel network-panel">
-  <h2>{panel.network}</h2>
+<section class="ui-panel network-panel" id="network-{panel.network}" aria-labelledby="name-{panel.network}">
+  <header class="ui-panel-header">
+    <h2 id="name-{panel.network}">{#network value=panel.network /} {panel.network.human}</h2>
+    {#if canManage}
+    <div class="ui-actions">
+      {#if panel.ownClientId}
+      <a class="{#if panel.accounts.isEmpty()}ui-button{#else}ui-button-secondary{/if}" href="/ui/accounts/connect/{panel.network}?app=own">Connect {panel.network.human} with your app</a>
+      {/if}
+      {#if panel.instanceApp}
+      <a class="{#if panel.accounts.isEmpty() && !panel.ownClientId}ui-button{#else}ui-button-secondary{/if}" href="/ui/accounts/connect/{panel.network}{#if panel.ownClientId}?app=instance{/if}">Connect {panel.network.human}{#if panel.ownClientId} with the instance app{/if}</a>
+      {/if}
+    </div>
+    {/if}
+  </header>
   {#if panel.accounts.isEmpty()}
   <p class="ui-muted">No connected accounts.</p>
   {#else}
-  <ul class="ui-list account-cards">
+  <ul class="account-cards">
     {#for account in panel.accounts}
     <li class="account-card">
-      <p><strong>{account.displayName}</strong> ({account.handle})</p>
-      <p class="ui-muted">Status: {account.accountStatus} · Health: {account.healthStatus}</p>
-      <p class="ui-muted">Access expires: {account.accessExpiresAt ?: 'n/a'} · Refresh: {account.refreshExpiresAt ?: 'n/a'}</p>
+      <div class="account-name">
+        <strong>{account.displayName}</strong>
+        <span class="ui-muted">{account.handle}</span>
+      </div>
+      {#status value=account.accountStatus /}
+      <dl class="ui-dl">
+        <div><dt>Health</dt><dd>{account.healthStatus.human}</dd></div>
+        <div><dt>Access expires</dt><dd class="ui-when">{#if account.accessExpiresAt}{account.accessExpiresAt}{#else}n/a{/if}</dd></div>
+        <div><dt>Refresh</dt><dd class="ui-when">{#if account.refreshExpiresAt}{account.refreshExpiresAt}{#else}n/a{/if}</dd></div>
+      </dl>
       {#if canManage}
       <form method="get" action="/ui/accounts/disconnect-confirm" class="inline-form">
         <input type="hidden" name="id" value="{account.id}">
-        <button type="submit" class="ui-button-secondary">Disconnect…</button>
+        <button type="submit" class="ui-button-danger">Disconnect…</button>
       </form>
       {/if}
     </li>
@@ -25,7 +47,6 @@
   {#if canManage}
   {#if panel.ownClientId}
   <p class="ui-muted">Your developer app: {panel.ownClientId}</p>
-  <p><a class="ui-button" href="/ui/accounts/connect/{panel.network}?app=own">Connect {panel.network} with your app</a></p>
   <form method="post" action="/ui/accounts/app/delete" class="inline-form">
     <input type="hidden" name="csrf-token" value="{csrfToken}">
     <input type="hidden" name="network" value="{panel.network}">
@@ -34,7 +55,7 @@
   {#else}
   <p class="ui-muted">To connect with your own developer app, add it below.</p>
   {/if}
-  <details>
+  <details class="network-setup">
     <summary>{#if panel.ownClientId}Change{#else}Add{/if} your developer app</summary>
     <form method="post" action="/ui/accounts/app">
       <input type="hidden" name="csrf-token" value="{csrfToken}">
@@ -45,9 +66,26 @@
       <button type="submit">Save</button>
     </form>
   </details>
-  {#if panel.instanceApp}
-  <p><a class="ui-button" href="/ui/accounts/connect/{panel.network}?app=instance">Connect {panel.network} with the instance app</a></p>
   {/if}
+  {#if !cdi:uiNav.instanceAdmin && !panel.connectEnabled && !panel.ownClientId}
+  <p class="ui-muted">The administrator has to enable this network.</p>
+  {/if}
+  {#if panel.setup}
+  <details class="network-setup"{#if panel.accounts.isEmpty()} open{/if}>
+    <summary>Set up {panel.network.human}</summary>
+    <p>To connect {panel.network.human}, set the following and restart the server:</p>
+    <ul class="ui-list">
+      {#for name in panel.setup.missing}
+      <li><code>{name}</code></li>
+      {/for}
+      {#if panel.setup.needsHttps}
+      <li><code>AHEM_PUBLIC_BASE_URL</code> with an https address</li>
+      {/if}
+    </ul>
+    <p>Callback URL to register at the network:</p>
+    <p><code class="network-callback">{panel.setup.callbackUrl}</code></p>
+    <p><a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.setup.guide}.md" rel="noopener">Setup guide for {panel.network.human}</a></p>
+  </details>
   {/if}
   {#if panel.network == 'YOUTUBE'}
   <div class="youtube-disclosure">
@@ -61,4 +99,5 @@
   {/if}
 </section>
 {/for}
+</div>
 {/include}

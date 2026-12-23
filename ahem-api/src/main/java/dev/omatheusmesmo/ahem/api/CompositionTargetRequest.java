@@ -12,8 +12,8 @@ import jakarta.validation.constraints.Size;
  * thread.
  */
 public record CompositionTargetRequest(
-        @NotNull UUID accountId,
-        @Size(max = 32) String format,
+        @NotNull(message = "is required") UUID accountId,
+        @Size(max = 32, message = "must have at most {max} characters") String format,
         OffsetDateTime scheduledAt,
         Boolean single,
         Boolean madeForKids,

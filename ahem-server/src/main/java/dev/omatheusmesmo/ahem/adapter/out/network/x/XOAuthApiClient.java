@@ -27,12 +27,11 @@ public interface XOAuthApiClient {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
     TokenResponse token(
+            @HeaderParam("Authorization") String authorization,
             @FormParam("grant_type") String grantType,
             @FormParam("code") String code,
             @FormParam("code_verifier") String codeVerifier,
             @FormParam("redirect_uri") String redirectUri,
-            @FormParam("client_id") String clientId,
-            @FormParam("client_secret") String clientSecret,
             @FormParam("refresh_token") String refreshToken);
 
     @GET

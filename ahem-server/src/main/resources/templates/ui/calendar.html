@@ -1,5 +1,16 @@
 {#include ui/layout title='Calendar' active=active flash=flash}
-<h1 class="ui-title">Calendar</h1>
+<div class="ui-page-header">
+  <div>
+    <h1 class="ui-title">Calendar</h1>
+    <p class="ui-muted">Times shown in {page.zoneId}</p>
+  </div>
+  {#if canCompose}
+  <a class="ui-button-secondary" href="/ui/posts/new?series={page.seriesSlug}">{#icon name='plus' /} New post</a>
+  {/if}
+</div>
+{#if form.failed}
+<p class="ui-alert" role="alert">{form.message}</p>
+{/if}
 <form method="get" action="/ui/calendar" class="ui-filters">
   <label>Series
     <select name="series">
@@ -13,54 +24,120 @@
     <select name="network">
       <option value="">Any</option>
       {#for n in networks}
-      <option value="{n}" {#if page.networkFilter == n}selected{/if}>{n}</option>
+      <option value="{n}" {#if page.networkFilter == n}selected{/if}>{n.human}</option>
       {/for}
     </select>
   </label>
-  <button type="submit">Apply</button>
+  <button type="submit" class="ui-button-secondary">Apply</button>
 </form>
-<p class="ui-muted">Times shown in {page.zoneId}</p>
 
-{#if canCompose && posts.posts.size > 0}
-<h2 id="posts">Posts</h2>
-<ul class="ui-list">
-  {#for post in posts.posts}
-  <li>{post.title}{#if post.plannedDate} · {post.plannedDate}{/if} · <a href="/ui/compose/{post.id}" aria-label="Compose {post.title}">Compose</a></li>
-  {/for}
-</ul>
+<div class="cal-board">
+<nav class="cal-months" aria-label="Months">
+  <a class="cal-month-link" href="{page.previousLink}" rel="prev">Previous month</a>
+  <a class="cal-month-link" href="{page.todayLink}">Today</a>
+  <a class="cal-month-link" href="{page.nextLink}" rel="next">Next month</a>
+</nav>
+<table class="cal-grid" role="table">
+  <caption>{page.monthTitle}</caption>
+  <thead role="rowgroup">
+    <tr role="row">
+      <th role="columnheader" scope="col"><abbr title="Monday">Mon</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Tuesday">Tue</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Wednesday">Wed</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Thursday">Thu</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Friday">Fri</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Saturday">Sat</abbr></th>
+      <th role="columnheader" scope="col"><abbr title="Sunday">Sun</abbr></th>
+    </tr>
+  </thead>
+  <tbody role="rowgroup">
+    {#for week in page.weeks}
+    <tr role="row" class="cal-week{#if week.quiet} cal-week-quiet{/if}">
+      {#for day in week.days}
+      {#if day.inMonth}
+      <td role="cell" class="cal-day{#if day.today} cal-today{/if}{#if day.error} cal-error-day{/if}{#if !day.busy} cal-day-quiet{/if}">
+        <div class="cal-day-head">
+          <time class="cal-date" datetime="{day.date}"{#if day.today} aria-current="date"{/if}><span class="cal-day-number">{day.number}</span><span class="cal-day-name">{day.name}</span></time>
+          {#if day.today}<span class="cal-mark">Today</span>{/if}
+          {#if day.error}<span class="cal-mark severity-ERROR">Calendar error</span>{/if}
+          {#if canCompose}<a class="cal-new" href="/ui/posts/new?date={day.date}&series={page.seriesSlug}" aria-label="New post on {day.name}">{#icon name='plus' /}</a>{/if}
+        </div>
+        {#if !day.events.isEmpty()}
+        <ul class="cal-events">
+          {#for event in day.events}
+          <li class="cal-event is-{event.status}">
+            <a href="/ui/publications/{event.id}">{event.time} {event.title}</a>
+            <span class="cal-meta">{#network value=event.network /} {event.network.human} · {event.status.human}</span>
+            {#if event.link}{#postLink url=event.link network=event.network /}{/if}
+            {#if event.movable}
+            {#let f=form.row(event.id)}
+            <details class="cal-move"{#if f.failed} open{/if}>
+              <summary aria-label="Move {event.title} on {event.network.human}">Move</summary>
+              <form method="post" action="/ui/calendar/reschedule" class="cal-move-form">
+                <input type="hidden" name="csrf-token" value="{csrfToken}">
+                <input type="hidden" name="id" value="{event.id}">
+                <input type="hidden" name="series" value="{page.seriesSlug}">
+                <input type="hidden" name="month" value="{page.month}">
+                <label>New time <input type="datetime-local" name="localDateTime" value="{f.value('localDateTime', event.scheduledAt)}" required {f.attributes('localDateTime').raw}></label>
+                {#fieldError form=f name='localDateTime' /}
+                <button type="submit">Move</button>
+              </form>
+            </details>
+            {/let}
+            {/if}
+          </li>
+          {/for}
+        </ul>
+        {/if}
+      </td>
+      {#else}
+      <td role="cell" class="cal-outside"></td>
+      {/if}
+      {/for}
+    </tr>
+    {/for}
+  </tbody>
+</table>
+{#if page.empty}
+<p class="ui-hint">No publications this month.</p>
 {/if}
-{#if canCompose && posts.previous}
-<p><a href="/ui/calendar?series={page.seriesSlug}&month={page.month}&postsPage={posts.previousPage}#posts">Earlier posts</a></p>
-{/if}
-{#if canCompose && posts.next}
-<p><a href="/ui/calendar?series={page.seriesSlug}&month={page.month}&postsPage={posts.nextPage}#posts">More posts</a></p>
-{/if}
+</div>
 
-<h2>Findings</h2>
-{#if page.findings.isEmpty()}
-<p class="ui-muted">No calendar findings.</p>
-{#else}
-<ul class="ui-list">
-  {#for f in page.findings}
-  <li class="severity-{f.severity}">{f.rule} · {f.date} · {f.message}</li>
-  {/for}
-</ul>
-{/if}
-
-<h2>Events</h2>
-{#for event in page.events}
-<article class="ui-panel cal-event cal-{event.network} status-{event.status} {#if page.errorDay(event.day)}cal-error-day{/if}">
-  <p><strong>{event.day}</strong> · {event.title} · {event.network} · {event.status}</p>
-  {#if event.movable}
-  <form method="post" action="/ui/calendar/reschedule">
-    <input type="hidden" name="csrf-token" value="{csrfToken}">
-    <input type="hidden" name="id" value="{event.id}">
-    <input type="hidden" name="series" value="{page.seriesSlug}">
-    <input type="hidden" name="month" value="{page.month}">
-    <label>New time <input type="datetime-local" name="localDateTime" value="{event.scheduledAt}" required></label>
-    <button type="submit">Move</button>
-  </form>
+<div class="ui-columns">
+  {#if canCompose && posts.posts.size > 0}
+  <section class="ui-panel" aria-labelledby="posts">
+    <h2 id="posts">Posts</h2>
+    <ul class="ui-rows">
+      {#for post in posts.posts}
+      <li>
+        <span class="ui-row-title">{post.title}</span>
+        {#if post.plannedDate}<span class="ui-row-meta ui-when">{post.plannedDate}</span>{/if}
+        <a href="/ui/compose/{post.id}" aria-label="Compose {post.title}">Compose</a>
+      </li>
+      {/for}
+    </ul>
+    <p class="ui-pagination">
+      {#if posts.previous}
+      <a href="/ui/calendar?series={page.seriesSlug}&month={page.month}&postsPage={posts.previousPage}#posts">Earlier posts</a>
+      {/if}
+      {#if posts.next}
+      <a href="/ui/calendar?series={page.seriesSlug}&month={page.month}&postsPage={posts.nextPage}#posts">More posts</a>
+      {/if}
+    </p>
+  </section>
   {/if}
-</article>
-{/for}
+
+  <section class="ui-panel" aria-labelledby="findings">
+    <h2 id="findings">Findings</h2>
+    {#if page.findings.isEmpty()}
+    <p class="ui-ok">{#icon name='check' /} No calendar findings.</p>
+    {#else}
+    <ul class="ui-findings">
+      {#for f in page.findings}
+      <li class="severity-{f.severity}"><strong>{f.rule.human}</strong> <span class="ui-when">{f.date}</span><br>{f.message}</li>
+      {/for}
+    </ul>
+    {/if}
+  </section>
+</div>
 {/include}

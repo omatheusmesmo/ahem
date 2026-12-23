@@ -1,20 +1,24 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
+import dev.omatheusmesmo.ahem.application.port.MediaUsageRepository;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 
 @ApplicationScoped
-class MediaAssetRepositoryAdapter implements MediaAssetRepository {
+class MediaAssetRepositoryAdapter implements MediaAssetRepository, MediaUsageRepository {
 
     private final PanacheMediaAssetRepository assets;
 
@@ -31,6 +35,7 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
             entity.id = asset.id();
             entity.ownerUserId = asset.ownerId();
             entity.createdAt = asset.createdAt();
+            entity.lastUploadedAt = asset.createdAt();
         } else if (!entity.ownerUserId.equals(asset.ownerId())) {
             throw new IllegalStateException("Media asset " + asset.id() + " belongs to another user");
         }
@@ -65,6 +70,16 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
 
     @Override
     @Transactional
+    public List<MediaAsset> listAvailable(UUID ownerId, PageRequest page) {
+        return assets.find("ownerUserId = ?1 and purgedAt is null", Sort.by("createdAt", Sort.Direction.Descending), ownerId)
+                .page(Page.of(page.page(), page.size()))
+                .stream()
+                .map(MediaAssetRepositoryAdapter::toDomain)
+                .toList();
+    }
+
+    @Override
+    @Transactional
     public Optional<MediaAsset> findById(UUID ownerId, UUID id) {
         return assets.find("id = ?1 and ownerUserId = ?2", id, ownerId).firstResultOptional()
                 .map(MediaAssetRepositoryAdapter::toDomain);
@@ -78,9 +93,31 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
     }
 
     @Override
+    @Transactional(TxType.MANDATORY)
+    public Optional<MediaAsset> lockById(UUID ownerId, UUID id) {
+        return assets.find("id = ?1 and ownerUserId = ?2", id, ownerId)
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
+                .firstResultOptional()
+                .map(entity -> {
+                    assets.getEntityManager().refresh(entity);
+                    return toDomain(entity);
+                });
+    }
+
+    @Override
+    @Transactional(TxType.MANDATORY)
+    public MediaAsset markUploaded(UUID ownerId, UUID id, String storagePath, Instant now) {
+        MediaAssetEntity entity = assets.find("id = ?1 and ownerUserId = ?2", id, ownerId).firstResult();
+        entity.storagePath = storagePath;
+        entity.lastUploadedAt = now;
+        entity.purgedAt = null;
+        return toDomain(entity);
+    }
+
+    @Override
     @Transactional
     public boolean existsByStoragePathAcrossOwners(String storagePath) {
-        return assets.count("storagePath", storagePath) > 0;
+        return assets.count("storagePath = ?1 and purgedAt is null", storagePath) > 0;
     }
 
     @Override
@@ -112,6 +149,25 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
         return assets.deleteById(id);
     }
 
+    @Override
+    @Transactional
+    public long storedBytesAcrossOwners() {
+        Object result = assets.getEntityManager().createNativeQuery("""
+                select cast(coalesce(sum(size_bytes), 0) as bigint)
+                from (
+                    select max(size_bytes) as size_bytes
+                    from (
+                        select storage_path, size_bytes from media_asset where purged_at is null
+                        union all
+                        select storage_path, size_bytes from media_variant
+                    ) stored
+                    group by storage_path
+                ) files
+                """, Long.class)
+                .getSingleResult();
+        return ((Number) result).longValue();
+    }
+
     private static MediaAsset toDomain(MediaAssetEntity entity) {
         return new MediaAsset(
                 entity.id,
@@ -131,6 +187,7 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository {
                 entity.minFrameRate,
                 entity.maxFrameRate,
                 entity.audioSampleRate,
-                entity.audioChannels);
+                entity.audioChannels,
+                entity.purgedAt);
     }
 }

@@ -7,8 +7,8 @@ import jakarta.validation.constraints.Size;
  * Body of {@code PUT /api/v1/me/password}. The new password follows the server's password policy.
  */
 public record PasswordChangeRequest(
-        @NotBlank @Size(max = 256) String currentPassword,
-        @NotBlank @Size(max = 256) String newPassword) {
+        @NotBlank(message = "is required and must not be blank") @Size(max = 256, message = "must have at most {max} characters") String currentPassword,
+        @NotBlank(message = "is required and must not be blank") @Size(max = 256, message = "must have at most {max} characters") String newPassword) {
 
     @Override
     public String toString() {

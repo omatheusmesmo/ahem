@@ -23,7 +23,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "approve", description = "Approve one or more publications or a series window")
+@CommandDefinition(generateHelp = true, name = "approve", description = "Approve one or more publications or a series window")
 public class PubApproveCommand extends AhemCommand {
 
     @Mixin
@@ -47,6 +47,12 @@ public class PubApproveCommand extends AhemCommand {
     @Option(name = "yes", hasValue = false, description = "Skip interactive confirmation prompt")
     boolean yes;
 
+    @Option(name = YouTubeApproval.OPTION, description = YouTubeApproval.DESCRIPTION)
+    String madeForKids;
+
+    @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
+    String totp;
+
     @Override
     protected GlobalOptions options() {
         return options;
@@ -66,6 +72,8 @@ public class PubApproveCommand extends AhemCommand {
             throw CliException.usage("Refusing to approve without a TTY; pass --yes to confirm");
         }
 
+        YouTubeApproval youTube = YouTubeApproval.of(madeForKids);
+
         List<UUID> publicationIds = hasIds ? parseIds(ids) : List.of();
         ZoneId zone = hasSeries ? PubCommand.resolveSeriesZone(session, series) : ZoneOffset.UTC;
         OffsetDateTime fromTime = PubCommand.parseFilterTimestamp(from, "--from", zone, false);
@@ -75,6 +83,7 @@ public class PubApproveCommand extends AhemCommand {
                 ? fetchByIds(session, publicationIds)
                 : fetchBySeries(session, series.strip(), fromTime, toTime);
         printSummary(previews, zone);
+        youTube.review(previews, tty);
 
         if (!yes && !confirm(console, previews.size())) {
             Map<String, Object> aborted = new LinkedHashMap<>();
@@ -98,8 +107,8 @@ public class PubApproveCommand extends AhemCommand {
                 fromTime,
                 toTime,
                 force);
-        BulkApproveResponse response = session.api().call(session.settings(),
-                (api, auth) -> api.bulkApprove(auth, request));
+        BulkApproveResponse response = StepUp.send(totp, code -> session.api().call(session.settings(),
+                (api, auth) -> api.bulkApprove(auth, code, request)));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("approvedIds", response.approvedIds().stream().map(UUID::toString).toList());
         out.put("count", response.count());
@@ -155,6 +164,7 @@ public class PubApproveCommand extends AhemCommand {
                     + "  " + publication.format()
                     + "  " + PubCommand.formatTableTime(publication.scheduledAt(), zone)
                     + "  " + aiLabel
+                    + YouTubeApproval.label(publication)
                     + "  " + PubCommand.preview(publication));
         }
     }

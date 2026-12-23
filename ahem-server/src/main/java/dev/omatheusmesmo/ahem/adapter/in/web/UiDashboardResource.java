@@ -55,8 +55,12 @@ public class UiDashboardResource {
                 .data("flash", flash == null || flash.isBlank() ? null : flash)
                 .data("statusCounts", view.counts())
                 .data("upcoming", view.upcoming())
+                .data("published", view.published())
                 .data("accounts", view.attention())
                 .data("calendarErrors", view.calendarErrors())
+                .data("hasAccounts", view.hasAccounts())
+                .data("firstPost", view.hasAccounts() && !view.hasPosts()
+                        && currentActor.roleNames().contains(Roles.EDITOR))
                 .data("lockedDown", state.active())
                 .data("lockedSince", state.active() ? state.enteredAt().toString() : "");
         return UiTemplateSupport.withCsrf(page, routingContext, csrf);

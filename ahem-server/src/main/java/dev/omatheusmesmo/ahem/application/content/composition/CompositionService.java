@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -31,10 +30,12 @@ import dev.omatheusmesmo.ahem.domain.CompositionFinding;
 import dev.omatheusmesmo.ahem.domain.CompositionTarget;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
@@ -53,11 +54,12 @@ public class CompositionService {
     private final MediaAssetRepository mediaAssets;
     private final PublicationValidator validator;
     private final XCostEstimator xCostEstimator;
+    private final SlideDocuments slideDocuments;
     private final Clock clock;
 
     CompositionService(CompositionRepository compositions, PostRepository posts, PublicationRepository publications,
             SocialAccountRepository accounts, MediaAssetRepository mediaAssets, PublicationValidator validator,
-            XCostEstimator xCostEstimator, Clock clock) {
+            XCostEstimator xCostEstimator, SlideDocuments slideDocuments, Clock clock) {
         this.compositions = compositions;
         this.posts = posts;
         this.publications = publications;
@@ -65,6 +67,7 @@ public class CompositionService {
         this.mediaAssets = mediaAssets;
         this.validator = validator;
         this.xCostEstimator = xCostEstimator;
+        this.slideDocuments = slideDocuments;
         this.clock = clock;
     }
 
@@ -117,7 +120,8 @@ public class CompositionService {
 
     /**
      * Creates the missing drafts and updates those that are still drafts and were not edited directly.
-     * Applying twice changes nothing the second time.
+     * Applying twice changes nothing the second time. Documents are built from image slides here, only for
+     * the drafts that are written and only when nothing else stops the composition from being applied.
      *
      * @throws CompositionRefusedException when a target has an error and {@code onlyValid} is not set
      */
@@ -133,6 +137,10 @@ public class CompositionService {
         List<CompositionPlan.Planned> toUpdate = new ArrayList<>();
         List<CompositionOutcome> skipped = new ArrayList<>();
         List<CompositionOutcome> refused = new ArrayList<>();
+        List<CompositionFinding> findings = new ArrayList<>(plan.findings());
+        boolean stopped = !onlyValid && plan.publications().stream().anyMatch(planned -> plan
+                .blocked(planned.accountId())
+                && (composed.get(planned.accountId()) == null || locked(composed.get(planned.accountId())) == null));
         for (CompositionPlan.Planned planned : plan.publications()) {
             Publication existing = composed.get(planned.accountId());
             String locked = existing == null ? null : locked(existing);
@@ -141,12 +149,18 @@ public class CompositionService {
             } else if (plan.blocked(planned.accountId())) {
                 refused.add(new CompositionOutcome(planned.accountId(), existing == null ? null : existing.id(),
                         "error"));
-            } else if (existing == null) {
-                toCreate.add(planned);
-            } else if (unchanged(existing, planned, composition.aiGenerated())) {
-                skipped.add(new CompositionOutcome(planned.accountId(), existing.id(), "unchanged"));
-            } else {
-                toUpdate.add(planned);
+            } else if (!stopped) {
+                CompositionPlan.Planned complete = withDocument(ownerId, planned, findings);
+                if (complete == null) {
+                    refused.add(new CompositionOutcome(planned.accountId(), existing == null ? null : existing.id(),
+                            "error"));
+                } else if (existing == null) {
+                    toCreate.add(complete);
+                } else if (unchanged(existing, complete, composition.aiGenerated())) {
+                    skipped.add(new CompositionOutcome(planned.accountId(), existing.id(), "unchanged"));
+                } else {
+                    toUpdate.add(complete);
+                }
             }
         }
         composed.values().stream()
@@ -156,7 +170,7 @@ public class CompositionService {
                 .forEach(publication -> skipped.add(
                         new CompositionOutcome(publication.accountId(), publication.id(), "target removed")));
         if (!onlyValid && !refused.isEmpty()) {
-            throw new CompositionRefusedException(plan.findings(), refused);
+            throw new CompositionRefusedException(findings, refused);
         }
 
         Instant now = clock.instant();
@@ -175,7 +189,36 @@ public class CompositionService {
                     publications.save(withCost(recomposed, now)).id(), null));
         }
         return new CompositionApplyResult(List.copyOf(created), List.copyOf(updated), List.copyOf(skipped),
-                List.copyOf(refused), plan.findings());
+                List.copyOf(refused), List.copyOf(findings));
+    }
+
+    /**
+     * @return the planned publication with its document attached, unchanged when it needs none, or
+     *         {@code null} when the document cannot be built, with the reason added to the findings
+     */
+    private CompositionPlan.Planned withDocument(UUID ownerId, CompositionPlan.Planned planned,
+            List<CompositionFinding> findings) {
+        if (planned.slides().isEmpty()) {
+            return planned;
+        }
+        try {
+            MediaAsset document = slideDocuments.build(ownerId, assets(ownerId, planned.slides()));
+            PublicationItem item = planned.items().getFirst();
+            List<PublicationItem> items = List.of(new PublicationItem(item.id(), item.position(), item.title(),
+                    item.text(), List.of(new PublicationItemMedia(document.id(), 0, MediaRole.PRIMARY))));
+            validator.validateContent(ownerId, planned.format(), items);
+            return planned.withItems(items);
+        } catch (DomainException rejected) {
+            findings.add(CompositionFinding.error(planned.accountId(), "media", rejected.getMessage()));
+            return null;
+        }
+    }
+
+    private List<MediaAsset> assets(UUID ownerId, List<UUID> ids) {
+        return ids.stream()
+                .map(id -> mediaAssets.findById(ownerId, id)
+                        .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + id)))
+                .toList();
     }
 
     private Publication draft(UUID ownerId, Composition composition, CompositionPlan.Planned planned, Instant now) {
@@ -240,6 +283,7 @@ public class CompositionService {
         CompositionPlan plan = CompositionEngine.plan(composition, post.title(), networks, references.assets());
         List<CompositionFinding> findings = new ArrayList<>(plan.findings());
         Instant now = clock.instant();
+        boolean removed = references.assets().values().stream().anyMatch(MediaAsset::purged);
         for (CompositionPlan.Planned planned : plan.publications()) {
             SocialAccount account = references.accounts().get(planned.accountId());
             if (account.status() != AccountStatus.ACTIVE) {
@@ -256,7 +300,13 @@ public class CompositionService {
             }
             boolean valid = planned.format() != null
                     && !new CompositionPlan(List.of(), findings).blocked(planned.accountId());
-            if (valid) {
+            if (!writable && removed) {
+                continue;
+            }
+            if (!planned.slides().isEmpty()) {
+                findings.addAll(slideDocuments.check(account.id(),
+                        planned.slides().stream().map(references.assets()::get).toList()));
+            } else if (valid) {
                 try {
                     validator.validateContent(ownerId, planned.format(), planned.items());
                 } catch (DomainException rejected) {
@@ -290,20 +340,9 @@ public class CompositionService {
                             "There is no social account " + target.accountId())));
         }
         Map<UUID, MediaAsset> assets = new HashMap<>();
-        mediaIds(composition).distinct().forEach(id -> assets.put(id, mediaAssets.findById(ownerId, id)
+        composition.mediaIds().distinct().forEach(id -> assets.put(id, mediaAssets.findById(ownerId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + id))));
         return new References(targetAccounts, assets);
-    }
-
-    private static Stream<UUID> mediaIds(Composition composition) {
-        Stream<UUID> overridden = composition.targets().stream()
-                .flatMap(target -> Stream.concat(
-                        target.media() == null ? Stream.empty() : target.media().stream(),
-                        target.items() == null ? Stream.empty()
-                                : target.items().stream()
-                                        .flatMap(item -> item.media().stream())
-                                        .map(attachment -> attachment.mediaAssetId())));
-        return Stream.concat(composition.media().stream(), overridden);
     }
 
     private Post requirePost(UUID ownerId, UUID postId) {

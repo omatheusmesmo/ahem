@@ -13,8 +13,6 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 
 final class ApprovalConfirmationHash {
 
-    static final String YOUTUBE_UPLOAD_NOTICE = "By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at https://www.youtube.com/t/terms. Please be sure not to violate others' copyright or privacy rights.";
-
     static final String YOUTUBE_MADE_FOR_KIDS_NOTE = "madeForKids is unset on this publication. Confirm or designate Made for Kids explicitly before upload or in YouTube Studio per YouTube API ToS Sec 9.1.";
 
     private static final HexFormat HEX = HexFormat.of();

@@ -32,6 +32,11 @@ import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 public final class CompositionEngine {
 
     private static final String PDF = "application/pdf";
+    private static final String PNG = "image/png";
+    private static final String JPEG = "image/jpeg";
+    private static final int MAX_DOCUMENT_PAGES = 300;
+    private static final long MAX_PNG_SLIDE_PIXELS = 8_000_000;
+    private static final long DOCUMENT_BYTES_PER_PAGE = 1024;
 
     private CompositionEngine() {
     }
@@ -68,8 +73,10 @@ public final class CompositionEngine {
         Set<String> accepted = new HashSet<>();
         publications.stream()
                 .filter(publication -> publication.format() != null)
-                .forEach(publication -> accepted.addAll(
-                        FormatLimits.of(publication.format()).media().acceptedContentTypes()));
+                .forEach(publication -> {
+                    accepted.addAll(FormatLimits.of(publication.format()).media().acceptedContentTypes());
+                    publication.slides().forEach(slide -> accepted.add(assets.get(slide).contentType()));
+                });
         for (UUID id : composition.media()) {
             MediaAsset asset = assets.get(id);
             if (!accepted.contains(asset.contentType())) {
@@ -79,7 +86,7 @@ public final class CompositionEngine {
         }
     }
 
-    private static String name(MediaAsset asset) {
+    static String name(MediaAsset asset) {
         return asset.originalFilename() + " (" + asset.id() + ")";
     }
 
@@ -115,6 +122,7 @@ public final class CompositionEngine {
         private final String postTitle;
         private final Map<UUID, MediaAsset> assets;
         private final List<CompositionFinding> findings;
+        private List<MediaAsset> slides = List.of();
 
         private Target(Composition composition, CompositionTarget target, Network network, String postTitle,
                 Map<UUID, MediaAsset> assets, List<CompositionFinding> findings) {
@@ -137,6 +145,7 @@ public final class CompositionEngine {
                 return planned(null, List.of());
             }
             FormatLimits limits = FormatLimits.of(format);
+            slides = slidesFor(format);
             List<PublicationItem> items = target.items() != null ? target.items() : build(limits);
             check(limits, items);
             return planned(format, items);
@@ -144,7 +153,21 @@ public final class CompositionEngine {
 
         private CompositionPlan.Planned planned(PublicationFormat format, List<PublicationItem> items) {
             return new CompositionPlan.Planned(target.accountId(), network, format, target.scheduledAt(),
-                    target.madeForKids(), items);
+                    target.madeForKids(), items, slides.stream().map(MediaAsset::id).toList());
+        }
+
+        /** The images of a document target that has no PDF of its own. Listed items are taken as given. */
+        private List<MediaAsset> slidesFor(PublicationFormat format) {
+            if (format != PublicationFormat.LINKEDIN_DOCUMENT || target.items() != null) {
+                return List.of();
+            }
+            List<MediaAsset> media = chosenMedia();
+            if (media.stream().anyMatch(asset -> PDF.equals(asset.contentType()))) {
+                return List.of();
+            }
+            return media.stream()
+                    .filter(asset -> PNG.equals(asset.contentType()) || JPEG.equals(asset.contentType()))
+                    .toList();
         }
 
         private List<MediaAsset> chosenMedia() {
@@ -254,7 +277,7 @@ public final class CompositionEngine {
             for (MediaAsset asset : chosenMedia()) {
                 if (constraints.acceptedContentTypes().contains(asset.contentType())) {
                     accepted.add(asset);
-                } else if (target.media() != null) {
+                } else if (target.media() != null && !slides.contains(asset)) {
                     error("media", limits.format() + " cannot use " + name(asset) + " (" + asset.contentType()
                             + "). Take it out of the media override.");
                 }
@@ -309,6 +332,50 @@ public final class CompositionEngine {
             }
             checkRequiredMedia(format, items);
             checkMediaProperties(limits, items);
+            if (!slides.isEmpty()) {
+                checkSlides(limits);
+            }
+        }
+
+        private void checkSlides(FormatLimits limits) {
+            boolean usable = true;
+            if (slides.size() > MAX_DOCUMENT_PAGES) {
+                over("media", MAX_DOCUMENT_PAGES, slides.size(), "A LinkedIn document takes at most "
+                        + MAX_DOCUMENT_PAGES + " pages, got " + slides.size() + " slides.");
+                usable = false;
+            }
+            for (MediaAsset slide : slides) {
+                usable &= !PNG.equals(slide.contentType()) || decodable(slide);
+            }
+            long bytes = slides.stream()
+                    .filter(slide -> JPEG.equals(slide.contentType()))
+                    .mapToLong(slide -> slide.sizeBytes() + DOCUMENT_BYTES_PER_PAGE)
+                    .sum();
+            long maxBytes = limits.media().maxSizeBytes();
+            if (bytes > maxBytes) {
+                over("media", maxBytes, bytes, "The document built from the slides would be larger than the "
+                        + maxBytes + " bytes LinkedIn accepts. Use fewer or smaller slides.");
+                usable = false;
+            }
+            if (usable) {
+                findings.add(CompositionFinding.info(target.accountId(), "media", "Applying builds a document of "
+                        + slides.size() + " pages from these slides and checks its size: "
+                        + slides.stream().map(CompositionEngine::name).collect(Collectors.joining(", "))));
+            }
+        }
+
+        private boolean decodable(MediaAsset slide) {
+            if (slide.width() == null || slide.height() == null) {
+                error("media", "The dimensions of the slide " + name(slide) + " could not be read.");
+                return false;
+            }
+            long pixels = (long) slide.width() * slide.height();
+            if (pixels > MAX_PNG_SLIDE_PIXELS) {
+                over("media", MAX_PNG_SLIDE_PIXELS, pixels, "A PNG slide takes at most " + MAX_PNG_SLIDE_PIXELS
+                        + " pixels, " + name(slide) + " has " + pixels + ". Export it smaller.");
+                return false;
+            }
+            return true;
         }
 
         private void checkItem(FormatLimits limits, PublicationItem item, String prefix) {
@@ -379,7 +446,7 @@ public final class CompositionEngine {
 
         private void checkRequiredMedia(PublicationFormat format, List<PublicationItem> items) {
             String required = switch (format) {
-                case LINKEDIN_DOCUMENT -> "a PDF";
+                case LINKEDIN_DOCUMENT -> "a PDF or image slides";
                 case INSTAGRAM_CAROUSEL, INSTAGRAM_IMAGE -> "an image";
                 case LINKEDIN_VIDEO, INSTAGRAM_REEL, YOUTUBE_SHORT, YOUTUBE_VIDEO -> "a video";
                 case X_THREAD, LINKEDIN_POST -> null;
@@ -387,7 +454,7 @@ public final class CompositionEngine {
             boolean primary = items.stream()
                     .flatMap(item -> item.media().stream())
                     .anyMatch(attachment -> attachment.role() == MediaRole.PRIMARY);
-            if (required != null && !primary) {
+            if (required != null && !primary && slides.isEmpty()) {
                 error("media", format + " needs " + required + ". Add one or choose another format.");
             }
         }

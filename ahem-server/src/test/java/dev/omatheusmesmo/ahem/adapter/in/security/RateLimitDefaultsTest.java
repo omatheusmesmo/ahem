@@ -16,7 +16,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import io.quarkus.test.junit.DisabledOnIntegrationTest;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.response.Response;
@@ -109,6 +111,23 @@ class RateLimitDefaultsTest {
             assertNotEquals(TOO_MANY_REQUESTS, metadataRequest(address).statusCode());
         }
         assertProblemRefusal(metadataRequest(address));
+    }
+
+    @Test
+    @DisabledOnIntegrationTest("reads the server log")
+    void theRefusalOfAnAnnotatedLimitIsInTheLogUnderItsErrorId() {
+        String address = uniqueIpv4();
+        for (int attempt = 1; attempt <= 30; attempt++) {
+            metadataRequest(address);
+        }
+        CapturedLog log = CapturedLog.open();
+        try {
+            String errorId = metadataRequest(address).jsonPath().getString("errorId");
+
+            assertEquals(1, log.events("request.problem", "requestId", errorId).size(), log.text());
+        } finally {
+            log.close();
+        }
     }
 
     @Test
@@ -232,5 +251,10 @@ class RateLimitDefaultsTest {
         assertNotNull(refused.header("Retry-After"));
         assertNotNull(refused.jsonPath().getString("detail"));
         assertNotNull(refused.jsonPath().getString("instance"));
+        assertNotNull(refused.jsonPath().getString("errorId"));
+        assertEquals(refused.header("X-Request-Id"), refused.jsonPath().getString("errorId"));
+        assertEquals("about:blank", refused.jsonPath().getString("type"));
+        assertEquals("Too Many Requests", refused.jsonPath().getString("title"));
+        assertEquals(TOO_MANY_REQUESTS, refused.jsonPath().getInt("status"));
     }
 }

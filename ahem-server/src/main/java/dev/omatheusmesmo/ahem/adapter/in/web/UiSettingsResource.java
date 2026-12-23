@@ -104,6 +104,10 @@ public class UiSettingsResource {
     @GET
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance page(@QueryParam("flash") String flash) {
+        return settingsPage(UiNotice.text(flash), null);
+    }
+
+    private TemplateInstance settingsPage(String flash, String refusal) {
         UUID userId = currentActor.userId();
         AppUser user = users.get(userId);
         UserSettingsService.Settings current = settings.get(userId);
@@ -111,7 +115,8 @@ public class UiSettingsResource {
         Usage used = limits.usageOf(userId);
         TemplateInstance rendered = template
                 .data("active", "settings")
-                .data("flash", flash == null || flash.isBlank() ? null : flash)
+                .data("flash", flash)
+                .data("refusal", refusal)
                 .data("username", user.username())
                 .data("displayName", user.account().displayName())
                 .data("email", user.account().email())
@@ -138,13 +143,13 @@ public class UiSettingsResource {
             BigDecimal value = null;
             if (!text.isEmpty()) {
                 if (!BUDGET_FORMAT.matcher(text).matches() || new BigDecimal(text).compareTo(MAX_BUDGET) > 0) {
-                    return UiWebFlash.redirect(SETTINGS_PAGE, "Give the budget in dollars, from 0 to 1000000.");
+                    return refused("Give the budget in dollars, from 0 to 1000000.");
                 }
                 value = new BigDecimal(text);
             }
             settings.changeXMonthlyBudget(currentActor.userId(), value);
             recordChange();
-            return UiWebFlash.redirect(SETTINGS_PAGE, "X budget saved.");
+            return UiWebFlash.redirect(SETTINGS_PAGE, UiNotice.X_BUDGET_SAVED);
         });
     }
 
@@ -158,16 +163,15 @@ public class UiSettingsResource {
             String signing = secret == null ? "" : secret.strip();
             if (url == null || url.isBlank() || url.length() > MAX_URL_LENGTH || !signing.isEmpty()
                     && (signing.length() < MIN_SECRET_LENGTH || signing.length() > MAX_SECRET_LENGTH)) {
-                return UiWebFlash.redirect(SETTINGS_PAGE,
-                        "Give the webhook address and, to sign deliveries, a secret of 16 to 512 characters.");
+                return refused("Give the webhook address and, to sign deliveries, a secret of 16 to 512 characters.");
             }
             try {
                 settings.changeWebhook(currentActor.userId(), url, signing);
             } catch (DomainException refused) {
-                return UiWebFlash.redirect(SETTINGS_PAGE, refused.getMessage());
+                return refused(refused.getMessage());
             }
             recordChange();
-            return UiWebFlash.redirect(SETTINGS_PAGE, "Webhook saved.");
+            return UiWebFlash.redirect(SETTINGS_PAGE, UiNotice.WEBHOOK_SAVED);
         });
     }
 
@@ -179,7 +183,7 @@ public class UiSettingsResource {
         return change(token, () -> {
             settings.changeWebhook(currentActor.userId(), null, null);
             recordChange();
-            return UiWebFlash.redirect(SETTINGS_PAGE, "Webhook removed.");
+            return UiWebFlash.redirect(SETTINGS_PAGE, UiNotice.WEBHOOK_REMOVED);
         });
     }
 
@@ -192,7 +196,7 @@ public class UiSettingsResource {
             @FormParam("csrf-token") String token) {
         return change(token, () -> {
             if (!isPassword(current) || !isPassword(replacement) || !replacement.equals(confirmation)) {
-                return UiWebFlash.redirect(SETTINGS_PAGE, "Fill in the three fields and repeat the new password exactly.");
+                return refused("Fill in the three fields and repeat the new password exactly.");
             }
             AuditActorResolver.ActorInfo actor = actorResolver.current();
             char[] old = current.toCharArray();
@@ -201,7 +205,7 @@ public class UiSettingsResource {
                 accounts.changePassword(currentActor.userId(), old, chosen, actor.actor(), actor.actorType(),
                         actor.clientAddress());
             } catch (DomainException refused) {
-                return UiWebFlash.redirect(SETTINGS_PAGE, refused.getMessage());
+                return refused(refused.getMessage());
             } finally {
                 Arrays.fill(old, '\0');
                 Arrays.fill(chosen, '\0');
@@ -214,13 +218,15 @@ public class UiSettingsResource {
     }
 
     private Response change(String token, Change change) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(SETTINGS_PAGE);
         }
         return change.apply();
+    }
+
+    private Response refused(String message) {
+        return Response.status(422).type(MediaType.TEXT_HTML).entity(settingsPage(null, message)).build();
     }
 
     private void recordChange() {

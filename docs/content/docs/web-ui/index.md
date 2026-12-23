@@ -32,6 +32,16 @@ The dashboard shows how many publications are at each step from draft to publish
 ones that failed, need attention or were cancelled. Below come the next scheduled ones (times in UTC),
 accounts that need attention, calendar rule errors, and a warning while a lock down is on.
 
+## Links to published posts
+
+A published publication has a **View on <network>** link in the publications list, the calendar, the
+agenda, the dashboard (under **Recently published**) and on its page. It opens the post on the network in
+a new tab.
+
+Ahem only links an `https` address on the network's own host: `x.com`, `www.linkedin.com`,
+`instagram.com` or `youtube.com` (with or without `www.`, and `youtu.be`). Any other stored value is left
+out of every page, the API, the CLI, the MCP server, the agenda Markdown and the notification webhook.
+
 ## Write a new post
 
 An `editor` or higher creates a post with **New post**, in the navigation and on the **Calendar** page.

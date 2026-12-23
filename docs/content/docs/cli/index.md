@@ -105,6 +105,9 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem mcp config` | Print MCP client configuration (`--client`, `--url`) |
 | `ahem completion` | Shell completion script for bash or zsh |
 
+`ahem pub list` and `ahem pub get` show the link of a published post in the `permalink` field, as
+`ahem agenda` does. In the `pub list` table, `-` means there is no link yet.
+
 ## LinkedIn text and image posts
 
 `ahem pub create --format LINKEDIN_POST` takes a text and no image, one image or several. Give one `--alt-text-file` for each `--media` file, in the same order, or a single one for a single image:

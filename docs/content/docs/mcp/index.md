@@ -22,7 +22,8 @@ With `-Dnative` the same build makes a native executable in `ahem-mcp/target/`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | The Ahem server |
+| `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | The Ahem server, announced to OAuth clients as the authorization server |
+| `AHEM_MCP_API_URL` | `AHEM_MCP_SERVER_URL` | The address `ahem-mcp` calls, when it is not the announced one |
 | `AHEM_MCP_HTTP_PORT` | `8081` | Port of the MCP endpoint, at `/mcp` |
 | `AHEM_MCP_ALLOW_APPROVAL` | `false` | Offer the approval tool and `approve` on `schedule_publication` |
 | `AHEM_MCP_PUBLIC_BASE_URL` | from the request | URL announced to OAuth clients |
@@ -30,9 +31,37 @@ With `-Dnative` the same build makes a native executable in `ahem-mcp/target/`.
 
 The endpoint speaks plain HTTP and takes a bearer credential. Keep it on `127.0.0.1` for a client on the same machine, or put TLS in front of it. A server behind an identity-aware proxy also needs `AHEM_PROXY_HEADERS` and the related variables: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).
 
-## The key for an agent
+## Connect with OAuth
 
-Make a key for the agent alone, with the `editor` role at most and an expiry:
+This is the first way to connect a client that supports it: you sign in from the browser and no key is copied into a configuration file. Add the server without a header:
+
+```shell
+claude mcp add --transport http ahem http://localhost:8081/mcp
+```
+
+Then run `/mcp`, choose `ahem` and authenticate. The browser opens the Ahem consent page. Choose `editor` or `reader`.
+
+`ahem-mcp` accepts OAuth access tokens of the Ahem server and publishes `/.well-known/oauth-protected-resource`, which names `AHEM_MCP_SERVER_URL` as the authorization server.
+
+A client registers where the sign-in returns to (its redirect URI). The server accepts:
+
+- any `https://` address, which must be the same at sign-in as at registration;
+- `http://localhost`, `http://127.0.0.1` or `http://[::1]`, for a client on your own computer. The port may differ at sign-in, but the host and the path must be the ones registered: `localhost` does not stand for `127.0.0.1`.
+
+Anything else is refused, as is a URI with a fragment or a user name. Claude Code uses `http://localhost:PORT/callback`.
+
+### The two addresses
+
+| Variable | Who uses it | Value |
+|---|---|---|
+| `AHEM_MCP_SERVER_URL` | The client and your browser, to sign in | The public address of Ahem, the same as the server's `AHEM_PUBLIC_BASE_URL` |
+| `AHEM_MCP_API_URL` | `ahem-mcp`, to call the API | Any address of Ahem that `ahem-mcp` can reach. Unset, it is `AHEM_MCP_SERVER_URL` |
+
+In the Compose file both are set for you: `ahem-mcp` calls `http://ahem:8080` and announces `AHEM_PUBLIC_BASE_URL`. Client registration must be on (`AHEM_OAUTH_SERVER_REGISTRATION_ENABLED`, the default). `ahem-mcp` logs a warning at startup when the announced address is not `https` or has a host name with no dot, such as `http://ahem:8080`. It starts anyway, so a local setup on `http://localhost:8080` shows that warning too.
+
+## Connect with an API key
+
+Use a key for a client without OAuth, or for an agent that runs unattended. Make a key for the agent alone, with the `editor` role at most and an expiry:
 
 ```shell
 ahem keys create --name agent --roles editor --expires-at 2027-06-30T00:00:00Z
@@ -40,11 +69,11 @@ ahem keys create --name agent --roles editor --expires-at 2027-06-30T00:00:00Z
 
 The secret is shown once. An `editor` key cannot approve, publish or retry, whatever the agent tries. `reader` is enough for an agent that only reports.
 
-## Connect a client
+### Client configuration
 
 `ahem mcp config` prints these for your setup, with a placeholder where the key goes. Pass `--url` when the endpoint is not `http://localhost:8081/mcp`.
 
-### Claude Code
+#### Claude Code
 
 ```shell
 claude mcp add --transport http ahem http://localhost:8081/mcp \
@@ -53,7 +82,7 @@ claude mcp add --transport http ahem http://localhost:8081/mcp \
 
 Run `/mcp` in a session to check the connection. The default scope keeps the key in your own Claude Code settings. Do not put a literal key in a project `.mcp.json`: that file is meant to be committed, and it can read `${VARIABLE}` from the environment instead.
 
-### Claude Desktop
+#### Claude Desktop
 
 The configuration file of Claude Desktop starts local processes, so a small bridge is needed. This one uses the third party package [`mcp-remote`](https://github.com/geelen/mcp-remote) through `npx`. Add to `claude_desktop_config.json`:
 
@@ -71,7 +100,7 @@ The configuration file of Claude Desktop starts local processes, so a small brid
 
 For a URL that is plain HTTP on another host, `mcp-remote` also wants its `--allow-http` argument. Use HTTPS instead where you can. Custom connectors in Claude connect from Anthropic's cloud, so they cannot reach an endpoint on your own network.
 
-### Any Streamable HTTP client
+#### Any Streamable HTTP client
 
 ```json
 {
@@ -86,25 +115,6 @@ For a URL that is plain HTTP on another host, `mcp-remote` also wants its `--all
 ```
 
 The names of these fields vary between clients. The endpoint URL and the header are what matters.
-
-## OAuth instead of a key
-
-`ahem-mcp` also accepts OAuth access tokens of the Ahem server and publishes `/.well-known/oauth-protected-resource`, which names `AHEM_MCP_SERVER_URL` as the authorization server. Add the server without a header and sign in from the client:
-
-```shell
-claude mcp add --transport http ahem http://localhost:8081/mcp
-```
-
-Then run `/mcp`, choose `ahem` and authenticate. The browser opens the Ahem consent page. Choose `editor` or `reader`.
-
-A client registers where the sign-in returns to (its redirect URI). The server accepts:
-
-- any `https://` address, which must be the same at sign-in as at registration;
-- `http://localhost`, `http://127.0.0.1` or `http://[::1]`, for a client on your own computer. The port may differ at sign-in, but the host and the path must be the ones registered: `localhost` does not stand for `127.0.0.1`.
-
-Anything else is refused, as is a URI with a fragment or a user name. Claude Code uses `http://localhost:PORT/callback`.
-
-For this, `AHEM_MCP_SERVER_URL` must be an address that the client and your browser can open, the same as the server's `AHEM_PUBLIC_BASE_URL`, and client registration must be on (`AHEM_OAUTH_SERVER_REGISTRATION_ENABLED`).
 
 ## Tools
 

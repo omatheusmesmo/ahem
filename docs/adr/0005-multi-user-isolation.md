@@ -88,6 +88,8 @@ Startup rejects a shared app for X and YouTube. Each user sets their own X budge
 
 Before the first other user connects through a shared LinkedIn app, its description in the developer portal has to stop saying "personal use", and LinkedIn API Terms Sec 7.1.d (report a security incident within 24 hours) covers other members' data too.
 
+**Added on 2026-12-22.** LinkedIn API Terms of Use section 2.2 says "do not require your Users to obtain their own Access Credentials to use your Application" (https://www.linkedin.com/legal/l/api-terms-of-use, last revised 2022-12-13, checked 2026-12-22, Confirmed). It supports the shared instance app for invited users. How it applies to self-hosted operators who each register an app is not stated anywhere (Unconfirmed). The question it raises: with the shared LinkedIn app off, which is the default, an invited user would have to register their own app. The decision above stands until the live tests of ADR 0008 or a later ADR change it. See [ADR 0008](0008-connecting-accounts.md).
+
 ### Background jobs
 
 Users take turns in the dispatcher: each with due work gets a slot before anyone gets a second one, the one served longest ago first (`dispatch_turn`), and one tick claims at most `ahem.scheduler.per-owner-batch-size` publications of a user. Metrics collection takes turns the same way within its batch. Publishing has one circuit breaker per user and network, so that the failing app or account of one user does not stop the others, and a token or key that cannot be read skips that account only.

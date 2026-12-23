@@ -1,6 +1,8 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -10,6 +12,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.LockdownRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
+import dev.omatheusmesmo.ahem.application.publishing.PublishingCapsConfig;
 import dev.omatheusmesmo.ahem.application.publishing.SchedulerConfig;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
 
@@ -29,7 +32,10 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
                     and active.locked_until > :now
               )
               and (
-                  (p.status = 'APPROVED' and p.scheduled_at <= :now)
+                  (p.status = 'APPROVED' and p.scheduled_at <= :now
+                      and (:noGracePeriod = true or p.approved_at is null
+                          or p.approved_at + :graceMicros * interval '1 microsecond' <= p.scheduled_at
+                          or p.approved_at <= :approvedBefore))
                   or (:includeUnapproved = true and p.status = 'SCHEDULED'
                       and p.network not in ('LINKEDIN', 'INSTAGRAM') and p.scheduled_at <= :now
                       and p.scheduled_at > :liftedAt)
@@ -105,8 +111,10 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
 
     private final int perOwnerBatchSize;
 
+    private final Duration gracePeriod;
+
     PublicationClaimRepositoryAdapter(EntityManager entityManager, LockdownRepository lockdown,
-            SchedulerConfig scheduler) {
+            SchedulerConfig scheduler, PublishingCapsConfig publishing) {
         this.entityManager = entityManager;
         this.lockdown = lockdown;
         this.perOwnerBatchSize = scheduler.perOwnerBatchSize();
@@ -114,6 +122,12 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
             throw new IllegalStateException(
                     "ahem.scheduler.per-owner-batch-size (AHEM_SCHEDULER_PER_OWNER_BATCH_SIZE) is " + perOwnerBatchSize
                             + ". Set it to 1 or more, or remove it to use the default.");
+        }
+        this.gracePeriod = publishing.gracePeriod();
+        if (gracePeriod.isNegative()) {
+            throw new IllegalStateException(
+                    "ahem.publishing.grace-period (AHEM_PUBLISHING_GRACE_PERIOD) is " + gracePeriod
+                            + ". Set it to zero or more, or remove it to use the default.");
         }
     }
 
@@ -130,6 +144,9 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
         }
         List<?> rows = entityManager.createNativeQuery(CLAIM_SQL)
                 .setParameter("now", now)
+                .setParameter("noGracePeriod", gracePeriod.isZero())
+                .setParameter("approvedBefore", now.minus(gracePeriod))
+                .setParameter("graceMicros", gracePeriod.dividedBy(ChronoUnit.MICROS.getDuration()))
                 .setParameter("includeUnapproved", includeScheduledWithoutApproval)
                 .setParameter("liftedAt", state.liftedAt() == null ? Instant.EPOCH : state.liftedAt())
                 .setParameter("perOwner", perOwnerBatchSize)

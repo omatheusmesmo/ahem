@@ -27,6 +27,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.InsertVideoRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.PaidProductPlacementDetails;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoItem;
@@ -67,7 +68,7 @@ public class YouTubePublisher implements PublisherPort {
 
     private final YouTubeApiClient youtubeApi;
     private final YouTubeResumableUploadClient uploadClient;
-    private final YouTubePublishingAuth auth;
+    private final PublishingAuth auth;
     private final YouTubeApiResponseHandler errors;
     private final YouTubeUploadSessionCodec sessionCodec;
     private final YouTubeNetworkConfig youtubeConfig;
@@ -81,7 +82,7 @@ public class YouTubePublisher implements PublisherPort {
     YouTubePublisher(
             @RestClient YouTubeApiClient youtubeApi,
             @RestClient YouTubeResumableUploadClient uploadClient,
-            YouTubePublishingAuth auth,
+            PublishingAuth auth,
             YouTubeApiResponseHandler errors,
             YouTubeUploadSessionCodec sessionCodec,
             YouTubeNetworkConfig youtubeConfig,

@@ -7,7 +7,9 @@ Ask the person who runs the instance for two addresses: the server, and the MCP 
 
 ## Your account
 
-Open the invitation link, choose a user name and a password, and enrol an authenticator app. What you do is limited by the role you were invited with: `reader`, `editor` (drafts and schedules) or `approver` (approves and publishes). You see only your own accounts and content, and the administrator does not see them either.
+Open the invitation link, choose a user name and a password, and enrol an authenticator app: the steps are in [Accept the invitation](/docs/networks/invited-users/#accept-the-invitation). What you do is limited by the role you were invited with: `reader`, `editor` (drafts and schedules) or `approver` (approves and publishes, and connects accounts). You see only your own accounts and content, and the other users, the administrator included, do not see them through the application. Whoever runs the server can read its database and files.
+
+This page covers the key, the CLI and the MCP client. To connect LinkedIn, X, YouTube or Instagram, read [Connect your accounts as an invited user](/docs/networks/invited-users/).
 
 ## Get a key
 

@@ -39,7 +39,8 @@ has passed.
 
 An approver does not need a second step. In the web UI, **Schedule and approve** on the publication page
 goes straight to `APPROVED`. With the CLI or the REST API the approver has to ask for it, with
-`--approve` or `"approve": true`. Everyone else, and anything scheduled over MCP, waits in `SCHEDULED`.
+`--approve` or `"approve": true`. Over MCP it takes [approval enabled](/docs/mcp/#approval), `approve: true` and the
+confirmation hash of the preview. Everyone else waits in `SCHEDULED`.
 
 The exception is a server with `AHEM_APPROVAL_REQUIRED=false`: it then sends scheduled publications
 without approval, except on LinkedIn and Instagram, which always need one. The
@@ -63,8 +64,15 @@ A step that fails for a passing reason is tried again with a growing delay, up t
 
 ## Published
 
-The publication page shows the permalink when the network gave one. Ahem collects metrics for published
-posts. See the [Metrics page](/docs/web-ui/#metrics).
+Ahem keeps the link of the post. The publication page, the publications list, the calendar, the agenda and
+the dashboard show it as **View on X**, **View on LinkedIn**, **View on Instagram** or **View on YouTube**.
+Each account has its own publication, so a post sent to several accounts has one link for each. See
+[Links to published posts](/docs/web-ui/#links-to-published-posts).
+
+A publication that failed or needs attention after part of it went out (the first post of an X thread, an
+uploaded YouTube video) shows the link on its own page only.
+
+Ahem collects metrics for published posts. See the [Metrics page](/docs/web-ui/#metrics).
 
 ## Failed
 

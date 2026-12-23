@@ -1,16 +1,22 @@
 package dev.omatheusmesmo.ahem.application.oauth;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -35,13 +41,19 @@ public class AccountTokenRefresher {
     private final CredentialVault vault;
     private final OAuthProviderIndex providers;
     private final RefreshBackoff backoff;
+    private final Clock clock;
+    private final NetworkAppService apps;
 
     public AccountTokenRefresher(
             SocialAccountRepository accounts,
             AccountService accountService,
             CredentialVault vault,
             OAuthProviderIndex providers,
-            RefreshBackoff backoff) {
+            NetworkAppService apps,
+            RefreshBackoff backoff,
+            Clock clock) {
+        this.clock = clock;
+        this.apps = apps;
         this.accounts = accounts;
         this.accountService = accountService;
         this.vault = vault;
@@ -93,24 +105,25 @@ public class AccountTokenRefresher {
         }
         Optional<Credential> refreshToken = vault.read(accountId, CredentialKind.REFRESH_TOKEN);
         if (refreshToken.isEmpty()) {
+            logFailure(account, "no refresh token", null);
             accountService.markNeedsReauth(accountId);
             return new Outcome(false, null);
         }
         OAuthProviderPort provider = providers.require(account.network());
         OAuthTokens tokens;
         try {
-            tokens = provider.refresh(refreshToken.get().secret());
+            tokens = provider.refresh(apps.requireForAccount(account), refreshToken.get().secret());
+        } catch (KeyProviderUnavailableException unavailable) {
+            throw unavailable;
         } catch (TokenRefusedException refused) {
-            LOG.warnf("Token refresh refused for account %s on %s; marking NEEDS_REAUTH",
-                    accountId, NetworkClientSettings.slug(account.network()));
+            logFailure(account, refused.getClass().getSimpleName(), null);
             accountService.markNeedsReauth(accountId);
             backoff.clear(accountId);
             return new Outcome(false, refused);
         } catch (RuntimeException failure) {
             Duration asked = failure instanceof TokenRefreshDeferredException later ? later.retryAfter() : null;
             Duration wait = backoff.failed(accountId, asked);
-            LOG.warnf("Token refresh of account %s on %s did not complete (%s); next attempt in %s",
-                    accountId, NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName(), wait);
+            logFailure(account, failure.getClass().getSimpleName(), clock.instant().plus(wait));
             return new Outcome(false, deferred(account, failure.getClass().getSimpleName(), wait));
         }
         accountService.storeRefreshedTokens(accountId, tokens);
@@ -123,8 +136,18 @@ public class AccountTokenRefresher {
                 + " did not complete (" + reason + "); it will be retried", wait);
     }
 
+    private static void logFailure(SocialAccount account, String reason, Instant nextAttemptAt) {
+        LogFields.event("account.refresh_failed")
+                .and(LogField.ACCOUNT_ID, account.id())
+                .and(LogField.OWNER_ID, account.ownerId())
+                .and(LogField.NETWORK, account.network())
+                .and(LogField.REASON, reason)
+                .and(LogField.NEXT_ATTEMPT_AT, nextAttemptAt)
+                .log(LOG, Level.WARN, "tokens not refreshed");
+    }
+
     private SocialAccount lock(UUID accountId) {
-        return accounts.findByIdForUpdate(accountId)
+        return accounts.findByIdForUpdateAcrossOwners(accountId)
                 .orElseThrow(() -> new IllegalStateException("There is no account " + accountId));
     }
 

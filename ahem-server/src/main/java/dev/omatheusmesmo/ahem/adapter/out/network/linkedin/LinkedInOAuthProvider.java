@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -17,7 +19,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.TokenRefreshFailures;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInOAuthApiClient.TokenResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInUserInfoApiClient.UserInfoResponse;
 import dev.omatheusmesmo.ahem.application.network.linkedin.LinkedInNetworkConfig;
-import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
@@ -59,19 +61,19 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public URI authorizationUri(String state, String pkceChallenge, URI redirectUri) {
-        NetworkClientSettings.ResolvedClientCredentials credentials = resolveCredentials();
+    public URI authorizationUri(ResolvedClientCredentials client, String state, String pkceChallenge, URI redirectUri) {
+        ResolvedClientCredentials credentials = effective(client);
         return URI.create(AUTHORIZE_URL
                 + "?response_type=code"
                 + "&client_id=" + encode(credentials.clientId())
                 + "&redirect_uri=" + encode(redirectUri.toString())
                 + "&state=" + encode(state)
-                + "&scope=" + encode(linkedInConfig.scopes()));
+                + "&scope=" + encode(scopesFor(client)));
     }
 
     @Override
-    public OAuthTokens exchangeCode(String code, String pkceVerifier, URI redirectUri) {
-        NetworkClientSettings.ResolvedClientCredentials credentials = resolveCredentials();
+    public OAuthTokens exchangeCode(ResolvedClientCredentials client, String code, String pkceVerifier, URI redirectUri) {
+        ResolvedClientCredentials credentials = effective(client);
         TokenResponse response = tokenApi.accessToken(
                 "authorization_code",
                 code,
@@ -83,8 +85,8 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public OAuthTokens refresh(Secret refreshToken) {
-        NetworkClientSettings.ResolvedClientCredentials credentials = resolveCredentials();
+    public OAuthTokens refresh(ResolvedClientCredentials client, Secret refreshToken) {
+        ResolvedClientCredentials credentials = effective(client);
         try {
             TokenResponse response = tokenApi.accessToken(
                     "refresh_token",
@@ -118,13 +120,29 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
         return RefreshPolicy.reauthOnly(Duration.ofDays(7));
     }
 
-    private NetworkClientSettings.ResolvedClientCredentials resolveCredentials() {
-        if (requestsAnalyticsScope() && linkedInConfig.hasAnalyticsCredentials()) {
-            return new NetworkClientSettings.ResolvedClientCredentials(
+    /**
+     * The instance may ask for the analytics scope with a second app of its own. The app of a user is used as it is.
+     */
+    private ResolvedClientCredentials effective(ResolvedClientCredentials client) {
+        if (client.instanceApp() && requestsAnalyticsScope() && linkedInConfig.hasAnalyticsCredentials()) {
+            return new ResolvedClientCredentials(
                     linkedInConfig.analytics().clientId().orElseThrow().strip(),
-                    linkedInConfig.analytics().clientSecret().orElseThrow().strip());
+                    linkedInConfig.analytics().clientSecret().orElseThrow().strip(), true);
         }
-        return NetworkClientSettings.requireConfigured(config, network());
+        return client;
+    }
+
+    /**
+     * The analytics permission belongs to a product the app of a user may not have, and asking for it would fail the
+     * whole authorization.
+     */
+    private String scopesFor(ResolvedClientCredentials client) {
+        if (client.instanceApp()) {
+            return linkedInConfig.scopes();
+        }
+        return Arrays.stream(linkedInConfig.scopes().strip().split("[\\s,]++"))
+                .filter(scope -> !ANALYTICS_SCOPE.equals(scope))
+                .collect(Collectors.joining(" "));
     }
 
     private boolean requestsAnalyticsScope() {

@@ -3,7 +3,6 @@ package dev.omatheusmesmo.ahem.mcp;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -25,7 +24,6 @@ import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationItemRequest;
 import dev.omatheusmesmo.ahem.api.PublicationMediaRequest;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
-import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.kit.KitAccountBinding;
 import dev.omatheusmesmo.ahem.kit.KitDescriptor;
@@ -159,31 +157,6 @@ public class McpWriteTools {
             PublicationResponse updated = support
                     .call(() -> serverClient.updatePublication(auth, publicationId, ifMatch, request));
             return support.ok(support.toSummary(updated, ZoneId.of("UTC")));
-        });
-    }
-
-    @Tool(name = "schedule_publication", description = "Schedule a publication using either an explicit ISO-8601 offset timestamp (scheduledAt) or a local date-time (localDateTime) with optional IANA timezone. Never approves, whatever the role of the key: publishing still requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
-    public ToolResponse schedulePublication(
-            @ToolArg(description = "Publication UUID.") String id,
-            @ToolArg(description = "Optional ISO-8601 timestamp with offset.", required = false) String scheduledAt,
-            @ToolArg(description = "Optional local date-time (YYYY-MM-DDTHH:MM).", required = false) String localDateTime,
-            @ToolArg(description = "Optional IANA timezone for localDateTime.", required = false) String zone) {
-        return support.execute(() -> {
-            UUID publicationId = support.parseRequiredUuid(id, "id");
-            OffsetDateTime explicit = support.parseOptionalOffsetDateTime(scheduledAt, "scheduledAt");
-            LocalDateTime local = support.parseOptionalLocalDateTime(localDateTime, "localDateTime");
-            if (explicit == null && local == null) {
-                throw new IllegalArgumentException("Either scheduledAt or localDateTime must be provided");
-            }
-            String auth = support.authorizationHeader();
-            PublicationScheduleRequest request = new PublicationScheduleRequest(
-                    explicit,
-                    local,
-                    support.blankToNull(zone),
-                    null,
-                    null);
-            PublicationResponse scheduled = support.call(() -> serverClient.schedulePublication(auth, publicationId, request));
-            return support.ok(support.toSummary(scheduled, ZoneId.of("UTC")));
         });
     }
 

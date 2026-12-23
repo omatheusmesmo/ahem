@@ -5,9 +5,16 @@ import java.util.List;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
+import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
+
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
+import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
 
 /**
  * Resumable, idempotent migration of encrypted credentials and admin TOTP secrets to the active
@@ -17,11 +24,14 @@ import dev.omatheusmesmo.ahem.application.security.AppUserService;
 @ApplicationScoped
 public class VaultMigrationService {
 
+    private static final Logger LOG = Logger.getLogger(VaultMigrationService.class);
     private static final int MIGRATION_BATCH = 50;
 
     private final CredentialRepository credentials;
     private final EncryptedCredentialVault vault;
     private final AppUserService users;
+    private final NetworkAppService apps;
+    private final UserSettingsService userSettings;
     private final KeyProvider keyProvider;
 
     @Inject
@@ -29,10 +39,14 @@ public class VaultMigrationService {
             CredentialRepository credentials,
             EncryptedCredentialVault vault,
             AppUserService users,
+            NetworkAppService apps,
+            UserSettingsService userSettings,
             KeyProvider keyProvider) {
         this.credentials = credentials;
         this.vault = vault;
         this.users = users;
+        this.apps = apps;
+        this.userSettings = userSettings;
         this.keyProvider = keyProvider;
     }
 
@@ -52,9 +66,19 @@ public class VaultMigrationService {
         }
 
         int totpMigrated = users != null ? users.migrateTotpSecrets(source) : 0;
-        long remainingCredentials = countRemaining(source, targetProvider, targetKeyVersion);
+        credentialsMigrated += apps.reencrypt(source) + userSettings.reencrypt(source);
+        long remainingCredentials = countRemaining(source, targetProvider, targetKeyVersion)
+                + apps.countNeedingReencryption(source)
+                + userSettings.countNeedingReencryption(source);
         long remainingTotp = users != null ? users.countTotpSecretsNeedingMigration(source) : 0;
 
+        LogFields.event("vault.migrated")
+                .and(LogField.KEY_PROVIDER, targetProvider)
+                .and(LogField.KEY_VERSION, targetKeyVersion)
+                .and(LogField.CREDENTIALS, credentialsMigrated)
+                .and(LogField.TOTP_SECRETS, totpMigrated)
+                .and(LogField.REMAINING, remainingCredentials + remainingTotp)
+                .log(LOG, Level.INFO, "vault migrated");
         return new VaultMigration(targetProvider, targetKeyVersion, credentialsMigrated, totpMigrated,
                 Math.toIntExact(remainingCredentials + remainingTotp));
     }

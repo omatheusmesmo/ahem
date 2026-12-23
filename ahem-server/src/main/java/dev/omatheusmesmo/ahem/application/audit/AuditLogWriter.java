@@ -4,8 +4,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 
 import org.jboss.logging.Logger;
-import org.jboss.logging.MDC;
+import org.jboss.logging.Logger.Level;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 
 /**
@@ -22,41 +24,18 @@ class AuditLogWriter {
     private static final Logger LOG = Logger.getLogger(CATEGORY);
 
     void write(@Observes AuditEvent event) {
-        try {
-            put("eventId", event.id().toString());
-            put("actor", event.exportedActor());
-            put("actorType", event.actorType());
-            put("actorUserId", event.actorUserId() == null ? null : event.actorUserId().toString());
-            put("action", event.action());
-            put("target", event.target());
-            put("outcome", event.outcome());
-            put("clientAddress", event.clientAddress());
-            LOG.info(MESSAGE);
-        } finally {
-            MDC.remove("eventId");
-            MDC.remove("actor");
-            MDC.remove("actorType");
-            MDC.remove("actorUserId");
-            MDC.remove("action");
-            MDC.remove("target");
-            MDC.remove("outcome");
-            MDC.remove("clientAddress");
-        }
+        LogFields.of("eventId", event.id())
+                .and("actor", orEmpty(event.exportedActor()))
+                .and("actorType", orEmpty(event.actorType()))
+                .and("actorUserId", orEmpty(event.actorUserId()))
+                .and("action", orEmpty(event.action()))
+                .and("target", orEmpty(event.target()))
+                .and("outcome", orEmpty(event.outcome()))
+                .and(LogField.CLIENT_ADDRESS, orEmpty(event.clientAddress()))
+                .log(LOG, Level.INFO, MESSAGE);
     }
 
-    private static void put(String key, String value) {
-        MDC.put(key, value == null ? "" : printable(value));
-    }
-
-    static String printable(String value) {
-        StringBuilder clean = new StringBuilder(value.length());
-        value.codePoints().forEach(point -> clean.appendCodePoint(isLineBreaking(point) ? '?' : point));
-        return clean.toString();
-    }
-
-    private static boolean isLineBreaking(int point) {
-        int type = Character.getType(point);
-        return Character.isISOControl(point) || type == Character.LINE_SEPARATOR
-                || type == Character.PARAGRAPH_SEPARATOR || type == Character.FORMAT;
+    private static Object orEmpty(Object value) {
+        return value == null ? "" : value;
     }
 }

@@ -310,10 +310,11 @@ class KitImportResourceTest {
     private static void insertAccount(Connection db, UUID accountId, String network, String handleStem) throws Exception {
         Instant now = Instant.now();
         String handle = handleStem.startsWith("@") ? handleStem : "@" + handleStem;
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                values (?, ?, ?, ?, 'Kit Test', 'ACTIVE', ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, 'Kit Test', 'ACTIVE', ?, ?)
+                        """)) {
             stmt.setObject(1, accountId);
             stmt.setString(2, network);
             stmt.setString(3, handleStem);

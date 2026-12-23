@@ -218,7 +218,7 @@ class InstagramMetricsTest {
             collected.get(30, TimeUnit.SECONDS);
         }
 
-        assertEquals(AccountStatus.ACTIVE, accounts.findById(accountId).orElseThrow().status());
+        assertEquals(AccountStatus.ACTIVE, accounts.findByIdAcrossOwners(accountId).orElseThrow().status());
     }
 
     @Test
@@ -292,7 +292,7 @@ class InstagramMetricsTest {
         CollectResult.Retryable retryable = assertInstanceOf(CollectResult.Retryable.class,
                 instagramMetrics.collect(carousel));
         assertTrue(retryable.reason().contains("Reconnect the account"));
-        SocialAccount updated = accounts.findById(accountId).orElseThrow();
+        SocialAccount updated = accounts.findById(Owners.admin(), accountId).orElseThrow();
         assertEquals(AccountStatus.NEEDS_REAUTH, updated.status());
     }
 
@@ -397,7 +397,7 @@ class InstagramMetricsTest {
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.INSTAGRAM, "ig-user-" + id, "@igmetrics", "IG Metrics",
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.INSTAGRAM, "ig-user-" + id, "@igmetrics", "IG Metrics",
                 AccountStatus.ACTIVE, T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofDays(30)));
         return id;

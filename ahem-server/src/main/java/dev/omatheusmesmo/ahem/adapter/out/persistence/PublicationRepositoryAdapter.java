@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceException;
@@ -24,12 +25,14 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.publishing.PublicationSaved;
 import dev.omatheusmesmo.ahem.domain.MetricSource;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.UserStatus;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 
@@ -40,8 +43,14 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
     private final PanachePublicationRepository publications;
     private final EntityManager entityManager;
+    private final Event<PublicationSaved> saved;
 
-    PublicationRepositoryAdapter(PanachePublicationRepository publications, EntityManager entityManager) {
+    private final MediaReferenceGuard media;
+
+    PublicationRepositoryAdapter(PanachePublicationRepository publications, EntityManager entityManager,
+            Event<PublicationSaved> saved, MediaReferenceGuard media) {
+        this.saved = saved;
+        this.media = media;
         this.publications = publications;
         this.entityManager = entityManager;
     }
@@ -55,6 +64,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
     @Transactional
     public Publication save(Publication publication) {
         PublicationEntity entity = publications.findById(publication.id());
+        PublicationStatus previous = entity == null ? null : entity.status;
         if (entity == null) {
             entity = new PublicationEntity();
             entity.id = publication.id();
@@ -65,6 +75,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         } else if (publication.version() == null || publication.version() != entity.version) {
             throw new ConcurrentUpdateException("Publication", publication.id());
         }
+        lockMedia(publication);
         copy(publication, entity);
         try {
             publications.persistAndFlush(entity);
@@ -79,7 +90,24 @@ class PublicationRepositoryAdapter implements PublicationRepository {
             }
             throw new ConcurrentUpdateException("Publication", publication.id());
         }
+        if (previous != publication.status()) {
+            saved.fire(new PublicationSaved(publication.id(), publication.accountId(), publication.ownerId(),
+                    publication.network(), previous,
+                    publication.status(), publication.failureReason()));
+        }
         return toDomain(entity);
+    }
+
+    /** A publication that can still be sent must not point at a file that the cleanup removed. */
+    private void lockMedia(Publication publication) {
+        if (publication.status() == PublicationStatus.PUBLISHED
+                || publication.status() == PublicationStatus.CANCELLED) {
+            return;
+        }
+        media.lockAvailable(publication.items().stream()
+                .flatMap(item -> item.media().stream())
+                .map(PublicationItemMedia::mediaAssetId)
+                .toList());
     }
 
     @Override
@@ -275,12 +303,15 @@ class PublicationRepositoryAdapter implements PublicationRepository {
                         and m.hoursAfterPublish = :checkpointHours
                         and m.source <> :manual
                   )
-                order by p.publishedAt asc, p.id asc
+                  and p.ownerUserId in (select u.id from AppUserEntity u where u.status = :active)
+                order by row_number() over (partition by p.ownerUserId order by p.publishedAt, p.id),
+                         p.publishedAt, p.id
                 """, PublicationEntity.class);
         query.setParameter("published", PublicationStatus.PUBLISHED);
         query.setParameter("cutoff", cutoff);
         query.setParameter("checkpointHours", checkpointHours);
         query.setParameter("manual", MetricSource.MANUAL);
+        query.setParameter("active", UserStatus.ACTIVE.name());
         query.setMaxResults(limit);
         return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }
@@ -304,6 +335,22 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
     @Override
     @Transactional
+    public List<Publication> findRecentlyPublished(UUID ownerId, int limit) {
+        TypedQuery<PublicationEntity> query = entityManager.createQuery("""
+                select p from PublicationEntity p
+                where p.ownerUserId = :owner
+                  and p.status = :status
+                  and p.publishedAt is not null
+                order by p.publishedAt desc, p.id asc
+                """, PublicationEntity.class);
+        query.setParameter("owner", ownerId);
+        query.setParameter("status", PublicationStatus.PUBLISHED);
+        query.setMaxResults(limit);
+        return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
     public List<Publication> findNextScheduled(UUID ownerId, Instant from, int limit) {
         TypedQuery<PublicationEntity> query = entityManager.createQuery("""
                 select p from PublicationEntity p
@@ -322,11 +369,12 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
     @Override
     @Transactional
-    public BigDecimal sumEstimatedCostUsdForNetworkMonthAcrossOwners(Network network, Instant monthStart, Instant monthEnd,
+    public BigDecimal sumEstimatedCostUsdForNetworkMonth(UUID ownerId, Network network, Instant monthStart, Instant monthEnd,
             UUID excludePublicationId) {
         StringBuilder jpql = new StringBuilder("""
                 select coalesce(sum(p.estimatedCostUsd), 0) from PublicationEntity p
                 where p.network = :network
+                  and p.ownerUserId = :owner
                   and p.status <> :cancelled
                   and p.createdAt >= :from
                   and p.createdAt < :to
@@ -336,6 +384,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         }
         TypedQuery<BigDecimal> query = entityManager.createQuery(jpql.toString(), BigDecimal.class);
         query.setParameter("network", network);
+        query.setParameter("owner", ownerId);
         query.setParameter("cancelled", PublicationStatus.CANCELLED);
         query.setParameter("from", monthStart);
         query.setParameter("to", monthEnd);

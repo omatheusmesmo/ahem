@@ -25,6 +25,15 @@ public interface OAuthConfig {
         Optional<String> clientId();
 
         Optional<String> clientSecret();
+
+        SharedApp sharedApp();
+    }
+
+    interface SharedApp {
+
+        /** Whether users other than the instance administrator may connect through the app of the instance. */
+        @WithDefault("false")
+        boolean enabled();
     }
 
     interface OAuthSettings {

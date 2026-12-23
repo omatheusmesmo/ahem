@@ -20,6 +20,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
@@ -37,6 +38,8 @@ import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 @ApplicationScoped
 class PublicationStepTransactions {
 
+    private static final String ACCOUNT_NOT_CONNECTED = "The social account of this publication is not connected for its owner";
+
     private final PublicationRepository publications;
     private final PublicationStepRepository steps;
     private final PublicationClaimRepository claims;
@@ -47,12 +50,14 @@ class PublicationStepTransactions {
     private final Clock clock;
     private final XBudgetGuard xBudgetGuard;
     private final ManualTasks manualTasks;
+
+    private final SocialAccountRepository accounts;
     private final LockdownRepository lockdown;
 
     PublicationStepTransactions(PublicationRepository publications, PublicationStepRepository steps,
             PublicationClaimRepository claims, PublisherRegistry publishers, SchedulerConfig schedulerConfig,
             ApprovalConfig approvalConfig, PublishingCapsConfig capsConfig, XBudgetGuard xBudgetGuard,
-            ManualTasks manualTasks, LockdownRepository lockdown, Clock clock) {
+            ManualTasks manualTasks, LockdownRepository lockdown, SocialAccountRepository accounts, Clock clock) {
         this.publications = publications;
         this.steps = steps;
         this.claims = claims;
@@ -62,6 +67,7 @@ class PublicationStepTransactions {
         this.capsConfig = capsConfig;
         this.xBudgetGuard = xBudgetGuard;
         this.manualTasks = manualTasks;
+        this.accounts = accounts;
         this.lockdown = lockdown;
         this.clock = clock;
     }
@@ -112,6 +118,10 @@ class PublicationStepTransactions {
                         now, transitions);
             }
 
+            if (!ownsAccount(publication)) {
+                return prepareNeedsAttention(publication, ACCOUNT_NOT_CONNECTED, now, transitions);
+            }
+
             int cap = capsConfig.capFor(publication.network());
             long publishedLast24h = claims.countPublishedOnAccountAcrossOwners(publication.accountId(),
                     now.minus(Duration.ofHours(24)));
@@ -156,6 +166,9 @@ class PublicationStepTransactions {
         }
 
         if (publication.status() == PublicationStatus.PUBLISHING) {
+            if (!ownsAccount(publication)) {
+                return prepareNeedsAttention(publication, ACCOUNT_NOT_CONNECTED, now, transitions);
+            }
             List<PublicationStep> existing = steps.findByPublication(publication.ownerId(), publicationId);
             if (existing.isEmpty()) {
                 Optional<PublisherPort> publisher = publishers.find(publication.network(), publication.format());
@@ -178,6 +191,10 @@ class PublicationStepTransactions {
 
         claims.releaseLease(publicationId);
         return new PreparedRun(null, List.of(), List.of());
+    }
+
+    private boolean ownsAccount(Publication publication) {
+        return accounts.findById(publication.ownerId(), publication.accountId()).isPresent();
     }
 
     private boolean missedSlot(Publication publication, boolean waitedForTheWindow, Instant now) {
@@ -259,7 +276,7 @@ class PublicationStepTransactions {
         boolean hasRemaining = allSteps.stream().anyMatch(s -> s.status() != PublicationStepStatus.DONE);
         if (hasRemaining) {
             claims.renewLease(publication.id(), workerId, now.plus(schedulerConfig.leaseDuration()));
-            return new StepCommitOutcome(true, publication, List.copyOf(allSteps), null);
+            return new StepCommitOutcome(true, publication, List.copyOf(allSteps), null, savedStep);
         }
 
         String finalExternalId = publication.externalId() != null ? publication.externalId() : savedStep.externalRef();
@@ -269,7 +286,7 @@ class PublicationStepTransactions {
         claims.releaseLease(publication.id());
         PublicationStatusChanged event = new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
                 PublicationStatus.PUBLISHED, now);
-        return new StepCommitOutcome(false, publication, List.copyOf(allSteps), event);
+        return new StepCommitOutcome(false, publication, List.copyOf(allSteps), event, savedStep);
     }
 
     private StepCommitOutcome handleWait(Publication publication, PublicationStep step, StepResult.Wait wait,
@@ -277,57 +294,60 @@ class PublicationStepTransactions {
         int nextWaits = step.waitCount() + 1;
         if (nextWaits > schedulerConfig.maxWaits()) {
             String reason = "Exceeded maximum wait cycles (" + schedulerConfig.maxWaits() + ")";
-            steps.save(step.markFailed(reason, now));
+            PublicationStep failed = steps.save(step.markFailed(reason, now));
             publication = publications.save(publication.failed(reason, now));
             claims.releaseLease(publication.id());
             return new StepCommitOutcome(false, publication, List.of(),
                     new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
-                            PublicationStatus.FAILED, now));
+                            PublicationStatus.FAILED, now),
+                    failed);
         }
         Instant nextPoll = now.plus(wait.retryAfter());
-        steps.save(step.markWaiting(nextPoll, wait.state(), now));
+        PublicationStep waiting = steps.save(step.markWaiting(nextPoll, wait.state(), now));
         claims.releaseLease(publication.id());
-        return new StepCommitOutcome(false, publication, List.of(), null);
+        return new StepCommitOutcome(false, publication, List.of(), null, waiting);
     }
 
     private StepCommitOutcome handleRetryable(Publication publication, PublicationStep step,
             StepResult.Retryable retryable, Instant now) {
         int attemptNumber = step.attempts() + 1;
         if (attemptNumber >= schedulerConfig.maxAttempts()) {
-            PublicationStep updated = step.markRetryable(retryable.reason(), null, now)
-                    .markFailed(retryable.reason(), now);
-            steps.save(updated);
+            PublicationStep failed = steps.save(step.markRetryable(retryable.reason(), null, now)
+                    .markFailed(retryable.reason(), now));
             publication = publications.save(publication.failed(retryable.reason(), now));
             claims.releaseLease(publication.id());
             return new StepCommitOutcome(false, publication, List.of(),
                     new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
-                            PublicationStatus.FAILED, now));
+                            PublicationStatus.FAILED, now),
+                    failed);
         }
         Duration delay = computeBackoff(attemptNumber, retryable.retryAfter());
-        steps.save(step.markRetryable(retryable.reason(), now.plus(delay), now));
+        PublicationStep waiting = steps.save(step.markRetryable(retryable.reason(), now.plus(delay), now));
         claims.releaseLease(publication.id());
-        return new StepCommitOutcome(false, publication, List.of(), null);
+        return new StepCommitOutcome(false, publication, List.of(), null, waiting);
     }
 
     private StepCommitOutcome handleFatal(Publication publication, PublicationStep step, StepResult.Fatal fatal,
             Instant now) {
-        steps.save(step.markFailed(fatal.reason(), now));
+        PublicationStep failed = steps.save(step.markFailed(fatal.reason(), now));
         publication = publications.save(publication.failed(fatal.reason(), now));
         claims.releaseLease(publication.id());
         return new StepCommitOutcome(false, publication, List.of(),
                 new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
-                        PublicationStatus.FAILED, now));
+                        PublicationStatus.FAILED, now),
+                failed);
     }
 
     private StepCommitOutcome handleNeedsAttention(Publication publication, PublicationStep step,
             StepResult.NeedsAttention needs, Instant now) {
-        steps.save(step.withError(needs.reason(), now));
+        PublicationStep stopped = steps.save(step.withError(needs.reason(), now));
         publication = publications.save(publication.needsAttention(needs.reason(), now));
         manualTasks.openNeedsAttention(publication.ownerId(), publication.id(), needs.reason());
         claims.releaseLease(publication.id());
         return new StepCommitOutcome(false, publication, List.of(),
                 new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
-                        PublicationStatus.NEEDS_ATTENTION, now));
+                        PublicationStatus.NEEDS_ATTENTION, now),
+                stopped);
     }
 
     private PreparedRun prepareNeedsAttention(Publication publication, String reason, Instant now,
@@ -367,6 +387,6 @@ class PublicationStepTransactions {
     }
 
     record StepCommitOutcome(boolean continueNextStep, Publication publication, List<PublicationStep> steps,
-            PublicationStatusChanged transition) {
+            PublicationStatusChanged transition, PublicationStep step) {
     }
 }

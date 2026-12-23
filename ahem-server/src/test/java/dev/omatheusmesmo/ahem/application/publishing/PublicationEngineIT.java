@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
@@ -18,14 +19,18 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.postgresql.Driver;
 
+import dev.omatheusmesmo.ahem.support.JsonLog;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.restassured.path.json.JsonPath;
 
 @QuarkusIntegrationTest
 @TestProfile(PublicationEngineIT.LoopbackProfile.class)
 class PublicationEngineIT {
+
+    private static final JsonLog LOG = new JsonLog("publications");
 
     DevServicesContext devServices;
 
@@ -36,10 +41,11 @@ class PublicationEngineIT {
         Instant now = Instant.now().minusSeconds(5);
 
         try (Connection db = database()) {
-            try (PreparedStatement insertAccount = db.prepareStatement("""
-                    insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                    values (?, 'X', ?, ?, 'Loopback X', 'ACTIVE', ?, ?)
-                    """)) {
+            try (PreparedStatement insertAccount = db.prepareStatement(
+                    """
+                            insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'X', ?, ?, 'Loopback X', 'ACTIVE', ?, ?)
+                            """)) {
                 insertAccount.setObject(1, accountId);
                 insertAccount.setString(2, "ext-" + accountId);
                 insertAccount.setString(3, "@loopback-" + accountId);
@@ -106,9 +112,19 @@ class PublicationEngineIT {
 
             assertEquals("PUBLISHED", finalStatus, "Timed out waiting for packaged scheduler to publish");
             assertEquals("loopback-" + pubId, externalId);
-            assertEquals("https://x.test/loopback/loopback-" + pubId, permalink);
+            assertEquals("https://x.com/loopback/status/loopback-" + pubId, permalink);
             assertNotNull(publishedAt);
             assertNull(lockedUntil);
+
+            JsonPath published = LOG.await("the publication as published",
+                    line -> pubId.toString().equals(line.getString("mdc.publicationId"))
+                            && "PUBLISHED".equals(line.getString("mdc.toStatus")));
+            assertEquals("publication.status", published.getString("mdc.event"));
+            JsonPath step = LOG.await("publication.step", "publicationId", pubId.toString());
+            assertEquals("DONE", step.getString("mdc.outcome"));
+            assertEquals(accountId.toString(), step.getString("mdc.accountId"));
+            assertNotNull(step.getString("mdc.runId"));
+            assertEquals(step.getString("mdc.runId"), published.getString("mdc.runId"));
 
             try (Connection db = database();
                     PreparedStatement countDone = db.prepareStatement("""
@@ -149,10 +165,11 @@ class PublicationEngineIT {
 
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of(
-                    "quarkus.scheduler.enabled", "true",
-                    "ahem.scheduler.loopback-publisher-enabled", "true",
-                    "ahem.scheduler.poll-interval", "1s");
+            Map<String, String> overrides = new HashMap<>(LOG.configuration());
+            overrides.put("quarkus.scheduler.enabled", "true");
+            overrides.put("ahem.scheduler.loopback-publisher-enabled", "true");
+            overrides.put("ahem.scheduler.poll-interval", "1s");
+            return overrides;
         }
     }
 }

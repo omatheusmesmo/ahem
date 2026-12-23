@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -11,18 +12,13 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import jakarta.inject.Inject;
 
-import org.jboss.logmanager.Logger;
 import org.junit.jupiter.api.Test;
 
-import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemLog;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
@@ -37,6 +33,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.test.junit.QuarkusTest;
 
@@ -66,25 +63,7 @@ class UiFormRefusalTest extends UiFormRefusalAssertions {
 
     @Test
     void anUnexpectedFailureShowsNothingOfItAndAnErrorIdThatIsInTheLog() {
-        List<String> logged = new CopyOnWriteArrayList<>();
-        Handler collector = new Handler() {
-            @Override
-            public void publish(LogRecord entry) {
-                logged.add(entry.getMessage());
-            }
-
-            @Override
-            public void flush() {
-                logged.size();
-            }
-
-            @Override
-            public void close() {
-                logged.clear();
-            }
-        };
-        Logger log = Logger.getLogger(ProblemLog.CATEGORY);
-        log.addHandler(collector);
+        CapturedLog log = CapturedLog.open();
         try {
             String html = given().cookie(SESSION_COOKIE, login())
                     .when().get("/ui/probe/unexpected")
@@ -96,9 +75,9 @@ class UiFormRefusalTest extends UiFormRefusalAssertions {
                     .extract().asString();
             Matcher errorId = ERROR_ID.matcher(html);
             assertTrue(errorId.find(), html);
-            assertTrue(logged.stream().anyMatch(line -> line.contains(errorId.group(1))), logged::toString);
+            assertEquals(1, log.events("request.problem", "requestId", errorId.group(1)).size(), log.text());
         } finally {
-            log.removeHandler(collector);
+            log.close();
         }
     }
 
@@ -106,8 +85,10 @@ class UiFormRefusalTest extends UiFormRefusalAssertions {
     protected Seeded seed(PublicationStatus status) {
         String slug = "ui-form-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@form", "Form",
-                AccountStatus.ACTIVE, now, now)).id();
+        UUID account = accounts
+                .save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@form", "Form",
+                        AccountStatus.ACTIVE, now, now))
+                .id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Form series",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
         Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Form headline",

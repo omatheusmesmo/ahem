@@ -299,8 +299,9 @@ class SecurityAlertNotifierTest {
         String slug = "alert-kit-" + UUID.randomUUID().toString().substring(0, 8);
         String handle = "@" + slug;
         String text = "kit-body-" + UUID.randomUUID();
-        accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, slug, handle, "Kit", AccountStatus.ACTIVE, now,
-                now));
+        accounts.save(
+                new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, slug, handle, "Kit", AccountStatus.ACTIVE, now,
+                        now));
         Path kit = Path.of(ConfigProvider.getConfig().getValue("ahem.kits.root", String.class)).resolve(slug);
         Path thread = Files.createDirectories(kit.resolve("post-01-launch").resolve("1-x-thread"));
         Files.writeString(kit.resolve("ahem.json"), """
@@ -458,7 +459,7 @@ class SecurityAlertNotifierTest {
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), owner, "alerts-" + id, "Alerts",
                 ZoneOffset.UTC));
         Post post = posts.save(owner, new Post(UUID.randomUUID(), series.id(), 1, "alert", title, null));
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "alerts-" + id, "@alerts-" + id,
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), owner, Network.X, "alerts-" + id, "@alerts-" + id,
                 "Alerts", AccountStatus.ACTIVE, now, now)).id();
         Publication scheduled = Publication.draft(id, owner, post.id(), account, PublicationFormat.X_THREAD, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, text)), now)

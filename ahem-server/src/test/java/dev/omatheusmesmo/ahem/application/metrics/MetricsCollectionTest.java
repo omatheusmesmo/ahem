@@ -191,7 +191,7 @@ class MetricsCollectionTest {
 
     private UUID insertAccount(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, network, "metrics-" + id, "@metrics-" + id, "Metrics Test",
+        accounts.save(new SocialAccount(id, Owners.admin(), network, "metrics-" + id, "@metrics-" + id, "Metrics Test",
                 AccountStatus.ACTIVE, PUBLISHED_AT, PUBLISHED_AT));
         return id;
     }

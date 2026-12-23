@@ -20,6 +20,7 @@ import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideosListResponse;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeNetworkConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaBucket;
@@ -29,6 +30,8 @@ import dev.omatheusmesmo.ahem.application.oauth.TokenRefreshDeferredException;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
+import dev.omatheusmesmo.ahem.application.vault.CredentialDecryptionException;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -81,7 +84,7 @@ public class YouTubeMetricsReconfirmationJob {
     @Scheduled(every = "{ahem.metrics.reconfirmation-interval}", concurrentExecution = ConcurrentExecution.SKIP, skipExecutionIf = Scheduled.ApplicationNotRunning.class)
     @RunOnVirtualThread
     void poll() {
-        reconfirmStaleSnapshots();
+        LogFields.job("metrics-reconfirmation").run(this::reconfirmStaleSnapshots);
     }
 
     public ReconfirmationResult reconfirmStaleSnapshots() {
@@ -152,6 +155,10 @@ public class YouTubeMetricsReconfirmationJob {
                     LOG.warnf("Skipping YouTube snapshot reconfirmation for publication %s after HTTP %d",
                             publicationId, status);
                 }
+                continue;
+            } catch (KeyProviderUnavailableException | CredentialDecryptionException unreadable) {
+                LOG.warnf("Deferring YouTube snapshot reconfirmation for publication %s: the credentials of its "
+                        + "account cannot be read (%s)", publicationId, unreadable.getClass().getSimpleName());
                 continue;
             }
 

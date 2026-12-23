@@ -12,11 +12,20 @@ enum UiNotice {
     OAUTH_GRANT_REVOKED("OAuth grant revoked."),
     API_KEY_REVOKED("API key revoked."),
     ACCOUNT_DISCONNECTED("Account disconnected."),
+    NO_DEVELOPER_APP("There is no developer app to connect with. Add your own below, or ask the administrator"
+            + " to enable this network."),
+    APP_SAVED("Developer app saved."),
+    APP_REMOVED("Developer app removed."),
+    APP_INCOMPLETE("Give both the client id and the client secret."),
+    APP_IN_USE_ON_SAVE("Disconnect the accounts that use this app before changing its client id."),
+    APP_IN_USE_ON_DELETE("Disconnect the accounts that use this app before removing it."),
     INVITATION_REVOKED("Invitation revoked."),
     USER_DISABLED("User disabled. Their sessions, API keys and OAuth grants are revoked. Publications they approved"
             + " stay approved: review the approved ones, using the audit log entries PUBLICATION_APPROVED and"
             + " PUBLICATION_BULK_APPROVED of this user."),
     USER_ENABLED("User enabled."),
+    DELETION_STARTED("Deletion started. The user disappears from this list when everything is removed."),
+    DELETION_UNCONFIRMED("Tick the box to confirm that everything of this user is deleted."),
     SESSION_SIGNED_OUT("The session was signed out."),
     METRICS_COLLECTED("Metrics collected."),
     METRICS_SAVED("Manual metrics saved."),

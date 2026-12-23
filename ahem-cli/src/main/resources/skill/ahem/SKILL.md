@@ -13,7 +13,7 @@ Ahem publishes the owner's own content to the owner's own accounts. You prepare,
 Ahem publishes only content that a human approved. Never approve or publish on your own. When the work needs approval, show the preview, say what you are asking for, and stop.
 
 - Do not run `ahem pub approve`, `ahem pub publish-now` or `ahem pub retry`. Ask the human to do it in the web UI (`/ui` on the server) or in their own terminal.
-- Call `approve_publication` only when all of these hold: the tool is listed, you showed the human the full result of `get_publication`, and the human explicitly confirmed that exact publication. A general "go ahead" given before the preview does not count.
+- Call `approve_publication` only when all of these hold: the tool is listed, you showed the human the full result of `get_publication`, and the human explicitly confirmed that exact publication. A general "go ahead" given before the preview does not count. The same holds for `approve: true` on `schedule_publication`, where the confirmation also covers the new date and time.
 
 ## Never
 
@@ -71,7 +71,7 @@ An agent should hold an `editor` key. Ask for nothing higher. A key never carrie
 3. Attach media. Alt text is supported for Instagram single images and LinkedIn image posts only.
 4. Schedule, then validate the calendar. Fix every ERROR finding and report every WARNING.
 5. Show the preview: full text, media, account, local date and time, and the AI-generated flag.
-6. Ask for approval and stop. Never add `--approve` to `ahem pub schedule` and never send `approve` to the API: approval belongs to the human.
+6. Ask for approval and stop. Never add `--approve` to `ahem pub schedule` and never send `approve` to the API: approval belongs to the human. Over MCP, send `approve` only after the explicit confirmation described above.
 7. After the human approves and the time passes, check status and metrics.
 
 Mark content you wrote or generated as AI-generated (`--ai-generated`, or the `aiGenerated` argument).

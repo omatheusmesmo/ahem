@@ -2,16 +2,22 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
+
+import javax.sql.DataSource;
 
 import jakarta.inject.Inject;
 
@@ -61,6 +67,9 @@ class PublicationWebTest {
     @Inject
     PublicationService publicationService;
 
+    @Inject
+    DataSource dataSource;
+
     @Test
     void listSupportsFilterAndPaging() {
         String slug = "ui-list-" + UUID.randomUUID().toString().substring(0, 8);
@@ -79,12 +88,40 @@ class PublicationWebTest {
     }
 
     @Test
+    void detailSaysThatTheFileOfPurgedMediaWasRemoved() throws SQLException {
+        String slug = "ui-purged-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.LINKEDIN,
+                "ext-li-" + slug, "@li", "LinkedIn", AccountStatus.ACTIVE, now, now)).id();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "UI purged",
+                ZoneId.of(Series.DEFAULT_TIMEZONE)));
+        Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Headline",
+                LocalDate.now().plusDays(2)));
+        UUID pdfId = uploadPdf();
+        Publication publication = publications.save(linkedInDocument(post.id(), account, pdfId, now));
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection
+                        .prepareStatement("update media_asset set purged_at = now() where id = ?")) {
+            statement.setObject(1, pdfId);
+            statement.executeUpdate();
+        }
+
+        given().cookie(SESSION_COOKIE, login())
+                .queryParam("id", publication.id())
+                .when().get("/ui/publication")
+                .then()
+                .statusCode(200)
+                .body(containsString("File removed after publishing"))
+                .body(not(containsString("Download PDF")));
+    }
+
+    @Test
     void detailShowsXLengthAndLinkedInDocumentTitle() {
         String slug = "ui-detail-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-x-" + slug, "@x",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-x-" + slug, "@x",
                 "X", AccountStatus.ACTIVE, now, now)).id();
-        UUID liAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.LINKEDIN, "ext-li-" + slug,
+        UUID liAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.LINKEDIN, "ext-li-" + slug,
                 "@li", "LinkedIn", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "UI detail",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
@@ -118,7 +155,7 @@ class PublicationWebTest {
     void approveConfirmPageShowsAiDisclosure() {
         String slug = "ui-confirm-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@c",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@c",
                 "Confirm", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Confirm series",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
@@ -141,8 +178,10 @@ class PublicationWebTest {
     void youtubeConfirmPageShowsExactTermsNoticeAndMadeForKidsSetting() {
         String slug = "ui-yt-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID ytAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.YOUTUBE, "ext-" + slug, "@yt",
-                "YouTube", AccountStatus.ACTIVE, now, now)).id();
+        UUID ytAccount = accounts
+                .save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.YOUTUBE, "ext-" + slug, "@yt",
+                        "YouTube", AccountStatus.ACTIVE, now, now))
+                .id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "YT series",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
         Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "YT headline",
@@ -188,7 +227,7 @@ class PublicationWebTest {
     void approveConfirmationChangesStatusAndCalendarBlocksSecondSameDay() {
         String slug = "ui-approve-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@ap",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@ap",
                 "Approve", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Approve series",
                 ZoneId.of("America/Sao_Paulo")));
@@ -219,7 +258,7 @@ class PublicationWebTest {
     void schedulingAsApproverShowsTheCalendarRefusalAndOffersTheOverride() {
         String slug = "ui-schedule-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@sc",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@sc",
                 "Schedule", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Schedule series",
                 ZoneId.of("America/Sao_Paulo")));
@@ -265,7 +304,7 @@ class PublicationWebTest {
     void linkedInPostShowsAndEditsTheAltTextOfEachImage() {
         String slug = "ui-li-post-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.LINKEDIN, "ext-" + slug,
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.LINKEDIN, "ext-" + slug,
                 "@li", "LinkedIn", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "UI post",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
@@ -367,7 +406,7 @@ class PublicationWebTest {
     }
 
     private void seedSeriesWithPost(String slug, Instant now) {
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@seed",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@seed",
                 "Seed", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "UI list",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));

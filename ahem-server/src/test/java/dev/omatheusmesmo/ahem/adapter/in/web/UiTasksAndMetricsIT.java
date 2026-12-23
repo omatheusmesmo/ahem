@@ -53,10 +53,11 @@ class UiTasksAndMetricsIT {
             }
             insertPost(db, post1Id, seriesId, 1, "p1", "Native Deck");
             insertPost(db, post2Id, seriesId, 2, "p2", "Native Video");
-            try (PreparedStatement stmt = db.prepareStatement("""
-                    insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                    values (?, 'LINKEDIN', ?, ?, 'Native LI', 'ACTIVE', ?, ?)
-                    """)) {
+            try (PreparedStatement stmt = db.prepareStatement(
+                    """
+                            insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'LINKEDIN', ?, ?, 'Native LI', 'ACTIVE', ?, ?)
+                            """)) {
                 stmt.setObject(1, accountId);
                 stmt.setString(2, "it-li-" + accountId);
                 stmt.setString(3, "@it-li-" + accountId);

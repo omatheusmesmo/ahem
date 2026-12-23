@@ -31,7 +31,7 @@
   <p class="ui-muted">Disabling signs the user out and revokes their API keys, OAuth grants and pending codes for good. Enabling lets them sign in again and brings nothing else back. Their password and second factor do not change.</p>
   <table class="ui-table">
     <thead>
-      <tr><th>Username</th><th>E-mail</th><th>Instance role</th><th>Role</th><th>Status</th><th><span class="visually-hidden">Action</span></th></tr>
+      <tr><th>Username</th><th>E-mail</th><th>Instance role</th><th>Role</th><th>Status</th><th>Media</th><th>Accounts</th><th>Publications today</th><th><span class="visually-hidden">Action</span></th></tr>
     </thead>
     <tbody>
       {#for user in users}
@@ -40,12 +40,22 @@
         <td data-label="E-mail">{user.email ?: '-'}</td>
         <td data-label="Instance role">{user.instanceRole.human}</td>
         <td data-label="Role">{user.roleCeiling.human}</td>
-        <td data-label="Status">{#if user.active}<span class="status status-ACTIVE">Active</span>{#else}<span class="status status-DISABLED">Disabled</span>{/if}</td>
+        <td data-label="Status">{#if user.active}<span class="status status-ACTIVE">Active</span>{#else if user.deleting}<span class="status status-DISABLED">Being deleted</span>{#else}<span class="status status-DISABLED">Disabled</span>{/if}</td>
+        <td data-label="Media">{user.media}</td>
+        <td data-label="Accounts">{user.accounts}</td>
+        <td data-label="Publications today">{user.publicationsToday}</td>
         <td class="ui-cell-action">
-          {#if !user.instanceAdmin}
+          {#if !user.instanceAdmin && !user.deleting}
           <form method="post" action="/ui/admin/users/{user.id}/{#if user.active}disable{#else}enable{/if}" class="inline-form">
             <input type="hidden" name="csrf-token" value="{csrfToken}">
             <button type="submit" class="ui-button-secondary">{#if user.active}Disable{#else}Enable{/if}</button>
+          </form>
+          {/if}
+          {#if !user.instanceAdmin}
+          <form method="post" action="/ui/admin/users/{user.id}/delete" class="inline-form">
+            <input type="hidden" name="csrf-token" value="{csrfToken}">
+            <label><input type="checkbox" name="confirm" value="delete" required> <span>Delete everything, for good</span></label>
+            <button type="submit" class="ui-button-danger">{#if user.deleting}Retry deletion{#else}Delete{/if}</button>
           </form>
           {/if}
         </td>

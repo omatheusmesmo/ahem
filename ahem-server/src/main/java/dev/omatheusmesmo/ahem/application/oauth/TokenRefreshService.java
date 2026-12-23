@@ -10,11 +10,16 @@ import java.util.Optional;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -35,6 +40,7 @@ public class TokenRefreshService {
     private final AccountTokenRefresher refresher;
     private final CredentialVault vault;
     private final Map<Network, OAuthProviderPort> providers;
+    private final NetworkAppService apps;
     private final OAuthConfig config;
     private final Clock clock;
     private final RefreshBackoff backoff;
@@ -45,6 +51,7 @@ public class TokenRefreshService {
             AccountTokenRefresher refresher,
             CredentialVault vault,
             OAuthProviderIndex providers,
+            NetworkAppService apps,
             OAuthConfig config,
             Clock clock,
             RefreshBackoff backoff) {
@@ -53,6 +60,7 @@ public class TokenRefreshService {
         this.refresher = refresher;
         this.vault = vault;
         this.providers = providers.all();
+        this.apps = apps;
         this.config = config;
         this.clock = clock;
         this.backoff = backoff;
@@ -63,19 +71,31 @@ public class TokenRefreshService {
         int page = 0;
         List<SocialAccount> batch;
         do {
-            batch = accounts.list(new PageRequest(page, BATCH_SIZE));
+            batch = accounts.listAcrossOwners(new PageRequest(page, BATCH_SIZE));
             for (SocialAccount account : batch) {
                 if (account.status() == AccountStatus.ACTIVE) {
-                    processAccount(account, now);
+                    refreshSafely(account, now);
                 }
             }
             page++;
         } while (batch.size() == BATCH_SIZE);
     }
 
+    private void refreshSafely(SocialAccount account, Instant now) {
+        try {
+            processAccount(account, now);
+        } catch (RuntimeException failure) {
+            logFailure("account.refresh_incomplete", account, failure.getClass().getSimpleName());
+        }
+    }
+
     private void processAccount(SocialAccount account, Instant now) {
         OAuthProviderPort provider = providers.get(account.network());
-        if (provider == null || !NetworkClientSettings.isConfigured(config, account.network())) {
+        if (provider == null) {
+            return;
+        }
+        Optional<ResolvedClientCredentials> client = apps.forAccount(account);
+        if (client.isEmpty()) {
             return;
         }
         Optional<Credential> access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN);
@@ -99,8 +119,7 @@ public class TokenRefreshService {
 
         Optional<Credential> refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN);
         if (refresh.isEmpty() || (refresh.get().expiresAt() != null && !refresh.get().expiresAt().isAfter(now))) {
-            LOG.warnf("Account %s on %s has no valid refresh token; marking NEEDS_REAUTH",
-                    account.id(), NetworkClientSettings.slug(account.network()));
+            logFailure("account.refresh_failed", account, "no valid refresh token");
             accountService.markNeedsReauth(account.id());
             return;
         }
@@ -117,9 +136,19 @@ public class TokenRefreshService {
 
         try {
             refresher.refresh(account.id(), access.map(Credential::secret).orElse(null));
+        } catch (KeyProviderUnavailableException unavailable) {
+            throw unavailable;
         } catch (RuntimeException failure) {
-            LOG.warnf("Scheduled token refresh of account %s on %s did not complete (%s)",
-                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+            logFailure("account.refresh_incomplete", account, failure.getClass().getSimpleName());
         }
+    }
+
+    private static void logFailure(String event, SocialAccount account, String reason) {
+        LogFields.event(event)
+                .and(LogField.ACCOUNT_ID, account.id())
+                .and(LogField.OWNER_ID, account.ownerId())
+                .and(LogField.NETWORK, account.network())
+                .and(LogField.REASON, reason)
+                .log(LOG, Level.WARN, "tokens not refreshed");
     }
 }

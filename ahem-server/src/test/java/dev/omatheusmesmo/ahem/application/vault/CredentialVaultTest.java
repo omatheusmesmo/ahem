@@ -20,6 +20,7 @@ import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
@@ -85,7 +86,7 @@ class CredentialVaultTest {
 
     private UUID newAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.LINKEDIN, "external-" + id, "handle-" + id, null,
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.LINKEDIN, "external-" + id, "handle-" + id, null,
                 AccountStatus.ACTIVE, NOW, NOW));
         return id;
     }

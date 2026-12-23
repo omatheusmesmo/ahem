@@ -179,7 +179,7 @@ The web UI at `/ui/` requires a TOTP second factor (`AHEM_SECURITY_TOTP_REQUIRED
 
 Codes use SHA-256, so the authenticator app has to support it. An app that ignores the setting shows codes that Ahem refuses while you enrol, and the second factor is not activated: the page answers "That code did not match". Use an app that supports SHA-256, remove older Ahem entries from it and scan the current QR code again. When typing the key by hand, choose SHA-256, 6 digits and 30 seconds. The QR code is valid for 10 minutes; after that the page shows a new one, and an entry scanned from the old one no longer works. A second factor enrolled in a version that used SHA-1 stops working after the upgrade: sign in with a recovery code and replace the authenticator in `/ui/security` (which asks for another recovery code), or reset it in the database as the [README](https://github.com/omatheusmesmo/ahem#readme) describes.
 
-A TOTP code can be phished in real time by a fake sign-in page. Passkeys are not supported yet; [ADR 0007](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0007-passkeys-webauthn.md) records the decision on how they will be added.
+A TOTP code can be phished in real time by a fake sign-in page. Passkeys are not supported yet; [ADR 0007](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0007-passkeys-webauthn.md) records the decision on how they will be added, and [ADR 0009](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0009-passkeys-recheck-and-plan.md) proposes the implementation plan.
 
 Step-up is a fresh TOTP verification for sensitive actions in the web UI. A verification stays fresh for `AHEM_SECURITY_STEP_UP_MAX_AGE` (ISO-8601, default `PT15M`). When an action needs a fresh verification and there is none, the browser goes to `/ui/security/step-up` and, after a valid code, returns to the confirmation page of that action (for a kit import, to the import form, where the import is started again; for an account connection, to the connect request itself). One verification covers every action inside the window. A user without a second factor enrolled is not asked.
 
@@ -268,12 +268,22 @@ Several tables grow from requests that need no authentication: failed sign-ins a
 | `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | `PT1H` | Authorization codes, access and refresh tokens, pending account connections and web sessions, this long after they expire (web sessions also after they are revoked). |
 | `AHEM_RETENTION_REVOKED_GRANTS` | `P30D` | `P1D` | Revoked grants and their tokens, this long after the revocation. Also grants with no token left that were last used this long ago. |
 | `AHEM_RETENTION_INVITATIONS` | `P30D` | `P1D` | Invitations, this long after they expired, whether used, revoked or not. |
+| `AHEM_RETENTION_MEDIA_PUBLISHED` | `P7D` | `PT1H` (`0` turns it off) | Media files whose publications all ended (published or cancelled) this long ago. |
+| `AHEM_RETENTION_MEDIA_UNUSED` | `P30D` | `PT1H` (`0` turns it off) | Media files that no publication or composition ever used, this long after their last upload. |
 
 An active grant is never removed, and neither is its client or any token of it that has not expired. A client whose grants have all been removed is removed too, so a tool that stored its `client_id` has to register again.
 
 Every batch that removes something writes a `RETENTION_PURGE` audit event, in the same transaction, naming what was removed, how many rows and the cutoff. Deleted rows cannot be recovered. If you must keep the audit log for longer, raise `AHEM_RETENTION_AUDIT_EVENTS` or export it with `GET /api/v1/admin/audit`.
 
 When registration is refused with `temporarily_unavailable` and the description names `ahem.retention.max-unused-clients`, something registers clients without completing the authorization. Wait for the cleanup, raise the limit, or set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false`.
+
+#### Media cleanup
+
+Ahem publishes content, it is not a media library, so the files leave the disk once they are no longer needed. The cleanup is **on by default**, also after an upgrade: the first run logs how many files and bytes it removes. To keep every file, set both variables to `0` before you upgrade.
+
+A file stays as long as a publication in draft, scheduled, approved, publishing, failed or needs-attention state uses it, or a composition holds it and has not been published since its last change. The row of a removed file stays with its hash, name and size, so the history of a publication still says what was sent, and the web UI shows "File removed after publishing". Removed bytes no longer count for the per user limit. To use the content again, upload the same file again.
+
+A bare number is read as seconds: write `P7D`, not `7`.
 
 ### Audit log lines and security alerts
 
@@ -306,6 +316,7 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | --- | --- | --- |
 | `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing. LinkedIn and Instagram always enforce approval even if set to `false`. |
 | `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications. |
+| `AHEM_SCHEDULER_PER_OWNER_BATCH_SIZE` | `4` | How many publications of one user a single tick claims. Users take turns, so a backlog of one does not hold up another. |
 | `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](#cancel-window) before a publication that would go out at once. `0` disables it. |
 | `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account. |
@@ -378,6 +389,8 @@ docker compose -f deploy/compose.yaml exec -T postgres \
 docker run --rm -v ahem_ahem-data:/data:ro -v "$(pwd)":/backup alpine \
   tar czf /backup/ahem-data-$(date +%Y%m%d).tar.gz -C /data .
 ```
+
+A backup job that only adds files keeps every removed media file forever, and the backup storage fills up. To mirror the removals with a grace period, back up into a new dated snapshot and delete old snapshots (restic `forget --prune`, borg `prune`), or keep removed files aside for some days, for example with `rclone sync /data/media remote:ahem/media --backup-dir remote:ahem/removed/$(date +%Y%m%d)` and a rule that expires `removed/` after your grace period. Dump the database in the same run, so that rows and files match.
 
 ### Restore
 

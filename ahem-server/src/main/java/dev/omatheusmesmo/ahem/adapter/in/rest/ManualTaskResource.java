@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.ManualTask;
 import dev.omatheusmesmo.ahem.domain.ManualTaskStatus;
+import dev.omatheusmesmo.ahem.domain.PostLink;
 import dev.omatheusmesmo.ahem.domain.Roles;
 
 @Path("/api/v1/tasks")
@@ -75,7 +76,7 @@ public class ManualTaskResource {
                 task.kind(),
                 task.title(),
                 task.instructions(),
-                task.link(),
+                PostLink.safeOnAnyNetwork(task.link()),
                 task.status().name(),
                 task.createdAt(),
                 task.completedAt());

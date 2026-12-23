@@ -9,17 +9,25 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.transaction.Transactional;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
+import dev.omatheusmesmo.ahem.application.oauth.AccountChange.Kind;
 import dev.omatheusmesmo.ahem.application.port.AccountHealthEnricher;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
-import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
+import dev.omatheusmesmo.ahem.application.vault.CredentialDecryptionException;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
+import dev.omatheusmesmo.ahem.application.vault.UnknownVaultKeyException;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -40,124 +48,211 @@ public class AccountService {
     private final SocialAccountRepository accounts;
     private final CredentialVault vault;
     private final MetricSnapshotRepository metricSnapshots;
-    private final YouTubeQuotaRepository youtubeQuota;
     private final Map<Network, OAuthProviderPort> providers;
     private final List<AccountHealthEnricher> enrichers;
     private final OAuthConfig config;
+    private final Event<AccountChange> changes;
     private final Clock clock;
     private final RefreshBackoff backoff;
+    private final LimitsService limits;
 
     public AccountService(
             SocialAccountRepository accounts,
             CredentialVault vault,
             MetricSnapshotRepository metricSnapshots,
-            YouTubeQuotaRepository youtubeQuota,
             OAuthProviderIndex providers,
             @All List<AccountHealthEnricher> enrichers,
             OAuthConfig config,
+            Event<AccountChange> changes,
             Clock clock,
+            LimitsService limits,
             RefreshBackoff backoff) {
+        this.limits = limits;
         this.accounts = accounts;
         this.vault = vault;
         this.metricSnapshots = metricSnapshots;
-        this.youtubeQuota = youtubeQuota;
         this.providers = providers.all();
         this.enrichers = List.copyOf(enrichers);
         this.config = config;
+        this.changes = changes;
         this.clock = clock;
         this.backoff = backoff;
     }
 
     @Transactional
-    public SocialAccount upsertConnectedAccount(Network network, OAuthIdentity identity, OAuthTokens tokens) {
+    public SocialAccount upsertConnectedAccount(UUID ownerId, UUID appId, Network network, OAuthIdentity identity,
+            OAuthTokens tokens) {
         Instant now = clock.instant();
-        SocialAccount saved = accounts.findByNetworkAndExternalId(network, identity.externalId())
-                .flatMap(existing -> accounts.findByIdForUpdate(existing.id()))
+        Optional<SocialAccount> known = accounts.findByNetworkAndExternalId(ownerId, network, identity.externalId());
+        if (known.isEmpty()) {
+            limits.requireRoomForAccount(ownerId);
+        }
+        SocialAccount saved = known
+                .flatMap(existing -> accounts.findByIdForUpdateAcrossOwners(existing.id()))
                 .map(existing -> existing.reconnected(identity.handle(), identity.displayName(), now)
                         .withGrantedScopes(tokens.grantedScopes(), now))
-                .orElseGet(() -> new SocialAccount(UUID.randomUUID(), network, identity.externalId(),
+                .orElseGet(() -> new SocialAccount(UUID.randomUUID(), ownerId, network, identity.externalId(),
                         identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now,
                         tokens.grantedScopes()));
-        saved = accounts.save(saved);
+        saved = accounts.save(saved.connectedThrough(appId, now));
         backoff.clear(saved.id());
         vault.store(saved.id(), CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(saved.id(), CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
         }
+        changes.fire(AccountChange.of(Kind.CONNECTED, saved));
         return saved;
     }
 
     @Transactional
     public void storeRefreshedTokens(UUID accountId, OAuthTokens tokens) {
+        if (!accounts.lockConnected(accountId)) {
+            return;
+        }
         vault.store(accountId, CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(accountId, CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
         }
-        if (tokens.grantedScopes() != null && !tokens.grantedScopes().isBlank()) {
-            Instant now = clock.instant();
-            accounts.findById(accountId).ifPresent(
-                    account -> accounts.save(account.withGrantedScopes(tokens.grantedScopes(), now)));
-        }
+        Instant now = clock.instant();
+        accounts.findByIdAcrossOwners(accountId).ifPresent(account -> {
+            if (tokens.grantedScopes() != null && !tokens.grantedScopes().isBlank()) {
+                accounts.save(account.withGrantedScopes(tokens.grantedScopes(), now));
+            }
+            changes.fire(AccountChange.of(Kind.REFRESHED, account));
+        });
     }
 
     @Transactional
     public void markNeedsReauth(UUID accountId) {
         Instant now = clock.instant();
-        accounts.findById(accountId).ifPresent(account -> {
+        accounts.findByIdAcrossOwners(accountId).ifPresent(account -> {
             if (account.status() != AccountStatus.NEEDS_REAUTH) {
                 accounts.save(account.withStatus(AccountStatus.NEEDS_REAUTH, now));
+                changes.fire(AccountChange.of(Kind.NEEDS_REAUTH, account));
             }
         });
     }
 
-    public List<SocialAccount> list(PageRequest page) {
-        return accounts.list(page);
+    public List<SocialAccount> list(UUID ownerId, PageRequest page) {
+        return accounts.list(ownerId, page);
     }
 
-    public Optional<SocialAccount> findById(UUID id) {
-        return accounts.findById(id);
+    public Optional<SocialAccount> findById(UUID ownerId, UUID id) {
+        return accounts.findById(ownerId, id);
     }
 
-    public boolean delete(UUID id) {
-        Optional<SocialAccount> found = accounts.findById(id);
+    /** For work that starts from a stored account id, such as publishing. */
+    public Optional<SocialAccount> findByIdAcrossOwners(UUID id) {
+        return accounts.findByIdAcrossOwners(id);
+    }
+
+    /**
+     * Disconnects an account of this user. The token is not revoked at the network while another user holds the
+     * same account through the same app, because a network may end every token of that account and app together.
+     */
+    public boolean delete(UUID ownerId, UUID id) {
+        Optional<SocialAccount> found = accounts.findById(ownerId, id);
         if (found.isEmpty()) {
             return false;
         }
-        revokeTokens(found.get());
-        return purgeAccount(id);
+        SocialAccount account = found.get();
+        boolean revocable = account.networkAppId() != null
+                || !accounts.isSharedThroughInstanceAppAcrossOwners(ownerId, account.network(),
+                        account.externalId());
+        Secret access = vault.read(id, CredentialKind.ACCESS_TOKEN).map(Credential::secret).orElse(null);
+        Secret refresh = vault.read(id, CredentialKind.REFRESH_TOKEN).map(Credential::secret).orElse(null);
+        boolean deleted = purgeAccount(account);
+        if (deleted && revocable) {
+            revokeTokens(account, access, refresh);
+        }
+        return deleted;
     }
 
-    private void revokeTokens(SocialAccount account) {
-        OAuthProviderPort provider = providers.get(account.network());
-        if (provider == null) {
-            return;
+    /**
+     * Disconnects an account of a user being deleted. The tokens are revoked first, so that a run that stops before
+     * the purge revokes again instead of losing them. An unavailable key provider stops the deletion, unless
+     * {@code giveUpOnKeys}.
+     *
+     * @return {@code false} when tokens were removed although they should have been revoked and were not
+     */
+    public boolean removeForDeletedUser(SocialAccount account, boolean giveUpOnKeys) {
+        boolean revoked = true;
+        boolean revocable = account.networkAppId() != null
+                || !accounts.isSharedThroughInstanceAppAcrossOwners(account.ownerId(), account.network(),
+                        account.externalId());
+        if (revocable) {
+            TokenRead access = readForRevocation(account.id(), CredentialKind.ACCESS_TOKEN, giveUpOnKeys);
+            TokenRead refresh = readForRevocation(account.id(), CredentialKind.REFRESH_TOKEN, giveUpOnKeys);
+            boolean sent = revokeTokens(account, access.token(), refresh.token());
+            revoked = sent && access.readable() && refresh.readable();
         }
-        Secret access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN).map(Credential::secret).orElse(null);
-        Secret refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN).map(Credential::secret).orElse(null);
-        if (access == null && refresh == null) {
-            return;
+        purgeAccount(account);
+        return revoked;
+    }
+
+    private record TokenRead(Secret token, boolean readable) {
+    }
+
+    private TokenRead readForRevocation(UUID accountId, CredentialKind kind, boolean giveUpOnKeys) {
+        try {
+            return new TokenRead(vault.read(accountId, kind).map(Credential::secret).orElse(null), true);
+        } catch (CredentialDecryptionException unreadable) {
+            return new TokenRead(null, false);
+        } catch (KeyProviderUnavailableException | UnknownVaultKeyException unavailable) {
+            if (!giveUpOnKeys) {
+                throw unavailable;
+            }
+            return new TokenRead(null, false);
+        }
+    }
+
+    private boolean revokeTokens(SocialAccount account, Secret access, Secret refresh) {
+        OAuthProviderPort provider = providers.get(account.network());
+        if (provider == null || (access == null && refresh == null)) {
+            return true;
         }
         try {
             provider.revoke(access, refresh);
+            return true;
         } catch (RuntimeException failure) {
-            LOG.warnf("Token revocation failed for account %s on %s (%s); proceeding with local purge",
-                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+            LogFields.event("account.revoke_failed")
+                    .and(LogField.ACCOUNT_ID, account.id())
+                    .and(LogField.OWNER_ID, account.ownerId())
+                    .and(LogField.NETWORK, account.network())
+                    .and(LogField.REASON, failure.getClass().getSimpleName())
+                    .log(LOG, Level.WARN, "tokens not revoked at the network");
+            return false;
         }
     }
 
     @Transactional
-    boolean purgeAccount(UUID id) {
-        metricSnapshots.deleteNonManualByAccountAcrossOwners(id);
-        youtubeQuota.deleteByAccount(id);
-        vault.delete(id);
-        backoff.clear(id);
-        return accounts.deleteById(id);
+    boolean purgeAccount(SocialAccount account) {
+        if (!accounts.lockConnected(account.id())) {
+            return false;
+        }
+        metricSnapshots.deleteNonManualByAccountAcrossOwners(account.id());
+        vault.delete(account.id());
+        boolean deleted = accounts.deleteById(account.ownerId(), account.id());
+        if (deleted) {
+            backoff.clear(account.id());
+            changes.fire(AccountChange.of(Kind.DISCONNECTED, account));
+        }
+        return deleted;
     }
 
     @Transactional
-    public List<AccountHealth> health(PageRequest page) {
+    public List<AccountHealth> health(UUID ownerId, PageRequest page) {
         Instant now = clock.instant();
-        return accounts.list(page).stream()
+        return accounts.list(ownerId, page).stream()
+                .map(account -> assessHealth(account, now))
+                .toList();
+    }
+
+    /** For the instance health group, which must not name anybody's account. */
+    @Transactional
+    public List<AccountHealth> healthAcrossOwners(PageRequest page) {
+        Instant now = clock.instant();
+        return accounts.listAcrossOwners(page).stream()
                 .map(account -> assessHealth(account, now))
                 .toList();
     }

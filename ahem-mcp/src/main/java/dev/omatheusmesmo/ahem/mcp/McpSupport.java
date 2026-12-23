@@ -189,7 +189,7 @@ public class McpSupport {
 
     String approvalNote() {
         if (mcpConfig.allowApproval()) {
-            return "Two-step MCP approval is enabled. Call get_publication, present the full preview (and YouTube ToS Sec 9.1 notice when applicable) to the human, and only call approve_publication with its confirmationHash after explicit human confirmation.";
+            return "Two-step MCP approval is enabled. Call get_publication, present the full preview (and YouTube ToS Sec 9.1 notice when applicable) to the human, and only call approve_publication (or schedule_publication with approve=true, once the human also confirmed the new time) with its confirmationHash after explicit human confirmation.";
         }
         return "Publishing requires explicit human approval in the CLI or web UI (ahem.mcp.allow-approval=false).";
     }

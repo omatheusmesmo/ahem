@@ -68,6 +68,7 @@ class AccountHealthTest {
     }
 
     private static SocialAccount account(Network network, AccountStatus status) {
-        return new SocialAccount(UUID.randomUUID(), network, "ext-1", "@matheus", "Matheus", status, NOW, NOW);
+        return new SocialAccount(UUID.randomUUID(), UUID.randomUUID(), network, "ext-1", "@matheus", "Matheus", status, NOW,
+                NOW);
     }
 }

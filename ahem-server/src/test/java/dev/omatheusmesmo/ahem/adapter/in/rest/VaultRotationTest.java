@@ -73,7 +73,7 @@ class VaultRotationTest {
 
         try (Connection database = database();
                 PreparedStatement select = database.prepareStatement(
-                        "select ciphertext, nonce, key_version from credential where account_id = ? and kind = ?")) {
+                        "select ciphertext, nonce, key_version, owner_user_id from credential where account_id = ? and kind = ?")) {
             select.setObject(1, account);
             select.setString(2, CredentialKind.REFRESH_TOKEN.name());
             try (ResultSet row = select.executeQuery()) {
@@ -82,7 +82,8 @@ class VaultRotationTest {
                 assertFalse(Arrays.equals(originalNonce, row.getBytes("nonce")));
                 byte[] plaintext = AesGcmCipher.decrypt(key(SecurityTestResource.VAULT_KEY_2), row.getBytes("ciphertext"),
                         row.getBytes("nonce"),
-                        EncryptedCredentialVault.associatedData(account, CredentialKind.REFRESH_TOKEN));
+                        EncryptedCredentialVault.associatedData(row.getObject("owner_user_id", UUID.class), account,
+                                CredentialKind.REFRESH_TOKEN));
                 assertEquals(token, new String(plaintext, StandardCharsets.UTF_8));
                 assertFalse(row.next());
             }
@@ -167,8 +168,8 @@ class VaultRotationTest {
 
     private static void insertAccount(Connection database, UUID id) throws SQLException {
         try (PreparedStatement insert = database.prepareStatement(
-                "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
-                        + " values (?, 'X', ?, ?, 'ACTIVE', ?, ?)")) {
+                "insert into social_account (owner_user_id, id, network, external_id, handle, status, created_at, updated_at)"
+                        + " values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'X', ?, ?, 'ACTIVE', ?, ?)")) {
             Timestamp now = Timestamp.from(Instant.now());
             insert.setObject(1, id);
             insert.setString(2, "external-" + id);
@@ -184,8 +185,8 @@ class VaultRotationTest {
         AesGcmCipher.Sealed sealed = AesGcmCipher.encrypt(key(encodedKey), token.getBytes(StandardCharsets.UTF_8),
                 EncryptedCredentialVault.associatedData(account, kind), new SecureRandom());
         try (PreparedStatement insert = database.prepareStatement(
-                "insert into credential (id, account_id, kind, ciphertext, nonce, key_version, created_at, updated_at)"
-                        + " values (?, ?, ?, ?, ?, ?, ?, ?)")) {
+                "insert into credential (owner_user_id, id, account_id, kind, ciphertext, nonce, key_version, created_at, updated_at)"
+                        + " values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, ?, ?, ?)")) {
             Timestamp now = Timestamp.from(Instant.now());
             insert.setObject(1, UUID.randomUUID());
             insert.setObject(2, account);

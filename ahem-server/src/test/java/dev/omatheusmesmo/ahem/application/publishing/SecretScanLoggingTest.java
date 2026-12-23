@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Handler;
-import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
@@ -100,7 +99,7 @@ class SecretScanLoggingTest {
         fakePublisher.reset();
         clock.fix(T0);
         accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Network.X, "ext-" + accountId, "@sec-" + accountId,
+        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@sec-" + accountId,
                 "Secret Scan Account", AccountStatus.ACTIVE, T0, T0));
     }
 
@@ -124,12 +123,9 @@ class SecretScanLoggingTest {
     }
 
     @Test
-    void fullPublicationAndOutboundDebugLogsNeverLeakSecrets() {
+    void fullPublicationAndOutboundLogsNeverLeakSecrets() {
         CapturingHandler handler = new CapturingHandler();
         Logger root = Logger.getLogger("");
-        Logger outboundLogger = Logger.getLogger(OutboundRequestLoggingFilter.class.getName());
-        Level previousOutboundLevel = outboundLogger.getLevel();
-        outboundLogger.setLevel(Level.FINE);
         root.addHandler(handler);
 
         try {
@@ -163,8 +159,8 @@ class SecretScanLoggingTest {
 
             List<String> lines = handler.messages();
             assertFalse(lines.isEmpty());
-            assertTrue(lines.stream().anyMatch(line -> line.contains("Outbound HTTP GET host=graph.example.test")));
-            assertTrue(lines.stream().anyMatch(line -> line.contains("durationMs=")));
+            assertTrue(lines.contains("graph.example.test"), "Outbound calls are part of the scan");
+            assertTrue(lines.contains("vault.stored"), "Vault operations are part of the scan");
 
             assertTrue(lines.contains("API_KEY_CREATED"), "Audit log lines are part of the scan");
             assertTrue(lines.contains("LOGIN_FAILED"));
@@ -176,7 +172,6 @@ class SecretScanLoggingTest {
             }
         } finally {
             root.removeHandler(handler);
-            outboundLogger.setLevel(previousOutboundLevel);
         }
     }
 

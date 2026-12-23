@@ -18,6 +18,7 @@ import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import dev.omatheusmesmo.ahem.domain.MediaConstraintPolicy;
 import dev.omatheusmesmo.ahem.domain.MediaConstraints;
+import dev.omatheusmesmo.ahem.domain.MediaPurgedException;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
@@ -47,8 +48,8 @@ public class PublicationValidator {
         this.clock = clock;
     }
 
-    public SocialAccount requireMatchingAccount(UUID accountId, PublicationFormat format) {
-        SocialAccount account = accounts.findById(accountId)
+    public SocialAccount requireMatchingAccount(UUID ownerId, UUID accountId, PublicationFormat format) {
+        SocialAccount account = accounts.findById(ownerId, accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no social account " + accountId));
         if (account.network() != format.network()) {
             throw new DomainException("Format " + format + " requires network " + format.network()
@@ -317,6 +318,9 @@ public class PublicationValidator {
                             .orElseThrow(() -> new ResourceNotFoundException(
                                     "There is no media asset " + attachment.mediaAssetId()));
                     asset.requireOwnedBy(ownerId);
+                    if (asset.purged()) {
+                        throw new MediaPurgedException(asset.id());
+                    }
                     if (attachment.role() == MediaRole.THUMBNAIL) {
                         if (!"image/png".equals(asset.contentType()) && !"image/jpeg".equals(asset.contentType())) {
                             throw new DomainException("Thumbnail must be PNG or JPEG");

@@ -148,6 +148,21 @@ class AppUserRepositoryAdapter implements AppUserRepository {
 
     @Override
     @Transactional
+    public boolean isPasskeyOnly(UUID id) {
+        return users.count("id = ?1 and passkeyOnly = true", id) > 0;
+    }
+
+    @Override
+    @Transactional(TxType.MANDATORY)
+    public void setPasskeyOnly(UUID id, boolean passkeyOnly) {
+        AppUserEntity entity = users.findById(id);
+        if (entity != null) {
+            entity.passkeyOnly = passkeyOnly;
+        }
+    }
+
+    @Override
+    @Transactional
     public void incrementAllSessionVersions(Instant now) {
         users.update("sessionVersion = sessionVersion + 1, updatedAt = ?1", now);
     }

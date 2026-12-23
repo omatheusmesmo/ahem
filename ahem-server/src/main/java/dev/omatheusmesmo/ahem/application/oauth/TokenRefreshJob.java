@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.oauth;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import io.quarkus.scheduler.Scheduled;
 import io.quarkus.scheduler.Scheduled.ConcurrentExecution;
 
@@ -16,6 +17,6 @@ public class TokenRefreshJob {
 
     @Scheduled(every = "{ahem.oauth.refresh-every}", concurrentExecution = ConcurrentExecution.SKIP, skipExecutionIf = Scheduled.ApplicationNotRunning.class)
     void run() {
-        refreshService.refreshExpiringTokens();
+        LogFields.job("token-refresh").run(refreshService::refreshExpiringTokens);
     }
 }

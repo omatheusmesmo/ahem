@@ -34,7 +34,7 @@ public final class ApiCredentialResolver {
         return UNKNOWN;
     }
 
-    private static List<SecurityIdentity> authenticatedIdentities(RoutingContext routingContext) {
+    static List<SecurityIdentity> authenticatedIdentities(RoutingContext routingContext) {
         User user = routingContext.user();
         if (user instanceof QuarkusHttpUser httpUser) {
             SecurityIdentity identity = httpUser.getSecurityIdentity();

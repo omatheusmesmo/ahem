@@ -10,8 +10,11 @@ import java.util.Optional;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
@@ -79,8 +82,7 @@ public class TokenRefreshService {
         try {
             processAccount(account, now);
         } catch (RuntimeException failure) {
-            LOG.warnf("Token refresh skipped for account %s on %s (%s); it is tried again at the next run",
-                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+            logFailure("account.refresh_incomplete", account, failure.getClass().getSimpleName());
         }
     }
 
@@ -114,8 +116,7 @@ public class TokenRefreshService {
 
         Optional<Credential> refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN);
         if (refresh.isEmpty() || (refresh.get().expiresAt() != null && !refresh.get().expiresAt().isAfter(now))) {
-            LOG.warnf("Account %s on %s has no valid refresh token; marking NEEDS_REAUTH",
-                    account.id(), NetworkClientSettings.slug(account.network()));
+            logFailure("account.refresh_failed", account, "no valid refresh token");
             accountService.markNeedsReauth(account.id());
             return;
         }
@@ -131,8 +132,16 @@ public class TokenRefreshService {
         } catch (KeyProviderUnavailableException unavailable) {
             throw unavailable;
         } catch (RuntimeException failure) {
-            LOG.warnf("Scheduled token refresh of account %s on %s did not complete (%s)",
-                    account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+            logFailure("account.refresh_incomplete", account, failure.getClass().getSimpleName());
         }
+    }
+
+    private static void logFailure(String event, SocialAccount account, String reason) {
+        LogFields.event(event)
+                .and(LogField.ACCOUNT_ID, account.id())
+                .and(LogField.OWNER_ID, account.ownerId())
+                .and(LogField.NETWORK, account.network())
+                .and(LogField.REASON, reason)
+                .log(LOG, Level.WARN, "tokens not refreshed");
     }
 }

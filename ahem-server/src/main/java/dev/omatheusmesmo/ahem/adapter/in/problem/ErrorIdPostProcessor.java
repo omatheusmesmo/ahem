@@ -11,8 +11,8 @@ import io.quarkiverse.httpproblem.postprocessing.ProblemPostProcessor;
 import io.quarkiverse.httpproblem.validation.Violation;
 
 /**
- * Adds the {@code errorId} to every problem a mapper produces and logs the failure under it. It runs
- * last, so it sees the final type and instance. A 500 gets a fixed detail: nothing of an unexpected
+ * Adds the {@code errorId}, which is the id of the request, to every problem a mapper produces and logs the
+ * failure under it. It runs last, so it sees the final type and instance. A 500 gets a fixed detail: nothing of an unexpected
  * exception reaches the client.
  */
 @ApplicationScoped
@@ -35,25 +35,27 @@ public class ErrorIdPostProcessor implements ProblemPostProcessor {
         if (status < CLIENT_ERROR) {
             return problem;
         }
-        String errorId = ProblemLog.newErrorId();
+        String errorId = ProblemLog.write(status, String.valueOf(problem.getType()), context.path, reasonOf(problem),
+                violationsOf(problem), context.cause);
         HttpProblem.Builder builder = HttpProblem.builder(problem).with("errorId", errorId);
         if (status == INTERNAL_ERROR) {
             builder.withDetail(UNEXPECTED);
         }
-        HttpProblem identified = builder.build();
-        ProblemLog.write(errorId, status, String.valueOf(identified.getType()), context.path, logged(identified),
-                context.cause);
-        return identified;
+        return builder.build();
     }
 
-    private static String logged(HttpProblem problem) {
-        if (problem.getParameters().get("violations") instanceof List<?> violations) {
-            return violations.stream()
-                    .filter(Violation.class::isInstance)
-                    .map(Violation.class::cast)
-                    .map(violation -> violation.field + ": " + violation.message)
-                    .collect(Collectors.joining("; "));
+    private static String reasonOf(HttpProblem problem) {
+        return problem.getDetail() == null ? problem.getTitle() : problem.getDetail();
+    }
+
+    private static String violationsOf(HttpProblem problem) {
+        if (!(problem.getParameters().get("violations") instanceof List<?> violations)) {
+            return null;
         }
-        return problem.getDetail();
+        return violations.stream()
+                .filter(Violation.class::isInstance)
+                .map(Violation.class::cast)
+                .map(violation -> violation.field + ": " + violation.message)
+                .collect(Collectors.joining("; "));
     }
 }

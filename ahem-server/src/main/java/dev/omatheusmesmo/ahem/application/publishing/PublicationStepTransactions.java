@@ -276,7 +276,7 @@ class PublicationStepTransactions {
         boolean hasRemaining = allSteps.stream().anyMatch(s -> s.status() != PublicationStepStatus.DONE);
         if (hasRemaining) {
             claims.renewLease(publication.id(), workerId, now.plus(schedulerConfig.leaseDuration()));
-            return new StepCommitOutcome(true, publication, List.copyOf(allSteps), null);
+            return new StepCommitOutcome(true, publication, List.copyOf(allSteps), null, savedStep);
         }
 
         String finalExternalId = publication.externalId() != null ? publication.externalId() : savedStep.externalRef();
@@ -286,7 +286,7 @@ class PublicationStepTransactions {
         claims.releaseLease(publication.id());
         PublicationStatusChanged event = new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
                 PublicationStatus.PUBLISHED, now);
-        return new StepCommitOutcome(false, publication, List.copyOf(allSteps), event);
+        return new StepCommitOutcome(false, publication, List.copyOf(allSteps), event, savedStep);
     }
 
     private StepCommitOutcome handleWait(Publication publication, PublicationStep step, StepResult.Wait wait,
@@ -294,57 +294,60 @@ class PublicationStepTransactions {
         int nextWaits = step.waitCount() + 1;
         if (nextWaits > schedulerConfig.maxWaits()) {
             String reason = "Exceeded maximum wait cycles (" + schedulerConfig.maxWaits() + ")";
-            steps.save(step.markFailed(reason, now));
+            PublicationStep failed = steps.save(step.markFailed(reason, now));
             publication = publications.save(publication.failed(reason, now));
             claims.releaseLease(publication.id());
             return new StepCommitOutcome(false, publication, List.of(),
                     new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
-                            PublicationStatus.FAILED, now));
+                            PublicationStatus.FAILED, now),
+                    failed);
         }
         Instant nextPoll = now.plus(wait.retryAfter());
-        steps.save(step.markWaiting(nextPoll, wait.state(), now));
+        PublicationStep waiting = steps.save(step.markWaiting(nextPoll, wait.state(), now));
         claims.releaseLease(publication.id());
-        return new StepCommitOutcome(false, publication, List.of(), null);
+        return new StepCommitOutcome(false, publication, List.of(), null, waiting);
     }
 
     private StepCommitOutcome handleRetryable(Publication publication, PublicationStep step,
             StepResult.Retryable retryable, Instant now) {
         int attemptNumber = step.attempts() + 1;
         if (attemptNumber >= schedulerConfig.maxAttempts()) {
-            PublicationStep updated = step.markRetryable(retryable.reason(), null, now)
-                    .markFailed(retryable.reason(), now);
-            steps.save(updated);
+            PublicationStep failed = steps.save(step.markRetryable(retryable.reason(), null, now)
+                    .markFailed(retryable.reason(), now));
             publication = publications.save(publication.failed(retryable.reason(), now));
             claims.releaseLease(publication.id());
             return new StepCommitOutcome(false, publication, List.of(),
                     new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
-                            PublicationStatus.FAILED, now));
+                            PublicationStatus.FAILED, now),
+                    failed);
         }
         Duration delay = computeBackoff(attemptNumber, retryable.retryAfter());
-        steps.save(step.markRetryable(retryable.reason(), now.plus(delay), now));
+        PublicationStep waiting = steps.save(step.markRetryable(retryable.reason(), now.plus(delay), now));
         claims.releaseLease(publication.id());
-        return new StepCommitOutcome(false, publication, List.of(), null);
+        return new StepCommitOutcome(false, publication, List.of(), null, waiting);
     }
 
     private StepCommitOutcome handleFatal(Publication publication, PublicationStep step, StepResult.Fatal fatal,
             Instant now) {
-        steps.save(step.markFailed(fatal.reason(), now));
+        PublicationStep failed = steps.save(step.markFailed(fatal.reason(), now));
         publication = publications.save(publication.failed(fatal.reason(), now));
         claims.releaseLease(publication.id());
         return new StepCommitOutcome(false, publication, List.of(),
                 new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
-                        PublicationStatus.FAILED, now));
+                        PublicationStatus.FAILED, now),
+                failed);
     }
 
     private StepCommitOutcome handleNeedsAttention(Publication publication, PublicationStep step,
             StepResult.NeedsAttention needs, Instant now) {
-        steps.save(step.withError(needs.reason(), now));
+        PublicationStep stopped = steps.save(step.withError(needs.reason(), now));
         publication = publications.save(publication.needsAttention(needs.reason(), now));
         manualTasks.openNeedsAttention(publication.ownerId(), publication.id(), needs.reason());
         claims.releaseLease(publication.id());
         return new StepCommitOutcome(false, publication, List.of(),
                 new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
-                        PublicationStatus.NEEDS_ATTENTION, now));
+                        PublicationStatus.NEEDS_ATTENTION, now),
+                stopped);
     }
 
     private PreparedRun prepareNeedsAttention(Publication publication, String reason, Instant now,
@@ -384,6 +387,6 @@ class PublicationStepTransactions {
     }
 
     record StepCommitOutcome(boolean continueNextStep, Publication publication, List<PublicationStep> steps,
-            PublicationStatusChanged transition) {
+            PublicationStatusChanged transition, PublicationStep step) {
     }
 }

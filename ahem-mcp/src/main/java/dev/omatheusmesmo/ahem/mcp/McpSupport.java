@@ -48,9 +48,9 @@ public class McpSupport {
     private static final Set<String> MCP_ALLOWED_ACTIONS = Set.of("edit", "schedule", "cancel");
     private static final String TRUNCATED_SUFFIX = "... [truncated; call get_publication for full text]";
 
-    private static final String UNREACHABLE = "Ahem server is unreachable: check that it is running and that AHEM_MCP_SERVER_URL points to it";
-    private static final String NOT_A_PROBLEM = "the answer is not an Ahem error document; check AHEM_MCP_SERVER_URL and any proxy in front of the server";
-    private static final String UNREADABLE_ANSWER = "the server answered with a body that cannot be read; check AHEM_MCP_SERVER_URL and any proxy in front of the server";
+    private static final String UNREACHABLE = "Ahem server is unreachable: check that it is running and that AHEM_MCP_API_URL, or AHEM_MCP_SERVER_URL when that is unset, points to it";
+    private static final String NOT_A_PROBLEM = "the answer is not an Ahem error document; check AHEM_MCP_API_URL (or AHEM_MCP_SERVER_URL) and any proxy in front of the server";
+    private static final String UNREADABLE_ANSWER = "the server answered with a body that cannot be read; check AHEM_MCP_API_URL (or AHEM_MCP_SERVER_URL) and any proxy in front of the server";
 
     private final JsonMapper jsonMapper;
     private final Validator validator;

@@ -1,5 +1,8 @@
 {#include ui/layout title='Calendar' active=active flash=flash}
 <h1 class="ui-title">Calendar</h1>
+{#if canCompose}
+<p><a class="ui-button" href="/ui/posts/new?series={page.seriesSlug}">New post</a></p>
+{/if}
 <form method="get" action="/ui/calendar" class="ui-filters">
   <label>Series
     <select name="series">
@@ -51,6 +54,7 @@
         <time class="cal-date" datetime="{day.date}"{#if day.today} aria-current="date"{/if}><span class="cal-day-number">{day.number}</span><span class="cal-day-name">{day.name}</span></time>
         {#if day.today}<span class="cal-mark">Today</span>{/if}
         {#if day.error}<span class="cal-mark severity-ERROR">Calendar error</span>{/if}
+        {#if canCompose}<a class="cal-new" href="/ui/posts/new?date={day.date}&series={page.seriesSlug}" aria-label="New post on {day.name}">+</a>{/if}
         {#if !day.events.isEmpty()}
         <ul class="cal-events">
           {#for event in day.events}

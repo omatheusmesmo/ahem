@@ -20,6 +20,7 @@ COPY --chown=1001:1001 ahem-api ahem-api
 COPY --chown=1001:1001 ahem-kit ahem-kit
 COPY --chown=1001:1001 ahem-password ahem-password
 COPY --chown=1001:1001 ahem-client ahem-client
+COPY --chown=1001:1001 ahem-tracing ahem-tracing
 COPY --chown=1001:1001 ahem-vault-spi ahem-vault-spi
 COPY --chown=1001:1001 ahem-server ahem-server
 COPY --chown=1001:1001 ahem-cli ahem-cli

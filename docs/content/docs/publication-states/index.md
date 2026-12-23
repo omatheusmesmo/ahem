@@ -39,7 +39,8 @@ has passed.
 
 An approver does not need a second step. In the web UI, **Schedule and approve** on the publication page
 goes straight to `APPROVED`. With the CLI or the REST API the approver has to ask for it, with
-`--approve` or `"approve": true`. Everyone else, and anything scheduled over MCP, waits in `SCHEDULED`.
+`--approve` or `"approve": true`. Over MCP it takes [approval enabled](/docs/mcp/#approval), `approve: true` and the
+confirmation hash of the preview. Everyone else waits in `SCHEDULED`.
 
 The exception is a server with `AHEM_APPROVAL_REQUIRED=false`: it then sends scheduled publications
 without approval, except on LinkedIn and Instagram, which always need one. The

@@ -1,6 +1,6 @@
 # MCP tools
 
-Publications created or changed through these tools are never approved by doing so.
+Publications created or changed through these tools are not approved by doing so. The one exception is `schedule_publication` with `approve: true`, described under Approval.
 
 ## Read
 
@@ -28,7 +28,7 @@ Publications created or changed through these tools are never approved by doing 
 | `compose_post` | Save a composition (the post as UUID or `<series>/<post>`) and create or update one draft per account. An ERROR finding creates no drafts unless `onlyValid` is true; the composition stays saved. Never schedules, approves or publishes |
 | `create_publication` | New draft or scheduled publication. Media is referenced by asset id. A `LINKEDIN_POST` image takes its `altText` on the media entry |
 | `update_publication` | Change a draft or scheduled publication. Pass the current version |
-| `schedule_publication` | Set the date and time. Never approves |
+| `schedule_publication` | Set the date and time. Never approves unless `approve` is sent (see Approval) |
 | `apply_calendar` | Give default slots to the unscheduled drafts of a series |
 | `cancel_publication` | Cancel. Only when the human asks |
 
@@ -37,6 +37,8 @@ MCP has no upload tool. Upload files with `ahem media upload` or import them as 
 ## Approval
 
 `approve_publication` exists only when the operator turned MCP approval on. Call `get_publication`, show the human the full preview (and the YouTube notice when the result carries one), wait for an explicit yes about that publication, then pass the returned `confirmationHash`. Any change to the publication makes the hash stale: read it again and ask again.
+
+With MCP approval on, `schedule_publication` also takes `approve: true` with that `confirmationHash`, to schedule and approve in one step. The human must confirm the preview and the new date and time. It needs the `approver` role, and when it is refused nothing is scheduled. Without MCP approval the argument does not exist and is refused.
 
 There is no tool to publish now or to retry. That is deliberate.
 

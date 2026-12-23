@@ -1,0 +1,197 @@
+package dev.omatheusmesmo.ahem.adapter.in.rest;
+
+import static dev.omatheusmesmo.ahem.support.SecurityTestResource.OWNER_DB_PASSWORD;
+import static dev.omatheusmesmo.ahem.support.SecurityTestResource.OWNER_DB_USER;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
+
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.Test;
+import org.postgresql.Driver;
+
+import dev.omatheusmesmo.ahem.support.ApiKeys;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.http.ContentType;
+import io.restassured.response.ValidatableResponse;
+
+/**
+ * Who may approve while scheduling over REST, over HTTP only, so that the same tests run against the packaged
+ * application.
+ */
+@QuarkusTest
+class ScheduleApprovalTest {
+
+    private static final String FIRST_SLOT = "2031-06-02T09:00:00";
+    private static final String SECOND_SLOT = "2031-06-02T10:00:00";
+
+    @Test
+    void schedulingNeverApprovesUnlessItIsAskedFor() throws SQLException {
+        Fixture fixture = fixture();
+        String editor = ApiKeys.secretWith("editor");
+
+        for (String role : List.of("editor", "approver", "admin")) {
+            UUID publication = fixture.draft(editor);
+
+            schedule(ApiKeys.secretWith(role), publication, Map.of("scheduledAt", "2031-07-01T09:00:00Z"))
+                    .statusCode(200)
+                    .body("status", equalTo("SCHEDULED"))
+                    .body("approvedAt", nullValue());
+            assertEquals(List.of(), approvalsOf(publication), role);
+        }
+    }
+
+    @Test
+    void anApproverThatAsksSchedulesAndApprovesWithTheAuditTrailOfAnApproval() throws SQLException {
+        Fixture fixture = fixture();
+        String editor = ApiKeys.secretWith("editor");
+
+        Map<String, String> slots = Map.of("approver", "2031-07-01T12:00:00Z", "admin", "2031-07-08T12:00:00Z");
+        for (String role : List.of("approver", "admin")) {
+            UUID publication = fixture.draft(editor);
+
+            schedule(ApiKeys.secretWith(role), publication, Map.of("scheduledAt", slots.get(role), "approve", true))
+                    .statusCode(200)
+                    .body("status", equalTo("APPROVED"))
+                    .body("approvedAt", notNullValue());
+
+            assertEquals(List.of("PUBLICATION_APPROVED"), approvalsOf(publication), role);
+        }
+    }
+
+    @Test
+    void anEditorThatAsksForApprovalIsRefusedAndNothingChanges() throws SQLException {
+        Fixture fixture = fixture();
+        String editor = ApiKeys.secretWith("editor");
+        UUID publication = fixture.draft(editor);
+
+        schedule(editor, publication, Map.of("scheduledAt", "2031-07-01T09:00:00Z", "approve", true))
+                .statusCode(403)
+                .contentType("application/problem+json");
+
+        ApiKeys.withKey(editor).when().get("/api/v1/publications/" + publication)
+                .then().statusCode(200)
+                .body("status", equalTo("DRAFT"))
+                .body("scheduledAt", nullValue());
+        assertEquals(List.of(), approvalsOf(publication));
+    }
+
+    @Test
+    void aRefusedCalendarCheckSchedulesNothingUntilForced() throws SQLException {
+        Fixture fixture = fixture();
+        String approver = ApiKeys.secretWith("approver");
+        UUID first = fixture.draft(approver);
+        UUID second = fixture.draft(approver);
+        schedule(approver, first, Map.of("localDateTime", FIRST_SLOT, "approve", true)).statusCode(200);
+
+        schedule(approver, second, Map.of("localDateTime", SECOND_SLOT, "approve", true))
+                .statusCode(409)
+                .contentType("application/problem+json");
+
+        ApiKeys.withKey(approver).when().get("/api/v1/publications/" + second)
+                .then().statusCode(200)
+                .body("status", equalTo("DRAFT"))
+                .body("scheduledAt", nullValue());
+        assertEquals(List.of(), approvalsOf(second));
+
+        schedule(approver, second, Map.of("localDateTime", SECOND_SLOT, "approve", true, "force", true))
+                .statusCode(200)
+                .body("status", equalTo("APPROVED"));
+    }
+
+    @Test
+    void forceWithoutApproveIsAnInvalidRequest() throws SQLException {
+        Fixture fixture = fixture();
+        String approver = ApiKeys.secretWith("approver");
+
+        schedule(approver, fixture.draft(approver), Map.of("localDateTime", FIRST_SLOT, "force", true))
+                .statusCode(400)
+                .contentType("application/problem+json");
+    }
+
+    private static ValidatableResponse schedule(String key, UUID publication, Map<String, Object> body) {
+        return ApiKeys.withKey(key)
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when().post("/api/v1/publications/" + publication + "/schedule")
+                .then();
+    }
+
+    private static List<String> approvalsOf(UUID publication) {
+        List<Map<String, Object>> events = ApiKeys.asAdmin()
+                .queryParam("size", 100)
+                .when().get("/api/v1/admin/audit")
+                .then().statusCode(200)
+                .extract().jsonPath().getList("$");
+        return events.stream()
+                .filter(event -> publication.toString().equals(event.get("target")))
+                .map(event -> (String) event.get("action"))
+                .toList();
+    }
+
+    protected Connection database() throws SQLException {
+        Properties credentials = new Properties();
+        credentials.setProperty("user", OWNER_DB_USER);
+        credentials.setProperty("password", OWNER_DB_PASSWORD);
+        return new Driver().connect(ConfigProvider.getConfig().getValue("quarkus.datasource.jdbc.url", String.class),
+                credentials);
+    }
+
+    private Fixture fixture() throws SQLException {
+        UUID account = UUID.randomUUID();
+        try (Connection database = database();
+                PreparedStatement insert = database.prepareStatement(
+                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
+                                + " values (?, 'X', ?, ?, 'ACTIVE', ?, ?)")) {
+            insert.setObject(1, account);
+            insert.setString(2, "ext-" + account);
+            insert.setString(3, "@schedule-" + account.toString().substring(0, 8));
+            insert.setObject(4, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
+            insert.setObject(5, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
+            insert.executeUpdate();
+        }
+        String slug = "approve-slot-" + account.toString().substring(0, 8);
+        ApiKeys.asAdmin()
+                .contentType(ContentType.JSON)
+                .body(Map.of("slug", slug, "title", "Schedule approval", "timezone", "America/Sao_Paulo"))
+                .when().post("/api/v1/series")
+                .then().statusCode(201);
+        UUID post = UUID.fromString(ApiKeys.asAdmin()
+                .contentType(ContentType.JSON)
+                .body(Map.of("ordinal", 1, "slug", "p1", "title", "Post 1"))
+                .when().post("/api/v1/series/" + slug + "/posts")
+                .then().statusCode(201)
+                .extract().path("id"));
+        return new Fixture(post, account);
+    }
+
+    private record Fixture(UUID post, UUID account) {
+
+        UUID draft(String key) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("postId", post);
+            body.put("accountId", account);
+            body.put("format", "X_THREAD");
+            body.put("items", List.of(Map.of("position", 0, "text", "Scheduled text")));
+            return UUID.fromString(ApiKeys.withKey(key)
+                    .contentType(ContentType.JSON)
+                    .body(body)
+                    .when().post("/api/v1/publications")
+                    .then().statusCode(201)
+                    .extract().path("id"));
+        }
+    }
+}

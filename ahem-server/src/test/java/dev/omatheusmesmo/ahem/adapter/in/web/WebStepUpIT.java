@@ -49,6 +49,8 @@ class WebStepUpIT {
                 "/ui/publication/confirm?id=" + publication + "&action=publish_now");
         assertStepUpRedirect(postPublicationAction(session, publication, "retry"),
                 "/ui/publication/confirm?id=" + publication + "&action=retry");
+        assertStepUpRedirect(postSchedule(session, publication),
+                "/ui/publication?id=" + publication + "&localDateTime=" + encode("2031-03-04T09:00"));
         assertStepUpRedirect(postBulkApprove(session, publication), "/ui/publications/bulk-confirm?id=" + publication);
         assertStepUpRedirect(postKitImport(session), "/ui/import");
         assertStepUpRedirect(connect(session), "/ui/accounts/connect/X");
@@ -81,6 +83,17 @@ class WebStepUpIT {
                 .formParam("id", id.toString())
                 .formParam("action", action)
                 .when().post("/ui/publication")
+                .then()
+                .extract();
+    }
+
+    private static ExtractableResponse<Response> postSchedule(String session, UUID id) {
+        return given().redirects().follow(false)
+                .cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", csrfFrom(session, "/ui/publications"))
+                .formParam("id", id.toString())
+                .formParam("localDateTime", "2031-03-04T09:00")
+                .when().post("/ui/publication/schedule")
                 .then()
                 .extract();
     }

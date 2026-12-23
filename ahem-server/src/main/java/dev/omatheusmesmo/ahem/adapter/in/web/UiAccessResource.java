@@ -15,7 +15,6 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -23,6 +22,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
@@ -30,7 +30,6 @@ import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
 import dev.omatheusmesmo.ahem.application.security.CreatedApiKey;
-import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
@@ -107,7 +106,7 @@ public class UiAccessResource {
                 .toList();
         TemplateInstance rendered = accessTemplate
                 .data("active", "access")
-                .data("flash", flash == null || flash.isBlank() ? null : flash)
+                .data("flash", UiNotice.text(flash))
                 .data("grants", grants)
                 .data("keys", keys)
                 .data("keyRoles", grantableRoles().stream().map(Role::roleName).toList())
@@ -120,33 +119,29 @@ public class UiAccessResource {
     @Path("grants/revoke")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response revokeGrant(@FormParam("id") UUID id, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(ACCESS_PAGE);
         }
         if (id == null || !oauthServer.revokeGrant(currentActor.userId(), id, "web_ui_revoked")) {
-            throw new NotFoundException("There is no such OAuth grant");
+            throw ProblemType.RESOURCE_NOT_FOUND.problem().build();
         }
-        return UiWebFlash.redirect(ACCESS_PAGE, "OAuth grant revoked.");
+        return UiWebFlash.redirect(ACCESS_PAGE, UiNotice.OAUTH_GRANT_REVOKED);
     }
 
     @POST
     @Path("keys/revoke")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response revokeKey(@FormParam("id") UUID id, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(ACCESS_PAGE);
         }
         if (id == null || !apiKeys.revoke(currentActor.userId(), id)) {
-            throw new NotFoundException("There is no such API key");
+            throw ProblemType.RESOURCE_NOT_FOUND.problem().build();
         }
         record("API_KEY_REVOKED", id);
-        return UiWebFlash.redirect(ACCESS_PAGE, "API key revoked.");
+        return UiWebFlash.redirect(ACCESS_PAGE, UiNotice.API_KEY_REVOKED);
     }
 
     @POST
@@ -155,9 +150,7 @@ public class UiAccessResource {
     @Produces(MediaType.TEXT_HTML)
     public Response createKey(@FormParam("name") String name, @FormParam("role") String roleName,
             @FormParam("expiresInDays") String expiresInDays, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         Role role = grantableRoles().stream()
                 .filter(candidate -> candidate.roleName().equals(roleName))
                 .findFirst()
@@ -165,21 +158,15 @@ public class UiAccessResource {
         String days = expiresInDays == null ? "" : expiresInDays.strip();
         if (name == null || name.isBlank() || name.strip().length() > MAX_NAME_LENGTH || role == null
                 || !(days.isEmpty() || EXPIRY_DAYS.matcher(days).matches())) {
-            return UiWebFlash.redirect(ACCESS_PAGE, "Give the key a name, a role you hold and, if you want it to expire,"
-                    + " a number of days from 1 to 9999.");
+            return UiWebFlash.redirect(ACCESS_PAGE, UiNotice.API_KEY_INVALID);
         }
         boolean sensitive = !currentActor.ownerIsInstanceAdmin() || role == Role.APPROVER || role == Role.ADMIN;
         if (sensitive && !stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(ACCESS_PAGE);
         }
         Instant expiresAt = days.isEmpty() ? null : clock.instant().plus(Duration.ofDays(Integer.parseInt(days)));
-        CreatedApiKey created;
-        try {
-            created = apiKeys.createUnlessLockedDown(currentActor.userId(), name.strip(), EnumSet.of(role),
-                    expiresAt);
-        } catch (LockdownActiveException refused) {
-            return UiWebFlash.redirect(ACCESS_PAGE, refused.getMessage());
-        }
+        CreatedApiKey created = apiKeys.createUnlessLockedDown(currentActor.userId(), name.strip(), EnumSet.of(role),
+                expiresAt);
         record("API_KEY_CREATED", created.apiKey().id());
         TemplateInstance rendered = createdTemplate
                 .data("active", "access")

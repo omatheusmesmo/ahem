@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -36,7 +37,8 @@ class SkillMatchesCliTest {
     private static final Path SKILL = Path.of("src/main/resources/skill/ahem");
     private static final Path CLI_PAGE = Path.of("../docs/content/docs/cli/index.md");
     private static final Path ROLES = Path.of("../ahem-server/src/main/java/dev/omatheusmesmo/ahem/domain/Role.java");
-    private static final Path REST = Path.of("../ahem-server/src/main/java/dev/omatheusmesmo/ahem/adapter/in/rest");
+    private static final Path PROBLEMS = Path
+            .of("../ahem-server/src/main/java/dev/omatheusmesmo/ahem/adapter/in/problem/ProblemType.java");
 
     private static final Pattern FENCE = Pattern.compile("(?ms)^```[^\n]*\n(.*?)^```");
     private static final Pattern SPAN = Pattern.compile("`([^`\n]+)`");
@@ -44,7 +46,7 @@ class SkillMatchesCliTest {
     record Node(Set<String> options, Map<String, Node> children) {
     }
 
-    private final Node root = node(AhemRootCommand.class);
+    private final Node root = rootNode();
 
     @Test
     void skillNamesOnlyCommandsAndOptionsThatExist() throws IOException {
@@ -85,15 +87,11 @@ class SkillMatchesCliTest {
 
     @Test
     void skillNamesOnlyProblemTypesTheServerSends() throws IOException {
-        StringBuilder server = new StringBuilder();
-        try (Stream<Path> files = Files.list(REST)) {
-            for (Path file : files.toList()) {
-                server.append(Files.readString(file));
-            }
-        }
-        for (String type : matches(Pattern.compile("(urn:ahem:problem:[a-z-]+)"), skillText())) {
-            assertTrue(server.indexOf('"' + type + '"') >= 0, type);
-        }
+        Set<String> sent = matches(Pattern.compile("(?m)^ {4}[A-Z_]+\\(\"([a-z-]+)\", \\d{3}, "), Files.readString(PROBLEMS));
+        Set<String> named = matches(Pattern.compile("urn:ahem:problem:([a-z-]+)"), skillText());
+
+        assertFalse(named.isEmpty());
+        assertTrue(sent.containsAll(named), named::toString);
     }
 
     @Test
@@ -157,6 +155,12 @@ class SkillMatchesCliTest {
                 problems.add("unknown option " + words[index] + " in: " + line);
             }
         }
+    }
+
+    private static Node rootNode() {
+        Node node = node(AhemRootCommand.class);
+        node.options().add("version");
+        return node;
     }
 
     private static Node node(Class<?> command) {

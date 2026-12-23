@@ -172,9 +172,9 @@ class OwnerScopingMigrationTest {
 
     private void insertAsset(UUID owner) throws SQLException {
         execute("insert into media_asset (id, sha256, original_filename, content_type, size_bytes, storage_path,"
-                + " created_at" + (owner == null ? "" : ", owner_user_id") + ") values ('" + UUID.randomUUID()
-                + "', '" + "ab".repeat(32) + "', 'a.png', 'image/png', 1, 'ab/ab/a', now()"
-                + (owner == null ? "" : ", '" + owner + "'") + ")");
+                + " created_at" + (owner == null ? "" : ", owner_user_id, last_uploaded_at") + ") values ('"
+                + UUID.randomUUID() + "', '" + "ab".repeat(32) + "', 'a.png', 'image/png', 1, 'ab/ab/a', now()"
+                + (owner == null ? "" : ", '" + owner + "', now()") + ")");
     }
 
     private Flyway flyway(MigrationVersion target) {

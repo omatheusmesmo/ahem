@@ -12,7 +12,7 @@ import org.aesh.command.option.Option;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "revoke", description = "Revoke an API key")
+@CommandDefinition(generateHelp = true, name = "revoke", description = "Revoke an API key")
 public class KeysRevokeCommand extends AhemCommand {
 
     @Mixin

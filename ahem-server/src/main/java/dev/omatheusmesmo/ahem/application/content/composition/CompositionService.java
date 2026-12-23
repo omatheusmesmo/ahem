@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -284,6 +283,7 @@ public class CompositionService {
         CompositionPlan plan = CompositionEngine.plan(composition, post.title(), networks, references.assets());
         List<CompositionFinding> findings = new ArrayList<>(plan.findings());
         Instant now = clock.instant();
+        boolean removed = references.assets().values().stream().anyMatch(MediaAsset::purged);
         for (CompositionPlan.Planned planned : plan.publications()) {
             SocialAccount account = references.accounts().get(planned.accountId());
             if (account.status() != AccountStatus.ACTIVE) {
@@ -300,6 +300,9 @@ public class CompositionService {
             }
             boolean valid = planned.format() != null
                     && !new CompositionPlan(List.of(), findings).blocked(planned.accountId());
+            if (!writable && removed) {
+                continue;
+            }
             if (!planned.slides().isEmpty()) {
                 findings.addAll(slideDocuments.check(account.id(),
                         planned.slides().stream().map(references.assets()::get).toList()));
@@ -337,20 +340,9 @@ public class CompositionService {
                             "There is no social account " + target.accountId())));
         }
         Map<UUID, MediaAsset> assets = new HashMap<>();
-        mediaIds(composition).distinct().forEach(id -> assets.put(id, mediaAssets.findById(ownerId, id)
+        composition.mediaIds().distinct().forEach(id -> assets.put(id, mediaAssets.findById(ownerId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + id))));
         return new References(targetAccounts, assets);
-    }
-
-    private static Stream<UUID> mediaIds(Composition composition) {
-        Stream<UUID> overridden = composition.targets().stream()
-                .flatMap(target -> Stream.concat(
-                        target.media() == null ? Stream.empty() : target.media().stream(),
-                        target.items() == null ? Stream.empty()
-                                : target.items().stream()
-                                        .flatMap(item -> item.media().stream())
-                                        .map(attachment -> attachment.mediaAssetId())));
-        return Stream.concat(composition.media().stream(), overridden);
     }
 
     private Post requirePost(UUID ownerId, UUID postId) {

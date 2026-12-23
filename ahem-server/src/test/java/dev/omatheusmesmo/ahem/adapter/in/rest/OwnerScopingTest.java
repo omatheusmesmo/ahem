@@ -40,6 +40,7 @@ import dev.omatheusmesmo.ahem.application.media.PublicMediaToken;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
+import dev.omatheusmesmo.ahem.support.Problems;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
@@ -522,7 +523,8 @@ class OwnerScopingTest {
         Response unknown = request.apply(missing);
         assertEquals(404, unknown.statusCode(), unknown.asString());
         assertEquals(404, foreign.statusCode(), foreign.asString());
-        assertEquals(unknown.asString().replace(missing, "ID"), foreign.asString().replace(other, "ID"));
+        assertEquals(Problems.withoutErrorId(unknown.asString().replace(missing, "ID")),
+                Problems.withoutErrorId(foreign.asString().replace(other, "ID")));
     }
 
     private static RequestSpecification asA() {

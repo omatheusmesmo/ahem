@@ -15,11 +15,13 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import dev.omatheusmesmo.ahem.api.ProblemResponse;
 import dev.omatheusmesmo.ahem.client.ProxyRefusal;
 import dev.omatheusmesmo.ahem.client.Secret;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
@@ -98,7 +100,7 @@ public class OAuthClient {
                     "OAuth discovery failed", "Server did not return OAuth 2.1 metadata at " + METADATA_PATH);
         }
         try {
-            return mapper.fromJson(response.body(), OAuthServerMetadata.class);
+            return Objects.requireNonNull(mapper.fromJson(response.body(), OAuthServerMetadata.class));
         } catch (RuntimeException invalid) {
             throw new CliException(CliException.FAILURE, response.statusCode(),
                     "Invalid OAuth metadata", "Could not parse server authorization metadata");
@@ -119,7 +121,7 @@ public class OAuthClient {
             throw oauthError(response, CliException.FAILURE, "Client registration failed");
         }
         try {
-            return mapper.fromJson(response.body(), ClientRegistrationResponse.class);
+            return Objects.requireNonNull(mapper.fromJson(response.body(), ClientRegistrationResponse.class));
         } catch (RuntimeException invalid) {
             throw new CliException(CliException.FAILURE, response.statusCode(),
                     "Invalid registration response", "Could not parse client registration response");
@@ -188,7 +190,7 @@ public class OAuthClient {
             throw oauthError(response, CliException.AUTHENTICATION, "OAuth token request failed");
         }
         try {
-            return mapper.fromJson(response.body(), OAuthTokenResponse.class);
+            return Objects.requireNonNull(mapper.fromJson(response.body(), OAuthTokenResponse.class));
         } catch (RuntimeException invalid) {
             throw new CliException(CliException.AUTHENTICATION, response.statusCode(),
                     "Invalid token response", "Could not parse OAuth token response");
@@ -245,6 +247,19 @@ public class OAuthClient {
                         ? error.error()
                         : error.errorDescription();
                 return new CliException(exitCode, response.statusCode(), defaultTitle, detail);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return problemError(response, exitCode, defaultTitle);
+    }
+
+    private CliException problemError(HttpResponse<String> response, int exitCode, String defaultTitle) {
+        try {
+            ProblemResponse problem = mapper.fromJson(response.body(), ProblemResponse.class);
+            if (problem != null && (problem.title() != null || problem.detail() != null)) {
+                String title = problem.title() == null ? defaultTitle : problem.title();
+                return new CliException(exitCode, response.statusCode(), title, ApiGateway.detailOf(problem),
+                        problem.instance(), problem.errorId());
             }
         } catch (RuntimeException ignored) {
         }

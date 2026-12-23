@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -75,7 +76,7 @@ class ProblemContractTest {
     }
 
     @Test
-    void anUnexpectedExceptionLeaksNothingAndIsLoggedWithItsCause() {
+    void anUnexpectedExceptionLeaksNothingAndIsLoggedWithItsCauseAndNoCredential() {
         String errorId = ApiKeys.asAdmin().when().get("/api/v1/probe/unexpected").then()
                 .statusCode(500)
                 .body("detail", containsString("errorId"))
@@ -83,7 +84,10 @@ class ProblemContractTest {
                 .body(not(containsString("IllegalStateException")))
                 .extract().path("errorId");
 
-        assertEquals(ProbeResource.INTERNAL_DETAIL, assertLogged(errorId).getThrown().getMessage());
+        String logged = assertLogged(errorId).getThrown().getMessage();
+        assertTrue(logged.contains(IllegalStateException.class.getName()), logged);
+        assertTrue(logged.contains("jdbc:postgresql://db.internal/ahem"), logged);
+        assertFalse(logged.contains("hunter2"), logged);
     }
 
     private LogRecord assertLogged(String errorId) {

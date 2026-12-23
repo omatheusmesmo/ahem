@@ -24,6 +24,7 @@ import dev.omatheusmesmo.ahem.api.PublicationItemResponse;
 import dev.omatheusmesmo.ahem.api.PublicationMediaResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationStepResponse;
+import dev.omatheusmesmo.ahem.api.YouTubeNotice;
 import dev.omatheusmesmo.ahem.client.ProxyRefusal;
 import dev.omatheusmesmo.ahem.client.ProxyTokenException;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationDetailResult;
@@ -393,7 +394,7 @@ public class McpSupport {
                 steps,
                 allowedNextActions(pub.allowedActions()),
                 ApprovalConfirmationHash.compute(pub),
-                isYouTube ? ApprovalConfirmationHash.YOUTUBE_UPLOAD_NOTICE : null,
+                isYouTube ? YouTubeNotice.UPLOAD : null,
                 isYouTube && pub.madeForKids() == null ? ApprovalConfirmationHash.YOUTUBE_MADE_FOR_KIDS_NOTE : null,
                 approvalNote());
     }

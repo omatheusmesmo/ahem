@@ -181,6 +181,7 @@ class PasskeyProbeTest {
             "/q/webauthn/register-options-challenge, 401",
             "/anything-else, 401",
             "/ui/dashboard, 302",
+            "/ui/security, 302",
             "/oauth/authorize, 302"
     })
     void noCookieOfTheExtensionOpensAProtectedSurface(String path, int refusal) {

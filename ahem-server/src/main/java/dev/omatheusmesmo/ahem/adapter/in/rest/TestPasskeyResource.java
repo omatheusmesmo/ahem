@@ -13,6 +13,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.security.PasskeyService;
 import dev.omatheusmesmo.ahem.domain.Passkey;
@@ -43,7 +44,10 @@ public class TestPasskeyResource {
     private final PasskeyService passkeys;
     private final CurrentActor actor;
 
-    public TestPasskeyResource(PasskeyService passkeys, CurrentActor actor) {
+    private final AuditActorResolver actorResolver;
+
+    public TestPasskeyResource(PasskeyService passkeys, CurrentActor actor, AuditActorResolver actorResolver) {
+        this.actorResolver = actorResolver;
         this.passkeys = passkeys;
         this.actor = actor;
     }
@@ -57,9 +61,12 @@ public class TestPasskeyResource {
     @POST
     @Path("/registration")
     public RegisteredResponse register(@Valid @NotNull RegistrationRequest request) {
+        AuditActorResolver.ActorInfo requester = actorResolver.current();
         return RegisteredResponse.of(passkeys.register(actor.userId(), request.label(),
                 new PasskeyRegistrationAnswer(request.id(), request.rawId(), request.type(), request.clientDataJson(),
-                        request.attestationObject(), request.transports())));
+                        request.attestationObject(), request.transports()),
+                new PasskeyService.Requester(requester.actor(), requester.actorType(), requester.clientAddress()))
+                .passkey());
     }
 
     @POST

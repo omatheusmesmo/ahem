@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 
+import dev.omatheusmesmo.ahem.application.logging.LogText;
+
 /**
  * Outcome returned by {@link dev.omatheusmesmo.ahem.application.port.PublisherPort#execute(StepContext)}.
  */
@@ -67,7 +69,7 @@ public sealed interface StepResult {
     record Retryable(String reason, Duration retryAfter) implements StepResult {
 
         public Retryable {
-            Objects.requireNonNull(reason, "reason");
+            reason = LogText.storedReason(Objects.requireNonNull(reason, "reason"));
             if (retryAfter != null && retryAfter.isNegative()) {
                 retryAfter = Duration.ZERO;
             }
@@ -85,7 +87,7 @@ public sealed interface StepResult {
     record Fatal(String reason) implements StepResult {
 
         public Fatal {
-            Objects.requireNonNull(reason, "reason");
+            reason = LogText.storedReason(Objects.requireNonNull(reason, "reason"));
         }
     }
 
@@ -96,7 +98,7 @@ public sealed interface StepResult {
     record NeedsAttention(String reason) implements StepResult {
 
         public NeedsAttention {
-            Objects.requireNonNull(reason, "reason");
+            reason = LogText.storedReason(Objects.requireNonNull(reason, "reason"));
         }
     }
 }

@@ -28,4 +28,13 @@ class LogTextTest {
 
         assertTrue(LogText.freeText(hostile).length() <= 303);
     }
+
+    @Test
+    void aStoredReasonIsOneBoundedLineWithoutCredentials() {
+        String reason = LogText.storedReason("Refused {field}\nbearer abcdefghijklmnopqrstuvwxyz "
+                + "word ".repeat(2000));
+
+        assertTrue(reason.startsWith("Refused {field} bearer [redacted] word"), reason);
+        assertTrue(reason.length() <= 1003);
+    }
 }

@@ -17,6 +17,7 @@ import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaDetailsResponse;
@@ -44,6 +45,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 public class InstagramReelPublisher implements PublisherPort {
 
     private static final String CONTAINER_STATUS_FIELDS = "status_code,status";
+    private static final int MAX_NETWORK_TEXT = 500;
     private static final String RECENT_MEDIA_FIELDS = "id,caption,timestamp";
     private static final String PERMALINK_FIELDS = "permalink";
     private static final String REEL_MEDIA_TYPE = "REELS";
@@ -399,7 +401,7 @@ public class InstagramReelPublisher implements PublisherPort {
     private static String containerFailure(String status) {
         return status == null || status.isBlank()
                 ? "Instagram Reel container processing failed without a status detail"
-                : "Instagram Reel container processing failed: " + InstagramGraphApiResponseHandler.sanitize(status);
+                : "Instagram Reel container processing failed: " + LogText.truncate(status, MAX_NETWORK_TEXT);
     }
 
     private static String action(Kind kind, int cycle) {

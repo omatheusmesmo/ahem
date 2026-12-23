@@ -14,6 +14,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.NetworkErrorText;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaClock;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
@@ -63,7 +64,7 @@ class YouTubeApiResponseHandler {
         JqValue root = parseBody(body);
         String reason = firstErrorReason(root);
         String normalizedReason = reason == null ? "" : reason.toLowerCase(Locale.ROOT);
-        String message = firstErrorMessage(root, body);
+        String message = errorText(root);
 
         if (QUOTA_REASONS.contains(normalizedReason)) {
             Duration wait = YouTubeQuotaClock.untilNextPacificMidnight(clock.instant());
@@ -87,7 +88,7 @@ class YouTubeApiResponseHandler {
         }
         if (status == 403 || status == 400 || status == 404 || status == 410) {
             String fallback = "YouTube API rejected the request with HTTP " + status;
-            return new StepResult.Fatal(message != null && !message.isBlank() ? message : fallback);
+            return new StepResult.Fatal(message != null ? message : fallback);
         }
         return new StepResult.Fatal(message != null && !message.isBlank()
                 ? message
@@ -103,7 +104,7 @@ class YouTubeApiResponseHandler {
         JqValue root = parseBody(body);
         String reason = firstErrorReason(root);
         String normalizedReason = reason == null ? "" : reason.toLowerCase(Locale.ROOT);
-        String message = firstErrorMessage(root, body);
+        String message = errorText(root);
 
         if (QUOTA_REASONS.contains(normalizedReason)) {
             Duration wait = YouTubeQuotaClock.untilNextPacificMidnight(clock.instant());
@@ -232,21 +233,15 @@ class YouTubeApiResponseHandler {
         return status.isNull() ? null : status.asText();
     }
 
-    private static String firstErrorMessage(JqValue root, String rawBody) {
+    private static String errorText(JqValue root) {
         JqValue error = root.getField("error");
-        if (!error.isNull()) {
-            JqValue message = error.getField("message");
-            if (!message.isNull() && !message.asText().isBlank()) {
-                return message.asText();
-            }
-            JqValue errors = error.getField("errors");
-            if (errors.isArray() && !errors.isEmpty()) {
-                JqValue nested = errors.getElement(0).getField("message");
-                if (!nested.isNull() && !nested.asText().isBlank()) {
-                    return nested.asText();
-                }
-            }
+        if (!error.isObject()) {
+            return NetworkErrorText.describe("YouTube API",
+                    NetworkErrorText.first(root.getField("error_description")), NetworkErrorText.first(error));
         }
-        return rawBody == null || rawBody.isBlank() ? null : rawBody;
+        JqValue errors = error.getField("errors");
+        JqValue nested = errors.isArray() && !errors.isEmpty() ? errors.getElement(0) : JqValues.parse("{}");
+        String message = NetworkErrorText.first(error.getField("message"), nested.getField("message"));
+        return NetworkErrorText.describe("YouTube API", message, firstErrorReason(root));
     }
 }

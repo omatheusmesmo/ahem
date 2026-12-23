@@ -4,5 +4,6 @@ public enum AccountHealthStatus {
     HEALTHY,
     EXPIRING_SOON,
     EXPIRED,
-    NEEDS_REAUTH
+    NEEDS_REAUTH,
+    REFRESH_FAILING
 }

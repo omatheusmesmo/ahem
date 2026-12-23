@@ -10,9 +10,11 @@ import java.util.Locale;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.TokenRefreshFailures;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthClient.LongLivedTokenResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthClient.MeResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthApiClient.ShortLivedTokenResponse;
@@ -42,6 +44,7 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
             + "(Creator or Business). Connect the account again after the switch.";
 
     private static final String AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize";
+    private static final int TOKEN_ERROR_CODE = 190;
     private static final String IDENTITY_FIELDS = "user_id,username,account_type";
 
     private final InstagramOAuthApiClient oauthApi;
@@ -98,8 +101,14 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
 
     @Override
     public OAuthTokens refresh(ResolvedClientCredentials credentials, Secret refreshToken) {
-        LongLivedTokenResponse response = graphOAuth.refreshAccessToken("ig_refresh_token", refreshToken.reveal());
-        return toLongLivedTokens(response);
+        try {
+            LongLivedTokenResponse response = graphOAuth.refreshAccessToken("ig_refresh_token",
+                    refreshToken.reveal());
+            return toLongLivedTokens(response);
+        } catch (WebApplicationException failure) {
+            throw TokenRefreshFailures.classify(network(), failure,
+                    body -> body.getField("error").getField("code").asInt(0) == TOKEN_ERROR_CODE, clock);
+        }
     }
 
     @Override

@@ -56,6 +56,7 @@ import io.quarkus.test.junit.TestProfile;
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "x-api")
+@ConnectWireMock(restClient = "instagram-graph")
 @TestProfile(XPublisherTest.XPublisherProfile.class)
 class XConcurrentRefreshTest {
 
@@ -141,7 +142,8 @@ class XConcurrentRefreshTest {
     @Test
     void refusalOfTheStoredTokenIsAskedOnceAndMarksTheAccount() {
         wiremock.register(post(urlEqualTo(TOKEN_PATH))
-                .willReturn(aResponse().withStatus(400).withFixedDelay(500)));
+                .willReturn(aResponse().withStatus(400).withFixedDelay(500)
+                        .withBody("{\"error\":\"invalid_grant\"}")));
 
         CapturedLog log = CapturedLog.open();
         try {

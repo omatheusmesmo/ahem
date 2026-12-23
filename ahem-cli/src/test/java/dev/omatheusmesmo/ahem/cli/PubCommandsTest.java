@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterAll;
@@ -34,6 +35,7 @@ import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.YouTubeNotice;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.test.junit.main.LaunchResult;
 import io.quarkus.test.junit.main.QuarkusMainLauncher;
@@ -92,6 +94,104 @@ class PubCommandsTest {
                 + "\"items\":[{\"id\":\"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee\",\"position\":0,\"title\":\"Title\","
                 + "\"text\":\"" + text + "\",\"media\":[]}],"
                 + "\"steps\":[],\"allowedActions\":[\"approve\"]}";
+    }
+
+    private static String youTubeJson(String id, String status, Boolean madeForKids) {
+        return pubJson(id, status, false, 2, "Short")
+                .replace("\"network\":\"linkedin\",\"format\":\"LINKEDIN_DOCUMENT\"",
+                        "\"network\":\"YOUTUBE\",\"format\":\"YOUTUBE_SHORT\",\"madeForKids\":" + madeForKids);
+    }
+
+    private static void stubPublication(String id, String body) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/publications/" + id))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(body)));
+    }
+
+    private static void stubAction(String id, String action, String body) {
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/publications/" + id + "/" + action))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(body)));
+    }
+
+    private static LaunchResult launchPub(QuarkusMainLauncher launcher, String... arguments) {
+        List<String> all = new ArrayList<>(List.of("pub"));
+        all.addAll(List.of(arguments));
+        all.addAll(List.of("--server", server, "--api-key", "ahm_test"));
+        return launcher.launch(all.toArray(String[]::new));
+    }
+
+    @Test
+    void approveShowsTheYouTubeNoticeAndNeedsTheMadeForKidsValueWithoutATerminal(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, youTubeJson(PUB_ID, "SCHEDULED", false));
+        stubAction(PUB_ID, "approve", youTubeJson(PUB_ID, "APPROVED", false));
+
+        LaunchResult missing = launchPub(launcher, "approve", PUB_ID, "--yes");
+        LaunchResult different = launchPub(launcher, "approve", PUB_ID, "--yes", "--made-for-kids", "true");
+
+        assertEquals(2, missing.exitCode(), missing::getErrorOutput);
+        assertTrue(missing.getErrorOutput().contains(YouTubeNotice.UPLOAD), missing::getErrorOutput);
+        assertTrue(missing.getErrorOutput().contains("made-for-kids=false"), missing::getErrorOutput);
+        assertTrue(missing.getErrorOutput().contains("pass --made-for-kids"), missing::getErrorOutput);
+        assertEquals(2, different.exitCode(), different::getErrorOutput);
+        assertTrue(different.getErrorOutput().contains("does not match"), different::getErrorOutput);
+        wiremock.verify(0, postRequestedFor(anyUrl()));
+
+        LaunchResult stated = launchPub(launcher, "approve", PUB_ID, "--yes", "--made-for-kids", "false");
+
+        assertEquals(0, stated.exitCode(), stated::getErrorOutput);
+        assertTrue(stated.getErrorOutput().contains(YouTubeNotice.UPLOAD), stated::getErrorOutput);
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/approve")));
+    }
+
+    @Test
+    void approveChecksEveryYouTubePublicationOfTheSelection(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, pubJson(PUB_ID, "SCHEDULED", false, 2, "Body"));
+        stubPublication(SECOND_PUB_ID, youTubeJson(SECOND_PUB_ID, "SCHEDULED", null));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/publications/approve"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"approvedIds\":[\"" + PUB_ID + "\",\"" + SECOND_PUB_ID + "\"],\"count\":2}")));
+
+        LaunchResult missing = launchPub(launcher, "approve", PUB_ID, SECOND_PUB_ID, "--yes");
+
+        assertEquals(2, missing.exitCode(), missing::getErrorOutput);
+        assertTrue(missing.getErrorOutput().contains(YouTubeNotice.UPLOAD), missing::getErrorOutput);
+        assertTrue(missing.getErrorOutput().contains("set it in YouTube Studio"), missing::getErrorOutput);
+        wiremock.verify(0, postRequestedFor(anyUrl()));
+
+        LaunchResult stated = launchPub(launcher, "approve", PUB_ID, SECOND_PUB_ID, "--yes", "--made-for-kids",
+                "unset");
+
+        assertEquals(0, stated.exitCode(), stated::getErrorOutput);
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/publications/approve")));
+    }
+
+    @Test
+    void scheduleWithApproveOfAYouTubePublicationNeedsTheMadeForKidsValue(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, youTubeJson(PUB_ID, "DRAFT", true));
+        stubAction(PUB_ID, "schedule", youTubeJson(PUB_ID, "APPROVED", true));
+
+        LaunchResult missing = launchPub(launcher, "schedule", PUB_ID, "--at", "2031-01-01T12:00:00Z", "--approve",
+                "--yes");
+
+        assertEquals(2, missing.exitCode(), missing::getErrorOutput);
+        assertTrue(missing.getErrorOutput().contains(YouTubeNotice.UPLOAD), missing::getErrorOutput);
+        wiremock.verify(0, postRequestedFor(anyUrl()));
+
+        LaunchResult stated = launchPub(launcher, "schedule", PUB_ID, "--at", "2031-01-01T12:00:00Z", "--approve",
+                "--yes", "--made-for-kids", "true");
+
+        assertEquals(0, stated.exitCode(), stated::getErrorOutput);
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule")));
+    }
+
+    @Test
+    void invalidOrMisplacedMadeForKidsSendsNothing(QuarkusMainLauncher launcher) {
+        LaunchResult invalid = launchPub(launcher, "approve", PUB_ID, "--yes", "--made-for-kids", "maybe");
+        LaunchResult misplaced = launchPub(launcher, "schedule", PUB_ID, "--at", "2031-01-01T12:00:00Z",
+                "--made-for-kids", "false");
+
+        assertEquals(2, invalid.exitCode(), invalid::getErrorOutput);
+        assertEquals(2, misplaced.exitCode(), misplaced::getErrorOutput);
+        wiremock.verify(0, anyRequestedFor(anyUrl()));
     }
 
     @Test
@@ -380,6 +480,7 @@ class PubCommandsTest {
         assertTrue(single.getErrorOutput().contains("linkedin"), single::getErrorOutput);
         assertTrue(single.getErrorOutput().contains("LINKEDIN_DOCUMENT"), single::getErrorOutput);
         assertTrue(single.getErrorOutput().contains("ai=yes"), single::getErrorOutput);
+        assertFalse(single.getErrorOutput().contains(YouTubeNotice.UPLOAD), single::getErrorOutput);
         assertTrue(single.getErrorOutput().contains("..."), single::getErrorOutput);
         assertFalse(single.getErrorOutput().contains("truncates cleanly."), single::getErrorOutput);
 

@@ -16,6 +16,6 @@ public class PasskeyProbeProfile implements QuarkusTestProfile {
     public Map<String, String> getConfigOverrides() {
         return Map.of(
                 "ahem.test.passkey-probe.enabled", "true",
-                "quarkus.webauthn.origins", ORIGIN);
+                "ahem.security.passkeys.origin", ORIGIN);
     }
 }

@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -20,6 +21,7 @@ import java.util.stream.IntStream;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 
+import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -65,7 +67,7 @@ class PasskeyServiceTest {
     void users() {
         alice = TestUsers.create("approver").id();
         mallory = TestUsers.create("approver").id();
-        service = new PasskeyService(ceremony, passkeys, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = service(Optional.of("https://ahem.example.com"));
     }
 
     @Test
@@ -180,6 +182,16 @@ class PasskeyServiceTest {
     }
 
     @Test
+    void runsNoCeremonyWithoutAnOrigin() {
+        PasskeyService off = service(Optional.empty());
+
+        assertThrows(DomainException.class, () -> off.registrationOptions(alice));
+        assertThrows(DomainException.class, () -> off.assertionOptions(alice));
+        assertThrows(DomainException.class, () -> off.register(alice, null));
+        assertThrows(DomainException.class, () -> off.verify(alice, null));
+    }
+
+    @Test
     void retentionRemovesOnlyExpiredCeremonies() {
         String expired = challenge();
         String live = challenge();
@@ -207,6 +219,11 @@ class PasskeyServiceTest {
         assertTrue(passkeys.findByCredentialIdAcrossOwners(credential.credentialId()).isEmpty());
         assertEquals(0, ceremoniesOf(alice));
         assertTrue(passkeys.findByCredentialIdAcrossOwners(other.credentialId()).isPresent());
+    }
+
+    private PasskeyService service(Optional<String> origin) {
+        return new PasskeyService(ceremony, passkeys, Clock.fixed(NOW, ZoneOffset.UTC),
+                new PasskeyOrigin(() -> origin, ConfigProvider.getConfig()));
     }
 
     private PasskeyCredential store(UUID owner) {

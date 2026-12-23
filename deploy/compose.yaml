@@ -158,6 +158,7 @@ services:
       AHEM_NOTIFY_ALERTS_NEW_ADDRESS_LOOKBACK: ${AHEM_NOTIFY_ALERTS_NEW_ADDRESS_LOOKBACK:-P30D}
       # A name without a value is passed only when deploy/.env or the shell sets it, so an unset setting keeps
       # the default of the server instead of arriving empty.
+      AHEM_SECURITY_PASSKEYS_ORIGIN:
       AHEM_SECURITY_TOTP_REQUIRED:
       AHEM_SECURITY_TOTP_ISSUER:
       AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS:

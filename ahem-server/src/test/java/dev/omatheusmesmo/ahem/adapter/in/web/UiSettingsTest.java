@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
@@ -29,6 +30,7 @@ class UiSettingsTest {
     private static final String WEBHOOK = "https://93.184.216.34/hook-path";
     private static final String NO_WEBHOOK = "No webhook is configured.";
     private static final String HAS_WEBHOOK = "A webhook is configured.";
+    private static final int MAX_ATTEMPTS = 5;
     private static final Pattern KEY = Pattern.compile("class=\"api-key-secret\">(ahm_[^<]+)<");
 
     @Test
@@ -166,6 +168,76 @@ class UiSettingsTest {
         assertTrue(user.postPassword(replacement).header("Location").endsWith("/ui/login/totp"));
         assertEquals(user.postPassword("wrong-password-wrong-password").header("Location"),
                 user.postPassword(user.password()).header("Location"));
+    }
+
+    @Test
+    void aNewPasswordEndsTheOtherSessionsTooAndIsAudited() {
+        TestUser user = TestUsers.create("reader");
+        String other = user.signIn();
+        String session = user.signIn();
+        String replacement = replacementPassword();
+
+        post(session, "/ui/settings/password", passwordForm(session, user.password(), replacement), 303);
+
+        given().redirects().follow(false).cookie(SESSION_COOKIE, other).when().get(PAGE)
+                .then().statusCode(302);
+        assertEquals("SUCCESS", passwordOutcomes(user, "PASSWORD_CHANGED").getFirst());
+    }
+
+    @Test
+    void aRefusedPasswordChangesNothingAndIsNeverEchoed() {
+        TestUser user = TestUsers.create("reader");
+        String session = user.signIn();
+        String wrong = replacementPassword();
+        String replacement = replacementPassword();
+        String weak = "too-short-secret";
+
+        post(session, "/ui/settings/password", passwordForm(session, wrong, replacement), 422)
+                .response().then()
+                .body(containsString("The current password was not accepted"), not(containsString(wrong)),
+                        not(containsString(replacement)));
+        post(session, "/ui/settings/password", passwordForm(session, user.password(), weak), 422)
+                .response().then()
+                .body(containsString("at least 20 characters"), not(containsString(weak)),
+                        not(containsString(user.password())));
+
+        page(session).then().statusCode(200);
+        assertTrue(user.postPassword(user.password()).header("Location").endsWith("/ui/login/totp"));
+        assertEquals("FAILURE", passwordOutcomes(user, "PASSWORD_CHANGE_FAILED").getFirst());
+        assertTrue(passwordOutcomes(user, "PASSWORD_CHANGED").isEmpty());
+    }
+
+    @Test
+    void tooManyWrongCurrentPasswordsRefuseEvenTheRightOne() {
+        TestUser user = TestUsers.create("reader");
+        String session = user.signIn();
+        String replacement = replacementPassword();
+
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            post(session, "/ui/settings/password", passwordForm(session, replacement, replacement), 422);
+        }
+        post(session, "/ui/settings/password", passwordForm(session, user.password(), replacement), 422);
+
+        page(session).then().statusCode(200);
+        assertTrue(user.postPassword(user.password()).header("Location").endsWith("/ui/login/totp"));
+    }
+
+    private static String replacementPassword() {
+        return "another-test-only-passphrase-" + UUID.randomUUID();
+    }
+
+    private static Map<String, String> passwordForm(String session, String current, String replacement) {
+        return Map.of("csrf-token", TestUsers.csrfOf(session, PAGE), "currentPassword", current,
+                "newPassword", replacement, "confirmPassword", replacement);
+    }
+
+    private static List<String> passwordOutcomes(TestUser user, String action) {
+        return ApiKeys.asAdmin()
+                .queryParam("size", 100)
+                .when().get("/api/v1/admin/audit")
+                .then().statusCode(200)
+                .extract().path("findAll { it.action == '" + action + "' && it.actorUserId == '" + user.id()
+                        + "' }.outcome");
     }
 
     private static Response page(String session) {

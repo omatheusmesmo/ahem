@@ -38,9 +38,11 @@
         <p class="ui-nav-group" aria-hidden="true">Server</p>
         <a href="/ui/audit"{#if active == 'audit'} class="is-active" aria-current="page"{/if}>{#icon name='audit' /} Audit</a>
         <a href="/ui/admin/users"{#if active == 'users'} class="is-active" aria-current="page"{/if}>{#icon name='users' /} Users</a>
+        <a href="/ui/admin/instance"{#if active == 'instance'} class="is-active" aria-current="page"{/if}>{#icon name='storage' /} Instance</a>
         <a href="/ui/admin/storage"{#if active == 'storage'} class="is-active" aria-current="page"{/if}>{#icon name='storage' /} Storage</a>
         {/if}
       </nav>
+      {#let signedIn=cdi:uiNav.username}{#if signedIn}<span class="ui-user">{signedIn}</span>{/if}{/let}
       <form class="sign-out" method="post" action="/ui/logout">
         <input type="hidden" name="csrf-token" value="{csrfToken}">
         <button type="submit">{#icon name='sign-out' /} Sign out</button>

@@ -557,7 +557,7 @@ The result starts with `sha256:`. Use it as `<digest>` in the following steps, s
 
 ### Step 2: verify the cosign signature
 
-The identity is the workflow run that built the image. It is `refs/heads/main` for `dev`, and `refs/tags/v<version>` for a release, for example `refs/tags/v0.1.0`. The issuer is the GitHub Actions OIDC issuer for every image.
+The identity is the workflow run that built the image. It is `refs/heads/main` for `dev`, and `refs/tags/v<version>` for a release, for example `refs/tags/v0.1.0`. The issuer is the GitHub Actions OIDC issuer for every image. The publishing workflows push `dev` only from a commit of `main` and a version only from its release commit, so do not accept an identity that names another branch.
 
 ```shell
 cosign verify \

@@ -5,6 +5,17 @@ description: Developer app setup for each supported network.
 
 Ahem connects to each social network using your own developer app and OAuth credentials. Enter the client id and secret on the **Accounts** page of the web UI, where they are stored encrypted, or give the server a default app with environment variables (`AHEM_NETWORKS_<NETWORK>_*`). Never put them in the repository.
 
+## Compare the networks
+
+| Network | Setup effort | Cost | Upkeep | Address the instance needs |
+| --- | --- | --- | --- | --- |
+| [X](/docs/networks/x/) | One app, one confidential client, credits and a spending limit. | Pay per use: $0.015 a post, $0.200 a post with a URL ([pricing](https://docs.x.com/x-api/getting-started/pricing), checked 2026-12-23). | Keep credits in the account. Ahem renews the connection. | A callback address: `https`, or `http://127.0.0.1` ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23). |
+| [LinkedIn](/docs/networks/linkedin/) | A LinkedIn Page, a privacy policy, a logo and two self-serve products. | No price is named for the self-serve products ([Getting access](https://learn.microsoft.com/en-us/linkedin/shared/authentication/getting-access), checked 2026-12-22). | Reconnect every 60 days. | A callback address in `https` ([OAuth flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow), checked 2026-12-23). |
+| [Instagram](/docs/networks/instagram/) | A professional account and a Meta app. Pasting a token needs no redirect URL and no app secret. | No price is named on the pages read ([overview](https://developers.facebook.com/docs/instagram-platform/overview), checked 2026-12-22). | Ahem renews the token. Meta may withdraw a permission unused for 28 days ([Platform Terms](https://developers.facebook.com/terms/), section 7.e.iii, checked 2026-12-22). | A public `https` address for `/public/media/`. OAuth also needs an `https` callback address; a pasted token does not. |
+| [YouTube](/docs/networks/youtube/) | A Google Cloud project in Personal mode, the API enabled and one OAuth client. | No price is named; uploads count against a default quota ([Quota](https://developers.google.com/youtube/v3/determine_quota_cost), checked 2026-12-17). | Ahem renews the connection. Google ends it after 6 months unused ([OAuth 2.0](https://developers.google.com/identity/protocols/oauth2), checked 2026-12-22). | A callback address: `https` with a host name, or `http` on the same machine ([Web server](https://developers.google.com/identity/protocols/oauth2/web-server), checked 2026-12-22). |
+
+A callback address is only followed by your browser. How long each connection lasts is under [When a connection ends](#when-a-connection-ends). Invited to somebody's instance? See [Connect your accounts as an invited user](/docs/networks/invited-users/).
+
 ## Redirect URI convention
 
 Every network uses the same callback pattern:

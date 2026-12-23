@@ -98,6 +98,8 @@ jobs:
         run: bash scripts/check-compose-overlay.sh
       - name: Check that every setting of the example environment file reaches its container
         run: bash scripts/check-compose-settings.sh
+      - name: Check the runtime database role on a new and on an upgraded database
+        run: bash scripts/check-database-roles.sh
 
   overlay-isolation:
     name: Cloudflare Tunnel overlay keeps Ahem off the host

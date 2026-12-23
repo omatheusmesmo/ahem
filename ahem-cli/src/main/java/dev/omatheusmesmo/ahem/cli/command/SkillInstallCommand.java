@@ -12,7 +12,7 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.skill.SkillInstaller.Installation;
 
-@CommandDefinition(name = "install", description = "Write the skill to disk, replacing an older copy")
+@CommandDefinition(generateHelp = true, name = "install", description = "Write the skill to disk, replacing an older copy")
 public class SkillInstallCommand extends AhemCommand {
 
     @Mixin

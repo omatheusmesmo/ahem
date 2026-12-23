@@ -11,6 +11,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -51,6 +52,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
@@ -124,6 +126,39 @@ class XPublisherTest {
             deleteAccountData(accountId);
             accountId = null;
         }
+    }
+
+    @Test
+    void everyCallToTheNetworkIsLoggedWithThePublicationAndWithoutTheToken() {
+        UUID pubId = insertSingleItem(uploadImage(), "Logged", false);
+        wiremock.register(post(urlPathEqualTo("/2/tweets")).atPriority(1)
+                .willReturn(aResponse().withStatus(429)
+                        .withHeader("Content-Type", "application/json")
+                        .withHeader("x-rate-limit-remaining", "0")
+                        .withHeader("x-rate-limit-reset", "1766000000")
+                        .withBody("{\"title\":\"Too Many Requests\"}")));
+
+        CapturedLog log = CapturedLog.open();
+        try {
+            dispatcher.dispatchDue("x-test");
+        } finally {
+            log.close();
+        }
+
+        List<CapturedLog.Line> calls = log.events("outbound.completed", "publicationId", pubId);
+        assertEquals(log.events("outbound.completed").size(), calls.size(), "Every call belongs to the publication");
+        CapturedLog.Line refused = calls.stream().filter(line -> "429".equals(line.get("status"))).findFirst()
+                .orElseThrow();
+        assertEquals("WARN", refused.level());
+        assertEquals("POST", refused.get("method"));
+        assertEquals("/2/tweets", refused.get("path"));
+        assertEquals("x-rate-limit-remaining=0 x-rate-limit-reset=1766000000", refused.get("rateLimit"));
+        CapturedLog.Line step = log.events("publication.step", "outcome", "RETRYABLE").getFirst();
+        assertEquals(step.get("step"), refused.get("step"));
+        assertEquals(step.get("runId"), refused.get("runId"));
+        assertFalse(calls.stream().filter(line -> line.get("path").startsWith("/2/media")).toList().isEmpty());
+        assertFalse(log.text().contains(ACCESS));
+        assertFalse(log.text().contains("Too Many Requests"));
     }
 
     @Test

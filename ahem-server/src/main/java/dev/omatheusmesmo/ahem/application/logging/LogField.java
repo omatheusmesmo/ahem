@@ -43,6 +43,10 @@ public final class LogField {
     public static final String TOTP_SECRETS = "totpSecrets";
     public static final String REMAINING = "remaining";
 
+    public static final String HOST = "host";
+    public static final String RATE_LIMIT = "rateLimit";
+    public static final String PROVIDER_REQUEST_ID = "providerRequestId";
+
     private LogField() {
     }
 }

@@ -89,6 +89,24 @@ public class WebhookNotifier {
         }
     }
 
+    /**
+     * Sends a notice about something of this user to their webhook, or to the instance webhook for the operator.
+     *
+     * @return false when there is no webhook for this user
+     */
+    public boolean notifyOwner(UUID ownerId, String eventType, Object payload) {
+        Optional<UserSettingsService.Webhook> own = settings.webhook(ownerId);
+        if (own.isPresent()) {
+            webhook.send(own.get().url(), own.get().secret(), eventType, payload);
+            return true;
+        }
+        if (!usesInstanceWebhook(ownerId)) {
+            return false;
+        }
+        webhook.send(eventType, payload);
+        return true;
+    }
+
     /** An address chosen by a user may be slow, and must not hold up publishing. */
     private void enqueue(UserSettingsService.Webhook target, WebhookPayload payload) {
         try {

@@ -34,6 +34,13 @@ public interface XOAuthApiClient {
             @FormParam("redirect_uri") String redirectUri,
             @FormParam("refresh_token") String refreshToken);
 
+    @POST
+    @Path("/oauth2/revoke")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    void revoke(
+            @HeaderParam("Authorization") String authorization,
+            @FormParam("token") String token);
+
     @GET
     @Path("/users/me")
     @Produces(MediaType.APPLICATION_JSON)

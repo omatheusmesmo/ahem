@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -19,6 +21,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.UserMeRespon
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
 import dev.omatheusmesmo.ahem.application.oauth.RefreshPolicy;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
@@ -94,6 +97,29 @@ public class XOAuthProvider implements OAuthProviderPort {
         return new OAuthIdentity(response.data().id(), handle, response.data().name());
     }
 
+    /**
+     * X does not say that revoking one token ends the other, so both are sent, the refresh token first. A failure
+     * on one does not stop the other.
+     */
+    @Override
+    public void revoke(ResolvedClientCredentials credentials, Secret accessToken, Secret refreshToken) {
+        if (credentials == null) {
+            throw new OAuthProviderException("No developer app is available to revoke the X tokens with");
+        }
+        String authorization = basicAuthorization(credentials);
+        RuntimeException first = null;
+        for (Secret token : Stream.of(refreshToken, accessToken).filter(Objects::nonNull).toList()) {
+            try {
+                api.revoke(authorization, token.reveal());
+            } catch (RuntimeException failure) {
+                first = first == null ? failure : first;
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
+    }
+
     @Override
     public RefreshPolicy refreshPolicy() {
         return RefreshPolicy.refreshable(config.oauth().refreshWindow(), config.oauth().warningWindow());
@@ -109,7 +135,7 @@ public class XOAuthProvider implements OAuthProviderPort {
     }
 
     private static String basicAuthorization(ResolvedClientCredentials credentials) {
-        String pair = credentials.clientId() + ":" + credentials.clientSecret();
+        String pair = credentials.clientId() + ":" + credentials.clientSecret().reveal();
         return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
     }
 

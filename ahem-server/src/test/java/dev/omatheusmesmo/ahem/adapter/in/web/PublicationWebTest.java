@@ -221,7 +221,7 @@ class PublicationWebTest {
     void schedulingAsApproverShowsTheCalendarRefusalAndOffersTheOverride() {
         String slug = "ui-schedule-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@sc",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@sc",
                 "Schedule", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Schedule series",
                 ZoneId.of("America/Sao_Paulo")));

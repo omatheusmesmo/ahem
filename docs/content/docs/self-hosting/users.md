@@ -84,6 +84,24 @@ While a user is disabled, their publications and the collection of their metrics
 
 The audit log says who approved: look for `PUBLICATION_APPROVED` (one publication, in `target`) and `PUBLICATION_BULK_APPROVED` (only a count) with the user's id in `actorUserId`, from `GET /api/v1/admin/audit`. There is no filter parameter, so page through the log and filter the result. Entries older than the audit retention (`AHEM_RETENTION_AUDIT_EVENTS`) are gone. A [lock down](/docs/self-hosting/compromised/) pauses all publishing while you look.
 
+## Limits
+
+Every user, the administrator included, has three limits. The instance sets the default and the most an administrator can give:
+
+| Limit | Variables (default, maximum) | Refused with |
+| --- | --- | --- |
+| Stored media bytes, variants included | `AHEM_LIMITS_MEDIA_BYTES` (`5G`), `AHEM_LIMITS_MAX_MEDIA_BYTES` (`200G`) | `413` on upload and kit import |
+| Connected accounts | `AHEM_LIMITS_ACCOUNTS` (`10`), `AHEM_LIMITS_MAX_ACCOUNTS` (`100`) | `409` on connect. Reconnecting one is always possible |
+| Publications scheduled per UTC day | `AHEM_LIMITS_PUBLICATIONS_PER_DAY` (`50`), `AHEM_LIMITS_MAX_PUBLICATIONS_PER_DAY` (`500`) | `409` on schedule, approve, publish now, retry and kit import |
+
+All media shares one volume with whatever else is on it, so keep the sum of the limits of all users below its size.
+
+**Before upgrading**, if a user already has more than 5G of media, raise `AHEM_LIMITS_MEDIA_BYTES`, or their uploads are refused.
+
+A limit only refuses new work. Nothing that is stored, connected or scheduled is removed or held back when you lower it. These variables are not passed by the Compose file: add them to the server's environment there if you change them.
+
+`GET /api/v1/admin/users/usage` and the Users page show counts and bytes per user, never content. `PUT /api/v1/admin/users/{id}/limits` with a fresh `X-Ahem-Totp` sets `mediaBytes`, `accounts` and `publicationsPerDay` for one user. A value you leave out goes back to the default.
+
 ## Upgrading
 
 Media files move from `<media root>/ab/cd/<hash>` to `<media root>/<user id>/ab/cd/<hash>` on the first start. Each file is copied, the copy is checked against its hash, the database is updated and only then is the old file deleted, so a restart in the middle simply continues. The start takes as long as copying the library and needs free space for the largest file. A file that is missing or damaged is left where it is and logged as a warning. Public media links issued before the upgrade stop working. Instagram links live up to 25 hours, so let Instagram publications that are in `PUBLISHING` finish before you upgrade: one whose media Instagram still has to fetch fails and has to be retried.

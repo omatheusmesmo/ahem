@@ -94,8 +94,9 @@ class NewPostWebTest {
 
     @Test
     void anApproverCannotApproveAVersionThePageDidNotShow() throws SQLException {
-        Browser approver = Browser.signIn("approver");
-        String publication = composedDraft(approver, account());
+        TestUser owner = TestUsers.create("approver");
+        Browser approver = Browser.of(owner);
+        String publication = composedDraft(approver, account(owner.id()));
         String draft = approver.get("/ui/publication?id=" + publication);
         String stale = Long.toString(Long.parseLong(version(draft)) + 1);
 
@@ -114,8 +115,9 @@ class NewPostWebTest {
 
     @Test
     void anEditorSchedulesAndWaitsForAnApprover() throws SQLException {
-        Browser editor = Browser.signIn("editor");
-        String publication = composedDraft(editor, account());
+        TestUser owner = TestUsers.create("editor");
+        Browser editor = Browser.of(owner);
+        String publication = composedDraft(editor, account(owner.id()));
         String draft = editor.get("/ui/publication?id=" + publication);
         assertTrue(draft.contains(">Update schedule</button>"), draft);
         assertFalse(draft.contains("Schedule and approve"), draft);

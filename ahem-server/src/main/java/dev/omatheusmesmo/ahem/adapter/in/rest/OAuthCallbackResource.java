@@ -18,6 +18,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -61,13 +62,20 @@ public class OAuthCallbackResource {
         }
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         Network network = NetworkPathParser.parse(rawNetwork);
-        SocialAccount account = oauthService.completeCallback(signedInUserId, network, code, state, error,
-                errorDescription);
+        SocialAccount account;
+        try {
+            account = oauthService.completeCallback(signedInUserId, network, code, state, error, errorDescription);
+        } catch (LimitExceededException refused) {
+            return toAccounts(refused.getMessage());
+        }
         audit.record("oauth-callback", "web", "ACCOUNT_CONNECTED", account.id().toString(), "SUCCESS", clientAddress);
         String flash = "Connected " + account.handle() + " on " + NetworkClientSettings.slug(account.network());
+        return toAccounts(flash);
+    }
+
+    private static Response toAccounts(String flash) {
         return Response
-                .seeOther(URI.create(
-                        "/ui/accounts?flash=" + URLEncoder.encode(flash, StandardCharsets.UTF_8)))
+                .seeOther(URI.create("/ui/accounts?flash=" + URLEncoder.encode(flash, StandardCharsets.UTF_8)))
                 .build();
     }
 

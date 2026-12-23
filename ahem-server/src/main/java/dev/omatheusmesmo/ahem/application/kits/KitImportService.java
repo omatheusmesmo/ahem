@@ -36,6 +36,7 @@ import dev.omatheusmesmo.ahem.application.content.CalendarPolicyMapper;
 import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.PublicationValidator;
 import dev.omatheusmesmo.ahem.application.content.SeriesService;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.media.DiskReserve;
 import dev.omatheusmesmo.ahem.application.media.MediaConfig;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
@@ -96,6 +97,7 @@ public class KitImportService {
     private final KitCompositionImporter compositionImporter;
     private final Clock clock;
     private final TransactionManager transactionManager;
+    private final LimitsService limits;
 
     KitImportService(
             SeriesRepository seriesRepository,
@@ -114,7 +116,9 @@ public class KitImportService {
             KitManifestReader manifestReader,
             KitCompositionImporter compositionImporter,
             Clock clock,
-            TransactionManager transactionManager) {
+            TransactionManager transactionManager,
+            LimitsService limits) {
+        this.limits = limits;
         this.seriesRepository = seriesRepository;
         this.seriesService = seriesService;
         this.posts = posts;
@@ -244,6 +248,7 @@ public class KitImportService {
                                 plannedDate,
                                 kitMedia,
                                 now);
+                        limits.requireRoomForPublication(existing, refreshed);
                         publications.save(refreshed);
                         updated.add(result(postDescriptor, publicationDescriptor, refreshed));
                         continue;
@@ -262,6 +267,7 @@ public class KitImportService {
                             plannedDate,
                             kitMedia,
                             now);
+                    limits.requireRoomForPublication(null, draft);
                     Publication saved = publications.save(draft);
                     kitLinks.save(ownerId, new KitImportLink(
                             UUID.randomUUID(),

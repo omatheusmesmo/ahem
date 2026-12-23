@@ -157,9 +157,7 @@ public class UiAccountsResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response saveApp(@FormParam("network") String rawNetwork, @FormParam("clientId") String clientId,
             @FormParam("clientSecret") String clientSecret, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/accounts");
         }
@@ -182,9 +180,7 @@ public class UiAccountsResource {
     @Path("app/delete")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response deleteApp(@FormParam("network") String rawNetwork, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/accounts");
         }

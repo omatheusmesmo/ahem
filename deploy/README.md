@@ -23,6 +23,19 @@ The pull request of step 1 must come from a branch of this repository: a run for
 
 To try the preparation without publishing, run the `Prepare Release` workflow by hand with the two versions: it pushes and triggers nothing.
 
+### What may be published
+
+Every publishing workflow first runs `.github/scripts/require-reviewed-commit.sh`, taken from `main`, and stops when it refuses:
+
+| Published | Allowed commit |
+|---|---|
+| `dev` images and CLI archives | Any commit reachable from `main`. |
+| A release `X.Y.Z` | The commit of tag `vX.Y.Z`, with one parent that is on `main` and no change but the `<version>` of `pom.xml` files. |
+
+The run itself must be on `main` or on a `v*` tag, and no other version name (such as `latest`) can be pushed. So `Publish images` and `Publish MCP image` can still be run by hand with `push` set, to rebuild `dev` from `main` or to republish a tagged release, for example `gh workflow run publish-images.yml --ref v0.1.0 -f version=0.1.0 -f ref=v0.1.0 -f push=true`. Runs that push nothing may build any ref.
+
+The check lives in the workflow files, and GitHub runs the workflow file of the branch or tag that triggered the run. It stops mistakes and unreviewed refs, not someone with write access who edits a workflow on a branch. Such an image is signed with that branch or tag in its certificate, so verify the signature as described in [Self-hosting](../docs/content/docs/self-hosting/index.md) before deploying.
+
 ### Protection of `main`
 
 `.github/rulesets/main.json` is the rule of `main`: a pull request, the `verify` and `native` checks, no force push, no deletion and no bypass actor. Nothing applies the file automatically. A repository administrator replaces the live ruleset with it:
@@ -34,6 +47,16 @@ gh api repos/omatheusmesmo/ahem/rules/branches/main --jq '[.[].type]'
 ```
 
 When a broken check blocks its own fix, an administrator sets the ruleset to "Disabled" under Settings, Rules, merges the fix and sets it back to "Active".
+
+### Protection of release tags
+
+`.github/rulesets/release-tags.json` forbids moving and deleting `v*` tags, for everyone. A repository administrator creates it once:
+
+```shell
+gh api -X POST repos/omatheusmesmo/ahem/rulesets --input .github/rulesets/release-tags.json
+```
+
+A later change to the file replaces the live ruleset with `gh api -X PUT "repos/omatheusmesmo/ahem/rulesets/$id"`, where `$id` comes from `gh api repos/omatheusmesmo/ahem/rulesets`. Creating a `v*` tag stays possible for anyone with write access: the release workflow creates it with the workflow token, which a ruleset of a user-owned repository cannot exempt. A tag that the release preparation did not produce publishes nothing. To remove a tag left behind by a failed release, set the ruleset to "Disabled", delete the tag and set it back to "Active".
 
 To build from source instead (never run a native build on the Orange Pi itself):
 

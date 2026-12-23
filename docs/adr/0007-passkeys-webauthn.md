@@ -131,21 +131,31 @@ Passkeys are offered only when `ahem.public-base-url` is `https` with a domain n
 - At most 10 passkeys per user.
 - Audit `PASSKEY_REGISTERED`, `PASSKEY_REMOVED`, `PASSKEY_ONLY_ENABLED`, `PASSKEY_ONLY_DISABLED` (added to the alert defaults). Sign-in and step-up use the existing actions with target `passkey`.
 
-## Open measurement: native on arm64
+## Measurement: native on arm64
 
-Native executable size, memory and behaviour are **not measured**. Upstream has a native test of the full ceremony, which says nothing about Mandrel on arm64 or about Ahem. The implementation does this first, before the rest of the feature:
+Measured on 2026-12-23 by the `native` job of `ci.yml` (`ubuntu-24.04-arm`, Mandrel for JDK 25) on the branch of #324, which added `quarkus-security-webauthn` and one registration and one assertion reached from a route, with a software authenticator test and its `@QuarkusIntegrationTest` subclass. The integration test passed against the native executable. The baseline is the latest green run of `main` at that time (`c4a831c1`), which the branch contained.
 
-1. Add the extension and the smallest real registration and assertion path, reached from a route so it is not removed as dead code, with a software authenticator test and its `@QuarkusIntegrationTest` subclass.
-2. Open a draft pull request. The `native` job of `ci.yml` (`ubuntu-24.04-arm`) builds with reports, runs the integration tests and `scripts/footprint.sh`.
-3. Compare the `footprint-report` artifact with the latest `main` run: executable size, image size, process start to first ready answer, resident memory, total stack memory, native code area and image heap.
-4. It passes when the integration test is green and the budgets hold: `AHEM_BUDGET_IMAGE_MIB=320`, `AHEM_BUDGET_STARTUP_MS=10000`, `AHEM_BUDGET_RSS_MIB=256`, `AHEM_BUDGET_STACK_RSS_MIB=1024`.
-5. Record the two columns here.
+| Measure (`ahem-server`) | `main` (`c4a831c1`) | With the extension (`3b548779`) | Difference | Budget |
+| --- | --- | --- | --- | --- |
+| Native executable | 171.3 MiB | 175.1 MiB | +3.8 MiB | none |
+| Container image | 192.2 MiB | 196.0 MiB | +3.8 MiB | 320 MiB |
+| Process start to first ready answer | 645 ms | 659 ms | +14 ms | 10000 ms |
+| Resident memory after startup (server) | 213.9 MiB | 217.0 MiB | +3.1 MiB | 256 MiB |
+| Total stack resident memory (server and PostgreSQL) | 268.3 MiB | 271.4 MiB | +3.1 MiB | 1024 MiB |
+| Peak during a 300 MiB streaming upload (server) | 221.2 MiB | 225.7 MiB | +4.5 MiB | none |
 
-If it fails and cannot be fixed within the native image rules, the fallbacks are, in order: `webauthn4j` directly behind the same port, then an own verifier. The port, the storage, the ceremony record and the pages stay the same.
+Every budget holds, so the extension stays and neither fallback (`webauthn4j` directly behind the same port, an own verifier) is needed.
+
+Limits of this measurement:
+
+- One run on each side, so the startup and memory differences are not shown to be outside the variation between runs. The executable and image sizes do not vary between runs.
+- The report gives no native code area and no image heap for the server (`n/a`), so those two are not compared.
+- The branch exercised one registration and one assertion. The complete feature adds storage, pages and a script, which this does not measure.
+- A hosted arm64 runner, not the Orange Pi 5.
 
 ## Consequences
 
-- A follow-up issue carries the implementation. #116 stays open until the native measurements are in this record.
+- Follow-up issues carry the implementation (the plan is in ADR 0009). #116 stays open until they land.
 - The web UI gets its first script, and `script-src 'none'` no longer holds on the ceremony pages.
 - One migration: `passkey_credential`, `passkey_ceremony` and `app_user.passkey_only`.
 - A platform upgrade must run the passkey tests with care while the extension is experimental.
@@ -153,7 +163,7 @@ If it fails and cannot be fixed within the native image rules, the fallbacks are
 
 ## Not established
 
-- Native size, memory and behaviour on arm64.
+- Native size and memory of the complete feature, and behaviour on the Orange Pi 5 itself. The gate above measured the extension with one ceremony on a hosted arm64 runner.
 - Behaviour of `webauthn4j` on Jackson 3.1.9 beyond linking.
 - Which browsers in use support `parseCreationOptionsFromJSON` and `toJSON`. The script may need a short base64url fallback.
 - Behaviour with real authenticators.

@@ -50,6 +50,11 @@ public class LimitsService {
                         config.maxPublicationsPerDay()));
     }
 
+    /** What the administrator set for this user, before defaults and maxima apply. */
+    public LimitOverrides overridesOf(UUID ownerId) {
+        return repository.find(ownerId).orElse(LimitOverrides.NONE);
+    }
+
     @Transactional
     public Usage usageOf(UUID ownerId) {
         Instant today = startOfDay(clock.instant());

@@ -44,7 +44,7 @@ Lowering a role or disabling a user takes effect on the next request. Lowering a
 
 In the web UI open **Users**, enter the e-mail address and the role, and copy the link. It is shown once, works once and expires after seven days (`AHEM_INVITATIONS_TTL`). Set `AHEM_PUBLIC_BASE_URL` first: the link is built from it. A new invitation for the same address revokes the earlier one.
 
-The person opens the link, chooses a user name and a password (at least 20 characters), and enrols an authenticator app. The account exists only after the code is confirmed. Ten recovery codes are shown once.
+The person opens the link, chooses a user name and a password (at least 20 characters), and enrols an authenticator app. The account exists only after the code is confirmed. Ten recovery codes are shown once. After the first sign-in the dashboard shows the next steps (connect an account, create an API key) until an account is connected.
 
 Unless you turned `AHEM_SECURITY_TOTP_REQUIRED` off, you need a second factor before you can invite anyone. If you only used the API so far, sign in to the web UI once and enrol TOTP. Until then the API answers `403` with `urn:ahem:problem:second-factor-required`.
 
@@ -70,7 +70,15 @@ curl -X POST http://127.0.0.1:8080/api/v1/admin/invitations \
 
 A user signs in from an MCP client or `ahem auth login` and gets an OAuth token with at most their role. With it they can manage their own API keys over `/api/v1/api-keys`. Creating or revoking a key needs a fresh `X-Ahem-Totp` code, and a key never carries more than the credential that creates it. The administrator's keys are managed with an `admin` key, as before.
 
-Every user changes their password with `PUT /api/v1/me/password` (current password, new password and TOTP code) and reads their own profile with `GET /api/v1/me`. The second factor and "sign out everywhere" are under **Security** in the web UI. API keys are created and revoked, and OAuth grants revoked, under **Access**, with a fresh second factor.
+Every user [changes their password](#change-your-password) themselves, and reads their own profile with `GET /api/v1/me`. The second factor and "sign out everywhere" are under **Security** in the web UI. API keys are created and revoked, and OAuth grants revoked, under **Access**, with a fresh second factor.
+
+## Change your password
+
+In the web UI open **Settings** and find **Password**. Verify your second factor when asked, give the current password and the new one twice, and press **Change password**. The new password follows the rules of the server (at least 20 characters by default, `AHEM_SECURITY_PASSWORD_MIN_LENGTH`).
+
+Every web session of yours ends, this one too, so sign in again. API keys and OAuth grants keep working: revoke those you no longer trust under **Access**. After too many wrong current passwords (`AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS`) the change is refused for `AHEM_SECURITY_LOCKOUT_DURATION`. The audit log records `PASSWORD_CHANGED` and `PASSWORD_CHANGE_FAILED`.
+
+With the API, `PUT /api/v1/me/password` takes `currentPassword` and `newPassword`, with a TOTP code in `X-Ahem-Totp`.
 
 ## Disable
 
@@ -102,7 +110,7 @@ All media shares one volume with whatever else is on it, so keep the sum of the 
 
 A limit only refuses new work. Nothing that is stored, connected or scheduled is removed or held back when you lower it. These variables are not passed by the Compose file: add them to the server's environment there if you change them.
 
-`GET /api/v1/admin/users/usage` and the Users page show counts and bytes per user, never content. `PUT /api/v1/admin/users/{id}/limits` with a fresh `X-Ahem-Totp` sets `mediaBytes`, `accounts` and `publicationsPerDay` for one user. A value you leave out goes back to the default.
+`GET /api/v1/admin/users/usage` and the Users page show counts and bytes per user, never content. On the Users page, open a user to set their limits (media in MiB) or change their role. The **Instance** page shows the settings the server runs with. `PUT /api/v1/admin/users/{id}/limits` with a fresh `X-Ahem-Totp` sets `mediaBytes`, `accounts` and `publicationsPerDay` for one user. A value you leave out goes back to the default.
 
 ## Delete
 

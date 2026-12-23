@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -25,7 +26,9 @@ import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.DuplicateResourceException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.limits.LimitOverrides;
 import dev.omatheusmesmo.ahem.application.limits.Limits;
+import dev.omatheusmesmo.ahem.application.limits.LimitsConfig;
 import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.limits.Usage;
 import dev.omatheusmesmo.ahem.application.security.CreatedInvitation;
@@ -53,6 +56,9 @@ public class UiAdminUsersResource {
     private static final String PAGE = "/ui/admin/users";
     private static final int PAGE_SIZE = 50;
     private static final int MAX_EMAIL_LENGTH = 320;
+    private static final long MEBIBYTE = 1024L * 1024;
+    private static final Pattern WHOLE_NUMBER = Pattern.compile("\\d{1,12}");
+    private static final List<String> CEILINGS = List.of("reader", "editor", "approver");
 
     private final Template usersTemplate;
     private final Template invitedTemplate;
@@ -65,6 +71,8 @@ public class UiAdminUsersResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
     private final LimitsService limits;
+    private final LimitsConfig limitsConfig;
+    private final Template userTemplate;
     private final UserDeletionService deletions;
 
     @Inject
@@ -80,8 +88,12 @@ public class UiAdminUsersResource {
             UiCsrf csrf,
             RoutingContext routingContext,
             LimitsService limits,
-            UserDeletionService deletions) {
+            UserDeletionService deletions,
+            LimitsConfig limitsConfig,
+            @Location("ui/admin-user.html") Template userTemplate) {
         this.deletions = deletions;
+        this.limitsConfig = limitsConfig;
+        this.userTemplate = userTemplate;
         this.limits = limits;
         this.usersTemplate = usersTemplate;
         this.invitedTemplate = invitedTemplate;
@@ -139,7 +151,7 @@ public class UiAdminUsersResource {
         if (email == null || email.isBlank() || email.length() > MAX_EMAIL_LENGTH || !email.contains("@")) {
             return refusedInvite(422, email, role, "email", "Enter an e-mail address.");
         }
-        if (role == null || !List.of("reader", "editor", "approver").contains(role)) {
+        if (role == null || !CEILINGS.contains(role)) {
             return refusedInvite(422, email, role, "role", "Choose a role.");
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
@@ -186,6 +198,113 @@ public class UiAdminUsersResource {
                 actor.clientAddress()));
     }
 
+    @GET
+    @Path("/{id}")
+    @Produces(MediaType.TEXT_HTML)
+    public TemplateInstance user(@PathParam("id") UUID id, @QueryParam("flash") String flash) {
+        return userPage(id, UiNotice.text(flash), null);
+    }
+
+    private TemplateInstance userPage(UUID id, String flash, String refusal) {
+        AppUser user = users.get(id);
+        LimitOverrides set = limits.overridesOf(id);
+        TemplateInstance rendered = userTemplate
+                .data("active", "users")
+                .data("flash", flash)
+                .data("refusal", refusal)
+                .data("user", toView(user))
+                .data("mediaLimit", set.mediaBytes() == null ? "" : Long.toString(set.mediaBytes() / MEBIBYTE))
+                .data("accountLimit", set.accounts() == null ? "" : set.accounts().toString())
+                .data("publicationLimit",
+                        set.publicationsPerDay() == null ? "" : set.publicationsPerDay().toString())
+                .data("stepUpFresh", stepUp.isWebStepUpFresh())
+                .data("stepUpUrl", UiSecurityResource.stepUpUrl(PAGE + "/" + id));
+        return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    @POST
+    @Path("/{id}/limits")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response changeLimits(@PathParam("id") UUID id, @FormParam("mediaMebibytes") String media,
+            @FormParam("accounts") String accounts, @FormParam("publicationsPerDay") String publications,
+            @FormParam("csrf-token") String token) {
+        return changeUser(id, token, actor -> {
+            LimitOverrides overrides = new LimitOverrides(mediaBytes(media, limits.overridesOf(id).mediaBytes()),
+                    count(accounts), count(publications));
+            limits.change(id, overrides, actor.actor(), actor.actorType(), actor.clientAddress());
+            return UiNotice.LIMITS_SAVED;
+        });
+    }
+
+    @POST
+    @Path("/{id}/role")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response changeRole(@PathParam("id") UUID id, @FormParam("role") String role,
+            @FormParam("csrf-token") String token) {
+        return changeUser(id, token, actor -> {
+            if (users.get(id).isInstanceAdmin() || role == null || !CEILINGS.contains(role)) {
+                throw new DomainException("Choose a role for a user who is not the administrator.");
+            }
+            users.changeRoleCeiling(id, Role.fromRoleName(role), actor.actor(), actor.actorType(),
+                    actor.clientAddress());
+            return UiNotice.ROLE_SAVED;
+        });
+    }
+
+    private Response changeUser(UUID id, String token, Change change) {
+        csrf.require(routingContext, token);
+        String page = PAGE + "/" + id;
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp(page);
+        }
+        users.get(id);
+        try {
+            return UiWebFlash.redirect(page, change.apply(actorResolver.current()));
+        } catch (DomainException refused) {
+            return Response.status(422).type(MediaType.TEXT_HTML).entity(userPage(id, null, refused.getMessage()))
+                    .build();
+        }
+    }
+
+    /**
+     * The form works in MiB. A value left as it was shown keeps the stored bytes, so saving another field does not
+     * round it.
+     */
+    private Long mediaBytes(String text, Long stored) {
+        String value = text == null ? "" : text.strip();
+        if (value.isEmpty()) {
+            return null;
+        }
+        long mebibytes = digits(value);
+        if (stored != null && stored / MEBIBYTE == mebibytes) {
+            return stored;
+        }
+        long max = limitsConfig.maxMediaBytes().asLongValue() / MEBIBYTE;
+        if (mebibytes > Long.MAX_VALUE / MEBIBYTE || mebibytes > max) {
+            throw new DomainException("The media limit is at most " + max + " MiB on this instance");
+        }
+        return mebibytes * MEBIBYTE;
+    }
+
+    private static Integer count(String text) {
+        String value = text == null ? "" : text.strip();
+        if (value.isEmpty()) {
+            return null;
+        }
+        long number = digits(value);
+        if (number > Integer.MAX_VALUE) {
+            throw new DomainException("That limit is too large");
+        }
+        return (int) number;
+    }
+
+    private static long digits(String value) {
+        if (!WHOLE_NUMBER.matcher(value).matches()) {
+            throw new DomainException("Limits are whole numbers, or blank for the default");
+        }
+        return Long.parseLong(value);
+    }
+
     @POST
     @Path("/{id}/delete")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
@@ -229,13 +348,17 @@ public class UiAdminUsersResource {
     }
 
     private static long mebibytes(long bytes) {
-        return bytes / (1024 * 1024);
+        return bytes / MEBIBYTE;
     }
 
     private static InvitationView toView(Invitation invitation, Instant now) {
         Invitation.State state = invitation.state(now);
         return new InvitationView(invitation.id(), invitation.email(), invitation.roleCeiling().roleName(),
                 state.name(), invitation.expiresAt(), state == Invitation.State.PENDING);
+    }
+
+    private interface Change {
+        UiNotice apply(AuditActorResolver.ActorInfo actor);
     }
 
     private interface Action {

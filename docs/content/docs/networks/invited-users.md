@@ -15,6 +15,8 @@ Connecting accounts needs the `approver` role. If the **Accounts** page shows no
 
 Use Ahem at the address the administrator gave you, the same one the invitation link had. A connection is finished with your sign-in, so the network has to send your browser back to that address.
 
+To use the command line or an MCP client with your account, read [If you were invited](/docs/self-hosting/invited/).
+
 ## LinkedIn: one click
 
 If the administrator shares their LinkedIn app, the LinkedIn panel of **Accounts** has a **Connect LinkedIn** button and you create no app:

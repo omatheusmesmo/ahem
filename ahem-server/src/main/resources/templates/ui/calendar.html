@@ -70,7 +70,7 @@
             <span class="cal-meta">{#network value=event.network /} {event.network.human} · {event.status.human}</span>
             {#if event.link}{#postLink url=event.link network=event.network /}{/if}
             {#if event.connectionExpires}<span class="cal-mark severity-ERROR">Connection expires {event.connectionExpires}: <a href="/ui/accounts#network-{event.network}">reconnect</a></span>{/if}
-            {#if event.movable}
+            {#if event.movable && cdi:uiNav.editor}
             {#let f=form.row(event.id)}
             <details class="cal-move"{#if f.failed} open{/if}>
               <summary aria-label="Move {event.title} on {event.network.human}">Move</summary>

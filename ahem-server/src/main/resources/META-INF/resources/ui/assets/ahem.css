@@ -2949,3 +2949,10 @@ article.compose-post {
   margin-top: var(--space-3);
   white-space: normal;
 }
+
+.ui-rail .ui-user {
+  display: block;
+  padding-inline: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}

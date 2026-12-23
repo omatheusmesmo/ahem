@@ -33,6 +33,9 @@ import dev.omatheusmesmo.ahem.api.CompositionResponse;
 import dev.omatheusmesmo.ahem.api.CompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.FormatRulesResponse;
 import dev.omatheusmesmo.ahem.api.InfoResponse;
+import dev.omatheusmesmo.ahem.api.InvitationCreateRequest;
+import dev.omatheusmesmo.ahem.api.InvitationCreatedResponse;
+import dev.omatheusmesmo.ahem.api.InvitationResponse;
 import dev.omatheusmesmo.ahem.api.KitAccountRequest;
 import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.KitCompositionRequest;
@@ -52,11 +55,14 @@ import dev.omatheusmesmo.ahem.api.LockdownRequest;
 import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualMetricsRequest;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
+import dev.omatheusmesmo.ahem.api.MeResponse;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.api.MediaRulesResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonGroupResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
+import dev.omatheusmesmo.ahem.api.NetworkAppRequest;
+import dev.omatheusmesmo.ahem.api.NetworkAppResponse;
 import dev.omatheusmesmo.ahem.api.NetworkRulesResponse;
 import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
@@ -76,6 +82,9 @@ import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.api.TextRulesResponse;
+import dev.omatheusmesmo.ahem.api.UserResponse;
+import dev.omatheusmesmo.ahem.api.UserSettingsRequest;
+import dev.omatheusmesmo.ahem.api.UserSettingsResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
 import dev.omatheusmesmo.ahem.kit.KitManifest;
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -165,6 +174,17 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         PublishingRulesResponse.class,
         TextRulesResponse.class,
         WebSessionResponse.class,
+        MeResponse.class,
+        InvitationCreateRequest.class,
+        InvitationCreatedResponse.class,
+        InvitationResponse.class,
+        NetworkAppRequest.class,
+        NetworkAppResponse.class,
+        UserResponse.class,
+        UserSettingsRequest.class,
+        UserSettingsResponse.class,
+        StoredProfile.class,
+        StoredProfiles.class,
         StoredProxy.class,
         StoredProxy.StoredHeader.class,
         StoredProxy.StoredTokenCommand.class

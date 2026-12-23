@@ -120,6 +120,7 @@ The names of these fields vary between clients. The endpoint URL and the header 
 
 | Tool | What it does |
 |---|---|
+| `whoami` | The user the credential belongs to, its roles and ceiling. Read only |
 | `list_accounts` | Accounts, token health and quota |
 | `list_series` | Series |
 | `list_publications` | Publications with filters |

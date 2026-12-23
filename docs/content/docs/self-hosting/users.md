@@ -106,7 +106,7 @@ A limit only refuses new work. Nothing that is stored, connected or scheduled is
 
 ## Delete
 
-Deleting is for good and needs a fresh TOTP code (`DELETE /api/v1/admin/users/{id}`, or **Delete** on the Users page). You cannot delete your own user, so the administrator stays.
+Deleting is for good and needs a fresh TOTP code (`DELETE /api/v1/admin/users/{id}`, `ahem admin users delete`, or **Delete** on the Users page). You cannot delete your own user, so the administrator stays.
 
 At once the user is cut off as by disabling, and their scheduled and approved publications are cancelled. Then, for every connected account, the token is revoked where the network supports it and the credentials, profile and metrics are removed, followed by their series, posts, publications, tasks, developer apps, settings, media directory and finally the user. Audit events stay, with the user id. What was already published stays at the network.
 

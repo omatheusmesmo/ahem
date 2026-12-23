@@ -14,7 +14,10 @@ ahem admin invitations revoke <invitation-id>
 ahem admin users list
 ahem admin users disable <user-id>
 ahem admin users enable <user-id>
+ahem admin users delete <user-id>
 ```
+
+`users delete` removes a user and everything they own, for good: see [Delete](../../self-hosting/users/#delete) for what is removed. On a terminal it asks you to type the user name; a script passes `--yes`. It answers `"deleted":true` when done. Otherwise the deletion goes on in the background: `ahem admin users list` shows the user as `DELETING` until they are gone, and running `delete` again retries at once. You cannot delete your own user.
 
 `invitations create` prints the invitation link. It is shown only there, so send it to the person right away.
 
@@ -43,7 +46,7 @@ What you leave out is kept. The exception is a configured webhook: the server re
 
 ## Second factor
 
-Creating and revoking invitations, disabling and enabling users, and changing developer apps or settings ask for an authenticator code when the owner of the key has one. Type it at the prompt, or pass `--totp` when there is no terminal.
+Creating and revoking invitations, disabling, enabling and deleting users, and changing developer apps or settings ask for an authenticator code when the owner of the key has one. Type it at the prompt, or pass `--totp` when there is no terminal.
 
 ## Commands
 
@@ -51,10 +54,11 @@ Every command also takes the global options (`--server`, `--api-key`, `--profile
 
 ```text
 ahem admin                                   users, invitations, hash-password
-ahem admin users                             list, disable, enable
+ahem admin users                             list, disable, enable, delete
 ahem admin users list      [--page] [--size]
 ahem admin users disable   [--totp] [<id>]
 ahem admin users enable    [--totp] [<id>]
+ahem admin users delete    [--yes] [--totp] [<id>]
 ahem admin invitations                       create, list, revoke
 ahem admin invitations create  --email=<email> --role=<role> [--totp]
 ahem admin invitations list    [--page] [--size]

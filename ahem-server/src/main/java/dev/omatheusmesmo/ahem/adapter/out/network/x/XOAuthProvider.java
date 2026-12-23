@@ -8,9 +8,11 @@ import java.time.Instant;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.TokenRefreshFailures;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.TokenResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.UserMeResponse;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
@@ -74,10 +76,17 @@ public class XOAuthProvider implements OAuthProviderPort {
     @Override
     public OAuthTokens refresh(Secret refreshToken) {
         ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
-        TokenResponse response = api.token(
-                "refresh_token", null, null, null, credentials.clientId(), credentials.clientSecret(),
-                refreshToken.reveal());
-        return toTokens(response);
+        try {
+            TokenResponse response = api.token(
+                    "refresh_token", null, null, null, credentials.clientId(), credentials.clientSecret(),
+                    refreshToken.reveal());
+            return toTokens(response);
+        } catch (WebApplicationException failure) {
+            throw TokenRefreshFailures.classify(network(), failure,
+                    body -> TokenRefreshFailures.isInvalidGrant(body)
+                            || TokenRefreshFailures.isInvalidRequest(body, "token was invalid"),
+                    clock);
+        }
     }
 
     @Override

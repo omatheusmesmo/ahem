@@ -14,6 +14,8 @@ import org.jboss.logging.Logger;
 import org.jboss.logging.MDC;
 
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefreshDeferredException;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefusedException;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.PreparedRun;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.StepCommitOutcome;
@@ -137,6 +139,10 @@ public class PublicationStepExecutor {
             return result;
         } catch (ImageTranscodingUnavailableException unavailable) {
             return new StepResult.NeedsAttention(unavailable.getMessage());
+        } catch (TokenRefusedException refused) {
+            return new StepResult.NeedsAttention(refused.getMessage());
+        } catch (TokenRefreshDeferredException deferred) {
+            return new StepResult.Retryable(deferred.getMessage(), deferred.retryAfter());
         } catch (KeyProviderUnavailableException unavailable) {
             LOG.warnf(unavailable, "Vault key provider unavailable during step %s for publication %s",
                     inProgress.action(), publication.id());

@@ -45,6 +45,7 @@ public class AccountService {
     private final List<AccountHealthEnricher> enrichers;
     private final OAuthConfig config;
     private final Clock clock;
+    private final RefreshBackoff backoff;
 
     public AccountService(
             SocialAccountRepository accounts,
@@ -54,7 +55,8 @@ public class AccountService {
             OAuthProviderIndex providers,
             @All List<AccountHealthEnricher> enrichers,
             OAuthConfig config,
-            Clock clock) {
+            Clock clock,
+            RefreshBackoff backoff) {
         this.accounts = accounts;
         this.vault = vault;
         this.metricSnapshots = metricSnapshots;
@@ -63,6 +65,7 @@ public class AccountService {
         this.enrichers = List.copyOf(enrichers);
         this.config = config;
         this.clock = clock;
+        this.backoff = backoff;
     }
 
     @Transactional
@@ -76,6 +79,7 @@ public class AccountService {
                         identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now,
                         tokens.grantedScopes()));
         saved = accounts.save(saved);
+        backoff.clear(saved.id());
         vault.store(saved.id(), CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(saved.id(), CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
@@ -146,6 +150,7 @@ public class AccountService {
         metricSnapshots.deleteNonManualByAccountAcrossOwners(id);
         youtubeQuota.deleteByAccount(id);
         vault.delete(id);
+        backoff.clear(id);
         return accounts.deleteById(id);
     }
 
@@ -166,6 +171,11 @@ public class AccountService {
         RefreshPolicy policy = provider != null ? provider.refreshPolicy() : null;
         AccountHealth health = computeHealth(account, access.isPresent(), accessExpiresAt, refresh.isPresent(),
                 refreshExpiresAt, policy, config.oauth().warningWindow(), now);
+        if (backoff.isFailing(account.id())
+                && (health.healthStatus() == AccountHealthStatus.HEALTHY
+                        || health.healthStatus() == AccountHealthStatus.EXPIRING_SOON)) {
+            health = health.withStatus(AccountHealthStatus.REFRESH_FAILING);
+        }
         for (AccountHealthEnricher enricher : enrichers) {
             if (enricher.network() == account.network()) {
                 health = enricher.enrich(health);

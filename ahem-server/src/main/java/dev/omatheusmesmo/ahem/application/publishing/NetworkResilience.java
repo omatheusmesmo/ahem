@@ -14,6 +14,7 @@ import org.eclipse.microprofile.faulttolerance.exceptions.TimeoutException;
 import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefusedException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.Network;
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -60,7 +61,8 @@ public class NetworkResilience {
                     .withCircuitBreaker()
                     .name(name)
                     .failOn(RuntimeException.class)
-                    .skipOn(List.of(ImageTranscodingUnavailableException.class, KeyProviderUnavailableException.class))
+                    .skipOn(List.of(ImageTranscodingUnavailableException.class, KeyProviderUnavailableException.class,
+                            TokenRefusedException.class))
                     .requestVolumeThreshold(volumeThreshold)
                     .failureRatio(failureRatio)
                     .delay(delayMillis, ChronoUnit.MILLIS)

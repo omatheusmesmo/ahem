@@ -16,8 +16,8 @@ import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import io.smallrye.health.api.HealthGroup;
 
 /**
- * Informational health group listing accounts in {@code NEEDS_REAUTH}, {@code EXPIRED}, or
- * {@code EXPIRING_SOON}. Always reports {@code UP} so it never fails readiness or container probes.
+ * Informational health group listing accounts in {@code NEEDS_REAUTH}, {@code EXPIRED},
+ * {@code EXPIRING_SOON} or {@code REFRESH_FAILING}. Always reports {@code UP} so it never fails readiness or container probes.
  */
 @HealthGroup("accounts")
 @ApplicationScoped
@@ -38,6 +38,7 @@ public class AccountHealthCheck implements HealthCheck {
         int needsReauth = 0;
         int expired = 0;
         int expiringSoon = 0;
+        int refreshFailing = 0;
         List<String> flagged = new ArrayList<>();
 
         for (int page = 0; page < MAX_PAGES; page++) {
@@ -54,6 +55,7 @@ public class AccountHealthCheck implements HealthCheck {
                     case NEEDS_REAUTH -> needsReauth++;
                     case EXPIRED -> expired++;
                     case EXPIRING_SOON -> expiringSoon++;
+                    case REFRESH_FAILING -> refreshFailing++;
                     case HEALTHY -> {
                     }
                 }
@@ -68,6 +70,7 @@ public class AccountHealthCheck implements HealthCheck {
                 .withData("needsReauthCount", needsReauth)
                 .withData("expiredCount", expired)
                 .withData("expiringSoonCount", expiringSoon)
+                .withData("refreshFailingCount", refreshFailing)
                 .withData("accounts", String.join(",", flagged))
                 .up();
         return response.build();

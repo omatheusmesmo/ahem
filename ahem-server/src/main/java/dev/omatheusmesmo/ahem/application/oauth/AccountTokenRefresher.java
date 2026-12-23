@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.oauth;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,16 +34,19 @@ public class AccountTokenRefresher {
     private final AccountService accountService;
     private final CredentialVault vault;
     private final OAuthProviderIndex providers;
+    private final RefreshBackoff backoff;
 
     public AccountTokenRefresher(
             SocialAccountRepository accounts,
             AccountService accountService,
             CredentialVault vault,
-            OAuthProviderIndex providers) {
+            OAuthProviderIndex providers,
+            RefreshBackoff backoff) {
         this.accounts = accounts;
         this.accountService = accountService;
         this.vault = vault;
         this.providers = providers;
+        this.backoff = backoff;
     }
 
     /**
@@ -50,7 +54,9 @@ public class AccountTokenRefresher {
      *
      * @param used the access token the caller read, or null when the account had none
      * @return false when the account has to be connected again and nothing was refreshed
-     * @throws RuntimeException the failure of the network, after the account was marked
+     * @throws TokenRefusedException when the network refused the grant, after the account was marked
+     * @throws TokenRefreshDeferredException when the refresh failed for a reason that may pass; the
+     *         account keeps its status
      */
     public boolean refresh(UUID accountId, Secret used) {
         Outcome outcome = QuarkusTransaction.requiringNew().call(() -> refreshLocked(accountId, used));
@@ -81,6 +87,10 @@ public class AccountTokenRefresher {
         if (account.status() == AccountStatus.NEEDS_REAUTH) {
             return new Outcome(false, null);
         }
+        Duration held = backoff.remaining(accountId);
+        if (held != null) {
+            return new Outcome(false, deferred(account, "waiting after an earlier failure", held));
+        }
         Optional<Credential> refreshToken = vault.read(accountId, CredentialKind.REFRESH_TOKEN);
         if (refreshToken.isEmpty()) {
             accountService.markNeedsReauth(accountId);
@@ -90,14 +100,27 @@ public class AccountTokenRefresher {
         OAuthTokens tokens;
         try {
             tokens = provider.refresh(refreshToken.get().secret());
-        } catch (RuntimeException failure) {
-            LOG.warnf("Token refresh failed for account %s on %s (%s); marking NEEDS_REAUTH",
-                    accountId, NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+        } catch (TokenRefusedException refused) {
+            LOG.warnf("Token refresh refused for account %s on %s; marking NEEDS_REAUTH",
+                    accountId, NetworkClientSettings.slug(account.network()));
             accountService.markNeedsReauth(accountId);
-            return new Outcome(false, failure);
+            backoff.clear(accountId);
+            return new Outcome(false, refused);
+        } catch (RuntimeException failure) {
+            Duration asked = failure instanceof TokenRefreshDeferredException later ? later.retryAfter() : null;
+            Duration wait = backoff.failed(accountId, asked);
+            LOG.warnf("Token refresh of account %s on %s did not complete (%s); next attempt in %s",
+                    accountId, NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName(), wait);
+            return new Outcome(false, deferred(account, failure.getClass().getSimpleName(), wait));
         }
         accountService.storeRefreshedTokens(accountId, tokens);
+        backoff.clear(accountId);
         return new Outcome(true, null);
+    }
+
+    private static TokenRefreshDeferredException deferred(SocialAccount account, String reason, Duration wait) {
+        return new TokenRefreshDeferredException("Token refresh on " + NetworkClientSettings.slug(account.network())
+                + " did not complete (" + reason + "); it will be retried", wait);
     }
 
     private SocialAccount lock(UUID accountId) {

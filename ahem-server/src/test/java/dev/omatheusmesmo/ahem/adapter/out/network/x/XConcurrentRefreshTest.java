@@ -138,7 +138,8 @@ class XConcurrentRefreshTest {
     @Test
     void refusalOfTheStoredTokenIsAskedOnceAndMarksTheAccount() {
         wiremock.register(post(urlEqualTo(TOKEN_PATH))
-                .willReturn(aResponse().withStatus(400).withFixedDelay(500)));
+                .willReturn(aResponse().withStatus(400).withFixedDelay(500)
+                        .withBody("{\"error\":\"invalid_grant\"}")));
 
         assertThrows(ExecutionException.class, () -> together(this::publish, this::publish));
 

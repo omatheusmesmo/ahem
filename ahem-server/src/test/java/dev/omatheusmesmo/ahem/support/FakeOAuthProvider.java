@@ -9,9 +9,11 @@ import java.time.Instant;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.TokenRefreshFailures;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
@@ -69,9 +71,13 @@ public class FakeOAuthProvider implements OAuthProviderPort {
     @Override
     public OAuthTokens refresh(Secret refreshToken) {
         ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
-        FakeTokenResponse response = client.refreshToken("refresh_token", refreshToken.reveal(),
-                credentials.clientId(), credentials.clientSecret());
-        return toTokens(response);
+        try {
+            FakeTokenResponse response = client.refreshToken("refresh_token", refreshToken.reveal(),
+                    credentials.clientId(), credentials.clientSecret());
+            return toTokens(response);
+        } catch (WebApplicationException failure) {
+            throw TokenRefreshFailures.classify(network(), failure, TokenRefreshFailures::isInvalidGrant, clock);
+        }
     }
 
     @Override

@@ -76,8 +76,8 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem pub get` | One publication |
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
 | `ahem pub set` | Set the AI-generated flag |
-| `ahem pub schedule` | Schedule (`--at`, `--zone`); with `--approve`, also approve (`--force`, `--yes`) |
-| `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--totp`) |
+| `ahem pub schedule` | Schedule (`--at`, `--zone`); with `--approve`, also approve (`--force`, `--yes`, `--made-for-kids`) |
+| `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--made-for-kids`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
 | `ahem pub cancel` | Cancel |
 | `ahem pub retry` | Queue a failed publication again |
@@ -130,6 +130,22 @@ A key or a sign-in never does more than the role of the [user](/docs/self-hostin
 `ahem pub schedule` only schedules, whatever the role of the key. `--approve` also approves, needs the
 `approver` role, and, like `ahem pub approve`, asks for confirmation on a terminal and needs `--yes`
 without one.
+
+## YouTube publications
+
+When a publication to approve is for YouTube, `ahem pub approve` and `ahem pub schedule --approve` show
+the [upload notice](/docs/networks/youtube/#tos-section-91-upload-certification) of the YouTube Terms of
+Service before the confirmation, and the Made for Kids value of each YouTube publication
+(`made-for-kids=true`, `false` or `unset`). Without a terminal, `--yes` is not enough: state the value with
+`--made-for-kids`.
+
+```shell
+ahem pub approve <publication-id> --yes --made-for-kids false
+```
+
+The option only confirms the value that is stored: it never changes it, and nothing is approved when it
+differs from one of the YouTube publications. Approve publications with different values separately. With
+`unset`, a task reminds you after the upload to set the value in YouTube Studio.
 
 When the server asks for a fresh authenticator code, `ahem pub approve`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke` and `ahem sessions revoke` ask for it on a terminal. Without a terminal, pass `--totp`. A typed code stays out of the process list and the history files, and the interactive shell does not record a line that has `--totp`.
 

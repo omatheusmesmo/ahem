@@ -347,7 +347,8 @@ For [`ahem-mcp`](/docs/mcp/), a separate program.
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |
 | `AHEM_MCP_HTTP_PORT` | `8081` | Port of a binary run without Compose. Compose does not use it. | Rarely. |
-| `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | Where a binary run without Compose finds the server. Compose sets http://ahem:8080. | Rarely. |
+| `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | Address of the server announced to OAuth clients. Compose sets the value of `AHEM_PUBLIC_BASE_URL`. | For OAuth, with a binary. |
+| `AHEM_MCP_API_URL` | `AHEM_MCP_SERVER_URL` | Address a binary run without Compose calls. Compose sets http://ahem:8080. | When it differs from the announced one. |
 | `AHEM_MCP_ALLOW_APPROVAL` | `false` | Lets an agent approve after your confirmation, also while scheduling. | Only if you accept that risk. |
 | `AHEM_MCP_PUBLIC_BASE_URL` | empty | Address MCP clients use, behind a proxy. | Rarely. |
 | `AHEM_MCP_IMAGE` | `ghcr.io/omatheusmesmo/ahem-mcp:dev` | Image for Compose. | To pin a version. |

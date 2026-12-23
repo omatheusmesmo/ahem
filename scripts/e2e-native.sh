@@ -335,7 +335,7 @@ if ! grep -q "PT7M" "$tmp_dir/rules.json"; then
 fi
 
 log "Approving all publications in $series_slug via native CLI"
-"$cli_bin" pub approve --series "$series_slug" --yes --force > "$tmp_dir/approve.json"
+"$cli_bin" pub approve --series "$series_slug" --yes --force --made-for-kids unset > "$tmp_dir/approve.json"
 
 epoch_of() {
   date -u -d "$1" +%s

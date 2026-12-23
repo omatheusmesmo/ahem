@@ -296,10 +296,41 @@ class PubCommandsTest {
                 PublicationScheduleRequest.class);
         assertEquals("2026-12-20T09:00", body.localDateTime().toString());
         assertEquals("America/Sao_Paulo", body.zone());
+        assertFalse(body.approve());
 
         stubProblem("POST", "/api/v1/publications/" + PUB_ID + "/schedule", 400, "Bad Request");
         assertEquals(1, launcher.launch("pub", "schedule", "--server", server, "--api-key", "ahm_test",
                 PUB_ID, "--at", "2026-12-20T12:00:00Z").exitCode());
+    }
+
+    @Test
+    void scheduleWithApproveSendsItOnlyWhenConfirmed(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(pubJson(PUB_ID, "DRAFT", false, 1, "Body"))));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(pubJson(PUB_ID, "APPROVED", false, 2, "Body"))));
+
+        LaunchResult result = launcher.launch("pub", "schedule", "--server", server, "--api-key", "ahm_test",
+                PUB_ID, "--at", "2031-01-01T12:00:00Z", "--approve", "--yes");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        assertTrue(result.getErrorOutput().contains("2031-01-01T12:00:00Z"), result::getErrorOutput);
+        var requests = wiremock.findAll(postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule")));
+        assertTrue(MAPPER.fromJson(requests.getFirst().getBodyAsString(), PublicationScheduleRequest.class).approve());
+    }
+
+    @Test
+    void scheduleWithApproveWithoutTtyNorYesAndForceWithoutApproveSendNothing(QuarkusMainLauncher launcher) {
+        LaunchResult unconfirmed = launcher.launch("pub", "schedule", "--server", server, "--api-key", "ahm_test",
+                PUB_ID, "--at", "2031-01-01T12:00:00Z", "--approve");
+        LaunchResult forced = launcher.launch("pub", "schedule", "--server", server, "--api-key", "ahm_test",
+                PUB_ID, "--at", "2031-01-01T12:00:00Z", "--force");
+
+        assertEquals(2, unconfirmed.exitCode());
+        assertEquals(2, forced.exitCode());
+        wiremock.verify(0, anyRequestedFor(anyUrl()));
     }
 
     @Test

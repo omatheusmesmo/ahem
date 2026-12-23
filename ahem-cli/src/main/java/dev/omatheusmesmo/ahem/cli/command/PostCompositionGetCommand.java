@@ -14,7 +14,7 @@ import dev.omatheusmesmo.ahem.api.CompositionTargetRequest;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "get", description = "Show the stored composition of a post")
+@CommandDefinition(generateHelp = true, name = "get", description = "Show the stored composition of a post")
 public class PostCompositionGetCommand extends AhemCommand {
 
     @Mixin

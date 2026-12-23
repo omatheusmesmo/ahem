@@ -12,7 +12,6 @@ import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
-import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -27,6 +26,7 @@ import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
 import dev.omatheusmesmo.ahem.api.AccountResponse;
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
@@ -106,7 +106,7 @@ public class AccountResource {
     public AccountResponse get(@PathParam("id") UUID id) {
         return accountService.findById(currentActor.userId(), id)
                 .map(AccountResource::toResponse)
-                .orElseThrow(() -> new NotFoundException("There is no account " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("There is no account " + id));
     }
 
     @DELETE
@@ -117,7 +117,7 @@ public class AccountResource {
             @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode) {
         stepUp.requireRestStepUp(totpCode);
         if (!accountService.delete(currentActor.userId(), id)) {
-            throw new NotFoundException("There is no account " + id);
+            throw new ResourceNotFoundException("There is no account " + id);
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id.toString(), "SUCCESS",

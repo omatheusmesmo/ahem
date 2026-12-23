@@ -120,10 +120,7 @@ public class PublicationService {
     public PublicationDetail update(UUID ownerId, UUID id, long expectedVersion, Instant scheduledAt, Boolean aiGenerated,
             Boolean madeForKids, List<PublicationItem> items) {
         Publication current = requirePublication(ownerId, id);
-        if (current.version() == null || current.version() != expectedVersion) {
-            throw new PreconditionFailedException(
-                    "Publication " + id + " is at version " + current.version() + ", expected " + expectedVersion);
-        }
+        requireVersion(current, expectedVersion);
         if (current.status() != PublicationStatus.DRAFT && current.status() != PublicationStatus.SCHEDULED) {
             throw new DomainException("Publication can only be edited while DRAFT or SCHEDULED, it is "
                     + current.status());
@@ -172,6 +169,22 @@ public class PublicationService {
         }
         Publication saved = publications.save(updated.customizedByOwner());
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
+    }
+
+    /**
+     * Schedules and approves in one transaction, so a refused approval leaves nothing scheduled. It follows the
+     * same rules as {@link #schedule} and {@link #approve}. The caller checks the approver role.
+     *
+     * @param expectedVersion the version the person reviewed, or null when the caller has none to compare
+     */
+    @Transactional
+    public PublicationDetail scheduleAndApprove(UUID ownerId, UUID id, Instant explicitInstant,
+            LocalDateTime localDateTime, String zone, boolean force, Long expectedVersion) {
+        if (expectedVersion != null) {
+            requireVersion(requirePublication(ownerId, id), expectedVersion);
+        }
+        schedule(ownerId, id, explicitInstant, localDateTime, zone);
+        return approve(ownerId, id, force);
     }
 
     @Transactional
@@ -256,6 +269,13 @@ public class PublicationService {
     private Publication requirePublication(UUID ownerId, UUID id) {
         return publications.findById(ownerId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no publication " + id));
+    }
+
+    private static void requireVersion(Publication publication, long expectedVersion) {
+        if (publication.version() == null || publication.version() != expectedVersion) {
+            throw new PreconditionFailedException("Publication " + publication.id() + " is at version "
+                    + publication.version() + ", expected " + expectedVersion);
+        }
     }
 
     private Instant resolveScheduleInstant(Publication publication, Instant explicitInstant,

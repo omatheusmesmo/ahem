@@ -17,6 +17,8 @@ items:
         url: /docs/self-hosting/small-cloud-instance/
       - title: Users and invitations
         url: /docs/self-hosting/users/
+      - title: Passkeys
+        url: /docs/self-hosting/passkeys/
       - title: Public access
         url: /docs/self-hosting/public-access/
       - title: Network isolation

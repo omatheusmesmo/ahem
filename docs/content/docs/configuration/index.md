@@ -54,6 +54,7 @@ Durations are ISO-8601, for example PT15M is 15 minutes and P7D is 7 days.
 | `AHEM_SECURITY_PASSWORD_MIN_LENGTH` | `20` | Shortest password accepted. | To require longer passwords. |
 | `AHEM_SECURITY_TOTP_REQUIRED` | `true` | Users must use an authenticator app. | Keep it on. |
 | `AHEM_SECURITY_TOTP_ISSUER` | `Ahem` | Name shown in the authenticator app. | To tell instances apart. |
+| `AHEM_SECURITY_PASSKEYS_ORIGIN` | empty | Address where the browser opens the web UI, for [passkeys](/docs/self-hosting/passkeys/). Empty leaves them off. No page registers a passkey yet. | Once you want passkeys. |
 | `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` | `5` | Failures before a lock or throttle. | Rarely. |
 | `AHEM_SECURITY_LOCKOUT_DURATION` | `PT15M` | How long it lasts. | Rarely. |
 | `AHEM_SECURITY_LOCKOUT_BASE_DELAY` | `PT0S` | Pause added after a failure. | To slow down guessing further. |

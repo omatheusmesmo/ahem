@@ -201,10 +201,11 @@ class MetricsResourceTest {
 
     private static void insertAccount(Connection db, UUID accountId, String network) throws Exception {
         Instant now = Instant.now();
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                values (?, ?, ?, ?, 'Metrics Test', 'ACTIVE', ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, 'Metrics Test', 'ACTIVE', ?, ?)
+                        """)) {
             stmt.setObject(1, accountId);
             stmt.setString(2, network);
             stmt.setString(3, network.toLowerCase() + "-" + accountId);
@@ -232,11 +233,12 @@ class MetricsResourceTest {
 
     private static void insertPublished(Connection db, UUID pubId, UUID postId, UUID accountId, String network,
             String format, Instant publishedAt) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into publication (id, post_id, account_id, network, format, status, scheduled_at, approved_at,
-                    published_at, external_id, permalink, ai_generated, version, created_at, updated_at)
-                values (?, ?, ?, ?, ?, 'PUBLISHED', ?, ?, ?, ?, ?, false, 1, ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into publication (owner_user_id, id, post_id, account_id, network, format, status, scheduled_at, approved_at,
+                            published_at, external_id, permalink, ai_generated, version, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, 'PUBLISHED', ?, ?, ?, ?, ?, false, 1, ?, ?)
+                        """)) {
             stmt.setObject(1, pubId);
             stmt.setObject(2, postId);
             stmt.setObject(3, accountId);
@@ -255,11 +257,12 @@ class MetricsResourceTest {
 
     private static void insertApiSnapshot(Connection db, UUID pubId, Instant capturedAt, int hours, Long impressions,
             Long likes, Long comments, Long reposts, Long saves) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into metric_snapshot (id, publication_id, captured_at, hours_after_publish, impressions, likes,
-                    comments, reposts, saves, source)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'API')
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into metric_snapshot (owner_user_id, id, publication_id, captured_at, hours_after_publish, impressions, likes,
+                            comments, reposts, saves, source)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, 'API')
+                        """)) {
             stmt.setObject(1, UUID.randomUUID());
             stmt.setObject(2, pubId);
             stmt.setTimestamp(3, Timestamp.from(capturedAt));

@@ -58,7 +58,7 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
         stubChildStatusSequence(childIds.getFirst(), List.of("IN_PROGRESS", "FINISHED"));
 
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
 
         String imageUrl = formValue(childRequests().getFirst(), "image_url");
         assertTrue(imageUrl.startsWith("http://localhost:8080/public/media/"));
@@ -71,7 +71,7 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
         clock.advance(Duration.ofSeconds(2));
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals("media-1", published.externalId());
         assertEquals("https://www.instagram.com/p/media-1/", published.permalink());
@@ -97,7 +97,7 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
 
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         List<LoggedRequest> requests = childRequests();
         assertEquals(9, requests.size());
@@ -130,7 +130,7 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
 
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status());
         assertEquals(1, wiremock.findAll(postRequestedFor(urlPathEqualTo(MEDIA_PATH))).size());
         String body = wiremock.findAll(postRequestedFor(urlPathEqualTo(MEDIA_PATH))).getFirst().getBodyAsString();
@@ -146,7 +146,7 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
 
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
 
-        Publication publication = publications.findById(publicationId).orElseThrow();
+        Publication publication = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, publication.status());
         assertTrue(publication.failureReason().toLowerCase().contains("quota"));
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(MEDIA_PATH))).isEmpty());
@@ -163,17 +163,17 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
         stubChildStatusSequence(childIds.getFirst(), List.of("IN_PROGRESS", "IN_PROGRESS", "FINISHED"));
 
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
         assertEquals(1, wiremock.findAll(getRequestedFor(urlPathEqualTo("/v27.0/" + childIds.getFirst()))).size());
 
         clock.advance(Duration.ofSeconds(2));
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
 
         clock.advance(Duration.ofSeconds(2));
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
 
-        Publication published = publications.findById(publicationId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
         assertEquals(3, wiremock.findAll(getRequestedFor(urlPathEqualTo("/v27.0/" + childIds.getFirst()))).size());
     }
@@ -187,7 +187,7 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
 
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
 
-        assertEquals(PublicationStatus.FAILED, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.FAILED, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(MEDIA_PATH))
                 .withRequestBody(containing("media_type=CAROUSEL"))).isEmpty());
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
@@ -202,7 +202,7 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
 
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
 
-        assertEquals(PublicationStatus.FAILED, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.FAILED, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(MEDIA_PATH))
                 .withRequestBody(containing("media_type=CAROUSEL"))).isEmpty());
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
@@ -241,12 +241,12 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
         stubPermalink("rebuilt-media", "https://www.instagram.com/p/rebuilt-media/");
 
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
 
         clock.advance(Duration.ofHours(24).plusSeconds(3));
         assertEquals(1, dispatcher.dispatchDue("instagram-test"));
 
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(publicationId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
         List<LoggedRequest> childRequests = childRequests();
         assertEquals(3, childRequests.size());
         assertTrue(formValue(childRequests.get(0), "image_url").endsWith("/" + firstFilename));
@@ -260,7 +260,7 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
     void retryAfterUnrecordedPublishFindsRecentMediaInsteadOfPublishingTwice() {
         String caption = "Crash-safe caption " + UUID.randomUUID();
         UUID publicationId = createPublication(caption, false, List.of());
-        Publication publication = publications.findById(publicationId).orElseThrow()
+        Publication publication = publications.findByIdAcrossOwners(publicationId).orElseThrow()
                 .transitionTo(PublicationStatus.PUBLISHING, T0);
         publications.save(publication);
         PublicationStep createCarousel = PublicationStep.pending(UUID.randomUUID(), publicationId, 0,

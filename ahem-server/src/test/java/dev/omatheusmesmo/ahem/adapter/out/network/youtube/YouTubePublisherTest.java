@@ -42,6 +42,9 @@ import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaBucket;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaClock;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
@@ -68,6 +71,7 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -95,6 +99,9 @@ class YouTubePublisherTest {
 
     @Inject
     YouTubeOAuthProvider oauthProvider;
+
+    @Inject
+    OAuthConfig oauthConfig;
 
     @Inject
     PublicationDispatcher dispatcher;
@@ -167,7 +174,7 @@ class YouTubePublisherTest {
                 .withRequestBody(WireMock.notMatching("(?s).*containsSyntheticMedia.*"))
                 .withRequestBody(WireMock.notMatching("(?s).*#Shorts.*")));
 
-        Publication published = publications.findById(pubId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status());
         assertEquals("short-vid-1", published.externalId());
         assertEquals("https://www.youtube.com/shorts/short-vid-1", published.permalink());
@@ -179,7 +186,7 @@ class YouTubePublisherTest {
         assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.UPLOADS));
         assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.GENERAL));
 
-        AccountHealth health = accountService.health(PageRequest.first(100)).stream()
+        AccountHealth health = accountService.health(Owners.admin(), PageRequest.first(100)).stream()
                 .filter(row -> row.account().id().equals(accountId))
                 .findFirst()
                 .orElseThrow();
@@ -213,7 +220,7 @@ class YouTubePublisherTest {
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/upload/youtube/v3/thumbnails/set"))
                 .withQueryParam("videoId", equalTo("long-vid-1")));
 
-        Publication published = publications.findById(pubId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status());
         assertEquals("https://www.youtube.com/watch?v=long-vid-1", published.permalink());
         assertTrue(manualTaskKinds(pubId).isEmpty());
@@ -251,7 +258,7 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        PublicationStep uploadStep = steps.findByPublication(pubId).stream()
+        PublicationStep uploadStep = steps.findByPublication(Owners.admin(), pubId).stream()
                 .filter(s -> YouTubeStepAction.UPLOAD_BYTES.equals(s.action()))
                 .findFirst()
                 .orElseThrow();
@@ -266,7 +273,7 @@ class YouTubePublisherTest {
         wiremock.verify(1, putRequestedFor(urlPathEqualTo(SESSION_PATH))
                 .withHeader("Content-Range",
                         equalTo("bytes " + CHUNK_SIZE + "-" + (payload.length - 1) + "/" + payload.length)));
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     @Test
@@ -280,7 +287,7 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        Publication checked = publications.findById(pubId).orElseThrow();
+        Publication checked = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, checked.status());
         assertTrue(checked.failureReason().contains("channel or account settings")
                 || checked.failureReason().contains("Channel or account settings"));
@@ -299,7 +306,7 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        PublicationStep start = steps.findByPublication(pubId).getFirst();
+        PublicationStep start = steps.findByPublication(Owners.admin(), pubId).getFirst();
         assertEquals(PublicationStepStatus.WAITING, start.status());
         Instant expectedRetry = T0.plus(YouTubeQuotaClock.untilNextPacificMidnight(T0));
         assertEquals(expectedRetry, start.nextAttemptAt());
@@ -317,7 +324,7 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        Publication failed = publications.findById(pubId).orElseThrow();
+        Publication failed = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, failed.status());
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/upload/youtube/v3/videos")));
     }
@@ -332,14 +339,18 @@ class YouTubePublisherTest {
                 videoId, null);
         assertEquals(1, dispatcher.dispatchDue("yt-worker"));
 
-        Publication capped = publications.findById(pubId).orElseThrow();
+        Publication capped = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, capped.status());
         wiremock.verify(0, postRequestedFor(urlPathEqualTo("/upload/youtube/v3/videos")));
     }
 
+    private ResolvedClientCredentials client() {
+        return NetworkClientSettings.requireConfigured(oauthConfig, Network.YOUTUBE);
+    }
+
     @Test
     void oauthFlowRefreshInvalidGrantAndDisconnectRevokePurge() {
-        URI authUri = oauthProvider.authorizationUri("state-1", "challenge-1",
+        URI authUri = oauthProvider.authorizationUri(client(), "state-1", "challenge-1",
                 URI.create("http://localhost:8080/oauth/callback/youtube"));
         assertTrue(authUri.toString().contains("access_type=offline"));
         assertTrue(authUri.toString().contains("prompt=consent"));
@@ -349,7 +360,7 @@ class YouTubePublisherTest {
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                         .withBody("{\"access_token\":\"new-yt-access\",\"expires_in\":3600,"
                                 + "\"refresh_token\":\"new-yt-refresh\"}")));
-        OAuthTokens tokens = oauthProvider.exchangeCode("code-1", "verifier-1",
+        OAuthTokens tokens = oauthProvider.exchangeCode(client(), "code-1", "verifier-1",
                 URI.create("http://localhost:8080/oauth/callback/youtube"));
         assertEquals("new-yt-access", tokens.accessToken().reveal());
         assertEquals("new-yt-refresh", tokens.refreshToken().reveal());
@@ -370,7 +381,7 @@ class YouTubePublisherTest {
                 .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
                         .withBody("{\"error\":\"invalid_grant\"}")));
         OAuthProviderException refreshError = assertThrows(OAuthProviderException.class,
-                () -> oauthProvider.refresh(Secret.of(REFRESH)));
+                () -> oauthProvider.refresh(client(), Secret.of(REFRESH)));
         assertTrue(refreshError.getMessage().contains("Testing status"));
         assertTrue(refreshError.getMessage().contains("Personal user type"));
 
@@ -381,12 +392,12 @@ class YouTubePublisherTest {
                 .willReturn(aResponse().withStatus(200)));
 
         UUID deletedId = accountId;
-        assertTrue(accountService.delete(deletedId));
+        assertTrue(accountService.delete(Owners.admin(), deletedId));
         accountId = null;
 
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/revoke"))
                 .withRequestBody(containing("token=" + REFRESH)));
-        assertTrue(accounts.findById(deletedId).isEmpty());
+        assertTrue(accounts.findById(Owners.admin(), deletedId).isEmpty());
         assertTrue(vault.read(deletedId, CredentialKind.ACCESS_TOKEN).isEmpty());
         assertTrue(vault.read(deletedId, CredentialKind.REFRESH_TOKEN).isEmpty());
         assertEquals(0, quota.usageFor(deletedId, today, YouTubeQuotaBucket.UPLOADS));
@@ -461,12 +472,12 @@ class YouTubePublisherTest {
     }
 
     private UUID uploadVideo(byte[] bytes, String filename) throws IOException {
-        return mediaService.upload(new ByteArrayInputStream(bytes), filename).asset().id();
+        return mediaService.upload(Owners.admin(), new ByteArrayInputStream(bytes), filename).asset().id();
     }
 
     private UUID uploadPng(String filename, int width, int height) throws IOException {
         byte[] bytes = MediaFixtures.png(width, height, UUID.randomUUID().toString().getBytes());
-        return mediaService.upload(new ByteArrayInputStream(bytes), filename).asset().id();
+        return mediaService.upload(Owners.admin(), new ByteArrayInputStream(bytes), filename).asset().id();
     }
 
     private byte[] sizedMp4(int size) {
@@ -491,7 +502,7 @@ class YouTubePublisherTest {
                         new PublicationItemMedia(videoId, 0, MediaRole.PRIMARY),
                         new PublicationItemMedia(thumbnailId, 1, MediaRole.THUMBNAIL));
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, title, description, media);
-        Publication draft = Publication.draft(pubId, null, accountId, format, aiGenerated, List.of(item), T0);
+        Publication draft = Publication.draft(pubId, Owners.admin(), null, accountId, format, aiGenerated, List.of(item), T0);
         if (madeForKids != null) {
             draft = draft.withMadeForKids(madeForKids, T0);
         }
@@ -502,17 +513,17 @@ class YouTubePublisherTest {
         return pubId;
     }
 
-    @SuppressWarnings("unchecked")
     private List<String> manualTaskKinds(UUID pubId) {
-        return entityManager.createNativeQuery(
+        List<?> kinds = entityManager.createNativeQuery(
                 "select kind from manual_task where publication_id = :id")
                 .setParameter("id", pubId)
                 .getResultList();
+        return kinds.stream().map(String.class::cast).toList();
     }
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.YOUTUBE, CHANNEL_ID + "-" + id, "@ahem", "Ahem",
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.YOUTUBE, CHANNEL_ID + "-" + id, "@ahem", "Ahem",
                 AccountStatus.ACTIVE, T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofHours(1)));
         vault.store(id, CredentialKind.REFRESH_TOKEN, Secret.of(REFRESH), null);

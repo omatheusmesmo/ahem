@@ -231,10 +231,11 @@ class GracefulShutdownIT {
     private void insertInProgressPublicationLeasedByTheTest(Connection db, UUID accountId, UUID pubId, Instant now)
             throws Exception {
         db.setAutoCommit(false);
-        try (PreparedStatement insertAccount = db.prepareStatement("""
-                insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                values (?, 'X', ?, ?, 'Shutdown IT', 'ACTIVE', ?, ?)
-                """)) {
+        try (PreparedStatement insertAccount = db.prepareStatement(
+                """
+                        insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'X', ?, ?, 'Shutdown IT', 'ACTIVE', ?, ?)
+                        """)) {
             insertAccount.setObject(1, accountId);
             insertAccount.setString(2, "ext-" + accountId);
             insertAccount.setString(3, "@shut-" + accountId);
@@ -242,11 +243,12 @@ class GracefulShutdownIT {
             insertAccount.setTimestamp(5, Timestamp.from(now));
             insertAccount.executeUpdate();
         }
-        try (PreparedStatement insertPub = db.prepareStatement("""
-                insert into publication (id, post_id, account_id, network, format, status, scheduled_at,
-                    approved_at, ai_generated, version, created_at, updated_at, locked_until, locked_by)
-                values (?, null, ?, 'X', 'X_THREAD', 'PUBLISHING', ?, ?, false, 0, ?, ?, ?, 'shutdown-it')
-                """)) {
+        try (PreparedStatement insertPub = db.prepareStatement(
+                """
+                        insert into publication (owner_user_id, id, post_id, account_id, network, format, status, scheduled_at,
+                            approved_at, ai_generated, version, created_at, updated_at, locked_until, locked_by)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, null, ?, 'X', 'X_THREAD', 'PUBLISHING', ?, ?, false, 0, ?, ?, ?, 'shutdown-it')
+                        """)) {
             insertPub.setObject(1, pubId);
             insertPub.setObject(2, accountId);
             insertPub.setTimestamp(3, Timestamp.from(now));

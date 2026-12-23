@@ -1,0 +1,29 @@
+<section class="compose-preview" aria-label="Preview for {card.handle}">
+  <h3>Preview: {card.plan.format.human}</h3>
+  {#for item in card.plan.items}
+  <article class="compose-post ui-sheet">
+    <p class="ui-muted">{card.handle} · {item.label}</p>
+    {#if item.title}<p><strong>{item.title}</strong></p>{/if}
+    {#if item.titleCounter}<p class="ui-muted">{item.titleCounter}</p>{/if}
+    <p class="compose-text">{item.text}</p>
+    <p class="{#if item.over}severity-ERROR{#else}ui-muted{/if}">{item.counter}</p>
+    {#if item.altText}<p class="ui-muted">Alt text: {item.altText}</p>{/if}
+    {#if item.media.size > 0}
+    <ol class="compose-media">
+      {#for file in item.media}
+      <li>
+        {#if file.removed}
+        <span class="ui-muted">{file.name}: file removed after publishing</span>
+        {#else}
+        {#if file.image}<img src="{file.url}" alt="{file.altText ?: ''}" loading="lazy" class="media-image">{/if}
+        {#if file.video}<video controls preload="none" src="{file.url}" class="media-video"></video>{/if}
+        <a href="{file.url}">{file.name}</a>
+        {/if}
+        {#if file.altText}<span class="ui-muted">Alt text: {file.altText}</span>{/if}
+      </li>
+      {/for}
+    </ol>
+    {/if}
+  </article>
+  {/for}
+</section>

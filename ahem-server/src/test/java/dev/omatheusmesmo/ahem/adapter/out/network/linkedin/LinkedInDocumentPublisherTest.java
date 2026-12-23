@@ -50,6 +50,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -136,7 +137,7 @@ class LinkedInDocumentPublisherTest {
                 .withRequestBody(matchingJsonPath("$.commentary", containing("\\(world\\)")))
                 .withRequestBody(matchingJsonPath("$.author", equalTo(PERSON_URN))));
 
-        Publication published = publications.findById(pubId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status());
         assertEquals(POST_URN, published.externalId());
         assertTrue(published.permalink().contains(POST_URN));
@@ -171,7 +172,7 @@ class LinkedInDocumentPublisherTest {
 
         assertEquals(1, dispatcher.dispatchDue("linkedin-test"));
 
-        Publication publication = publications.findById(pubId).orElseThrow();
+        Publication publication = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, publication.status());
     }
 
@@ -185,7 +186,7 @@ class LinkedInDocumentPublisherTest {
 
         assertEquals(1, dispatcher.dispatchDue("linkedin-test"));
 
-        PublicationStep postStep = steps.findByPublication(pubId).stream()
+        PublicationStep postStep = steps.findByPublication(Owners.admin(), pubId).stream()
                 .filter(step -> LinkedInStepAction.CREATE_POST.equals(step.action()))
                 .findFirst()
                 .orElseThrow();
@@ -203,7 +204,7 @@ class LinkedInDocumentPublisherTest {
 
         assertEquals(1, dispatcher.dispatchDue("linkedin-test"));
 
-        Publication publication = publications.findById(pubId).orElseThrow();
+        Publication publication = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.FAILED, publication.status());
     }
 
@@ -217,7 +218,7 @@ class LinkedInDocumentPublisherTest {
     }
 
     private void beginPublishingWithSteps(UUID pubId, List<PublicationStep> planned) {
-        Publication pub = publications.findById(pubId).orElseThrow();
+        Publication pub = publications.findByIdAcrossOwners(pubId).orElseThrow();
         if (pub.status() == PublicationStatus.APPROVED) {
             pub = pub.transitionTo(PublicationStatus.PUBLISHING, T0);
             publications.save(pub);
@@ -236,7 +237,8 @@ class LinkedInDocumentPublisherTest {
                 title,
                 text,
                 List.of(new PublicationItemMedia(pdfId, 0, MediaRole.PRIMARY)));
-        Publication draft = Publication.draft(pubId, null, accountId, PublicationFormat.LINKEDIN_DOCUMENT, false,
+        Publication draft = Publication.draft(pubId, Owners.admin(), null, accountId, PublicationFormat.LINKEDIN_DOCUMENT,
+                false,
                 List.of(item), T0);
         draft = draft.scheduledFor(T0, T0);
         draft = draft.transitionTo(PublicationStatus.SCHEDULED, T0).transitionTo(PublicationStatus.APPROVED, T0);
@@ -246,13 +248,14 @@ class LinkedInDocumentPublisherTest {
 
     private UUID uploadPdf() {
         byte[] bytes = MediaFixtures.pdf();
-        return mediaService.upload(new ByteArrayInputStream(bytes), "carousel.pdf").asset().id();
+        return mediaService.upload(Owners.admin(), new ByteArrayInputStream(bytes), "carousel.pdf").asset().id();
     }
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.LINKEDIN, PERSON_URN, "Matheus", "Matheus", AccountStatus.ACTIVE,
-                T0, T0));
+        accounts.save(
+                new SocialAccount(id, Owners.admin(), Network.LINKEDIN, PERSON_URN, "Matheus", "Matheus", AccountStatus.ACTIVE,
+                        T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofDays(55)));
         return id;
     }

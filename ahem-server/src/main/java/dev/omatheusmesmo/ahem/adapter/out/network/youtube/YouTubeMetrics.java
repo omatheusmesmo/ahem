@@ -15,6 +15,7 @@ import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeAnalyticsReportParser.AnalyticsReport;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoItem;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideoStatistics;
@@ -46,7 +47,7 @@ public class YouTubeMetrics implements MetricsPort {
 
     private final YouTubeApiClient youtubeApi;
     private final YouTubeAnalyticsApiClient analyticsApi;
-    private final YouTubePublishingAuth auth;
+    private final PublishingAuth auth;
     private final YouTubeApiResponseHandler errors;
     private final YouTubeNetworkConfig youtubeConfig;
     private final YouTubeQuotaRepository quota;
@@ -56,7 +57,7 @@ public class YouTubeMetrics implements MetricsPort {
     YouTubeMetrics(
             @RestClient YouTubeApiClient youtubeApi,
             @RestClient YouTubeAnalyticsApiClient analyticsApi,
-            YouTubePublishingAuth auth,
+            PublishingAuth auth,
             YouTubeApiResponseHandler errors,
             YouTubeNetworkConfig youtubeConfig,
             YouTubeQuotaRepository quota,
@@ -124,7 +125,7 @@ public class YouTubeMetrics implements MetricsPort {
         Long likes = parseNonNegativeLong(stats == null ? null : stats.likeCount());
         Long comments = parseNonNegativeLong(stats == null ? null : stats.commentCount());
 
-        Optional<SocialAccount> account = accounts.findById(accountId);
+        Optional<SocialAccount> account = accounts.findById(publication.ownerId(), accountId);
         if (account.isEmpty() || !account.get().hasScope(YouTubeOAuthProvider.ANALYTICS_SCOPE)) {
             MetricValues basic = new MetricValues(null, likes, comments, null, null, null, null, null, videoViews,
                     null);

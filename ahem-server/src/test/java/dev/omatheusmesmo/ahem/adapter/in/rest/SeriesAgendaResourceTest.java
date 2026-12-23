@@ -57,14 +57,14 @@ class SeriesAgendaResourceTest {
             insertAccount(db, liAccount, "LINKEDIN", now);
 
             insertPublication(db, pubDay1, post1, xAccount, "X", "X_THREAD", "PUBLISHED",
-                    day1.toInstant(), "https://x.test/ahem/status/1", now);
+                    day1.toInstant(), "https://x.com/ahem/status/1", now);
             insertPublication(db, pubDay2, post2, liAccount, "LINKEDIN", "LINKEDIN_DOCUMENT", "SCHEDULED",
                     day2.toInstant(), null, now);
             insertPublication(db, pubDay3, post3, xAccount, "X", "X_THREAD", "NEEDS_ATTENTION",
                     day3.toInstant(), null, now);
 
             insertTask(db, openTaskId, pubDay1, "MANUAL_CHECK", "Confirm AI label",
-                    "Review label setting on the published post.", "https://x.test/ahem/status/1", "OPEN", now, null);
+                    "Review label setting on the published post.", "https://x.com/ahem/status/1", "OPEN", now, null);
             insertTask(db, doneTaskId, pubDay2, "OLD_CHECK", "Already finished task",
                     "Should not appear in agenda.", null, "DONE", now, now);
         }
@@ -85,7 +85,7 @@ class SeriesAgendaResourceTest {
                     .body("days[0].publications[0].network", equalTo("x"))
                     .body("days[0].publications[0].format", equalTo("X_THREAD"))
                     .body("days[0].publications[0].status", equalTo("PUBLISHED"))
-                    .body("days[0].publications[0].permalink", equalTo("https://x.test/ahem/status/1"))
+                    .body("days[0].publications[0].permalink", equalTo("https://x.com/ahem/status/1"))
                     .body("days[0].publications[0].tasks", hasSize(1))
                     .body("days[0].publications[0].tasks[0].id", equalTo(openTaskId.toString()))
                     .body("days[1].date", equalTo("2027-08-03"))
@@ -108,12 +108,12 @@ class SeriesAgendaResourceTest {
             assertTrue(ptMarkdown.contains("## 2027-08-03 (terça-feira)"), ptMarkdown);
             assertTrue(ptMarkdown.contains("## 2027-08-04 (quarta-feira)"), ptMarkdown);
             assertTrue(ptMarkdown.contains(
-                    "- [x] 10:00 | X | X_THREAD | Opening thread | publicado | https://x.test/ahem/status/1"),
+                    "- [x] 10:00 | X | X_THREAD | Opening thread | publicado | https://x.com/ahem/status/1"),
                     ptMarkdown);
             assertTrue(ptMarkdown.contains("- [ ] 09:30 | LinkedIn | LINKEDIN_DOCUMENT | Architecture notes | agendado"),
                     ptMarkdown);
             assertTrue(ptMarkdown.contains("  - [ ] Confirm AI label: Review label setting on the published post."
-                    + " (https://x.test/ahem/status/1)"), ptMarkdown);
+                    + " (https://x.com/ahem/status/1)"), ptMarkdown);
             assertFalse(ptMarkdown.contains("Already finished task"), ptMarkdown);
             assertFalse(ptMarkdown.contains("\u2014"), ptMarkdown);
             assertFalse(ptMarkdown.contains("\u2013"), ptMarkdown);
@@ -129,7 +129,7 @@ class SeriesAgendaResourceTest {
             assertTrue(enMarkdown.contains("## 2027-08-02 (Monday)"), enMarkdown);
             assertTrue(enMarkdown.contains("## 2027-08-03 (Tuesday)"), enMarkdown);
             assertTrue(enMarkdown.contains("## 2027-08-04 (Wednesday)"), enMarkdown);
-            assertTrue(enMarkdown.contains("published | https://x.test/ahem/status/1"), enMarkdown);
+            assertTrue(enMarkdown.contains("published | https://x.com/ahem/status/1"), enMarkdown);
             assertTrue(enMarkdown.contains("scheduled"), enMarkdown);
             assertTrue(enMarkdown.contains("needs attention"), enMarkdown);
 
@@ -203,7 +203,7 @@ class SeriesAgendaResourceTest {
 
     private static void insertSeries(Connection db, UUID id, String slug, String title, String tz) throws Exception {
         try (PreparedStatement stmt = db.prepareStatement(
-                "insert into series (id, slug, title, timezone) values (?, ?, ?, ?)")) {
+                "insert into series (owner_user_id, id, slug, title, timezone) values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?)")) {
             stmt.setObject(1, id);
             stmt.setString(2, slug);
             stmt.setString(3, title);
@@ -226,10 +226,11 @@ class SeriesAgendaResourceTest {
     }
 
     private static void insertAccount(Connection db, UUID id, String network, Instant now) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                values (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+                        """)) {
             stmt.setObject(1, id);
             stmt.setString(2, network);
             stmt.setString(3, "ext-" + id);
@@ -243,11 +244,12 @@ class SeriesAgendaResourceTest {
 
     private static void insertPublication(Connection db, UUID id, UUID postId, UUID accountId, String network,
             String format, String status, Instant scheduledAt, String permalink, Instant now) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into publication (id, post_id, account_id, network, format, status, scheduled_at,
-                    published_at, permalink, ai_generated, version, created_at, updated_at)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, false, 0, ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into publication (owner_user_id, id, post_id, account_id, network, format, status, scheduled_at,
+                            published_at, permalink, ai_generated, version, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, false, 0, ?, ?)
+                        """)) {
             stmt.setObject(1, id);
             stmt.setObject(2, postId);
             stmt.setObject(3, accountId);
@@ -265,10 +267,11 @@ class SeriesAgendaResourceTest {
 
     private static void insertTask(Connection db, UUID id, UUID publicationId, String kind, String title,
             String instructions, String link, String status, Instant createdAt, Instant completedAt) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into manual_task (id, publication_id, kind, title, instructions, link, status, created_at, completed_at)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into manual_task (owner_user_id, id, publication_id, kind, title, instructions, link, status, created_at, completed_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """)) {
             stmt.setObject(1, id);
             stmt.setObject(2, publicationId);
             stmt.setString(3, kind);

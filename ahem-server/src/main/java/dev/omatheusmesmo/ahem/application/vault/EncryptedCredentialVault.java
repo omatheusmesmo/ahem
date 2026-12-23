@@ -21,12 +21,15 @@ import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Secret;
 
 /**
- * Encrypts each credential through the active {@link KeyProvider}. The account id and the kind are
- * authenticated with it as associated data, so a ciphertext copied to another row does not decrypt
- * there.
+ * Encrypts each credential through the active {@link KeyProvider}. The owner, the account id and the kind are
+ * authenticated with it as associated data, so a ciphertext copied to another row, or a row moved to another
+ * user, does not decrypt.
  */
 @ApplicationScoped
 public class EncryptedCredentialVault implements CredentialVault {
+
+    /** Rows of a lower version are sealed again by rotation and by provider migration. */
+    public static final int AAD_VERSION = 2;
 
     private static final int ROTATION_BATCH = 100;
 
@@ -58,9 +61,10 @@ public class EncryptedCredentialVault implements CredentialVault {
         Optional<EncryptedCredential> existing = credentials.find(accountId, kind);
         UUID id = existing.map(EncryptedCredential::id).orElseGet(UUID::randomUUID);
         Instant createdAt = existing.map(EncryptedCredential::createdAt).orElse(now);
+        UUID ownerId = ownerOf(accountId);
         byte[] plaintext = secret.reveal().getBytes(StandardCharsets.UTF_8);
         try {
-            credentials.save(seal(id, accountId, kind, plaintext, expiresAt, createdAt, now));
+            credentials.save(seal(id, ownerId, accountId, kind, plaintext, expiresAt, createdAt, now));
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }
@@ -98,8 +102,8 @@ public class EncryptedCredentialVault implements CredentialVault {
             for (EncryptedCredential stored : stale) {
                 byte[] plaintext = open(stored);
                 try {
-                    credentials.save(seal(stored.id(), stored.accountId(), stored.kind(), plaintext,
-                            stored.expiresAt(), stored.createdAt(), now));
+                    credentials.save(seal(stored.id(), ownerOf(stored.accountId()), stored.accountId(),
+                            stored.kind(), plaintext, stored.expiresAt(), stored.createdAt(), now));
                 } finally {
                     Arrays.fill(plaintext, (byte) 0);
                 }
@@ -115,19 +119,24 @@ public class EncryptedCredentialVault implements CredentialVault {
         Instant now = clock.instant();
         byte[] plaintext = open(stored);
         try {
-            credentials.save(seal(stored.id(), stored.accountId(), stored.kind(), plaintext,
-                    stored.expiresAt(), stored.createdAt(), now));
+            credentials.save(seal(stored.id(), ownerOf(stored.accountId()), stored.accountId(), stored.kind(),
+                    plaintext, stored.expiresAt(), stored.createdAt(), now));
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }
     }
 
-    private EncryptedCredential seal(UUID id, UUID accountId, CredentialKind kind, byte[] plaintext,
+    private UUID ownerOf(UUID accountId) {
+        return credentials.ownerOfAccount(accountId)
+                .orElseThrow(() -> new IllegalStateException("There is no social account " + accountId));
+    }
+
+    private EncryptedCredential seal(UUID id, UUID ownerId, UUID accountId, CredentialKind kind, byte[] plaintext,
             Instant expiresAt, Instant createdAt, Instant now) {
         try {
-            KeyProvider.Sealed sealed = keyProvider.encrypt(plaintext, associatedData(accountId, kind));
+            KeyProvider.Sealed sealed = keyProvider.encrypt(plaintext, associatedData(ownerId, accountId, kind));
             return new EncryptedCredential(id, accountId, kind, keyProvider.providerId(), sealed.ciphertext(),
-                    sealed.nonce(), sealed.keyVersion(), expiresAt, createdAt, now);
+                    sealed.nonce(), sealed.keyVersion(), expiresAt, createdAt, now, ownerId, AAD_VERSION);
         } catch (KeyProviderCryptoException failure) {
             throw new IllegalStateException("The vault could not encrypt a credential", failure);
         }
@@ -137,15 +146,27 @@ public class EncryptedCredentialVault implements CredentialVault {
         KeyProvider provider = lookup.require(stored.provider());
         try {
             return provider.decrypt(stored.keyVersion(), stored.ciphertext(), stored.nonce(),
-                    associatedData(stored.accountId(), stored.kind()));
+                    associatedData(stored));
         } catch (KeyProviderCryptoException failure) {
             throw new CredentialDecryptionException(stored.accountId(), stored.kind(), stored.keyVersion(), failure);
         }
     }
 
+    private static byte[] associatedData(EncryptedCredential stored) {
+        return stored.aadVersion() < AAD_VERSION
+                ? associatedData(stored.accountId(), stored.kind())
+                : associatedData(stored.ownerId(), stored.accountId(), stored.kind());
+    }
+
     /**
      * What a ciphertext is bound to. Public so that a test can produce a row the way the vault does.
      */
+    public static byte[] associatedData(UUID ownerId, UUID accountId, CredentialKind kind) {
+        return ("ahem:credential:v2:" + ownerId + ":" + accountId + ":" + kind.name())
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** What version 1 rows are bound to, from before accounts had owners. */
     public static byte[] associatedData(UUID accountId, CredentialKind kind) {
         return ("ahem:credential:" + accountId + ":" + kind.name()).getBytes(StandardCharsets.UTF_8);
     }

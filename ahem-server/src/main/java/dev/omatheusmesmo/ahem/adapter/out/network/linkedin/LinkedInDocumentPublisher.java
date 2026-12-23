@@ -22,6 +22,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInDocumentsApiClient.InitializeUploadInner;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInDocumentsApiClient.InitializeUploadRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInPostsApiClient.Content;
@@ -54,7 +55,7 @@ public class LinkedInDocumentPublisher implements PublisherPort {
     private final LinkedInDocumentsApiClient documentsApi;
     private final LinkedInPostsApiClient postsApi;
     private final LinkedInBinaryUploadClient uploadClient;
-    private final LinkedInPublishingAuth auth;
+    private final PublishingAuth auth;
     private final LinkedInApiResponseHandler errors;
     private final LinkedInNetworkConfig linkedInConfig;
     private final MediaAssetRepository mediaAssets;
@@ -67,7 +68,7 @@ public class LinkedInDocumentPublisher implements PublisherPort {
             @RestClient LinkedInDocumentsApiClient documentsApi,
             @RestClient LinkedInPostsApiClient postsApi,
             @RestClient LinkedInBinaryUploadClient uploadClient,
-            LinkedInPublishingAuth auth,
+            PublishingAuth auth,
             LinkedInApiResponseHandler errors,
             LinkedInNetworkConfig linkedInConfig,
             MediaAssetRepository mediaAssets,
@@ -134,7 +135,8 @@ public class LinkedInDocumentPublisher implements PublisherPort {
         if (step.externalRef() != null && step.state() != null) {
             return StepResult.Done.of(step.externalRef(), step.state());
         }
-        SocialAccount account = accounts.findById(context.publication().accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(context.publication().ownerId(), context.publication().accountId())
+                .orElseThrow();
         String version = linkedInConfig.apiVersion();
         String protocol = LinkedInApiResponseHandler.restliProtocolVersion();
         InitializeUploadRequest request = new InitializeUploadRequest(
@@ -163,7 +165,7 @@ public class LinkedInDocumentPublisher implements PublisherPort {
             return StepResult.Done.of(initStep.externalRef());
         }
         PublicationItem item = soleItem(context.publication());
-        MediaAsset asset = solePdfAsset(item);
+        MediaAsset asset = solePdfAsset(context.publication().ownerId(), item);
         Path mediaFile = mediaStore.resolve(asset.storagePath()).orElseThrow(
                 () -> new IllegalStateException("Media file missing for asset " + asset.id()));
         File uploadFile = copyToUploads(mediaFile, asset);
@@ -187,7 +189,7 @@ public class LinkedInDocumentPublisher implements PublisherPort {
         }
         Publication publication = context.publication();
         PublicationItem item = soleItem(publication);
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         String commentary = LinkedInCommentaryEscaper.escape(item.text());
         String title = Objects.requireNonNullElse(item.title(), "").isBlank() ? "Document" : item.title();
         String version = linkedInConfig.apiVersion();
@@ -230,12 +232,12 @@ public class LinkedInDocumentPublisher implements PublisherPort {
                 .orElseThrow(() -> new IllegalStateException("LinkedIn document post requires one item"));
     }
 
-    private MediaAsset solePdfAsset(PublicationItem item) {
+    private MediaAsset solePdfAsset(UUID ownerId, PublicationItem item) {
         PublicationItemMedia ref = item.media().stream()
                 .sorted(Comparator.comparingInt(PublicationItemMedia::position))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("LinkedIn document post requires one PDF"));
-        return mediaAssets.findById(ref.mediaAssetId())
+        return mediaAssets.findById(ownerId, ref.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + ref.mediaAssetId()));
     }
 

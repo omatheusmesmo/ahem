@@ -38,6 +38,16 @@ class RetentionConfigValidationTest {
     private static RetentionConfig config(Duration auditEvents, int batchSize, int maxUnusedClients) {
         return new RetentionConfig() {
             @Override
+            public Duration mediaPublished() {
+                return Duration.ofDays(7);
+            }
+
+            @Override
+            public Duration mediaUnused() {
+                return Duration.ofDays(30);
+            }
+
+            @Override
             public Duration interval() {
                 return Duration.ofHours(1);
             }

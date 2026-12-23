@@ -3,10 +3,12 @@ package dev.omatheusmesmo.ahem.adapter.out.network.linkedin;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,6 +57,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -140,8 +143,9 @@ class LinkedInVideoPublisherTest {
                 .withQueryParam("action", equalTo("finalizeUpload"))
                 .withRequestBody(containing("etag-0"))
                 .withRequestBody(containing("etag-2")));
+        wiremock.verify(1, getRequestedFor(urlEqualTo("/rest/videos/urn%3Ali%3Avideo%3Avid-1")));
 
-        Publication published = publications.findById(pubId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status());
         assertEquals(POST_URN, published.externalId());
     }
@@ -203,7 +207,7 @@ class LinkedInVideoPublisherTest {
 
         wiremock.verify(2, postRequestedFor(urlPathEqualTo("/rest/videos"))
                 .withQueryParam("action", equalTo("initializeUpload")));
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     @Test
@@ -229,7 +233,7 @@ class LinkedInVideoPublisherTest {
         UUID pubId = insertVideoPost(videoId, "Poll");
         assertEquals(1, dispatcher.dispatchDue("li-video"));
 
-        PublicationStep poll = steps.findByPublication(pubId).stream()
+        PublicationStep poll = steps.findByPublication(Owners.admin(), pubId).stream()
                 .filter(step -> "poll-video".equals(step.action()))
                 .findFirst()
                 .orElseThrow();
@@ -237,7 +241,7 @@ class LinkedInVideoPublisherTest {
 
         clock.advance(Duration.ofSeconds(3));
         assertEquals(1, dispatcher.dispatchDue("li-video"));
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     @Test
@@ -253,7 +257,7 @@ class LinkedInVideoPublisherTest {
 
         UUID pubId = insertVideoPost(videoId, "Fail");
         dispatcher.dispatchDue("li-video");
-        assertEquals(PublicationStatus.FAILED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.FAILED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     @Test
@@ -267,7 +271,7 @@ class LinkedInVideoPublisherTest {
         byte[] header = MediaFixtures.mp4Header(640, 360, 1000, 1024);
         Files.write(large, header);
 
-        UUID videoId = mediaService.upload(Files.newInputStream(large), "large.mp4").asset().id();
+        UUID videoId = mediaService.upload(Owners.admin(), Files.newInputStream(large), "large.mp4").asset().id();
         int parts = (int) ((size + PART - 1) / PART);
         stubInitializeUpload(size, parts);
         stubPartUploads(parts);
@@ -280,7 +284,7 @@ class LinkedInVideoPublisherTest {
         assertEquals(1, dispatcher.dispatchDue("li-video"));
         long heapAfter = usedHeap();
 
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
         assertTrue(heapAfter - heapBefore < 64 * 1024 * 1024,
                 "heap growth should stay bounded, delta=" + (heapAfter - heapBefore));
     }
@@ -340,7 +344,7 @@ class LinkedInVideoPublisherTest {
         byte[] header = MediaFixtures.mp4Header(640, 360, 1000, (int) Math.min(size, 4096));
         byte[] payload = new byte[(int) size];
         System.arraycopy(header, 0, payload, 0, Math.min(header.length, payload.length));
-        return mediaService.upload(new ByteArrayInputStream(payload), "clip.mp4").asset().id();
+        return mediaService.upload(Owners.admin(), new ByteArrayInputStream(payload), "clip.mp4").asset().id();
     }
 
     private String sessionJson(long fileSize, UUID assetId, int parts) {
@@ -365,7 +369,7 @@ class LinkedInVideoPublisherTest {
         UUID pubId = UUID.randomUUID();
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, "Title", text,
                 List.of(new PublicationItemMedia(videoId, 0, MediaRole.PRIMARY)));
-        Publication draft = Publication.draft(pubId, null, accountId, PublicationFormat.LINKEDIN_VIDEO, false,
+        Publication draft = Publication.draft(pubId, Owners.admin(), null, accountId, PublicationFormat.LINKEDIN_VIDEO, false,
                 List.of(item), T0);
         draft = draft.scheduledFor(T0, T0);
         draft = draft.transitionTo(PublicationStatus.SCHEDULED, T0).transitionTo(PublicationStatus.APPROVED, T0);
@@ -374,7 +378,7 @@ class LinkedInVideoPublisherTest {
     }
 
     private void beginPublishing(UUID pubId, List<PublicationStep> planned) {
-        Publication pub = publications.findById(pubId).orElseThrow();
+        Publication pub = publications.findByIdAcrossOwners(pubId).orElseThrow();
         if (pub.status() == PublicationStatus.APPROVED) {
             publications.save(pub.transitionTo(PublicationStatus.PUBLISHING, T0));
         }
@@ -385,8 +389,9 @@ class LinkedInVideoPublisherTest {
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.LINKEDIN, PERSON_URN, "Video", "Video", AccountStatus.ACTIVE, T0,
-                T0));
+        accounts.save(
+                new SocialAccount(id, Owners.admin(), Network.LINKEDIN, PERSON_URN, "Video", "Video", AccountStatus.ACTIVE, T0,
+                        T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofDays(55)));
         return id;
     }

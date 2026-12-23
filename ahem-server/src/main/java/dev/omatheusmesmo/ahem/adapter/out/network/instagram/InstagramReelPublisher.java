@@ -146,9 +146,10 @@ public class InstagramReelPublisher implements PublisherPort {
     private StepResult createReel(Publication publication, InstagramReelStepAction action, String igUserId,
             Secret accessToken) {
         UUID videoId = primaryVideo(publication).orElseThrow().mediaAssetId();
-        String videoUrl = publicMediaLinks.issue(videoId, publication.id(), MEDIA_URL_TTL).url().toString();
+        String videoUrl = publicMediaLinks.issue(publication.ownerId(), videoId, publication.id(), MEDIA_URL_TTL).url()
+                .toString();
         String coverUrl = cover(publication)
-                .map(media -> publicCoverUrl(media.mediaAssetId(), publication.id()))
+                .map(media -> publicCoverUrl(publication.ownerId(), media.mediaAssetId(), publication.id()))
                 .orElse(null);
         Long thumbOffset = coverUrl == null ? config.reelThumbOffsetMs() : null;
         String caption = publication.items().getFirst().text();
@@ -326,7 +327,8 @@ public class InstagramReelPublisher implements PublisherPort {
         }
         PublicationStep creationStep = completedStep(context, action(Kind.CREATE_REEL, action.cycle()));
         if (creationStep != null && AI_LABEL_FALLBACK_STATE.equals(creationStep.state())) {
-            context.manualTasks().open(publication.id(), AI_LABEL_TASK_KIND, "Turn on the AI label on this Reel",
+            context.manualTasks().open(publication.ownerId(), publication.id(), AI_LABEL_TASK_KIND,
+                    "Turn on the AI label on this Reel",
                     "Open this Reel on Instagram and turn on the AI-generated content label.", response.permalink());
         }
         return StepResult.Done.published(mediaId, "PUBLISHED", mediaId, response.permalink());
@@ -344,11 +346,11 @@ public class InstagramReelPublisher implements PublisherPort {
                 List.of(action(Kind.PERMALINK, cycle)));
     }
 
-    private String publicCoverUrl(UUID assetId, UUID publicationId) {
-        if (variants.prepareInstagramReelCoverJpeg(assetId).isEmpty()) {
+    private String publicCoverUrl(UUID ownerId, UUID assetId, UUID publicationId) {
+        if (variants.prepareInstagramReelCoverJpegForPublishing(ownerId, assetId).isEmpty()) {
             throw new DomainException("Instagram Reel cover asset could not be prepared");
         }
-        return publicMediaLinks.issue(assetId, publicationId, MEDIA_URL_TTL,
+        return publicMediaLinks.issue(ownerId, assetId, publicationId, MEDIA_URL_TTL,
                 MediaVariantService.INSTAGRAM_REEL_COVER_JPEG_VARIANT).url().toString();
     }
 

@@ -20,8 +20,6 @@ import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
-import dev.omatheusmesmo.ahem.api.ProblemResponse;
-import dev.omatheusmesmo.ahem.api.ProblemViolation;
 import dev.omatheusmesmo.ahem.api.PublicationItemResponse;
 import dev.omatheusmesmo.ahem.api.PublicationMediaResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
@@ -33,9 +31,14 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationItemDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationMediaDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationStepDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationSummary;
+import io.quarkiverse.mcp.server.JsonRpcErrorCodes;
+import io.quarkiverse.mcp.server.McpException;
+import io.quarkiverse.mcp.server.TextContent;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.ext.web.RoutingContext;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @ApplicationScoped
@@ -44,6 +47,10 @@ public class McpSupport {
     static final int PREVIEW_LIMIT = 140;
     private static final Set<String> MCP_ALLOWED_ACTIONS = Set.of("edit", "schedule", "cancel");
     private static final String TRUNCATED_SUFFIX = "... [truncated; call get_publication for full text]";
+
+    private static final String UNREACHABLE = "Ahem server is unreachable: check that it is running and that AHEM_MCP_SERVER_URL points to it";
+    private static final String NOT_A_PROBLEM = "the answer is not an Ahem error document; check AHEM_MCP_SERVER_URL and any proxy in front of the server";
+    private static final String UNREADABLE_ANSWER = "the server answered with a body that cannot be read; check AHEM_MCP_SERVER_URL and any proxy in front of the server";
 
     private final JsonMapper jsonMapper;
     private final Validator validator;
@@ -92,6 +99,27 @@ public class McpSupport {
             return ToolResponse.error(failure.getMessage());
         } catch (ProcessingException failure) {
             return ToolResponse.error(describe(failure));
+        } catch (JacksonException unreadable) {
+            return ToolResponse.error(UNREADABLE_ANSWER);
+        }
+    }
+
+    /**
+     * The resource counterpart of {@link #execute}: a resource has no error result, so a failure
+     * becomes a JSON-RPC error carrying the same message.
+     */
+    <T> T read(Supplier<T> action) {
+        try {
+            return action.get();
+        } catch (IllegalArgumentException invalid) {
+            throw new McpException(invalid.getMessage(), JsonRpcErrorCodes.INVALID_REQUEST);
+        } catch (WebApplicationException failure) {
+            throw new McpException(proxy.credentials().redact(formatProblem(failure)),
+                    JsonRpcErrorCodes.INTERNAL_ERROR);
+        } catch (ProxyTokenException failure) {
+            throw new McpException(failure.getMessage(), JsonRpcErrorCodes.INTERNAL_ERROR);
+        } catch (ProcessingException failure) {
+            throw new McpException(describe(failure), JsonRpcErrorCodes.INTERNAL_ERROR);
         }
     }
 
@@ -118,7 +146,10 @@ public class McpSupport {
             return ProxyRefusal.TITLE + ": " + refused.refusal().message();
         }
         ProxyTokenException token = find(failure, ProxyTokenException.class);
-        return token == null ? "Ahem server is unreachable" : token.getMessage();
+        if (token != null) {
+            return token.getMessage();
+        }
+        return find(failure, JacksonException.class) == null ? UNREACHABLE : UNREADABLE_ANSWER;
     }
 
     private static <T extends Throwable> T find(Throwable failure, Class<T> type) {
@@ -128,6 +159,24 @@ public class McpSupport {
             }
         }
         return null;
+    }
+
+    /** The payload as structured content, repeated as text for clients that read only that. */
+    ToolResponse structured(boolean error, Object payload) {
+        return new ToolResponse(error, List.of(new TextContent(toJson(payload))), payload, null);
+    }
+
+    /** The body of a problem that carries findings, or {@code null} when it is something else. */
+    <T> T refusal(WebApplicationException failure, Class<T> type) {
+        Response response = failure.getResponse();
+        if (response == null || response.getStatus() != 422 || !response.bufferEntity()) {
+            return null;
+        }
+        try {
+            return response.readEntity(type);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
     }
 
     ToolResponse ok(Object payload) {
@@ -140,7 +189,7 @@ public class McpSupport {
 
     String approvalNote() {
         if (mcpConfig.allowApproval()) {
-            return "Two-step MCP approval is enabled. Call get_publication, present the full preview (and YouTube ToS Sec 9.1 notice when applicable) to the human, and only call approve_publication with its confirmationHash after explicit human confirmation.";
+            return "Two-step MCP approval is enabled. Call get_publication, present the full preview (and YouTube ToS Sec 9.1 notice when applicable) to the human, and only call approve_publication (or schedule_publication with approve=true, once the human also confirmed the new time) with its confirmationHash after explicit human confirmation.";
         }
         return "Publishing requires explicit human approval in the CLI or web UI (ahem.mcp.allow-approval=false).";
     }
@@ -349,32 +398,62 @@ public class McpSupport {
                 approvalNote());
     }
 
-    private static String formatProblem(WebApplicationException failure) {
+    /**
+     * The text of a failed call. A body that is not a problem document (a proxy page, an empty body,
+     * other JSON) is never passed on to the agent.
+     */
+    private String formatProblem(WebApplicationException failure) {
         Response response = failure.getResponse();
         if (response == null) {
             return "Server request failed";
         }
         int status = response.getStatus();
-        try {
-            ProblemResponse problem = response.readEntity(ProblemResponse.class);
-            if (problem != null) {
-                StringBuilder out = new StringBuilder();
-                out.append("HTTP ").append(status).append(": ")
-                        .append(problem.title() == null ? "Request failed" : problem.title());
-                if (problem.detail() != null && !problem.detail().isBlank()) {
-                    out.append(" - ").append(problem.detail());
-                }
-                if (problem.violations() != null && !problem.violations().isEmpty()) {
-                    String violations = problem.violations().stream()
-                            .map(ProblemViolation::message)
-                            .collect(Collectors.joining("; "));
-                    out.append(" (").append(violations).append(")");
-                }
-                return out.toString();
-            }
-        } catch (RuntimeException ignored) {
+        if (status < Response.Status.BAD_REQUEST.getStatusCode()) {
+            return "HTTP " + status + ": " + UNREADABLE_ANSWER;
         }
-        return "HTTP " + status + ": " + response.getStatusInfo().getReasonPhrase();
+        JsonNode problem = readProblem(response);
+        String title = textOf(problem, "title");
+        String detail = textOf(problem, "detail");
+        if (title == null && detail == null) {
+            return "HTTP " + status + ": " + response.getStatusInfo().getReasonPhrase() + " - " + NOT_A_PROBLEM;
+        }
+        StringBuilder out = new StringBuilder("HTTP ").append(status).append(": ")
+                .append(title == null ? "Request failed" : title);
+        if (detail != null) {
+            out.append(" - ").append(detail);
+        }
+        String violations = problem.path("violations").valueStream()
+                .map(McpSupport::describeViolation)
+                .collect(Collectors.joining("; "));
+        if (!violations.isEmpty()) {
+            out.append(" (").append(violations).append(")");
+        }
+        String errorId = textOf(problem, "errorId");
+        if (errorId != null) {
+            out.append(" [errorId ").append(errorId).append("]");
+        }
+        return out.toString();
+    }
+
+    private JsonNode readProblem(Response response) {
+        try {
+            String body = response.readEntity(String.class);
+            return body == null || body.isBlank() ? jsonMapper.createObjectNode() : jsonMapper.readTree(body);
+        } catch (RuntimeException unreadable) {
+            return jsonMapper.createObjectNode();
+        }
+    }
+
+    private static String describeViolation(JsonNode violation) {
+        String field = textOf(violation, "field");
+        String message = textOf(violation, "message");
+        String text = message == null ? "is not valid" : message;
+        return field == null ? text : field + ": " + text;
+    }
+
+    private static String textOf(JsonNode node, String name) {
+        JsonNode value = node.path(name);
+        return value.isString() && !value.asString().isBlank() ? value.asString() : null;
     }
 
     record TruncatedText(String text, boolean truncated) {

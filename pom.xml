@@ -4,7 +4,7 @@
 
     <groupId>dev.omatheusmesmo</groupId>
     <artifactId>ahem-parent</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Ahem</name>
@@ -30,6 +30,7 @@
     </modules>
 
     <properties>
+        <ahem.test.jvm-args>-XX:CompressedClassSpaceSize=3g</ahem.test.jvm-args>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
@@ -53,7 +54,6 @@
         <jjq.version>0.3.0</jjq.version>
         <qrcodegen.version>1.8.0</qrcodegen.version>
         <zxing.version>3.6.0</zxing.version>
-        <cyclonedx-plugin.version>2.9.3</cyclonedx-plugin.version>
         <license-plugin.version>2.10.1</license-plugin.version>
         <versions-plugin.version>2.26.0</versions-plugin.version>
         <!-- Equal to the org.jacoco version of the Quarkus BOM, which quarkus-jacoco uses. -->
@@ -164,6 +164,7 @@
                     <version>${surefire-plugin.version}</version>
                     <configuration>
                         <skipTests>${ahem.skipUnitTests}</skipTests>
+                        <argLine>${ahem.test.jvm-args}</argLine>
                         <systemPropertyVariables>
                             <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
                             <maven.home>${maven.home}</maven.home>
@@ -219,23 +220,6 @@
                         <groups>java.,javax.,jakarta.,org.,com.</groups>
                         <staticGroups>*</staticGroups>
                         <removeUnused>true</removeUnused>
-                    </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.cyclonedx</groupId>
-                    <artifactId>cyclonedx-maven-plugin</artifactId>
-                    <version>${cyclonedx-plugin.version}</version>
-                    <configuration>
-                        <projectType>application</projectType>
-                        <schemaVersion>1.6</schemaVersion>
-                        <includeCompileScope>true</includeCompileScope>
-                        <includeProvidedScope>true</includeProvidedScope>
-                        <includeRuntimeScope>true</includeRuntimeScope>
-                        <includeTestScope>false</includeTestScope>
-                        <skipNotDeployed>false</skipNotDeployed>
-                        <outputFormat>all</outputFormat>
-                        <outputName>bom</outputName>
-                        <outputDirectory>${project.build.directory}</outputDirectory>
                     </configuration>
                 </plugin>
                 <plugin>
@@ -390,27 +374,6 @@
                                 <phase>process-sources</phase>
                                 <goals>
                                     <goal>check</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-        <profile>
-            <id>sbom</id>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.cyclonedx</groupId>
-                        <artifactId>cyclonedx-maven-plugin</artifactId>
-                        <inherited>false</inherited>
-                        <executions>
-                            <execution>
-                                <id>make-sbom</id>
-                                <phase>package</phase>
-                                <goals>
-                                    <goal>makeAggregateBom</goal>
                                 </goals>
                             </execution>
                         </executions>

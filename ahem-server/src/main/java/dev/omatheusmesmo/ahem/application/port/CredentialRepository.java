@@ -16,6 +16,9 @@ public interface CredentialRepository {
 
     Optional<EncryptedCredential> find(UUID accountId, CredentialKind kind);
 
+    /** The user who owns the social account, whose id goes into what a ciphertext is bound to. */
+    Optional<UUID> ownerOfAccount(UUID accountId);
+
     void deleteByAccount(UUID accountId);
 
     /**

@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -28,6 +29,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ExtractableResponse;
@@ -37,7 +39,6 @@ import io.restassured.response.Response;
 class CalendarWebTest {
 
     private static final String SESSION_COOKIE = "ahem-session";
-    private static final String INVALID_MONTH_NOTICE = "Month must be a year and month, for example 2027-07.";
 
     @Inject
     SocialAccountRepository accounts;
@@ -55,15 +56,17 @@ class CalendarWebTest {
     void calendarListsSeededPublication() {
         String slug = "ui-cal-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@cal",
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@cal",
                 "Cal", AccountStatus.ACTIVE, now, now)).id();
-        Series series = seriesRepository.save(new Series(UUID.randomUUID(), slug, "Calendar seed",
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Calendar seed",
                 ZoneId.of("America/Sao_Paulo")));
-        Post post = posts.save(new Post(UUID.randomUUID(), series.id(), 1, "p1", "Cal headline",
+        Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Cal headline",
                 LocalDate.of(2027, 7, 1)));
         Instant slot = ZonedDateTime.of(2027, 7, 15, 10, 0, 0, 0, series.timezone()).toInstant();
-        Publication pub = Publication.draft(UUID.randomUUID(), post.id(), xAccount, PublicationFormat.X_THREAD, false,
-                List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Calendar body")), now)
+        Publication pub = Publication
+                .draft(UUID.randomUUID(), Owners.admin(), post.id(), xAccount, PublicationFormat.X_THREAD,
+                        false,
+                        List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Calendar body")), now)
                 .scheduledFor(slot, now)
                 .transitionTo(PublicationStatus.SCHEDULED, now);
         publications.save(pub);
@@ -81,7 +84,7 @@ class CalendarWebTest {
     }
 
     @Test
-    void rescheduleRefusesAMonthThatIsNotAYearAndMonthAndCarriesTheNoticeEncoded() {
+    void rescheduleRefusesAMonthThatIsNotAYearAndMonthWithoutRepeatingIt() {
         String session = login();
         String slug = "ui-cal-" + UUID.randomUUID().toString().substring(0, 8);
 
@@ -96,10 +99,8 @@ class CalendarWebTest {
                 .then()
                 .extract();
 
-        assertEquals(303, refused.statusCode());
-        assertEquals("/ui/calendar?series=" + WebStepUpSupport.encode(slug) + "&flash="
-                + WebStepUpSupport.encode(INVALID_MONTH_NOTICE),
-                WebStepUpSupport.pathAndQuery(refused.header("Location")));
+        assertEquals(400, refused.statusCode());
+        assertFalse(refused.asString().contains("injected"), refused.asString());
     }
 
     private static String login() {

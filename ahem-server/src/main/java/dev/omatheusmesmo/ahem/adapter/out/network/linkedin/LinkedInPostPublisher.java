@@ -22,6 +22,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInImagesApiClient.InitializeImageUploadInner;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInImagesApiClient.InitializeImageUploadRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInImagesApiClient.InitializeImageUploadValue;
@@ -69,7 +70,7 @@ public class LinkedInPostPublisher implements PublisherPort {
     private final LinkedInImagesApiClient imagesApi;
     private final LinkedInPostsApiClient postsApi;
     private final LinkedInBinaryUploadClient uploadClient;
-    private final LinkedInPublishingAuth auth;
+    private final PublishingAuth auth;
     private final LinkedInApiResponseHandler errors;
     private final LinkedInNetworkConfig linkedInConfig;
     private final MediaAssetRepository mediaAssets;
@@ -81,7 +82,7 @@ public class LinkedInPostPublisher implements PublisherPort {
             @RestClient LinkedInImagesApiClient imagesApi,
             @RestClient LinkedInPostsApiClient postsApi,
             @RestClient LinkedInBinaryUploadClient uploadClient,
-            LinkedInPublishingAuth auth,
+            PublishingAuth auth,
             LinkedInApiResponseHandler errors,
             LinkedInNetworkConfig linkedInConfig,
             MediaAssetRepository mediaAssets,
@@ -145,8 +146,8 @@ public class LinkedInPostPublisher implements PublisherPort {
         if (index >= images.size()) {
             return new StepResult.Fatal("LinkedIn image upload index out of range: " + index);
         }
-        File file = imageFile(images.get(index).mediaAssetId());
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        File file = imageFile(publication.ownerId(), images.get(index).mediaAssetId());
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         InitializeImageUploadRequest request = new InitializeImageUploadRequest(
                 new InitializeImageUploadInner(account.externalId()));
         var response = auth.call(publication.accountId(), authorization -> imagesApi.initializeUpload(
@@ -173,7 +174,7 @@ public class LinkedInPostPublisher implements PublisherPort {
     private StepResult createPost(StepContext context) {
         Publication publication = context.publication();
         PublicationItem item = soleItem(publication);
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         CreatePostRequest request = new CreatePostRequest(
                 account.externalId(),
                 LinkedInCommentaryEscaper.escape(item.text()),
@@ -258,8 +259,8 @@ public class LinkedInPostPublisher implements PublisherPort {
         return result;
     }
 
-    private File imageFile(UUID mediaAssetId) {
-        MediaAsset asset = mediaAssets.findById(mediaAssetId)
+    private File imageFile(UUID ownerId, UUID mediaAssetId) {
+        MediaAsset asset = mediaAssets.findById(ownerId, mediaAssetId)
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + mediaAssetId));
         return mediaStore.resolve(asset.storagePath())
                 .map(Path::toFile)

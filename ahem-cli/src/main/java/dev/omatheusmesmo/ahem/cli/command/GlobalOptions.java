@@ -21,7 +21,7 @@ public class GlobalOptions {
     @Option(name = "no-color", hasValue = false, description = "Never emit ANSI escape codes")
     boolean noColor;
 
-    @Option(shortName = 'v', name = "verbose", hasValue = false, description = "Print request lines to standard error, with secrets masked; version also prints commit, source URL and licence")
+    @Option(shortName = 'v', name = "verbose", hasValue = false, description = "Print request lines and the stack trace of an unexpected failure to standard error, with secrets masked; version also prints commit, source URL and licence")
     boolean verbose;
 
     private Boolean resolvedTable;

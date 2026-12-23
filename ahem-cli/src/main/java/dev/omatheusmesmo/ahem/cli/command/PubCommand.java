@@ -23,7 +23,7 @@ import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "pub", description = "Create, schedule, approve and manage publications", groupCommands = {
+@CommandDefinition(generateHelp = true, name = "pub", description = "Create, schedule, approve and manage publications", groupCommands = {
         PubListCommand.class, PubGetCommand.class, PubCreateCommand.class, PubSetCommand.class,
         PubScheduleCommand.class, PubApproveCommand.class, PubUnapproveCommand.class, PubCancelCommand.class,
         PubRetryCommand.class, PubPublishNowCommand.class })
@@ -138,6 +138,7 @@ public class PubCommand extends GroupCommand {
         out.put("status", publication.status());
         out.put("scheduledAt", formatTime(publication.scheduledAt(), zone, table));
         out.put("aiGenerated", table ? (publication.aiGenerated() ? "yes" : "no") : publication.aiGenerated());
+        out.put("permalink", table && publication.permalink() == null ? "-" : publication.permalink());
         return out;
     }
 

@@ -17,6 +17,7 @@ import jakarta.ws.rs.WebApplicationException;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInAnalyticsApiClient.AnalyticsElement;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInAnalyticsApiClient.AnalyticsResponse;
 import dev.omatheusmesmo.ahem.application.network.linkedin.LinkedInNetworkConfig;
@@ -39,7 +40,7 @@ public class LinkedInMetrics implements MetricsPort {
     private static final String DERIVED_LAG_NOTE = "Reaction, comment and reshare counts come from near-real-time derived processing and can differ from the LinkedIn UI.";
 
     private final LinkedInAnalyticsApiClient analyticsApi;
-    private final LinkedInPublishingAuth auth;
+    private final PublishingAuth auth;
     private final LinkedInApiResponseHandler errors;
     private final LinkedInNetworkConfig linkedInConfig;
     private final SocialAccountRepository accounts;
@@ -47,7 +48,7 @@ public class LinkedInMetrics implements MetricsPort {
 
     LinkedInMetrics(
             @RestClient LinkedInAnalyticsApiClient analyticsApi,
-            LinkedInPublishingAuth auth,
+            PublishingAuth auth,
             LinkedInApiResponseHandler errors,
             LinkedInNetworkConfig linkedInConfig,
             SocialAccountRepository accounts,
@@ -77,7 +78,7 @@ public class LinkedInMetrics implements MetricsPort {
         if (postUrn == null || postUrn.isBlank()) {
             return new CollectResult.Unavailable("Publication has no LinkedIn post URN");
         }
-        Optional<SocialAccount> account = accounts.findById(publication.accountId());
+        Optional<SocialAccount> account = accounts.findById(publication.ownerId(), publication.accountId());
         if (account.isEmpty()
                 || !account.get().hasScope(LinkedInOAuthProvider.ANALYTICS_SCOPE)
                 || !linkedInConfig.hasAnalyticsCredentials()) {

@@ -3,7 +3,6 @@ package dev.omatheusmesmo.ahem.mcp;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -13,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
@@ -24,7 +24,6 @@ import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationItemRequest;
 import dev.omatheusmesmo.ahem.api.PublicationMediaRequest;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
-import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.kit.KitAccountBinding;
 import dev.omatheusmesmo.ahem.kit.KitDescriptor;
@@ -41,6 +40,7 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.KitImportedPublication;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitPostPreview;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitProblemSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitPublicationPreview;
+import dev.omatheusmesmo.ahem.mcp.McpModels.KitRefusal;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitScanSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitSkippedPublication;
 import dev.omatheusmesmo.ahem.mcp.McpModels.MediaInput;
@@ -59,7 +59,7 @@ public class McpWriteTools {
         this.support = support;
     }
 
-    @Tool(name = "scan_kit", description = "Scan a content kit folder locally with KitScanner and report its parsed series, posts, publications, and validation problems without modifying the database. Publishing requires human approval.", annotations = @Tool.Annotations(readOnlyHint = true))
+    @Tool(name = "scan_kit", description = "Scan a content kit folder locally with KitScanner and report its parsed series, posts, publications, and validation problems without modifying the database. It does not read ahem.json: for composition findings use import_kit with dryRun=true. Publishing requires human approval.", annotations = @Tool.Annotations(readOnlyHint = true))
     public ToolResponse scanKit(
             @ToolArg(description = "Local filesystem path to the kit directory.") String path) {
         return support.execute(() -> {
@@ -84,12 +84,20 @@ public class McpWriteTools {
             LocalDate start = support.parseOptionalDate(startDate, "startDate");
             String auth = support.authorizationHeader();
             KitImportPathRequest request = new KitImportPathRequest(kitPath, start, dryRun, aiGenerated);
-            KitImportResponse response = support.call(() -> serverClient.importKitPath(auth, request, dryRun));
-            return support.ok(toImportSummary(dryRun, response));
+            try {
+                KitImportResponse response = support.call(() -> serverClient.importKitPath(auth, request, dryRun));
+                return support.ok(toImportSummary(dryRun, response));
+            } catch (WebApplicationException failure) {
+                KitRefusal refusal = support.refusal(failure, KitRefusal.class);
+                if (refusal == null || refusal.findings() == null) {
+                    throw failure;
+                }
+                return support.structured(true, refusal);
+            }
         });
     }
 
-    @Tool(name = "create_publication", description = "Create a new DRAFT or SCHEDULED publication for an account. Supported formats: X_THREAD, LINKEDIN_DOCUMENT, LINKEDIN_VIDEO, LINKEDIN_POST (text only, or 1 to 20 PNG or JPEG images; optional media altText, up to 1000 characters), INSTAGRAM_CAROUSEL, INSTAGRAM_REEL, INSTAGRAM_IMAGE (one image; optional item altText, up to 1000 characters), YOUTUBE_SHORT, YOUTUBE_VIDEO. Publishing requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
+    @Tool(name = "create_publication", description = "Create a new DRAFT or SCHEDULED publication for an account. Supported formats: X_THREAD, LINKEDIN_DOCUMENT, LINKEDIN_VIDEO, LINKEDIN_POST (text with optional images; optional media altText), INSTAGRAM_CAROUSEL, INSTAGRAM_REEL, INSTAGRAM_IMAGE (one image; optional item altText), YOUTUBE_SHORT, YOUTUBE_VIDEO. Text and media limits per format are in ahem://rules/calendar. Publishing requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
     public ToolResponse createPublication(
             @ToolArg(description = "Target connected account UUID.") String accountId,
             @ToolArg(description = "Publication format enum name.") String format,
@@ -152,29 +160,6 @@ public class McpWriteTools {
         });
     }
 
-    @Tool(name = "schedule_publication", description = "Schedule a publication using either an explicit ISO-8601 offset timestamp (scheduledAt) or a local date-time (localDateTime) with optional IANA timezone. Publishing still requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
-    public ToolResponse schedulePublication(
-            @ToolArg(description = "Publication UUID.") String id,
-            @ToolArg(description = "Optional ISO-8601 timestamp with offset.", required = false) String scheduledAt,
-            @ToolArg(description = "Optional local date-time (YYYY-MM-DDTHH:MM).", required = false) String localDateTime,
-            @ToolArg(description = "Optional IANA timezone for localDateTime.", required = false) String zone) {
-        return support.execute(() -> {
-            UUID publicationId = support.parseRequiredUuid(id, "id");
-            OffsetDateTime explicit = support.parseOptionalOffsetDateTime(scheduledAt, "scheduledAt");
-            LocalDateTime local = support.parseOptionalLocalDateTime(localDateTime, "localDateTime");
-            if (explicit == null && local == null) {
-                throw new IllegalArgumentException("Either scheduledAt or localDateTime must be provided");
-            }
-            String auth = support.authorizationHeader();
-            PublicationScheduleRequest request = new PublicationScheduleRequest(
-                    explicit,
-                    local,
-                    support.blankToNull(zone));
-            PublicationResponse scheduled = support.call(() -> serverClient.schedulePublication(auth, publicationId, request));
-            return support.ok(support.toSummary(scheduled, ZoneId.of("UTC")));
-        });
-    }
-
     @Tool(name = "apply_calendar", description = "Apply default time slots from the active calendar policy to all unscheduled DRAFT publications of a series starting from startDate. Does not approve or publish anything.", annotations = @Tool.Annotations(destructiveHint = false))
     public ToolResponse applyCalendar(
             @ToolArg(description = "Series slug.") String series,
@@ -202,7 +187,7 @@ public class McpWriteTools {
         });
     }
 
-    private static List<PublicationItemRequest> toItemRequests(List<ItemInput> items) {
+    static List<PublicationItemRequest> toItemRequests(List<ItemInput> items) {
         List<PublicationItemRequest> out = new ArrayList<>();
         for (ItemInput item : items) {
             List<PublicationMediaRequest> media = new ArrayList<>();
@@ -293,6 +278,7 @@ public class McpWriteTools {
                         f.publicationIds(),
                         f.message()))
                 .toList();
-        return new KitImportSummary(dryRun, created, updated, skipped, problems, findings, support.approvalNote());
+        return new KitImportSummary(dryRun, created, updated, skipped, problems, findings, support.approvalNote(),
+                response.compositionFindings());
     }
 }

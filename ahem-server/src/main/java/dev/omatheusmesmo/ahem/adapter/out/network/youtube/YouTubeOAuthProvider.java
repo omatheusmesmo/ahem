@@ -18,7 +18,6 @@ import dev.omatheusmesmo.ahem.adapter.out.network.youtube.GoogleOAuthApiClient.T
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.ChannelItem;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.ChannelsResponse;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeNetworkConfig;
-import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
@@ -71,8 +70,7 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public URI authorizationUri(String state, String pkceChallenge, URI redirectUri) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public URI authorizationUri(ResolvedClientCredentials credentials, String state, String pkceChallenge, URI redirectUri) {
         return URI.create(AUTHORIZE_URL
                 + "?response_type=code"
                 + "&client_id=" + encode(credentials.clientId())
@@ -86,8 +84,7 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public OAuthTokens exchangeCode(String code, String pkceVerifier, URI redirectUri) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public OAuthTokens exchangeCode(ResolvedClientCredentials credentials, String code, String pkceVerifier, URI redirectUri) {
         TokenResponse response = oauthApi.token(
                 "authorization_code",
                 code,
@@ -100,8 +97,7 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public OAuthTokens refresh(Secret refreshToken) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public OAuthTokens refresh(ResolvedClientCredentials credentials, Secret refreshToken) {
         try {
             TokenResponse response = oauthApi.token(
                     "refresh_token",

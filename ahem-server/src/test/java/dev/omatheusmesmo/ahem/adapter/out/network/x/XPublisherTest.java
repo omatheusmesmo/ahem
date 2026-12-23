@@ -54,6 +54,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -134,7 +135,7 @@ class XPublisherTest {
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
 
-        List<PublicationStep> done = steps.findByPublication(pubId).stream()
+        List<PublicationStep> done = steps.findByPublication(Owners.admin(), pubId).stream()
                 .filter(step -> step.status() == PublicationStepStatus.DONE)
                 .toList();
         assertEquals(5, done.size());
@@ -145,7 +146,7 @@ class XPublisherTest {
                 .withRequestBody(containing("https://ahem.test"))
                 .withRequestBody(containing("\"in_reply_to_tweet_id\":\"1002\"")));
 
-        Publication published = publications.findById(pubId).orElseThrow();
+        Publication published = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status());
         assertEquals("1001", published.externalId());
         assertTrue(published.permalink().contains("/status/1001"));
@@ -171,12 +172,12 @@ class XPublisherTest {
                                 """)));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        PublicationStep waiting = steps.findByPublication(pubId).getFirst();
+        PublicationStep waiting = steps.findByPublication(Owners.admin(), pubId).getFirst();
         assertEquals(PublicationStepStatus.WAITING, waiting.status());
 
         clock.advance(Duration.ofSeconds(2));
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        waiting = steps.findByPublication(pubId).getFirst();
+        waiting = steps.findByPublication(Owners.admin(), pubId).getFirst();
         assertEquals(PublicationStepStatus.WAITING, waiting.status());
 
         wiremock.register(get(urlPathEqualTo("/2/media/upload"))
@@ -188,7 +189,7 @@ class XPublisherTest {
 
         clock.advance(Duration.ofSeconds(2));
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        waiting = steps.findByPublication(pubId).getFirst();
+        waiting = steps.findByPublication(Owners.admin(), pubId).getFirst();
         assertEquals(PublicationStepStatus.DONE, waiting.status());
     }
 
@@ -200,7 +201,7 @@ class XPublisherTest {
         stubTweetCreate();
 
         QuarkusTransaction.requiringNew().run(() -> {
-            Publication pub = publications.findById(pubId).orElseThrow();
+            Publication pub = publications.findByIdAcrossOwners(pubId).orElseThrow();
             pub = publications.save(pub.transitionTo(PublicationStatus.PUBLISHING, T0));
             List<String> plan = List.of(
                     XStepAction.uploadMedia(0, 0),
@@ -238,7 +239,7 @@ class XPublisherTest {
                 """);
 
         QuarkusTransaction.requiringNew().run(() -> {
-            Publication pub = publications.findById(pubId).orElseThrow();
+            Publication pub = publications.findByIdAcrossOwners(pubId).orElseThrow();
             pub = publications.save(pub.transitionTo(PublicationStatus.PUBLISHING, T0));
             steps.save(PublicationStep.pending(UUID.randomUUID(), pubId, 0, XStepAction.createPost(0), T0)
                     .markDone("2001", null, T0));
@@ -248,7 +249,7 @@ class XPublisherTest {
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
         wiremock.verify(0, postRequestedFor(urlPathEqualTo("/2/tweets")));
-        PublicationStep second = steps.findByPublication(pubId).get(1);
+        PublicationStep second = steps.findByPublication(Owners.admin(), pubId).get(1);
         assertEquals(PublicationStepStatus.DONE, second.status());
         assertEquals("2002", second.externalRef());
     }
@@ -262,7 +263,7 @@ class XPublisherTest {
                         .withBody("{\"title\":\"Too Many Requests\"}")));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        PublicationStep step = steps.findByPublication(pubId).getLast();
+        PublicationStep step = steps.findByPublication(Owners.admin(), pubId).getLast();
         assertEquals(PublicationStepStatus.WAITING, step.status());
         assertTrue(step.lastError() != null && !step.lastError().isBlank());
     }
@@ -275,7 +276,7 @@ class XPublisherTest {
                         .withBody("{\"type\":\"https://api.x.com/2/problems/credits-depleted\",\"detail\":\"no credits\"}")));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        Publication publication = publications.findById(pubId).orElseThrow();
+        Publication publication = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, publication.status());
     }
 
@@ -287,7 +288,7 @@ class XPublisherTest {
                         .withBody("{\"detail\":\"duplicate content\"}")));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        assertEquals(PublicationStatus.FAILED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.FAILED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     @Test
@@ -301,7 +302,7 @@ class XPublisherTest {
                         .withBody("{\"data\":{\"id\":\"3001\",\"text\":\"Hello\"}}")));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
         wiremock.verify(postRequestedFor(urlEqualTo("/2/oauth2/token")));
     }
 
@@ -312,8 +313,8 @@ class XPublisherTest {
         wiremock.register(post(urlEqualTo("/2/oauth2/token")).willReturn(aResponse().withStatus(400)));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        assertEquals(AccountStatus.NEEDS_REAUTH, accounts.findById(accountId).orElseThrow().status());
-        Publication failed = publications.findById(pubId).orElseThrow();
+        assertEquals(AccountStatus.NEEDS_REAUTH, accounts.findById(Owners.admin(), accountId).orElseThrow().status());
+        Publication failed = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertTrue(failed.status() == PublicationStatus.NEEDS_ATTENTION
                 || failed.status() == PublicationStatus.FAILED);
     }
@@ -328,17 +329,17 @@ class XPublisherTest {
                 new PublicationItem(UUID.randomUUID(), 2, null, "https://example.com")));
 
         UUID existingId = UUID.randomUUID();
-        Publication prior = Publication.draft(existingId, null, accountId, PublicationFormat.X_THREAD, false,
+        Publication prior = Publication.draft(existingId, Owners.admin(), null, accountId, PublicationFormat.X_THREAD, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, "prior")), T0)
                 .withEstimatedCost(new BigDecimal("49.99"), T0)
                 .scheduledFor(T0, T0);
         publications.save(prior.transitionTo(PublicationStatus.SCHEDULED, T0));
 
         UUID pubId = insertThread(videoId, imageId, false);
-        publications.save(publications.findById(pubId).orElseThrow().withEstimatedCost(estimated, T0));
+        publications.save(publications.findByIdAcrossOwners(pubId).orElseThrow().withEstimatedCost(estimated, T0));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        assertEquals(PublicationStatus.NEEDS_ATTENTION, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.NEEDS_ATTENTION, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     @Test
@@ -369,7 +370,8 @@ class XPublisherTest {
 
     private UUID insertPublication(List<PublicationItem> items, boolean aiGenerated) {
         UUID pubId = UUID.randomUUID();
-        Publication draft = Publication.draft(pubId, null, accountId, PublicationFormat.X_THREAD, aiGenerated, items,
+        Publication draft = Publication.draft(pubId, Owners.admin(), null, accountId, PublicationFormat.X_THREAD, aiGenerated,
+                items,
                 T0);
         draft = draft.withEstimatedCost(xCostEstimator.estimateThread(items), T0).scheduledFor(T0, T0);
         draft = draft.transitionTo(PublicationStatus.SCHEDULED, T0).transitionTo(PublicationStatus.APPROVED, T0);
@@ -379,17 +381,18 @@ class XPublisherTest {
 
     private UUID uploadVideo() {
         byte[] bytes = MediaFixtures.mp4Header(640, 360, 1000, 5000);
-        return mediaService.upload(new ByteArrayInputStream(bytes), "clip.mp4").asset().id();
+        return mediaService.upload(Owners.admin(), new ByteArrayInputStream(bytes), "clip.mp4").asset().id();
     }
 
     private UUID uploadImage() {
         byte[] bytes = MediaFixtures.png(64, 64, new byte[0]);
-        return mediaService.upload(new ByteArrayInputStream(bytes), "slide.png").asset().id();
+        return mediaService.upload(Owners.admin(), new ByteArrayInputStream(bytes), "slide.png").asset().id();
     }
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.X, "user-1", "@publisher", "Publisher", AccountStatus.ACTIVE, T0, T0));
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.X, "user-1", "@publisher", "Publisher",
+                AccountStatus.ACTIVE, T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofHours(2)));
         vault.store(id, CredentialKind.REFRESH_TOKEN, Secret.of("refresh-token"), T0.plus(Duration.ofDays(30)));
         return id;
@@ -451,7 +454,7 @@ class XPublisherTest {
         });
     }
 
-    public static final class XPublisherProfile implements QuarkusTestProfile {
+    public static class XPublisherProfile implements QuarkusTestProfile {
 
         @Override
         public Map<String, String> getConfigOverrides() {

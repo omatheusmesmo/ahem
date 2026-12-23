@@ -52,7 +52,8 @@ class E2eVideoFixturesTest {
     }
 
     private static MediaAsset asset(MediaProbeResult probe, long sizeBytes) {
-        return new MediaAsset(UUID.randomUUID(), "0".repeat(64), "fixture.mp4", probe.contentType(), sizeBytes,
+        return new MediaAsset(UUID.randomUUID(), UUID.randomUUID(), "0".repeat(64), "fixture.mp4", probe.contentType(),
+                sizeBytes,
                 probe.width(), probe.height(), probe.durationMs(), "fixture", Instant.EPOCH,
                 probe.videoCodec(), probe.audioCodec(), probe.frameRate(), probe.minFrameRate(),
                 probe.maxFrameRate(), probe.audioSampleRate(), probe.audioChannels());

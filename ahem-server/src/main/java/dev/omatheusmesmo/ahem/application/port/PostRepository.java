@@ -9,16 +9,18 @@ import dev.omatheusmesmo.ahem.domain.Post;
 
 public interface PostRepository {
 
-    Post save(Post post);
+    Post save(UUID ownerId, Post post);
 
-    Optional<Post> findById(UUID id);
+    Optional<Post> findById(UUID ownerId, UUID id);
 
-    /**
-     * Posts of a series ordered by ordinal.
-     */
-    List<Post> findBySeries(UUID seriesId, PageRequest page);
+    List<Post> findBySeries(UUID ownerId, UUID seriesId, PageRequest page);
 
-    Optional<Post> findBySeriesAndOrdinal(UUID seriesId, int ordinal);
+    Optional<Post> findBySeriesAndOrdinal(UUID ownerId, UUID seriesId, int ordinal);
 
-    List<Post> listAllBySeries(UUID seriesId);
+    List<Post> listAllBySeries(UUID ownerId, UUID seriesId);
+
+    /** The largest ordinal used in the series, or 0 when it has no post. */
+    int highestOrdinal(UUID ownerId, UUID seriesId);
+
+    boolean existsByOwner(UUID ownerId);
 }

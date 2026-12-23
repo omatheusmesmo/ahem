@@ -46,6 +46,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.FakePublisher.RecordedCall;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -128,9 +129,9 @@ class ResilienceTest {
 
         assertEquals(1, dispatcher.dispatchDue());
 
-        Publication current = publications.findById(pubId).orElseThrow();
+        Publication current = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHING, current.status());
-        PublicationStep step0 = steps.findByPublication(pubId).get(0);
+        PublicationStep step0 = steps.findByPublication(Owners.admin(), pubId).get(0);
         assertEquals(PublicationStepStatus.WAITING, step0.status());
         assertEquals(1, step0.attempts());
         assertNotNull(step0.lastError());
@@ -168,6 +169,20 @@ class ResilienceTest {
         } finally {
             deleteAccountData(secondAccount);
         }
+    }
+
+    @Test
+    void theOpenCircuitOfOneUserDoesNotBlockAnother() {
+        UUID failingUser = UUID.randomUUID();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            resilience.execute(failingUser, Network.X, "create-post", () -> new StepResult.Retryable("429 for them"));
+        }
+        assertEquals(CircuitBreakerState.OPEN, resilience.circuitState(Network.X));
+
+        StepResult other = resilience.execute(UUID.randomUUID(), Network.X, "create-post",
+                () -> StepResult.Done.of("sent"));
+
+        assertTrue(other instanceof StepResult.Done);
     }
 
     @Test
@@ -234,11 +249,11 @@ class ResilienceTest {
             assertEquals(1, running.get(5, TimeUnit.SECONDS));
         }
 
-        List<PublicationStep> midSteps = steps.findByPublication(pubId);
+        List<PublicationStep> midSteps = steps.findByPublication(Owners.admin(), pubId);
         assertEquals(PublicationStepStatus.DONE, midSteps.get(0).status());
         assertEquals(PublicationStepStatus.DONE, midSteps.get(1).status());
         assertEquals(PublicationStepStatus.PENDING, midSteps.get(2).status());
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
 
         Object lockedUntil = QuarkusTransaction.requiringNew().call(() -> entityManager
                 .createNativeQuery("select locked_until from publication where id = :id")
@@ -249,7 +264,7 @@ class ResilienceTest {
         dispatcher.resumeDispatching();
         assertEquals(1, dispatcher.dispatchDue("worker-restarted"));
 
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
         assertEquals(List.of(0, 1, 2),
                 fakePublisher.callsFor(pubId).stream().map(RecordedCall::position).toList());
     }
@@ -293,14 +308,14 @@ class ResilienceTest {
 
     private UUID insertAccount(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, network, "ext-" + id, "@res-" + id, "Resilience Account",
+        accounts.save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@res-" + id, "Resilience Account",
                 AccountStatus.ACTIVE, T0, T0));
         return id;
     }
 
     private UUID insertApproved(UUID ownerAccountId, Instant scheduledAt) {
         UUID pubId = UUID.randomUUID();
-        Publication pub = Publication.draft(pubId, null, ownerAccountId, PublicationFormat.X_THREAD, false,
+        Publication pub = Publication.draft(pubId, Owners.admin(), null, ownerAccountId, PublicationFormat.X_THREAD, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Body")), T0)
                 .scheduledFor(scheduledAt, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)

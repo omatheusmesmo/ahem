@@ -129,6 +129,11 @@ class VaultKeyProviderFailureTest {
         final Map<UUID, EncryptedCredential> rows = new LinkedHashMap<>();
 
         @Override
+        public Optional<UUID> ownerOfAccount(UUID accountId) {
+            return Optional.of(accountId);
+        }
+
+        @Override
         public void save(EncryptedCredential credential) {
             rows.put(credential.id(), credential);
         }

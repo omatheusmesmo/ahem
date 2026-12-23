@@ -3,46 +3,55 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{title} · \\ahem</title>
+  <title>{title} · \ahem</title>
   <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/ui/assets/fonts.css">
   <link rel="stylesheet" href="/ui/assets/ahem.css">
 </head>
 <body class="ui-shell">
-  <header class="ui-header">
-    <a class="brand" href="/ui/dashboard">
-      <img src="/ui/assets/ahem-mark.svg" alt="">
-      <span><span class="bell">\\a</span>hem</span>
-    </a>
-    <form class="sign-out" method="post" action="/ui/logout">
-      <input type="hidden" name="csrf-token" value="{csrfToken}">
-      <button type="submit">Sign out</button>
-    </form>
+  <a class="skip-link" href="#main">Skip to the content</a>
+  <header class="ui-side">
+    <div class="ui-header">
+      <a class="brand" href="/ui/dashboard"><img src="/ui/assets/ahem-logo-dark.svg" alt="Ahem" width="92" height="36"></a>
+      <button type="button" class="ui-menu-button" popovertarget="ui-menu">{#icon name='menu' /} Menu</button>
+    </div>
+    <div class="ui-rail" id="ui-menu" popover>
+      <nav class="ui-nav" aria-label="Main">
+        {#if cdi:uiNav.canWrite}
+        <a href="/ui/posts/new" class="ui-nav-action{#if active == 'new-post'} is-active{/if}"{#if active == 'new-post'} aria-current="page"{/if}>{#icon name='plus' /} New post</a>
+        {/if}
+        <a href="/ui/dashboard"{#if active == 'dashboard'} class="is-active" aria-current="page"{/if}>{#icon name='dashboard' /} Dashboard</a>
+        <a href="/ui/calendar"{#if active == 'calendar'} class="is-active" aria-current="page"{/if}>{#icon name='calendar' /} Calendar</a>
+        <a href="/ui/publications"{#if active == 'publications'} class="is-active" aria-current="page"{/if}>{#icon name='publications' /} Publications</a>
+        <a href="/ui/tasks"{#if active == 'tasks'} class="is-active" aria-current="page"{/if}>{#icon name='tasks' /} Tasks{#let openTasks=cdi:uiNav.openTaskCount}{#if openTasks > 0} <span class="ui-nav-badge">{openTasks}</span>{/if}{/let}</a>
+        <a href="/ui/agenda"{#if active == 'agenda'} class="is-active" aria-current="page"{/if}>{#icon name='agenda' /} Agenda</a>
+        <a href="/ui/metrics"{#if active == 'metrics'} class="is-active" aria-current="page"{/if}>{#icon name='metrics' /} Metrics</a>
+        <p class="ui-nav-group" aria-hidden="true">Settings</p>
+        <a href="/ui/accounts"{#if active == 'accounts'} class="is-active" aria-current="page"{/if}>{#icon name='accounts' /} Accounts</a>
+        <a href="/ui/access"{#if active == 'access'} class="is-active" aria-current="page"{/if}>{#icon name='access' /} Access</a>
+        <a href="/ui/security"{#if active == 'security'} class="is-active" aria-current="page"{/if}>{#icon name='security' /} Security</a>
+        {#if cdi:uiNav.canImportKitPaths}
+        <a href="/ui/import"{#if active == 'import'} class="is-active" aria-current="page"{/if}>{#icon name='import' /} Import</a>
+        {/if}
+        {#if cdi:uiNav.instanceAdmin}
+        <p class="ui-nav-group" aria-hidden="true">Server</p>
+        <a href="/ui/audit"{#if active == 'audit'} class="is-active" aria-current="page"{/if}>{#icon name='audit' /} Audit</a>
+        <a href="/ui/admin/users"{#if active == 'users'} class="is-active" aria-current="page"{/if}>{#icon name='users' /} Users</a>
+        <a href="/ui/admin/storage"{#if active == 'storage'} class="is-active" aria-current="page"{/if}>{#icon name='storage' /} Storage</a>
+        {/if}
+      </nav>
+      <form class="sign-out" method="post" action="/ui/logout">
+        <input type="hidden" name="csrf-token" value="{csrfToken}">
+        <button type="submit">{#icon name='sign-out' /} Sign out</button>
+      </form>
+    </div>
   </header>
-  <div class="ui-body">
-    <nav class="ui-nav" aria-label="Main">
-      <a href="/ui/dashboard" class="{#if active == 'dashboard'}is-active{/if}">Dashboard</a>
-      <a href="/ui/calendar" class="{#if active == 'calendar'}is-active{/if}">Calendar</a>
-      <a href="/ui/publications" class="{#if active == 'publications'}is-active{/if}">Publications</a>
-      <a href="/ui/accounts" class="{#if active == 'accounts'}is-active{/if}">Accounts</a>
-      <a href="/ui/access" class="{#if active == 'access'}is-active{/if}">Access</a>
-      <a href="/ui/security" class="{#if active == 'security'}is-active{/if}">Security</a>
-      {#if cdi:uiNav.instanceAdmin}
-      <a href="/ui/audit" class="{#if active == 'audit'}is-active{/if}">Audit</a>
-      <a href="/ui/admin/users" class="{#if active == 'users'}is-active{/if}">Users</a>
-      {/if}
-      <a href="/ui/import" class="{#if active == 'import'}is-active{/if}">Import</a>
-      <a href="/ui/tasks" class="{#if active == 'tasks'}is-active{/if}">Tasks{#let openTasks=cdi:uiNav.openTaskCount}{#if openTasks > 0} <span class="ui-nav-badge">{openTasks}</span>{/if}{/let}</a>
-      <a href="/ui/agenda" class="{#if active == 'agenda'}is-active{/if}">Agenda</a>
-      <a href="/ui/metrics" class="{#if active == 'metrics'}is-active{/if}">Metrics</a>
-    </nav>
-    <main class="ui-main">
-      {#if flash}
-      <p class="ui-flash" role="status">{flash}</p>
-      {/if}
-      {#insert /}
-    </main>
-  </div>
+  <main class="ui-main" id="main">
+    {#if flash??}
+    <p class="ui-flash" role="status">{#icon name='check' /} <span>{flash}</span></p>
+    {/if}
+    {#insert /}
+  </main>
   <footer class="ui-footer">
     <span>Ahem {config:property('ahem.info.version')}</span>
     <span>AGPL-3.0-only</span>

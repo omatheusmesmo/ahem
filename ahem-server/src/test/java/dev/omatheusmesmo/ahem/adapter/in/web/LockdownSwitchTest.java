@@ -53,6 +53,7 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -76,7 +77,7 @@ class LockdownSwitchTest {
     private static final String REDIRECT_URI = "http://127.0.0.1:8765/callback";
     private static final String VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     private static final String CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
-    private static final Pattern NEW_KEY = Pattern.compile("<code>(ahm_[A-Za-z0-9_-]+)</code>");
+    private static final Pattern NEW_KEY = Pattern.compile("<code class=\"ui-secret\">(ahm_[A-Za-z0-9_-]+)</code>");
 
     @Inject
     LockdownService lockdown;
@@ -249,15 +250,18 @@ class LockdownSwitchTest {
         executor.execute(id, "lockdown-test");
 
         assertEquals(1, publisher.callsFor(id).size());
-        assertEquals(PublicationStatus.PUBLISHING, publications.findById(id).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(id).orElseThrow().status());
     }
 
     private UUID approvedPublication() {
         Instant now = clock.instant();
         String handle = "lockdown-" + UUID.randomUUID();
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, handle, "@lockdown", "Lockdown",
-                AccountStatus.ACTIVE, now, now)).id();
-        Publication draft = Publication.draft(UUID.randomUUID(), null, account, PublicationFormat.X_THREAD, false,
+        UUID account = accounts
+                .save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, handle, "@lockdown", "Lockdown",
+                        AccountStatus.ACTIVE, now, now))
+                .id();
+        Publication draft = Publication.draft(UUID.randomUUID(), Owners.admin(), null, account, PublicationFormat.X_THREAD,
+                false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Lock down body")), now);
         return publications.save(draft.scheduledFor(now, now)
                 .transitionTo(PublicationStatus.SCHEDULED, now)

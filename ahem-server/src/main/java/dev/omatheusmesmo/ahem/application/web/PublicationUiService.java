@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.application.web;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -23,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Cursor;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Filter;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.SearchPage;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.application.publishing.PublishingCapsConfig;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
@@ -38,6 +41,7 @@ import dev.omatheusmesmo.ahem.domain.Series;
 public class PublicationUiService {
 
     private static final int DEFAULT_PAGE_SIZE = 20;
+    private static final DateTimeFormatter HELD_UNTIL = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("UTC"));
 
     private final PublicationService publications;
@@ -45,13 +49,19 @@ public class PublicationUiService {
     private final PostRepository posts;
     private final SeriesRepository seriesRepository;
     private final MediaService media;
+    private final PublishingCapsConfig publishing;
+    private final Clock clock;
 
     PublicationUiService(
             PublicationService publications,
             PublicationRepository publicationRepository,
             PostRepository posts,
             SeriesRepository seriesRepository,
-            MediaService media) {
+            MediaService media,
+            PublishingCapsConfig publishing,
+            Clock clock) {
+        this.publishing = publishing;
+        this.clock = clock;
         this.publications = publications;
         this.publicationRepository = publicationRepository;
         this.posts = posts;
@@ -60,7 +70,7 @@ public class PublicationUiService {
     }
 
     @Transactional
-    public ListPage list(
+    public ListPage list(UUID ownerId,
             PublicationStatus status,
             Network network,
             String seriesSlug,
@@ -69,7 +79,7 @@ public class PublicationUiService {
             Set<String> roles) {
         Cursor cursor = parseCursor(cursorCreatedAt, cursorId);
         Filter filter = new Filter(status, network, null, blankToNull(seriesSlug), null, null);
-        SearchPage page = publications.search(filter, cursor, DEFAULT_PAGE_SIZE);
+        SearchPage page = publications.search(ownerId, filter, cursor, DEFAULT_PAGE_SIZE);
         List<Row> rows = page.items().stream().map(this::toRow).toList();
         String nextCreatedAt = page.nextCursor() == null ? null : page.nextCursor().createdAt().toString();
         String nextId = page.nextCursor() == null ? null : page.nextCursor().id().toString();
@@ -78,12 +88,13 @@ public class PublicationUiService {
     }
 
     @Transactional
-    public DetailPage detail(UUID id, Set<String> roles) {
-        PublicationDetail loaded = publications.getDetail(id);
+    public DetailPage detail(UUID ownerId, UUID id, Set<String> roles) {
+        PublicationDetail loaded = publications.getDetail(ownerId, id);
         Publication publication = loaded.publication();
         Context context = contextFor(publication);
         List<String> actions = AllowedActions.forCaller(publication.status(), roles);
-        List<ItemRow> items = publication.items().stream().map(item -> toItemRow(publication.format(), item)).toList();
+        List<ItemRow> items = publication.items().stream()
+                .map(item -> toItemRow(publication.ownerId(), publication.format(), item)).toList();
         List<StepRow> steps = loaded.steps().stream().map(PublicationUiService::toStep).toList();
         boolean editableAi = publication.status() == PublicationStatus.DRAFT
                 || publication.status() == PublicationStatus.SCHEDULED;
@@ -105,7 +116,7 @@ public class PublicationUiService {
                 publication.aiGenerated(),
                 editableAi,
                 publication.madeForKids(),
-                publication.permalink(),
+                publication.postLink(),
                 publication.failureReason(),
                 items,
                 steps,
@@ -114,12 +125,28 @@ public class PublicationUiService {
                 canEdit,
                 canSchedule,
                 altTextSupported,
-                mediaAltTextSupported);
+                mediaAltTextSupported,
+                cancelWindow(publication, context.zone()),
+                publication.postId());
+    }
+
+    private String cancelWindow(Publication publication, ZoneId zone) {
+        Instant now = clock.instant();
+        return publication.heldUntil(publishing.gracePeriod())
+                .filter(now::isBefore)
+                .map(until -> "Goes out in " + remaining(Duration.between(now, until)) + ", at "
+                        + HELD_UNTIL.format(until.atZone(zone)) + " (" + zone.getId() + ").")
+                .orElse(null);
+    }
+
+    private static String remaining(Duration left) {
+        long seconds = Math.max(1, left.plusNanos(999_999_999).toSeconds());
+        return seconds < 60 ? seconds + " s" : (seconds / 60) + " min " + (seconds % 60) + " s";
     }
 
     @Transactional
-    public List<BulkRow> bulkRows(List<UUID> ids) {
-        return publicationRepository.findByIds(ids).stream().map(this::toBulkRow).toList();
+    public List<BulkRow> bulkRows(UUID ownerId, List<UUID> ids) {
+        return publicationRepository.findByIds(ownerId, ids).stream().map(this::toBulkRow).toList();
     }
 
     private BulkRow toBulkRow(Publication publication) {
@@ -140,23 +167,24 @@ public class PublicationUiService {
                 context.postTitle(),
                 publication.network(),
                 publication.status(),
-                formatInstant(publication.scheduledAt(), context.zone()));
+                formatInstant(publication.scheduledAt(), context.zone()),
+                publication.publishedLink());
     }
 
-    private ItemRow toItemRow(PublicationFormat format, PublicationItem item) {
+    private ItemRow toItemRow(UUID ownerId, PublicationFormat format, PublicationItem item) {
         Integer xLength = format == PublicationFormat.X_THREAD ? XTextLength.length(item.text()) : null;
         Integer xMax = format == PublicationFormat.X_THREAD ? XTextLength.MAX_LENGTH : null;
         boolean single = item.media().size() == 1;
         List<MediaRow> media = item.media().stream()
-                .map(attachment -> toMedia(attachment, single ? item.altText() : null))
+                .map(attachment -> toMedia(ownerId, attachment, single ? item.altText() : null))
                 .toList();
         return new ItemRow(item.position(), item.title(), item.text(), item.altText(), xLength, xMax, media);
     }
 
-    private MediaRow toMedia(PublicationItemMedia attachment, String itemAltText) {
+    private MediaRow toMedia(UUID ownerId, PublicationItemMedia attachment, String itemAltText) {
         String editAltText = attachment.altText() != null ? attachment.altText() : itemAltText;
         String url = "/ui/media/" + attachment.mediaAssetId() + "/content";
-        return media.findById(attachment.mediaAssetId())
+        return media.findById(ownerId, attachment.mediaAssetId())
                 .map(asset -> mediaRow(attachment, editAltText, url, asset))
                 .orElseGet(() -> new MediaRow(
                         attachment.mediaAssetId(),
@@ -169,6 +197,7 @@ public class PublicationUiService {
                         null,
                         null,
                         null,
+                        false,
                         false,
                         false,
                         false));
@@ -193,7 +222,8 @@ public class PublicationUiService {
                 asset.height(),
                 video,
                 image,
-                pdf);
+                pdf,
+                asset.purged());
     }
 
     private static StepRow toStep(PublicationStep step) {
@@ -205,10 +235,10 @@ public class PublicationUiService {
         String seriesSlug = "";
         ZoneId zone = ZoneId.of(Series.DEFAULT_TIMEZONE);
         if (publication.postId() != null) {
-            Optional<Post> post = posts.findById(publication.postId());
+            Optional<Post> post = posts.findById(publication.ownerId(), publication.postId());
             if (post.isPresent()) {
                 postTitle = post.get().title();
-                Optional<Series> series = seriesRepository.findById(post.get().seriesId());
+                Optional<Series> series = seriesRepository.findById(publication.ownerId(), post.get().seriesId());
                 if (series.isPresent()) {
                     seriesSlug = series.get().slug();
                     zone = series.get().timezone();
@@ -252,7 +282,13 @@ public class PublicationUiService {
             String filterSeriesSlug) {
     }
 
-    public record Row(UUID id, String postTitle, Network network, PublicationStatus status, String scheduledAt) {
+    public record Row(
+            UUID id,
+            String postTitle,
+            Network network,
+            PublicationStatus status,
+            String scheduledAt,
+            String link) {
     }
 
     public record DetailPage(
@@ -268,7 +304,7 @@ public class PublicationUiService {
             boolean aiGenerated,
             boolean editableAi,
             Boolean madeForKids,
-            String permalink,
+            String link,
             String failureReason,
             List<ItemRow> items,
             List<StepRow> steps,
@@ -277,7 +313,9 @@ public class PublicationUiService {
             boolean canEdit,
             boolean canSchedule,
             boolean altTextSupported,
-            boolean mediaAltTextSupported) {
+            boolean mediaAltTextSupported,
+            String cancelWindow,
+            UUID postId) {
     }
 
     public record ItemRow(
@@ -303,7 +341,8 @@ public class PublicationUiService {
             Integer height,
             boolean video,
             boolean image,
-            boolean pdf) {
+            boolean pdf,
+            boolean removed) {
     }
 
     public record StepRow(String action, String status, int attempts, String lastError) {

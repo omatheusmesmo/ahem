@@ -1,0 +1,99 @@
+# CLI commands
+
+Every command takes `--server`, `--output` (`json` or `table`), `--pretty`, `--no-color` and `--verbose`. Do not pass `--api-key`: the key would end up in the process list and the shell history.
+
+Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable, 5 a composition blocked by an `ERROR` finding.
+
+## Connection
+
+```shell
+ahem version
+ahem info
+ahem config show
+ahem config get server
+ahem auth check
+ahem lockdown --status
+```
+
+`ahem lockdown --status` only reads. It works with any role on the administrator's keys and answers 403 to other users.
+
+## Accounts and series
+
+```shell
+ahem accounts list --page 0 --size 50
+ahem accounts health
+ahem accounts get <account-id>
+ahem series list --page 0 --size 50
+ahem series get <slug>
+```
+
+## Kits and media
+
+```shell
+ahem kit scan <directory>
+ahem kit import <directory> --start 2027-01-11
+ahem kit import <directory> --start 2027-01-11 --ai-generated
+ahem media upload <file>
+ahem media list --page 0 --size 50
+ahem media get <media-id>
+```
+
+`ahem kit import` reads the local folder and works against a remote server. With `--dry-run` it saves no publication, but it still uploads the media the server lacks. Importing the same kit again updates drafts and scheduled publications and leaves approved or published ones alone.
+
+## Compose once
+
+```shell
+ahem post compose <series>/<post> --text-file post.md --media cover.png --to x --to linkedin --dry-run
+ahem post compose <series>/<post> --apply
+ahem post composition get <series>/<post>
+```
+
+`--dry-run` only previews. Without it the composition is saved and previewed, and `--apply` also creates or updates one draft per account. Nothing is scheduled, approved or published. Without content flags the stored composition is used; with any, `--text` or `--text-file` and `--to` are required and replace it. `--override <network>.<field>=<value or @file>` varies one account. `--only-valid` goes with `--apply`.
+
+## Publications
+
+```shell
+ahem pub list --series <slug> --status DRAFT --size 50
+ahem pub list --network linkedin --from 2027-01-01 --to 2027-01-31
+ahem pub get <publication-id>
+ahem pub create --account <account-id> --format X_THREAD --text-file post.txt
+ahem pub create --account <account-id> --format INSTAGRAM_IMAGE --text-file caption.txt --media image.jpg --alt-text-file alt.txt
+ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt
+ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt --media one.png,two.png --alt-text-file one.txt,two.txt
+ahem pub schedule <publication-id> --at 2027-01-11T09:00 --zone America/Sao_Paulo
+ahem pub set <publication-id> --ai-generated true
+ahem pub cancel <publication-id>
+ahem pub unapprove <publication-id>
+```
+
+`ahem pub schedule` only schedules. Its `--approve` option approves too and is for the human: do not use it.
+
+Formats are `X_THREAD`, `LINKEDIN_DOCUMENT`, `LINKEDIN_VIDEO`, `LINKEDIN_POST`, `INSTAGRAM_CAROUSEL`, `INSTAGRAM_REEL`, `INSTAGRAM_IMAGE`, `YOUTUBE_SHORT` and `YOUTUBE_VIDEO`. `--title-file` gives the title that LinkedIn documents and YouTube need. `LINKEDIN_POST` takes a text and no image, one, or 2 to 20 PNG or JPEG images. `--alt-text-file` is for `INSTAGRAM_IMAGE` and `LINKEDIN_POST` only: one file for a single image, or one for each `--media` file of a LinkedIn post, in order. The CLI cannot edit the text of an existing publication: cancel it and create a new one, with the human's agreement. Cancel or unapprove only when the human asks.
+
+## Calendar, agenda and tasks
+
+```shell
+ahem calendar apply-default-slots <slug> --start 2027-01-11
+ahem calendar validate <slug>
+ahem calendar show <slug> --from 2027-01-11 --to 2027-01-17
+ahem rules
+ahem agenda <slug> --markdown --lang en
+ahem tasks list --status OPEN --series <slug>
+```
+
+Close a task with `ahem tasks done` or `ahem tasks dismiss` only after the human says it was handled.
+
+## Metrics
+
+```shell
+ahem metrics show <slug>
+ahem metrics csv <slug>
+ahem metrics collect <publication-id>
+ahem metrics set <publication-id> --impressions 100 --note "from the network's own page"
+```
+
+Record manual metrics only with numbers the human gave you.
+
+## Commands that need the human
+
+`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem sessions revoke`, `ahem lockdown`, `ahem auth set` and `ahem auth login` are for the human to run. An authenticator code (`--totp`) is theirs alone: never ask for it.

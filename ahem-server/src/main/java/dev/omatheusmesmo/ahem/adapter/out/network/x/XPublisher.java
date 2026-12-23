@@ -21,6 +21,7 @@ import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.FinalizeResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.InitializeRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.InitializeResponse;
@@ -58,7 +59,7 @@ public class XPublisher implements PublisherPort {
 
     private final XMediaApiClient mediaApi;
     private final XPublishingApiClient publishingApi;
-    private final XPublishingAuth auth;
+    private final PublishingAuth auth;
     private final XApiResponseHandler errors;
     private final MediaAssetRepository mediaAssets;
     private final MediaStore mediaStore;
@@ -68,7 +69,7 @@ public class XPublisher implements PublisherPort {
     XPublisher(
             @RestClient XMediaApiClient mediaApi,
             @RestClient XPublishingApiClient publishingApi,
-            XPublishingAuth auth,
+            PublishingAuth auth,
             XApiResponseHandler errors,
             MediaAssetRepository mediaAssets,
             MediaStore mediaStore,
@@ -224,7 +225,7 @@ public class XPublisher implements PublisherPort {
                 .map(item -> item.position() == itemPosition)
                 .orElse(false);
         if (firstPost) {
-            SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+            SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
             String handle = account.handle().startsWith("@") ? account.handle().substring(1) : account.handle();
             String permalink = "https://x.com/" + handle + "/status/" + tweetId;
             return StepResult.Done.published(tweetId, null, tweetId, permalink);
@@ -234,7 +235,7 @@ public class XPublisher implements PublisherPort {
 
     private Optional<String> lookupExistingTweet(Publication publication, PublicationItem item,
             List<PublicationStep> steps) {
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         String replyTo = replyTarget(steps, item.position());
         return auth.call(publication.accountId(), authorization -> {
             UserTweetsResponse response = publishingApi.listUserTweets(authorization, account.externalId(), 20,
@@ -301,7 +302,7 @@ public class XPublisher implements PublisherPort {
                 .filter(media -> media.position() == mediaPosition)
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Missing media at position " + mediaPosition));
-        return mediaAssets.findById(ref.mediaAssetId())
+        return mediaAssets.findById(publication.ownerId(), ref.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + ref.mediaAssetId()));
     }
 

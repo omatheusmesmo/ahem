@@ -1,0 +1,160 @@
+{#include ui/layout title='Compose' active=active flash=flash}
+<div class="ui-page-header">
+  <div>
+    <p class="ui-back"><a href="/ui/calendar?series={page.seriesSlug}">Back to the calendar</a> · {page.seriesSlug}</p>
+    <h1 class="ui-title">Compose {page.postTitle}</h1>
+    <p class="ui-muted">Composing only writes drafts. You schedule and approve each one on its own page.</p>
+  </div>
+</div>
+
+{#if page.problems.size > 0}
+<div class="ui-alert" role="alert" id="compose-errors" tabindex="-1" autofocus>
+  <p>Check the following:</p>
+  <ul class="ui-list">
+    {#for problem in page.problems}
+    <li><a href="#{problem.anchor}">{problem.message}</a></li>
+    {/for}
+  </ul>
+  {#if stale}<p><a href="/ui/compose/{page.postId}">Open the current version</a></p>{/if}
+</div>
+{/if}
+
+{#if result}
+<section class="ui-panel" aria-labelledby="result-title" id="result">
+  <h2 id="result-title">{#if result.blocked}Nothing was created{#else}Drafts{/if}</h2>
+  {#if result.blocked}
+  <p class="ui-alert" role="alert" tabindex="-1" autofocus>Some accounts have errors, listed on their cards. Fix them, or create the drafts of the others.</p>
+  {#else}
+  {#include ui/compose-outcomes heading='Created' outcomes=result.created /}
+  {#include ui/compose-outcomes heading='Updated' outcomes=result.updated /}
+  {#include ui/compose-outcomes heading='Skipped' outcomes=result.skipped /}
+  {/if}
+  {#include ui/compose-outcomes heading='Refused' outcomes=result.refused /}
+</section>
+{/if}
+
+<form method="post" action="/ui/compose/{page.postId}" class="compose-form">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  <input type="hidden" name="revision" value="{page.revision}">
+  <input type="hidden" name="libraryPage" value="{page.library.page}">
+
+  <div class="compose-actions compose-bar">
+    <button type="submit" name="action" value="preview" class="ui-button-secondary">Preview</button>
+    <button type="submit" name="action" value="save" class="ui-button-secondary">Save</button>
+    <button type="submit" name="action" value="drafts">Create drafts</button>
+    {#if result && result.blocked}
+    <button type="submit" name="action" value="drafts-valid" class="ui-button-secondary">Create drafts for the accounts without errors</button>
+    {/if}
+  </div>
+
+  {#if page.findings.size > 0}
+  {#include ui/compose-findings findings=page.findings /}
+  {/if}
+
+  <div class="compose-grid">
+    <section class="ui-panel" aria-labelledby="base-title">
+      <h2 id="base-title" class="visually-hidden">Base content</h2>
+      <label for="compose-title">Title (optional)</label>
+      <input id="compose-title" name="title" value="{page.title}" {#if page.titleInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
+      <label for="compose-body">Text</label>
+      <textarea id="compose-body" name="body" rows="10" class="ui-textarea ui-sheet" {#if page.bodyInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
+{page.body}</textarea>
+      <label class="compose-check"><input type="checkbox" name="aiGenerated" value="true" {#if page.aiGenerated}checked{/if}> AI-generated content</label>
+
+      <fieldset id="compose-media" class="compose-fieldset">
+        <legend>Media, in order</legend>
+        {#include ui/compose-media list=page.media postId=page.postId /}
+        {#include ui/compose-library library=page.library scope='base' /}
+        <div class="compose-actions">
+          <button type="submit" name="action" value="preview" class="ui-button-secondary" formaction="/ui/compose/{page.postId}#compose-media">Add ticked files</button>
+          {#if page.library.previous}
+          <button type="submit" name="action" value="library-previous" class="ui-button-secondary" formaction="/ui/compose/{page.postId}#compose-media">Newer files</button>
+          {/if}
+          {#if page.library.next}
+          <button type="submit" name="action" value="library-next" class="ui-button-secondary" formaction="/ui/compose/{page.postId}#compose-media">Older files</button>
+          {/if}
+        </div>
+      </fieldset>
+    </section>
+
+    <section class="compose-targets" aria-labelledby="accounts-title" id="compose-targets">
+      <h2 id="accounts-title">Accounts</h2>
+      {#if page.cards.size == 0}
+      <p class="ui-muted">No account is connected. <a href="/ui/accounts">Connect one</a>.</p>
+      {/if}
+      {#for card in page.cards}
+      <fieldset id="card-{card.id}" class="ui-panel compose-card">
+        <legend>{#network value=card.network /} <span><span class="visually-hidden">{card.network.human} </span>{card.handle}</span></legend>
+        <input type="hidden" name="account" value="{card.id}">
+        <label class="compose-check"><input type="checkbox" name="target-{card.id}" value="true" {#if card.selected}checked{/if}> Send to this account</label>
+        {#if card.status != 'ACTIVE'}<p class="ui-muted">Account status: {card.status.human}</p>{/if}
+        {#if card.selected}
+        <label for="format-{card.id}">Format</label>
+        <select id="format-{card.id}" name="format-{card.id}" {#if card.formatInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
+          {#for choice in card.formats}
+          <option value="{choice.value}" {#if choice.selected}selected{/if}>{choice.label}</option>
+          {/for}
+        </select>
+        <label for="scheduledAt-{card.id}">Scheduled time, {page.zoneId} (optional)</label>
+        <input type="datetime-local" id="scheduledAt-{card.id}" name="scheduledAt-{card.id}" value="{card.scheduledAt}" {#if card.timeInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
+        {#if card.x}
+        <label class="compose-check"><input type="checkbox" name="single-{card.id}" value="true" {#if card.single}checked{/if}> One post, not a thread</label>
+        {#else if card.single}
+        <input type="hidden" name="single-{card.id}" value="true">
+        {/if}
+        {#if card.youTube}
+        <label for="madeForKids-{card.id}">Made for Kids</label>
+        <select id="madeForKids-{card.id}" name="madeForKids-{card.id}">
+          <option value="" {#if card.madeForKids == ''}selected{/if}>Not set</option>
+          <option value="false" {#if card.madeForKids == 'false'}selected{/if}>No, not made for kids</option>
+          <option value="true" {#if card.madeForKids == 'true'}selected{/if}>Yes, made for kids</option>
+        </select>
+        {#else if card.madeForKids != ''}
+        <input type="hidden" name="madeForKids-{card.id}" value="{card.madeForKids}">
+        {/if}
+
+        {#if card.custom}
+        <input type="hidden" name="custom-{card.id}" value="true">
+        {#if card.keepItems}
+        <input type="hidden" name="keepItems-{card.id}" value="true">
+        <p class="ui-muted">This account has its own list of posts, set through the API. It is kept as it is.</p>
+        {#else}
+        <label for="title-{card.id}">Title for this account (empty keeps the base)</label>
+        <input id="title-{card.id}" name="title-{card.id}" value="{card.title}" {#if card.titleInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
+        <label for="text-{card.id}">Text for this account (empty keeps the base)</label>
+        <textarea id="text-{card.id}" name="text-{card.id}" rows="6" class="ui-textarea ui-sheet" {#if card.textInvalid}aria-invalid="true" aria-describedby="compose-errors"{/if}>
+{card.text}</textarea>
+        {#if card.ownMedia}
+        <input type="hidden" name="ownMedia-{card.id}" value="true">
+        <fieldset id="media-{card.id}" class="compose-fieldset">
+          <legend>Media for {card.handle}, in order</legend>
+          {#include ui/compose-media list=card.media postId=page.postId /}
+          {#include ui/compose-library library=page.library scope=card.id /}
+          <div class="compose-actions">
+            <button type="submit" name="action" value="preview" class="ui-button-secondary" formaction="/ui/compose/{page.postId}#media-{card.id}">Add ticked files</button>
+            <button type="submit" name="action" value="base-media:{card.id}" class="ui-button-secondary" formaction="/ui/compose/{page.postId}#card-{card.id}">Use the base media</button>
+          </div>
+        </fieldset>
+        {#else}
+        <button type="submit" name="action" value="own-media:{card.id}" class="ui-button-secondary" formaction="/ui/compose/{page.postId}#card-{card.id}">Use different media for this account</button>
+        {/if}
+        {/if}
+        <button type="submit" name="action" value="base:{card.id}" class="ui-button-secondary" formaction="/ui/compose/{page.postId}#card-{card.id}">Back to the base</button>
+        {#else}
+        <button type="submit" name="action" value="customise:{card.id}" class="ui-button-secondary" formaction="/ui/compose/{page.postId}#card-{card.id}">Customise for this network</button>
+        {/if}
+
+        {#if card.findings.size > 0}
+        {#include ui/compose-findings findings=card.findings /}
+        {/if}
+        {#if card.plan}
+        {#include ui/compose-preview card=card /}
+        {/if}
+        {/if}
+      </fieldset>
+      {/for}
+    </section>
+  </div>
+
+  </form>
+{/include}

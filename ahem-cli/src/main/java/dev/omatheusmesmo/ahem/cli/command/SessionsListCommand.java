@@ -13,7 +13,7 @@ import dev.omatheusmesmo.ahem.api.WebSessionResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "list", description = "List active web sessions")
+@CommandDefinition(generateHelp = true, name = "list", description = "List active web sessions")
 public class SessionsListCommand extends AhemCommand {
 
     @Mixin

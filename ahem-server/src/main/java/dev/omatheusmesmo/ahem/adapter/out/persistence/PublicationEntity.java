@@ -28,6 +28,9 @@ public class PublicationEntity extends PanacheEntityBase {
     @Id
     public UUID id;
 
+    @Column(name = "owner_user_id", nullable = false, updatable = false)
+    public UUID ownerUserId;
+
     @Column(name = "post_id")
     public UUID postId;
 
@@ -78,6 +81,12 @@ public class PublicationEntity extends PanacheEntityBase {
 
     @Column(name = "locked_by", length = 128)
     public String lockedBy;
+
+    @Column(name = "composition_revision")
+    public Long compositionRevision;
+
+    @Column(nullable = false)
+    public boolean customized;
 
     @Version
     @Column(nullable = false)

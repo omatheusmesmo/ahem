@@ -50,6 +50,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -265,7 +266,7 @@ class InstagramMetricsTest {
         CollectResult.Retryable retryable = assertInstanceOf(CollectResult.Retryable.class,
                 instagramMetrics.collect(carousel));
         assertTrue(retryable.reason().contains("Reconnect the account"));
-        SocialAccount updated = accounts.findById(accountId).orElseThrow();
+        SocialAccount updated = accounts.findById(Owners.admin(), accountId).orElseThrow();
         assertEquals(AccountStatus.NEEDS_REAUTH, updated.status());
     }
 
@@ -350,7 +351,7 @@ class InstagramMetricsTest {
                 .extract().response();
         assertEquals(30.0, seriesResponse.jsonPath().getDouble("rows[0].savesPer1000"), 0.0001);
 
-        snapshots.save(new MetricSnapshot(
+        snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(),
                 carousel.id(),
                 T0.plus(Duration.ofMinutes(5)),
@@ -359,10 +360,10 @@ class InstagramMetricsTest {
                 MetricSource.MANUAL,
                 "manual check"));
 
-        int purged = snapshots.deleteNonManualByAccount(accountId);
+        int purged = snapshots.deleteNonManualByAccountAcrossOwners(accountId);
         assertEquals(1, purged);
 
-        List<MetricSnapshot> remaining = snapshots.findByPublication(carousel.id());
+        List<MetricSnapshot> remaining = snapshots.findByPublication(Owners.admin(), carousel.id());
         assertEquals(1, remaining.size());
         assertEquals(MetricSource.MANUAL, remaining.getFirst().source());
         assertEquals(50L, remaining.getFirst().values().saves());
@@ -370,7 +371,7 @@ class InstagramMetricsTest {
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.INSTAGRAM, "ig-user-" + id, "@igmetrics", "IG Metrics",
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.INSTAGRAM, "ig-user-" + id, "@igmetrics", "IG Metrics",
                 AccountStatus.ACTIVE, T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofDays(30)));
         return id;
@@ -393,7 +394,7 @@ class InstagramMetricsTest {
 
     private Publication seedPublished(UUID postId, PublicationFormat format, String mediaId, Instant publishedAt) {
         UUID pubId = UUID.randomUUID();
-        Publication draft = Publication.draft(pubId, postId, accountId, format, false,
+        Publication draft = Publication.draft(pubId, Owners.admin(), postId, accountId, format, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Caption")),
                 publishedAt.minusSeconds(120));
         Publication published = draft.scheduledFor(publishedAt, publishedAt.minusSeconds(60))

@@ -17,14 +17,14 @@ public interface PublicMediaLinks {
     /**
      * @param ttl lifetime of the link, or {@code null} to use {@code ahem.public-media.ttl}
      */
-    IssuedPublicLink issue(UUID assetId, UUID publicationId, Duration ttl);
+    IssuedPublicLink issue(UUID ownerId, UUID assetId, UUID publicationId, Duration ttl);
 
     /**
      * @param variant derived file name such as {@code jpeg} ({@link #issue(UUID, UUID, Duration)}
      *        passes none), carried inside the signed payload. The original is served when this is
      *        {@code null} or blank.
      */
-    IssuedPublicLink issue(UUID assetId, UUID publicationId, Duration ttl, String variant);
+    IssuedPublicLink issue(UUID ownerId, UUID assetId, UUID publicationId, Duration ttl, String variant);
 
     /**
      * @param clientAddress requester address written to the access log with the asset id. The token

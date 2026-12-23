@@ -55,11 +55,11 @@ class InstagramFeedPublishing {
         this.publicMediaLinks = publicMediaLinks;
     }
 
-    String publicImageUrl(UUID assetId, UUID publicationId) {
-        if (variants.prepareInstagramJpeg(assetId).isEmpty()) {
+    String publicImageUrl(UUID ownerId, UUID assetId, UUID publicationId) {
+        if (variants.prepareInstagramJpegForPublishing(ownerId, assetId).isEmpty()) {
             throw new DomainException("Instagram image asset could not be prepared");
         }
-        return publicMediaLinks.issue(assetId, publicationId, MEDIA_URL_TTL,
+        return publicMediaLinks.issue(ownerId, assetId, publicationId, MEDIA_URL_TTL,
                 MediaVariantService.INSTAGRAM_JPEG_VARIANT).url().toString();
     }
 

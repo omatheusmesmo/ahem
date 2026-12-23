@@ -1,20 +1,27 @@
 package dev.omatheusmesmo.ahem.application.web;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.CalendarService.CalendarView;
 import dev.omatheusmesmo.ahem.application.content.SeriesService;
@@ -32,18 +39,27 @@ import dev.omatheusmesmo.ahem.domain.Series;
 @ApplicationScoped
 public class CalendarUiService {
 
+    private static final DateTimeFormatter MONTH_TITLE = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter SLOT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+    private static final DateTimeFormatter CLOCK_TIME = DateTimeFormatter.ofPattern("HH:mm");
+    private static final int FIRST_YEAR = 1;
+    private static final int LAST_YEAR = 9999;
+
     private final CalendarService calendar;
     private final SeriesService seriesService;
     private final PublicationRepository publications;
     private final PostRepository posts;
     private final SeriesRepository seriesRepository;
+    private final Clock clock;
 
     CalendarUiService(
             CalendarService calendar,
             SeriesService seriesService,
             PublicationRepository publications,
             PostRepository posts,
-            SeriesRepository seriesRepository) {
+            SeriesRepository seriesRepository,
+            Clock clock) {
+        this.clock = clock;
         this.calendar = calendar;
         this.seriesService = seriesService;
         this.publications = publications;
@@ -52,37 +68,25 @@ public class CalendarUiService {
     }
 
     @Transactional
-    public Page build(String seriesSlug, String month, Network networkFilter) {
-        List<Series> allSeries = seriesService.list(PageRequest.first(100));
+    public Page build(UUID ownerId, String seriesSlug, String month, Network networkFilter) {
+        List<Series> allSeries = seriesService.list(ownerId, PageRequest.first(100));
         String selected = seriesSlug == null || seriesSlug.isBlank()
                 ? (allSeries.isEmpty() ? "" : allSeries.getFirst().slug())
                 : seriesSlug;
-        YearMonth yearMonth = month == null || month.isBlank()
-                ? YearMonth.now()
-                : YearMonth.parse(month);
         if (selected.isBlank()) {
             ZoneId defaultZone = ZoneId.of(Series.DEFAULT_TIMEZONE);
-            return new Page(
-                    allSeries,
-                    "",
-                    yearMonth.toString(),
-                    defaultZone,
-                    defaultZone.getId(),
-                    List.of(),
-                    List.of(),
-                    Set.of(),
-                    networkFilter);
+            return page(allSeries, "", month, defaultZone, List.of(), List.of(), Set.of(), networkFilter);
         }
-        LocalDate from = yearMonth.atDay(1);
-        LocalDate to = yearMonth.atEndOfMonth();
-        CalendarView view = calendar.calendar(selected, from, to);
-        Series series = seriesRepository.findBySlug(selected).orElseThrow();
+        Series series = seriesRepository.findBySlug(ownerId, selected)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no series " + selected));
         ZoneId zone = series.timezone();
+        YearMonth yearMonth = requestedMonth(month, zone);
+        CalendarView view = calendar.calendar(ownerId, selected, yearMonth.atDay(1), yearMonth.atEndOfMonth());
         List<EventRow> events = new ArrayList<>();
         for (Map.Entry<LocalDate, List<UUID>> entry : view.days().entrySet()) {
             LocalDate day = entry.getKey();
             for (UUID id : entry.getValue()) {
-                publications.findById(id).ifPresent(publication -> {
+                publications.findById(ownerId, id).ifPresent(publication -> {
                     if (networkFilter != null && publication.network() != networkFilter) {
                         return;
                     }
@@ -98,16 +102,46 @@ public class CalendarUiService {
                 errorDays.add(finding.date());
             }
         }
+        return page(allSeries, selected, month, zone, events, findings, errorDays, networkFilter);
+    }
+
+    private Page page(List<Series> allSeries, String selected, String month, ZoneId zone, List<EventRow> events,
+            List<FindingRow> findings, Set<LocalDate> errorDays, Network networkFilter) {
+        YearMonth yearMonth = requestedMonth(month, zone);
+        LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
+        Map<LocalDate, List<EventRow>> eventsByDay = events.stream().collect(Collectors.groupingBy(EventRow::day));
         return new Page(
                 allSeries,
                 selected,
                 yearMonth.toString(),
+                MONTH_TITLE.format(yearMonth),
                 zone,
                 zone.getId(),
-                events,
+                CalendarMonthGrid.weeks(yearMonth, today, eventsByDay, errorDays),
                 findings,
-                errorDays,
-                networkFilter);
+                events.isEmpty(),
+                networkFilter,
+                monthLink(selected, yearMonth.minusMonths(1), networkFilter),
+                monthLink(selected, YearMonth.from(today), networkFilter),
+                monthLink(selected, yearMonth.plusMonths(1), networkFilter));
+    }
+
+    private YearMonth requestedMonth(String raw, ZoneId zone) {
+        YearMonth current = YearMonth.from(LocalDate.ofInstant(clock.instant(), zone));
+        if (raw == null || raw.isBlank()) {
+            return current;
+        }
+        try {
+            YearMonth parsed = YearMonth.parse(raw);
+            return parsed.getYear() < FIRST_YEAR || parsed.getYear() > LAST_YEAR ? current : parsed;
+        } catch (DateTimeParseException invalid) {
+            return current;
+        }
+    }
+
+    private static String monthLink(String slug, YearMonth month, Network network) {
+        String link = "/ui/calendar?series=" + URLEncoder.encode(slug, StandardCharsets.UTF_8) + "&month=" + month;
+        return network == null ? link : link + "&network=" + network.name();
     }
 
     private EventRow toEvent(Publication publication, LocalDate day, ZoneId zone) {
@@ -116,22 +150,28 @@ public class CalendarUiService {
                 || publication.status() == PublicationStatus.SCHEDULED;
         String scheduledAt = publication.scheduledAt() == null
                 ? ""
-                : publication.scheduledAt().atZone(zone).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"));
+                : publication.scheduledAt().atZone(zone).format(SLOT);
+        String time = publication.scheduledAt() == null
+                ? ""
+                : publication.scheduledAt().atZone(zone).format(CLOCK_TIME);
         return new EventRow(
                 publication.id(),
                 day,
                 title,
                 publication.network(),
                 publication.status(),
+                time,
                 scheduledAt,
-                movable);
+                movable,
+                publication.publishedLink());
     }
 
     private String postTitle(Publication publication) {
         if (publication.postId() == null) {
             return "Publication " + publication.id();
         }
-        return posts.findById(publication.postId()).map(Post::title).orElse("Publication " + publication.id());
+        return posts.findById(publication.ownerId(), publication.postId()).map(Post::title)
+                .orElse("Publication " + publication.id());
     }
 
     private static FindingRow toFinding(CalendarFinding finding) {
@@ -142,16 +182,30 @@ public class CalendarUiService {
             List<Series> seriesOptions,
             String seriesSlug,
             String month,
+            String monthTitle,
             ZoneId zone,
             String zoneId,
-            List<EventRow> events,
+            List<Week> weeks,
             List<FindingRow> findings,
-            Set<LocalDate> errorDays,
-            Network networkFilter) {
+            boolean empty,
+            Network networkFilter,
+            String previousLink,
+            String todayLink,
+            String nextLink) {
+    }
 
-        public boolean errorDay(LocalDate day) {
-            return errorDays.contains(day);
-        }
+    public record Week(List<Day> days, boolean quiet) {
+    }
+
+    public record Day(
+            String date,
+            int number,
+            String name,
+            boolean inMonth,
+            boolean today,
+            boolean error,
+            boolean busy,
+            List<EventRow> events) {
     }
 
     public record EventRow(
@@ -160,8 +214,10 @@ public class CalendarUiService {
             String title,
             Network network,
             PublicationStatus status,
+            String time,
             String scheduledAt,
-            boolean movable) {
+            boolean movable,
+            String link) {
     }
 
     public record FindingRow(String rule, String severity, LocalDate date, String message) {

@@ -40,8 +40,8 @@ class PublicationResourceIT {
         try (Connection db = database();
                 PreparedStatement insertAcct = db.prepareStatement(
                         """
-                                insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                                values (?, 'YOUTUBE', ?, ?, 'YouTube IT', 'ACTIVE', ?, ?)
+                                insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                                values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'YOUTUBE', ?, ?, 'YouTube IT', 'ACTIVE', ?, ?)
                                 """)) {
             Instant now = Instant.now();
             insertAcct.setObject(1, accountId);

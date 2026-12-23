@@ -20,6 +20,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
@@ -37,6 +38,8 @@ import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 @ApplicationScoped
 class PublicationStepTransactions {
 
+    private static final String ACCOUNT_NOT_CONNECTED = "The social account of this publication is not connected for its owner";
+
     private final PublicationRepository publications;
     private final PublicationStepRepository steps;
     private final PublicationClaimRepository claims;
@@ -47,12 +50,14 @@ class PublicationStepTransactions {
     private final Clock clock;
     private final XBudgetGuard xBudgetGuard;
     private final ManualTasks manualTasks;
+
+    private final SocialAccountRepository accounts;
     private final LockdownRepository lockdown;
 
     PublicationStepTransactions(PublicationRepository publications, PublicationStepRepository steps,
             PublicationClaimRepository claims, PublisherRegistry publishers, SchedulerConfig schedulerConfig,
             ApprovalConfig approvalConfig, PublishingCapsConfig capsConfig, XBudgetGuard xBudgetGuard,
-            ManualTasks manualTasks, LockdownRepository lockdown, Clock clock) {
+            ManualTasks manualTasks, LockdownRepository lockdown, SocialAccountRepository accounts, Clock clock) {
         this.publications = publications;
         this.steps = steps;
         this.claims = claims;
@@ -62,13 +67,14 @@ class PublicationStepTransactions {
         this.capsConfig = capsConfig;
         this.xBudgetGuard = xBudgetGuard;
         this.manualTasks = manualTasks;
+        this.accounts = accounts;
         this.lockdown = lockdown;
         this.clock = clock;
     }
 
     @Transactional(TxType.REQUIRES_NEW)
     PreparedRun prepare(UUID publicationId, String workerId) {
-        Optional<Publication> found = publications.findById(publicationId);
+        Optional<Publication> found = publications.findByIdAcrossOwners(publicationId);
         if (found.isEmpty()) {
             claims.releaseLease(publicationId);
             return new PreparedRun(null, List.of(), List.of());
@@ -84,7 +90,12 @@ class PublicationStepTransactions {
         if (state.holds(publication)) {
             return hold(publication, now, transitions);
         }
+        if (publication.heldUntil(capsConfig.gracePeriod()).filter(now::isBefore).isPresent()) {
+            claims.releaseLease(publicationId);
+            return new PreparedRun(null, List.of(), List.of());
+        }
 
+        boolean approvedByAPerson = publication.status() == PublicationStatus.APPROVED;
         if (publication.status() == PublicationStatus.SCHEDULED) {
             if (approvalConfig.required() || publication.network() == Network.LINKEDIN
                     || publication.network() == Network.INSTAGRAM) {
@@ -101,15 +112,19 @@ class PublicationStepTransactions {
             transitions.add(new PublicationStatusChanged(publicationId, PublicationStatus.APPROVED,
                     PublicationStatus.PUBLISHING, now));
 
-            if (publication.scheduledAt() != null
-                    && publication.scheduledAt().plus(schedulerConfig.maxLateness()).isBefore(now)) {
+            if (missedSlot(publication, approvedByAPerson && publication.approvedImmediately(capsConfig.gracePeriod()), now)) {
                 return prepareNeedsAttention(publication,
                         "Scheduled slot missed maximum lateness (" + schedulerConfig.maxLateness() + ")",
                         now, transitions);
             }
 
+            if (!ownsAccount(publication)) {
+                return prepareNeedsAttention(publication, ACCOUNT_NOT_CONNECTED, now, transitions);
+            }
+
             int cap = capsConfig.capFor(publication.network());
-            long publishedLast24h = claims.countPublishedSince(publication.accountId(), now.minus(Duration.ofHours(24)));
+            long publishedLast24h = claims.countPublishedOnAccountAcrossOwners(publication.accountId(),
+                    now.minus(Duration.ofHours(24)));
             if (publishedLast24h >= cap) {
                 return prepareNeedsAttention(publication,
                         "Daily publishing cap (" + cap + ") reached for account", now, transitions);
@@ -122,7 +137,7 @@ class PublicationStepTransactions {
                 }
             }
 
-            List<PublicationStep> existing = steps.findByPublication(publicationId);
+            List<PublicationStep> existing = steps.findByPublication(publication.ownerId(), publicationId);
             if (existing.isEmpty()) {
                 Optional<PublisherPort> publisher = publishers.find(publication.network(), publication.format());
                 if (publisher.isEmpty()) {
@@ -151,7 +166,10 @@ class PublicationStepTransactions {
         }
 
         if (publication.status() == PublicationStatus.PUBLISHING) {
-            List<PublicationStep> existing = steps.findByPublication(publicationId);
+            if (!ownsAccount(publication)) {
+                return prepareNeedsAttention(publication, ACCOUNT_NOT_CONNECTED, now, transitions);
+            }
+            List<PublicationStep> existing = steps.findByPublication(publication.ownerId(), publicationId);
             if (existing.isEmpty()) {
                 Optional<PublisherPort> publisher = publishers.find(publication.network(), publication.format());
                 if (publisher.isEmpty()) {
@@ -175,6 +193,21 @@ class PublicationStepTransactions {
         return new PreparedRun(null, List.of(), List.of());
     }
 
+    private boolean ownsAccount(Publication publication) {
+        return accounts.findById(publication.ownerId(), publication.accountId()).isPresent();
+    }
+
+    private boolean missedSlot(Publication publication, boolean waitedForTheWindow, Instant now) {
+        if (publication.scheduledAt() == null) {
+            return false;
+        }
+        Instant deadline = publication.scheduledAt().plus(schedulerConfig.maxLateness());
+        if (waitedForTheWindow) {
+            deadline = deadline.plus(capsConfig.gracePeriod());
+        }
+        return deadline.isBefore(now);
+    }
+
     private PreparedRun hold(Publication publication, Instant now, List<PublicationStatusChanged> transitions) {
         if (publication.status() == PublicationStatus.PUBLISHING) {
             return prepareNeedsAttention(publication, LockdownService.INTERRUPTED_REASON, now, transitions);
@@ -190,7 +223,7 @@ class PublicationStepTransactions {
 
     @Transactional(TxType.REQUIRES_NEW)
     Optional<PublicationStep> markStepInProgress(UUID publicationId, PublicationStep step, String workerId) {
-        Optional<Publication> currentPub = publications.findById(publicationId);
+        Optional<Publication> currentPub = publications.findByIdAcrossOwners(publicationId);
         if (currentPub.isEmpty() || currentPub.get().status() != PublicationStatus.PUBLISHING
                 || lockdown.readShared().blocks(currentPub.get())) {
             claims.releaseLease(publicationId);
@@ -210,7 +243,7 @@ class PublicationStepTransactions {
     @Transactional(TxType.REQUIRES_NEW)
     StepCommitOutcome commitOutcome(UUID publicationId, PublicationStep step, StepResult outcome, String workerId) {
         Instant now = clock.instant();
-        Publication publication = publications.findById(publicationId)
+        Publication publication = publications.findByIdAcrossOwners(publicationId)
                 .orElseThrow(() -> new IllegalStateException("Publication missing during step commit: " + publicationId));
 
         return switch (outcome) {
@@ -229,7 +262,7 @@ class PublicationStepTransactions {
             publication = publications.save(
                     publication.recordPublishedRef(done.publicationExternalId(), done.permalink(), now));
         }
-        List<PublicationStep> allSteps = new ArrayList<>(steps.findByPublication(publication.id()));
+        List<PublicationStep> allSteps = new ArrayList<>(steps.findByPublication(publication.ownerId(), publication.id()));
         if (!done.appendedActions().isEmpty()) {
             int nextPosition = allSteps.stream().mapToInt(PublicationStep::position).max().orElse(-1) + 1;
             List<PublicationStep> extra = new ArrayList<>(done.appendedActions().size());
@@ -249,7 +282,7 @@ class PublicationStepTransactions {
         String finalExternalId = publication.externalId() != null ? publication.externalId() : savedStep.externalRef();
         String finalPermalink = publication.permalink();
         publication = publications.save(publication.published(finalExternalId, finalPermalink, now));
-        manualTasks.closeOpenNeedsAttention(publication.id());
+        manualTasks.closeOpenNeedsAttention(publication.ownerId(), publication.id());
         claims.releaseLease(publication.id());
         PublicationStatusChanged event = new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
                 PublicationStatus.PUBLISHED, now);
@@ -307,7 +340,7 @@ class PublicationStepTransactions {
             StepResult.NeedsAttention needs, Instant now) {
         steps.save(step.withError(needs.reason(), now));
         publication = publications.save(publication.needsAttention(needs.reason(), now));
-        manualTasks.openNeedsAttention(publication.id(), needs.reason());
+        manualTasks.openNeedsAttention(publication.ownerId(), publication.id(), needs.reason());
         claims.releaseLease(publication.id());
         return new StepCommitOutcome(false, publication, List.of(),
                 new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
@@ -317,7 +350,7 @@ class PublicationStepTransactions {
     private PreparedRun prepareNeedsAttention(Publication publication, String reason, Instant now,
             List<PublicationStatusChanged> transitions) {
         publication = publications.save(publication.needsAttention(reason, now));
-        manualTasks.openNeedsAttention(publication.id(), reason);
+        manualTasks.openNeedsAttention(publication.ownerId(), publication.id(), reason);
         claims.releaseLease(publication.id());
         transitions.add(new PublicationStatusChanged(publication.id(), PublicationStatus.PUBLISHING,
                 PublicationStatus.NEEDS_ATTENTION, now));

@@ -18,6 +18,7 @@ import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XPublishingApiClient.MediaMetricsData;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XPublishingApiClient.MediaViewMetrics;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XPublishingApiClient.TweetLookupError;
@@ -51,7 +52,7 @@ public class XMetrics implements MetricsPort {
     private static final String PUBLIC_ONLY_NOTE = "Outside 30-day X non_public_metrics window; collected public_metrics only.";
 
     private final XPublishingApiClient api;
-    private final XPublishingAuth auth;
+    private final PublishingAuth auth;
     private final XApiResponseHandler errors;
     private final PublicationStepRepository steps;
     private final XCostEstimator costEstimator;
@@ -61,7 +62,7 @@ public class XMetrics implements MetricsPort {
 
     XMetrics(
             @RestClient XPublishingApiClient api,
-            XPublishingAuth auth,
+            PublishingAuth auth,
             XApiResponseHandler errors,
             PublicationStepRepository steps,
             XCostEstimator costEstimator,
@@ -99,7 +100,7 @@ public class XMetrics implements MetricsPort {
                 : threadIds;
 
         BigDecimal estimatedCost = costEstimator.estimateRead(requestIds.size());
-        Optional<String> budgetExceeded = budgetGuard.budgetExceededReasonForRead(estimatedCost);
+        Optional<String> budgetExceeded = budgetGuard.budgetExceededReasonForRead(publication.ownerId(), estimatedCost);
         if (budgetExceeded.isPresent()) {
             return new CollectResult.Unavailable(budgetExceeded.get());
         }
@@ -145,7 +146,7 @@ public class XMetrics implements MetricsPort {
     private List<String> resolveThreadIds(Publication publication) {
         LinkedHashSet<String> ids = new LinkedHashSet<>();
         List<IndexedPostId> stepIds = new ArrayList<>();
-        for (PublicationStep step : steps.findByPublication(publication.id())) {
+        for (PublicationStep step : steps.findByPublication(publication.ownerId(), publication.id())) {
             if (step.status() != PublicationStepStatus.DONE || step.externalRef() == null
                     || step.externalRef().isBlank()) {
                 continue;

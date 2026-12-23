@@ -120,7 +120,8 @@ public class InstagramImagePublisher implements PublisherPort {
 
     private StepResult createImage(Publication publication, InstagramImageStepAction action, String igUserId,
             Secret accessToken) {
-        String imageUrl = feed.publicImageUrl(image(publication).orElseThrow().mediaAssetId(), publication.id());
+        String imageUrl = feed.publicImageUrl(publication.ownerId(), image(publication).orElseThrow().mediaAssetId(),
+                publication.id());
         String caption = publication.items().getFirst().text();
         String altText = publication.items().getFirst().altText();
         String pollAction = action(Kind.POLL_IMAGE, action.cycle());
@@ -236,7 +237,7 @@ public class InstagramImagePublisher implements PublisherPort {
         PublicationStep creationStep = completedStep(context, action(Kind.CREATE_IMAGE, action.cycle()));
         if (result instanceof StepResult.Done done && creationStep != null
                 && AI_LABEL_FALLBACK_STATE.equals(creationStep.state())) {
-            context.manualTasks().open(context.publication().id(), AI_LABEL_TASK_KIND,
+            context.manualTasks().open(context.publication().ownerId(), context.publication().id(), AI_LABEL_TASK_KIND,
                     "Turn on the AI label on this post",
                     "Open this post on Instagram and turn on the AI-generated content label.", done.permalink());
         }

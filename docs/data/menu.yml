@@ -4,9 +4,17 @@
 items:
   - title: Getting started
     url: /docs/getting-started/
+  - title: Web UI
+    url: /docs/web-ui/
+  - title: Publication states
+    url: /docs/publication-states/
   - title: Self-hosting
     url: /docs/self-hosting/
     children:
+      - title: Configuration reference
+        url: /docs/configuration/
+      - title: Small cloud instance
+        url: /docs/self-hosting/small-cloud-instance/
       - title: Users and invitations
         url: /docs/self-hosting/users/
       - title: Public access
@@ -36,11 +44,20 @@ items:
         url: /docs/networks/instagram/
       - title: YouTube
         url: /docs/networks/youtube/
+  - title: Compose once
+    url: /docs/compose-once/
   - title: Kit format
     url: /docs/kit-format/
   - title: CLI
     url: /docs/cli/
+    children:
+      - title: Agent skill
+        url: /docs/cli/agent-skill/
   - title: MCP
     url: /docs/mcp/
+  - title: REST API
+    url: /docs/rest-api/
+  - title: Problem types
+    url: /docs/reference/problems/
   - title: Architecture
     url: /docs/architecture/

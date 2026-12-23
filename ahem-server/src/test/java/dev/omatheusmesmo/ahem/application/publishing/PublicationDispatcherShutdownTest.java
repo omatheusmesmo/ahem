@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.media.MediaOwnerDirectoryMigration;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 
 class PublicationDispatcherShutdownTest {
@@ -70,8 +71,11 @@ class PublicationDispatcherShutdownTest {
         when(resilience.shutdownTimeout()).thenReturn(shutdownTimeout);
         ApprovalConfig approval = mock(ApprovalConfig.class);
         when(approval.required()).thenReturn(true);
+        MediaOwnerDirectoryMigration mediaMigration = mock(MediaOwnerDirectoryMigration.class);
+        when(mediaMigration.isFinished()).thenReturn(true);
         return new PublicationDispatcher(claims, executor, scheduler, approval, resilience,
-                mock(DispatcherHeartbeat.class), Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC));
+                mock(DispatcherHeartbeat.class), Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC),
+                mediaMigration);
     }
 
     private static void awaitReturnOrSleep(Thread thread) throws InterruptedException {
@@ -92,7 +96,8 @@ class PublicationDispatcherShutdownTest {
         }
 
         @Override
-        public List<UUID> claimDuePublications(Instant now, boolean includeScheduledWithoutApproval, String workerId,
+        public List<UUID> claimDuePublicationsAcrossOwners(Instant now, boolean includeScheduledWithoutApproval,
+                String workerId,
                 Instant leaseUntil, int limit) {
             claimEntered.countDown();
             try {
@@ -120,7 +125,7 @@ class PublicationDispatcherShutdownTest {
         }
 
         @Override
-        public long countPublishedSince(UUID accountId, Instant since) {
+        public long countPublishedOnAccountAcrossOwners(UUID accountId, Instant since) {
             return 0;
         }
     }

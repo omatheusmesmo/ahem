@@ -6,7 +6,7 @@ import org.aesh.command.CommandDefinition;
 
 import dev.omatheusmesmo.ahem.cli.CliException;
 
-@CommandDefinition(name = "keys", description = "Manage API keys", groupCommands = {
+@CommandDefinition(generateHelp = true, name = "keys", description = "Manage API keys", groupCommands = {
         KeysCreateCommand.class, KeysListCommand.class, KeysRevokeCommand.class })
 public class KeysCommand extends GroupCommand {
 

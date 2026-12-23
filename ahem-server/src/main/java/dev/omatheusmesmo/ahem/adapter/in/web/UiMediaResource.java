@@ -18,6 +18,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.media.MediaContent;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.domain.Roles;
@@ -30,14 +31,17 @@ public class UiMediaResource {
 
     private final MediaService mediaService;
 
-    UiMediaResource(MediaService mediaService) {
+    private final CurrentActor currentActor;
+
+    UiMediaResource(MediaService mediaService, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.mediaService = mediaService;
     }
 
     @GET
     @Path("/{id}/content")
     public RestResponse<StreamingOutput> content(@PathParam("id") UUID id) throws IOException {
-        MediaContent resolved = mediaService.resolveContent(id)
+        MediaContent resolved = mediaService.resolveContent(currentActor.userId(), id)
                 .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
         java.nio.file.Path file = resolved.file();
         long totalSize = Files.size(file);

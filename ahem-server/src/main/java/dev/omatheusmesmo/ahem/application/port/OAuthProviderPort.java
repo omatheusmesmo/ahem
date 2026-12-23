@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.port;
 
 import java.net.URI;
 
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
 import dev.omatheusmesmo.ahem.application.oauth.RefreshPolicy;
@@ -15,11 +16,11 @@ public interface OAuthProviderPort {
 
     Network network();
 
-    URI authorizationUri(String state, String pkceChallenge, URI redirectUri);
+    URI authorizationUri(ResolvedClientCredentials client, String state, String pkceChallenge, URI redirectUri);
 
-    OAuthTokens exchangeCode(String code, String pkceVerifier, URI redirectUri);
+    OAuthTokens exchangeCode(ResolvedClientCredentials client, String code, String pkceVerifier, URI redirectUri);
 
-    OAuthTokens refresh(Secret refreshToken);
+    OAuthTokens refresh(ResolvedClientCredentials client, Secret refreshToken);
 
     OAuthIdentity fetchIdentity(Secret accessToken);
 

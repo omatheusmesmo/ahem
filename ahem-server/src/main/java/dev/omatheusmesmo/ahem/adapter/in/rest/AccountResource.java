@@ -1,16 +1,17 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
-import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -19,14 +20,17 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
 import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
 import dev.omatheusmesmo.ahem.api.AccountResponse;
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.AppSource;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthAuthorization;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
@@ -44,12 +48,16 @@ public class AccountResource {
     private final AuditService audit;
     private final AuditActorResolver actorResolver;
 
+    private final CurrentActor currentActor;
+
     public AccountResource(
             OAuthService oauthService,
             AccountService accountService,
             StepUpGuard stepUp,
             AuditService audit,
-            AuditActorResolver actorResolver) {
+            AuditActorResolver actorResolver,
+            CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.oauthService = oauthService;
         this.accountService = accountService;
         this.stepUp = stepUp;
@@ -59,10 +67,12 @@ public class AccountResource {
 
     @POST
     @Path("/connect/{network}")
-    @RolesAllowed(Roles.INSTANCE_ADMIN)
-    public AccountConnectResponse connect(@PathParam("network") String rawNetwork) {
+    @RolesAllowed(Roles.APPROVER)
+    public AccountConnectResponse connect(@PathParam("network") String rawNetwork,
+            @QueryParam("app") @Pattern(regexp = "own|instance") String app) {
         Network network = NetworkPathParser.parse(rawNetwork);
-        OAuthAuthorization authorization = oauthService.startConnect(network);
+        OAuthAuthorization authorization = oauthService.startConnect(currentActor.userId(), network,
+                app == null ? null : AppSource.valueOf(app.toUpperCase(Locale.ROOT)));
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED",
                 NetworkClientSettings.slug(network), "SUCCESS", actor.clientAddress());
@@ -74,7 +84,7 @@ public class AccountResource {
     public List<AccountResponse> list(
             @QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
-        return accountService.list(new PageRequest(page, size)).stream()
+        return accountService.list(currentActor.userId(), new PageRequest(page, size)).stream()
                 .map(AccountResource::toResponse)
                 .toList();
     }
@@ -85,7 +95,7 @@ public class AccountResource {
     public List<AccountHealthResponse> health(
             @QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
-        return accountService.health(new PageRequest(page, size)).stream()
+        return accountService.health(currentActor.userId(), new PageRequest(page, size)).stream()
                 .map(AccountResource::toHealthResponse)
                 .toList();
     }
@@ -94,20 +104,20 @@ public class AccountResource {
     @Path("/{id}")
     @RolesAllowed(Roles.READER)
     public AccountResponse get(@PathParam("id") UUID id) {
-        return accountService.findById(id)
+        return accountService.findById(currentActor.userId(), id)
                 .map(AccountResource::toResponse)
-                .orElseThrow(() -> new NotFoundException("There is no account " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("There is no account " + id));
     }
 
     @DELETE
     @Path("/{id}")
-    @RolesAllowed(Roles.INSTANCE_ADMIN)
+    @RolesAllowed(Roles.APPROVER)
     public void delete(
             @PathParam("id") UUID id,
             @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode) {
         stepUp.requireRestStepUp(totpCode);
-        if (!accountService.delete(id)) {
-            throw new NotFoundException("There is no account " + id);
+        if (!accountService.delete(currentActor.userId(), id)) {
+            throw new ResourceNotFoundException("There is no account " + id);
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id.toString(), "SUCCESS",

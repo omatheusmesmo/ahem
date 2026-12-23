@@ -28,6 +28,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInPostsApiClient.Content;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInPostsApiClient.CreatePostRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInPostsApiClient.Distribution;
@@ -66,7 +67,7 @@ public class LinkedInVideoPublisher implements PublisherPort {
     private final LinkedInVideosApiClient videosApi;
     private final LinkedInPostsApiClient postsApi;
     private final LinkedInBinaryUploadClient uploadClient;
-    private final LinkedInPublishingAuth auth;
+    private final PublishingAuth auth;
     private final LinkedInApiResponseHandler errors;
     private final LinkedInNetworkConfig linkedInConfig;
     private final LinkedInVideoSessionCodec sessionCodec;
@@ -82,7 +83,7 @@ public class LinkedInVideoPublisher implements PublisherPort {
             @RestClient LinkedInVideosApiClient videosApi,
             @RestClient LinkedInPostsApiClient postsApi,
             @RestClient LinkedInBinaryUploadClient uploadClient,
-            LinkedInPublishingAuth auth,
+            PublishingAuth auth,
             LinkedInApiResponseHandler errors,
             LinkedInNetworkConfig linkedInConfig,
             LinkedInVideoSessionCodec sessionCodec,
@@ -163,10 +164,11 @@ public class LinkedInVideoPublisher implements PublisherPort {
             return StepResult.Done.of(step.externalRef(), step.state());
         }
         PublicationItem item = soleItem(context.publication());
-        MediaAsset asset = soleVideoAsset(item);
+        MediaAsset asset = soleVideoAsset(context.publication().ownerId(), item);
         Path mediaFile = mediaStore.resolve(asset.storagePath()).orElseThrow(
                 () -> new IllegalStateException("Media file missing for asset " + asset.id()));
-        SocialAccount account = accounts.findById(context.publication().accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(context.publication().ownerId(), context.publication().accountId())
+                .orElseThrow();
         String version = linkedInConfig.apiVersion();
         String protocol = LinkedInApiResponseHandler.restliProtocolVersion();
         InitializeVideoUploadRequest request = new InitializeVideoUploadRequest(
@@ -204,7 +206,7 @@ public class LinkedInVideoPublisher implements PublisherPort {
             return new StepResult.Fatal("Upload part index out of range: " + partIndex.getAsInt());
         }
         LinkedInVideoSession.UploadInstruction instruction = session.instructions().get(partIndex.getAsInt());
-        MediaAsset asset = mediaAssets.findById(session.mediaAssetId())
+        MediaAsset asset = mediaAssets.findById(context.publication().ownerId(), session.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + session.mediaAssetId()));
         Path mediaFile = mediaStore.resolve(asset.storagePath()).orElseThrow(
                 () -> new IllegalStateException("Media file missing for asset " + asset.id()));
@@ -315,7 +317,7 @@ public class LinkedInVideoPublisher implements PublisherPort {
         LinkedInVideoSession session = sessionCodec.read(latestInitStep(context).state());
         Publication publication = context.publication();
         PublicationItem item = soleItem(publication);
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         String commentary = LinkedInCommentaryEscaper.escape(item.text());
         String title = Objects.requireNonNullElse(item.title(), "").isBlank() ? null : item.title();
         String version = linkedInConfig.apiVersion();
@@ -391,12 +393,12 @@ public class LinkedInVideoPublisher implements PublisherPort {
                 .orElseThrow(() -> new IllegalStateException("LinkedIn video post requires one item"));
     }
 
-    private MediaAsset soleVideoAsset(PublicationItem item) {
+    private MediaAsset soleVideoAsset(UUID ownerId, PublicationItem item) {
         PublicationItemMedia ref = item.media().stream()
                 .sorted(Comparator.comparingInt(PublicationItemMedia::position))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("LinkedIn video post requires one video"));
-        return mediaAssets.findById(ref.mediaAssetId())
+        return mediaAssets.findById(ownerId, ref.mediaAssetId())
                 .orElseThrow(() -> new IllegalStateException("Missing media asset " + ref.mediaAssetId()));
     }
 }

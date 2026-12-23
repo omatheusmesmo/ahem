@@ -10,6 +10,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.web.AgendaUiService;
 import dev.omatheusmesmo.ahem.application.web.AgendaUiService.MarkdownExport;
 import dev.omatheusmesmo.ahem.domain.Roles;
@@ -29,12 +30,15 @@ public class UiAgendaResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
+    private final CurrentActor currentActor;
+
     @Inject
     UiAgendaResource(
             @Location("ui/agenda.html") Template agendaTemplate,
             AgendaUiService views,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.agendaTemplate = agendaTemplate;
         this.views = views;
         this.csrf = csrf;
@@ -47,7 +51,7 @@ public class UiAgendaResource {
             @QueryParam("series") String series,
             @QueryParam("lang") String lang,
             @QueryParam("flash") String flash) {
-        AgendaUiService.Page page = views.build(series, lang);
+        AgendaUiService.Page page = views.build(currentActor.userId(), series, lang);
         TemplateInstance rendered = agendaTemplate
                 .data("active", "agenda")
                 .data("flash", blankToNull(flash))
@@ -61,7 +65,7 @@ public class UiAgendaResource {
     public RestResponse<String> downloadMarkdown(
             @QueryParam("series") String series,
             @QueryParam("lang") String lang) {
-        MarkdownExport export = views.exportMarkdown(series, lang);
+        MarkdownExport export = views.exportMarkdown(currentActor.userId(), series, lang);
         String filename = "agenda-" + safeFilename(export.seriesSlug()) + ".md";
         return RestResponse.ResponseBuilder.ok(export.content(), MARKDOWN_MEDIA_TYPE)
                 .header("Content-Disposition", "attachment; filename=\"" + filename + "\"")

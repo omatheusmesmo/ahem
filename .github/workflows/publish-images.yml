@@ -243,7 +243,7 @@ jobs:
           cid=$(docker create "$IMAGE")
           docker export "$cid" > image.tar
           docker rm "$cid" > /dev/null
-          [ -n "$(tar -xOf image.tar work/THIRD-PARTY.txt | head -c 1)" ]
+          [ "$(tar -xOf image.tar work/THIRD-PARTY.txt | wc -c)" -gt 0 ]
           if tar -tf image.tar | grep -E '^(usr/)?s?bin/.'; then
             echo "::error::The image contains programs outside /work: it must have no shell, coreutils or package manager"
             exit 1
@@ -307,9 +307,9 @@ jobs:
           COMMIT: ${{ needs.prepare.outputs.commit }}
         run: |
           set -euo pipefail
-          ./mvnw -B package -DskipTests -Psbom "-Dahem.build.commit=${COMMIT}"
+          ./mvnw -B package quarkus:dependency-sbom -DskipTests -pl ahem-server -am "-Dahem.build.commit=${COMMIT}"
           mkdir -p maven-sbom
-          cp target/bom.json maven-sbom/ahem-maven.cdx.json
+          cp ahem-server/target/ahem-server-*-dependency-cyclonedx.json maven-sbom/ahem-maven.cdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.arch == 'amd64' && needs.prepare.outputs.push == 'true'
         with:
@@ -347,7 +347,19 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          docker push "$IMAGE"
+          pushed=false
+          for attempt in 1 2 3 4; do
+            if docker push "$IMAGE"; then
+              pushed=true
+              break
+            fi
+            echo "::warning::Push attempt ${attempt} of $IMAGE failed"
+            sleep $((attempt * 20))
+          done
+          if [ "$pushed" != "true" ]; then
+            echo "::error::Could not push $IMAGE after 4 attempts"
+            exit 1
+          fi
           digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")
           if [ -z "$digest" ]; then
             echo "::error::Could not determine pushed digest for $IMAGE"

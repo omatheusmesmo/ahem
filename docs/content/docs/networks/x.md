@@ -49,7 +49,7 @@ AHEM_NETWORKS_X_CLIENT_ID=<your-client-id>
 AHEM_NETWORKS_X_CLIENT_SECRET=<your-client-secret>
 ```
 
-Optional pricing, budget, and daily cap overrides (add them to `deploy/compose.yaml` if overriding defaults):
+Optional pricing, budget, and daily cap overrides, set in `deploy/.env`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -73,6 +73,7 @@ Suggested use-case description (from ADR 0002):
 - Access tokens last **2 hours**.
 - Because Ahem requests `offline.access`, X issues a refresh token so Ahem refreshes automatically before expiry (within `ahem.oauth.refresh-window`, default `PT30M`).
 - Ahem persists whatever refresh token X returns on refresh, so rotation is handled safely.
+- X refresh tokens are single use. Ahem refreshes one account at a time, also with more than one server instance, so a publication and the scheduled refresh that run together do not ask you to reconnect.
 
 ## Limits, pricing, and daily caps
 
@@ -90,7 +91,7 @@ Reference prices from [X API pricing](https://docs.x.com/x-api/getting-started/p
 
 A typical 3-post thread (opening post, image reply, and link reply) costs roughly **$0.23** (`$0.015 + $0.015 + $0.200`), plus any media upload cost. Whether media upload calls themselves are billed was not stated on the pricing page; check your Developer Console rate card.
 
-Set `AHEM_NETWORKS_X_MONTHLY_BUDGET` to guard against accidental overspend. Before publishing, Ahem sums estimated X costs for the current UTC month and blocks the publication if adding its estimate would exceed the budget.
+Set `AHEM_NETWORKS_X_MONTHLY_BUDGET` to guard against accidental overspend. Each user has their own budget (`PUT /api/v1/me/settings`, see [Users](/docs/self-hosting/users/)); this variable is the default for users without one. Before publishing, Ahem sums the estimated X costs of that user for the current UTC month and blocks the publication if adding its estimate would exceed the budget.
 
 ### Media and rate limits
 

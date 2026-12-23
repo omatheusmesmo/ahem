@@ -257,9 +257,9 @@ class InstagramMetricsIT {
         Timestamp ts = Timestamp.from(publishedAt);
         try (Connection db = database()) {
             try (PreparedStatement insertPub = db.prepareStatement(
-                    "insert into publication (id, post_id, account_id, network, format, status, published_at, "
+                    "insert into publication (owner_user_id, id, post_id, account_id, network, format, status, published_at, "
                             + "external_id, permalink, ai_generated, version, created_at, updated_at) "
-                            + "values (?, ?, ?, 'INSTAGRAM', ?, 'PUBLISHED', ?, ?, ?, false, 0, ?, ?)")) {
+                            + "values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, 'INSTAGRAM', ?, 'PUBLISHED', ?, ?, ?, false, 0, ?, ?)")) {
                 insertPub.setObject(1, pubId);
                 insertPub.setObject(2, postId);
                 insertPub.setObject(3, targetAccountId);

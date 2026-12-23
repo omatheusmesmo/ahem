@@ -131,7 +131,8 @@ public class PublicationStepExecutor {
             List<PublicationStep> steps) {
         try {
             LOG.infof("Executing step %s", inProgress.action());
-            StepResult result = resilience.execute(publication.network(), inProgress.action(),
+            StepResult result = resilience.execute(publication.ownerId(), publication.network(),
+                    inProgress.action(),
                     () -> publisher.execute(new StepContext(publication, inProgress, steps, manualTasks)));
             LOG.infof("Finished step %s with outcome %s", inProgress.action(), result.getClass().getSimpleName());
             return result;

@@ -8,6 +8,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.web.DashboardService;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
@@ -27,13 +28,16 @@ public class UiDashboardResource {
     private final RoutingContext routingContext;
     private final LockdownService lockdown;
 
+    private final CurrentActor currentActor;
+
     @Inject
     UiDashboardResource(
             @Location("ui/dashboard.html") Template dashboard,
             DashboardService dashboardService,
             UiCsrf csrf,
             RoutingContext routingContext,
-            LockdownService lockdown) {
+            LockdownService lockdown, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.dashboard = dashboard;
         this.dashboardService = dashboardService;
         this.csrf = csrf;
@@ -44,15 +48,19 @@ public class UiDashboardResource {
     @GET
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance dashboard(@QueryParam("flash") String flash) {
-        DashboardService.DashboardView view = dashboardService.snapshot();
+        DashboardService.DashboardView view = dashboardService.snapshot(currentActor.userId());
         Lockdown state = lockdown.current();
         TemplateInstance page = dashboard
                 .data("active", "dashboard")
                 .data("flash", flash == null || flash.isBlank() ? null : flash)
                 .data("statusCounts", view.counts())
                 .data("upcoming", view.upcoming())
+                .data("published", view.published())
                 .data("accounts", view.attention())
                 .data("calendarErrors", view.calendarErrors())
+                .data("hasAccounts", view.hasAccounts())
+                .data("firstPost", view.hasAccounts() && !view.hasPosts()
+                        && currentActor.roleNames().contains(Roles.EDITOR))
                 .data("lockedDown", state.active())
                 .data("lockedSince", state.active() ? state.enteredAt().toString() : "");
         return UiTemplateSupport.withCsrf(page, routingContext, csrf);

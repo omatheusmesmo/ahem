@@ -92,7 +92,10 @@ class AhemCliIT {
         wiremock.start();
         try {
             String server = "http://localhost:" + wiremock.port();
-            wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import-path"))
+            wiremock.stubFor(get(urlPathEqualTo("/api/v1/media"))
+                    .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                            .withBody("{\"id\":\"00000000-0000-0000-0000-000000000001\",\"sha256\":\"00\"}")));
+            wiremock.stubFor(post(urlPathEqualTo("/api/v1/kits/import"))
                     .willReturn(aResponse().withHeader("Content-Type", "application/json")
                             .withBody("{\"created\":[],\"updated\":[],\"skipped\":[],"
                                     + "\"scanProblems\":[],\"calendarFindings\":[]}")));
@@ -113,7 +116,7 @@ class AhemCliIT {
 
             assertEquals(0, dryRun.exitCode(), dryRun::getErrorOutput);
             assertTrue(MAPPER.fromJson(dryRun.getOutput(), KitResult.class).created().isEmpty());
-            wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/kits/import-path")));
+            wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/kits/import")));
 
             assertEquals(0, list.exitCode(), list::getErrorOutput);
             PubPage page = MAPPER.fromJson(list.getOutput(), PubPage.class);
@@ -185,6 +188,40 @@ class AhemCliIT {
     }
 
     @Test
+    void composeDryRunReadsAFileAndReportsTheFindings(QuarkusMainLauncher launcher, @TempDir Path dir)
+            throws IOException {
+        String postId = "11111111-1111-1111-1111-111111111111";
+        String accountId = "22222222-2222-2222-2222-222222222222";
+        Path composition = Files.writeString(dir.resolve("composition.json"),
+                "{\"body\":\"Too long\",\"targets\":[{\"accountId\":\"" + accountId + "\"}]}");
+        WireMockServer wiremock = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+        wiremock.start();
+        try {
+            String server = "http://localhost:" + wiremock.port();
+            wiremock.stubFor(get(urlPathEqualTo("/api/v1/series/launch/posts")).atPriority(9)
+                    .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("[]")));
+            wiremock.stubFor(get(urlPathEqualTo("/api/v1/series/launch/posts")).atPriority(1)
+                    .withQueryParam("page", equalTo("0"))
+                    .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                            .withBody("[{\"id\":\"" + postId + "\",\"seriesId\":\"" + postId
+                                    + "\",\"ordinal\":1,\"slug\":\"intro\",\"title\":\"Intro\"}]")));
+            wiremock.stubFor(post(urlPathEqualTo("/api/v1/posts/" + postId + "/composition/preview"))
+                    .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                            .withBody("{\"publications\":[],\"findings\":[{\"severity\":\"ERROR\","
+                                    + "\"accountId\":\"" + accountId + "\",\"field\":\"text\",\"limit\":280,"
+                                    + "\"found\":300,\"excess\":20,\"message\":\"Too long: 300 of 280.\"}]}")));
+
+            LaunchResult result = launcher.launch("post", "compose", "launch/intro", "--dry-run", "--file",
+                    composition.toString(), "--server", server, "--api-key", "ahm_test");
+
+            assertEquals(5, result.exitCode(), result::getErrorOutput);
+            assertTrue(result.getOutput().contains("Too long: 300 of 280."), result::getOutput);
+        } finally {
+            wiremock.stop();
+        }
+    }
+
+    @Test
     void serverProblemIsPrintedWithItsDetailAndWithoutStackTrace(QuarkusMainLauncher launcher) {
         String publicationId = "11111111-1111-1111-1111-111111111111";
         WireMockServer wiremock = new WireMockServer(WireMockConfiguration.options().dynamicPort());
@@ -209,6 +246,21 @@ class AhemCliIT {
             assertFalse(stderr.contains("\tat "), () -> stderr);
         } finally {
             wiremock.stop();
+        }
+    }
+
+    @Test
+    void skillInstallsFromTheBinaryIntoATemporaryDirectory(QuarkusMainLauncher launcher, @TempDir Path dir)
+            throws IOException {
+        LaunchResult installed = launcher.launch("skill", "install", "--dir", dir.toString());
+        LaunchResult again = launcher.launch("skill", "install", "--dir", dir.toString());
+
+        assertEquals(0, installed.exitCode(), installed::getErrorOutput);
+        assertEquals(0, again.exitCode(), again::getErrorOutput);
+        assertTrue(again.getOutput().contains("unchanged"), again::getOutput);
+        assertTrue(Files.readString(dir.resolve("ahem/SKILL.md")).contains("name: ahem"));
+        for (String reference : List.of("cli.md", "mcp.md", "kit.md")) {
+            assertTrue(Files.size(dir.resolve("ahem/references").resolve(reference)) > 0, reference);
         }
     }
 }

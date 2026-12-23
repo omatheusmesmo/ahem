@@ -34,6 +34,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.FakeMetricsPort;
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -95,13 +96,13 @@ class MetricsCollectionTest {
         clock.fix(PUBLISHED_AT.plus(Duration.ofHours(48)).minusSeconds(1));
         assertEquals(0, collectionJob.collectDue());
         assertEquals(0, fakeMetrics.callsFor(pubId));
-        assertTrue(snapshots.findByPublication(pubId).isEmpty());
+        assertTrue(snapshots.findByPublication(Owners.admin(), pubId).isEmpty());
 
         clock.fix(PUBLISHED_AT.plus(Duration.ofHours(48)));
         assertEquals(1, collectionJob.collectDue());
         assertEquals(1, fakeMetrics.callsFor(pubId));
 
-        List<MetricSnapshot> stored = snapshots.findByPublication(pubId);
+        List<MetricSnapshot> stored = snapshots.findByPublication(Owners.admin(), pubId);
         assertEquals(1, stored.size());
         assertEquals(48, stored.getFirst().hoursAfterPublish());
         assertEquals(MetricSource.API, stored.getFirst().source());
@@ -122,7 +123,7 @@ class MetricsCollectionTest {
         assertEquals(1, collectionJob.collectDue());
         assertEquals(1, fakeMetrics.callsFor(pubId));
 
-        List<MetricSnapshot> stored = snapshots.findByPublication(pubId);
+        List<MetricSnapshot> stored = snapshots.findByPublication(Owners.admin(), pubId);
         assertEquals(1, stored.size());
         assertEquals(MetricSource.UNAVAILABLE, stored.getFirst().source());
         assertEquals("Post metrics expired", stored.getFirst().note());
@@ -147,7 +148,7 @@ class MetricsCollectionTest {
         clock.fix(PUBLISHED_AT.plus(Duration.ofHours(48)));
         assertEquals(0, collectionJob.collectDue());
         assertEquals(1, fakeMetrics.callsFor(pubId));
-        assertTrue(snapshots.findByPublication(pubId).isEmpty());
+        assertTrue(snapshots.findByPublication(Owners.admin(), pubId).isEmpty());
 
         clock.advance(Duration.ofMinutes(14));
         assertEquals(0, collectionJob.collectDue());
@@ -157,7 +158,7 @@ class MetricsCollectionTest {
         assertEquals(1, collectionJob.collectDue());
         assertEquals(2, fakeMetrics.callsFor(pubId));
 
-        List<MetricSnapshot> stored = snapshots.findByPublication(pubId);
+        List<MetricSnapshot> stored = snapshots.findByPublication(Owners.admin(), pubId);
         assertEquals(1, stored.size());
         assertEquals(MetricSource.API, stored.getFirst().source());
         assertEquals(900L, stored.getFirst().values().impressions());
@@ -166,22 +167,22 @@ class MetricsCollectionTest {
     @Test
     void purgeDeletesNonManualSnapshotsAndKeepsManualOnes() {
         UUID pubId = insertPublished(accountId, Network.X, PublicationFormat.X_THREAD, PUBLISHED_AT);
-        snapshots.save(new MetricSnapshot(
+        snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(), pubId, PUBLISHED_AT.plus(Duration.ofHours(48)), 48,
                 new MetricValues(1000L, 10L, null, null, null, null, null, null, null, null),
                 MetricSource.API, null));
-        snapshots.save(new MetricSnapshot(
+        snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(), pubId, PUBLISHED_AT.plus(Duration.ofHours(24)), 24,
                 MetricValues.empty(), MetricSource.UNAVAILABLE, "Unavailable"));
-        snapshots.save(new MetricSnapshot(
+        snapshots.save(Owners.admin(), new MetricSnapshot(
                 UUID.randomUUID(), pubId, PUBLISHED_AT.plus(Duration.ofHours(49)), 48,
                 new MetricValues(null, null, null, null, 25L, null, null, null, null, new BigDecimal("12.50")),
                 MetricSource.MANUAL, "entered by hand"));
 
-        int deleted = snapshots.deleteNonManualByAccount(accountId);
+        int deleted = snapshots.deleteNonManualByAccountAcrossOwners(accountId);
         assertEquals(2, deleted);
 
-        List<MetricSnapshot> remaining = snapshots.findByPublication(pubId);
+        List<MetricSnapshot> remaining = snapshots.findByPublication(Owners.admin(), pubId);
         assertEquals(1, remaining.size());
         assertEquals(MetricSource.MANUAL, remaining.getFirst().source());
         assertEquals(25L, remaining.getFirst().values().saves());
@@ -190,14 +191,14 @@ class MetricsCollectionTest {
 
     private UUID insertAccount(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, network, "metrics-" + id, "@metrics-" + id, "Metrics Test",
+        accounts.save(new SocialAccount(id, Owners.admin(), network, "metrics-" + id, "@metrics-" + id, "Metrics Test",
                 AccountStatus.ACTIVE, PUBLISHED_AT, PUBLISHED_AT));
         return id;
     }
 
     private UUID insertPublished(UUID accId, Network network, PublicationFormat format, Instant publishedAt) {
         UUID pubId = UUID.randomUUID();
-        Publication draft = Publication.draft(pubId, null, accId, format, false,
+        Publication draft = Publication.draft(pubId, Owners.admin(), null, accId, format, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Body")), publishedAt.minusSeconds(60));
         Publication published = draft.scheduledFor(publishedAt, publishedAt.minusSeconds(60))
                 .transitionTo(PublicationStatus.SCHEDULED, publishedAt.minusSeconds(30))

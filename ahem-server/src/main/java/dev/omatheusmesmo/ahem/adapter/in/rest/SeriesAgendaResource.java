@@ -12,6 +12,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestResponse;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.api.AgendaDayResponse;
 import dev.omatheusmesmo.ahem.api.AgendaPublicationResponse;
 import dev.omatheusmesmo.ahem.api.AgendaResponse;
@@ -31,7 +32,10 @@ public class SeriesAgendaResource {
 
     private final AgendaService agendaService;
 
-    public SeriesAgendaResource(AgendaService agendaService) {
+    private final CurrentActor currentActor;
+
+    public SeriesAgendaResource(AgendaService agendaService, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.agendaService = agendaService;
     }
 
@@ -41,7 +45,7 @@ public class SeriesAgendaResource {
     public AgendaResponse json(
             @PathParam("slug") String slug,
             @QueryParam("lang") String lang) {
-        return toResponse(agendaService.build(slug, lang));
+        return toResponse(agendaService.build(currentActor.userId(), slug, lang));
     }
 
     @GET
@@ -50,7 +54,7 @@ public class SeriesAgendaResource {
     public RestResponse<String> markdown(
             @PathParam("slug") String slug,
             @QueryParam("lang") String lang) {
-        AgendaView view = agendaService.build(slug, lang);
+        AgendaView view = agendaService.build(currentActor.userId(), slug, lang);
         String body = AgendaMarkdownRenderer.render(view);
         return RestResponse.ResponseBuilder.ok(body)
                 .type(TEXT_MARKDOWN + "; charset=UTF-8")
@@ -87,7 +91,7 @@ public class SeriesAgendaResource {
                 NetworkClientSettings.slug(pub.network()),
                 pub.format().name(),
                 pub.status().name(),
-                pub.permalink(),
+                pub.postLink(),
                 entry.openTasks().stream().map(ManualTaskResource::toResponse).toList());
     }
 }

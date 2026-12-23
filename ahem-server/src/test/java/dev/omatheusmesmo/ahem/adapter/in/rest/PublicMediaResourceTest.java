@@ -34,6 +34,7 @@ import org.postgresql.Driver;
 import dev.omatheusmesmo.ahem.application.media.PublicMediaToken;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
+import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.PublicationMediaSeeds;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -413,7 +414,8 @@ class PublicMediaResourceTest {
     }
 
     private static String link(UUID assetId, UUID publicationId, Instant expiresAt, String variant, String filename) {
-        String token = PublicMediaToken.sign(SecurityTestResource.PUBLIC_MEDIA_SIGNING_KEY, assetId, publicationId,
+        String token = PublicMediaToken.sign(SecurityTestResource.PUBLIC_MEDIA_SIGNING_KEY, Owners.admin(), assetId,
+                publicationId,
                 expiresAt, variant);
         return "/public/media/" + token + "/" + filename;
     }

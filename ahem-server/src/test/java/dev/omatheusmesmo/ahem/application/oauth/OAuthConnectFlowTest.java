@@ -15,10 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,27 +38,39 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.notify.WebhookNotifier;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.TestUsers;
+import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
+import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
+@QuarkusTestResource(WebhookTestResource.class)
 @ConnectWireMock(restClient = "fake-oauth")
 class OAuthConnectFlowTest {
 
     WireMock wiremock;
+
+    @InjectWebhookServer
+    WireMockServer webhookServer;
 
     @Inject
     CredentialVault vault;
@@ -66,6 +80,9 @@ class OAuthConnectFlowTest {
 
     @Inject
     AccountService accountService;
+
+    @Inject
+    NetworkAppService appService;
 
     private final List<UUID> createdAccounts = new ArrayList<>();
 
@@ -79,8 +96,62 @@ class OAuthConnectFlowTest {
     @AfterEach
     void cleanAccounts() {
         for (UUID id : createdAccounts) {
-            accountService.delete(id);
+            accountService.delete(Owners.admin(), id);
         }
+    }
+
+    @Test
+    void connectingAnAccountSendsASignedAlertWithoutTokens() {
+        String accessToken = "x-access-" + UUID.randomUUID();
+        String refreshToken = "x-refresh-" + UUID.randomUUID();
+        String externalId = "x-ext-" + UUID.randomUUID();
+        stubSuccessfulExchange(accessToken, refreshToken, externalId, "@alerted", "Alerted");
+        webhookServer.stubFor(post(urlEqualTo(WebhookTestResource.PATH)).willReturn(aResponse().withStatus(200)));
+        String authUrl = ApiKeys.asAdmin()
+                .when().post("/api/v1/accounts/connect/x")
+                .then().statusCode(200)
+                .extract().path("authorizationUrl");
+
+        given()
+                .queryParam("code", "auth-code-alert")
+                .queryParam("state", parseQuery(URI.create(authUrl)).get("state"))
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x")
+                .then().statusCode(303);
+
+        String accountId = ApiKeys.asAdmin()
+                .queryParam("size", 100)
+                .when().get("/api/v1/accounts")
+                .then().statusCode(200)
+                .extract().path("find { it.externalId == '" + externalId + "' }.id");
+        createdAccounts.add(UUID.fromString(accountId));
+        LoggedRequest alert = awaitAccountAlert(accountId);
+        String body = alert.getBodyAsString();
+        assertEquals(WebhookNotifier.sign(WebhookTestResource.SECRET, body),
+                alert.getHeader("X-Ahem-Signature-256"));
+        assertFalse(body.contains(accessToken), "The alert carries the access token");
+        assertFalse(body.contains(refreshToken), "The alert carries the refresh token");
+    }
+
+    private LoggedRequest awaitAccountAlert(String accountId) {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(20));
+        while (Instant.now().isBefore(deadline)) {
+            List<LoggedRequest> found = webhookServer.getAllServeEvents().stream()
+                    .map(event -> event.getRequest())
+                    .filter(request -> request.getBodyAsString().contains("\"alert\":\"ACCOUNT_CONNECTED\"")
+                            && request.getBodyAsString().contains(accountId))
+                    .toList();
+            if (!found.isEmpty()) {
+                return found.getFirst();
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return fail("No account connected alert arrived");
     }
 
     @Test
@@ -169,7 +240,7 @@ class OAuthConnectFlowTest {
                 .then()
                 .statusCode(400)
                 .contentType("application/problem+json")
-                .body("title", equalTo("Bad Request"));
+                .body("title", equalTo("Account connection failed"));
     }
 
     @Test
@@ -210,7 +281,7 @@ class OAuthConnectFlowTest {
     void expiredStateIsRejectedWithProblem() {
         String state = "expired-" + UUID.randomUUID();
         Instant past = Instant.now().minusSeconds(120);
-        pendingRepository.save(new OAuthPending(state, Network.X, "verifier-1",
+        pendingRepository.save(new OAuthPending(state, Owners.admin(), Network.X, "verifier-1",
                 URI.create("http://localhost:8080/oauth/callback/x"), past.minusSeconds(600), past));
 
         given()
@@ -295,11 +366,11 @@ class OAuthConnectFlowTest {
                 .redirects().follow(false)
                 .when().get("/oauth/callback/x").then().statusCode(303);
 
-        long matchingCount = accountService.list(PageRequest.first(100)).stream()
+        long matchingCount = accountService.list(Owners.admin(), PageRequest.first(100)).stream()
                 .filter(a -> a.externalId().equals(externalId))
                 .count();
         assertEquals(1, matchingCount);
-        assertEquals("@after", accountService.findById(accountId).orElseThrow().handle());
+        assertEquals("@after", accountService.findById(Owners.admin(), accountId).orElseThrow().handle());
         assertEquals("access-second", vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
         assertEquals("refresh-second",
                 vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
@@ -328,6 +399,78 @@ class OAuthConnectFlowTest {
                 .then().statusCode(404);
         assertTrue(vault.read(accountId, CredentialKind.ACCESS_TOKEN).isEmpty());
         assertTrue(vault.read(accountId, CredentialKind.REFRESH_TOKEN).isEmpty());
+    }
+
+    @Test
+    void anotherSignedInUserCannotFinishTheFlow() {
+        stubSuccessfulExchange("access-stolen", "refresh-stolen", "x-stolen-" + UUID.randomUUID(), "@x", "X");
+        TestUser other = TestUsers.create("approver");
+        String authUrl = ApiKeys.asAdmin().when().post("/api/v1/accounts/connect/x")
+                .then().statusCode(200).extract().path("authorizationUrl");
+        String state = parseQuery(URI.create(authUrl)).get("state");
+
+        given().cookie(TestUsers.SESSION_COOKIE, other.signIn())
+                .queryParam("code", "c1").queryParam("state", state)
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x")
+                .then().statusCode(400).body("detail", containsString("another user"));
+
+        assertEquals(0, wiremock.find(postRequestedFor(urlEqualTo("/oauth/token"))).size());
+    }
+
+    @Test
+    void aCallbackFromAnotherSiteIsContinuedOnThisSite() {
+        String state = "cross-state-" + UUID.randomUUID();
+        pendingRepository.save(new OAuthPending(state, Owners.admin(), Network.X, "verifier-1",
+                URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
+                Instant.now().plusSeconds(600)));
+
+        given().header("Sec-Fetch-Site", "cross-site").queryParam("code", "a\"b<c>").queryParam("state", state)
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x")
+                .then().statusCode(200)
+                .body(containsString("http-equiv=\"refresh\""))
+                .body(containsString("?continued=1&amp;code=a%22b%3Cc%3E&amp;state=" + state))
+                .body(not(containsString("<c>")));
+    }
+
+    @Test
+    void theFlowOfAnotherRoleThanAdministratorNeverFinishesAnonymously() {
+        String state = "anonymous-state-" + UUID.randomUUID();
+        pendingRepository.save(new OAuthPending(state, TestUsers.create("approver").id(), Network.X, "verifier-1",
+                URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
+                Instant.now().plusSeconds(600)));
+
+        given().queryParam("code", "c1").queryParam("state", state).queryParam("continued", "1")
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x")
+                .then().statusCode(400).body("detail", containsString("another user"));
+    }
+
+    @Test
+    void theAccountGoesToTheUserWhoStartedTheFlowAndFinishedItSignedIn() {
+        String externalId = "x-own-" + UUID.randomUUID();
+        stubSuccessfulExchange("access-own", "refresh-own", externalId, "@own", "Own");
+        TestUser user = TestUsers.create("approver");
+        UUID appId = appService.save(user.id(), Network.X, "own-client-id", Secret.of("made-up-own-secret")).id();
+        String state = "user-state-" + UUID.randomUUID();
+        pendingRepository.save(new OAuthPending(state, user.id(), Network.X, "verifier-1",
+                URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
+                Instant.now().plusSeconds(600), appId));
+
+        given().queryParam("code", "c1").queryParam("state", state).redirects().follow(false)
+                .when().get("/oauth/callback/x")
+                .then().statusCode(200).body(containsString("continued=1"));
+        given().cookie(TestUsers.SESSION_COOKIE, user.signIn())
+                .queryParam("code", "c1").queryParam("state", state).queryParam("continued", "1")
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x")
+                .then().statusCode(303);
+
+        assertTrue(accountService.list(user.id(), PageRequest.first(100)).stream()
+                .anyMatch(account -> account.externalId().equals(externalId)));
+        assertFalse(accountService.list(Owners.admin(), PageRequest.first(100)).stream()
+                .anyMatch(account -> account.externalId().equals(externalId)));
     }
 
     @Test

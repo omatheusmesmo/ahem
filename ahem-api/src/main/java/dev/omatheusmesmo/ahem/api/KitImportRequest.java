@@ -6,7 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
 public record KitImportRequest(
-        @NotNull @Valid KitDescriptorRequest descriptor,
+        @NotNull(message = "is required") @Valid KitDescriptorRequest descriptor,
         LocalDate startDate,
         Boolean dryRun,
         Boolean aiGenerated) {

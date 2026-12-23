@@ -17,6 +17,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.web.ManualMetricFormParser.ParsedManualMetrics;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsService;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
@@ -40,6 +41,8 @@ public class UiTasksResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
 
+    private final CurrentActor currentActor;
+
     @Inject
     UiTasksResource(
             @Location("ui/tasks.html") Template tasksTemplate,
@@ -47,7 +50,8 @@ public class UiTasksResource {
             ManualTasks manualTasks,
             MetricsService metricsService,
             UiCsrf csrf,
-            RoutingContext routingContext) {
+            RoutingContext routingContext, CurrentActor currentActor) {
+        this.currentActor = currentActor;
         this.tasksTemplate = tasksTemplate;
         this.views = views;
         this.manualTasks = manualTasks;
@@ -60,9 +64,8 @@ public class UiTasksResource {
     @Produces(MediaType.TEXT_HTML)
     public TemplateInstance page(
             @QueryParam("series") String series,
-            @QueryParam("flash") String flash,
-            @QueryParam("error") String error) {
-        return renderPage(series, blankToNull(flash), blankToNull(error));
+            @QueryParam("flash") String flash) {
+        return renderPage(series, UiNotice.text(flash), UiForm.NONE);
     }
 
     @RolesAllowed(Roles.EDITOR)
@@ -73,11 +76,9 @@ public class UiTasksResource {
             @PathParam("id") UUID id,
             @FormParam("series") String series,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
-        manualTasks.complete(id);
-        return UiWebFlash.redirect(tasksUrl(series), "Task marked as done.");
+        csrf.require(routingContext, token);
+        manualTasks.complete(currentActor.userId(), id);
+        return UiWebFlash.redirect(tasksUrl(series), UiNotice.TASK_DONE);
     }
 
     @RolesAllowed(Roles.EDITOR)
@@ -88,11 +89,9 @@ public class UiTasksResource {
             @PathParam("id") UUID id,
             @FormParam("series") String series,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
-        manualTasks.dismiss(id);
-        return UiWebFlash.redirect(tasksUrl(series), "Task dismissed.");
+        csrf.require(routingContext, token);
+        manualTasks.dismiss(currentActor.userId(), id);
+        return UiWebFlash.redirect(tasksUrl(series), UiNotice.TASK_DISMISSED);
     }
 
     @RolesAllowed(Roles.EDITOR)
@@ -115,30 +114,33 @@ public class UiTasksResource {
             @FormParam("avgWatchSeconds") String avgWatchSeconds,
             @FormParam("note") String note,
             @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         try {
             ParsedManualMetrics parsed = ManualMetricFormParser.parse(
                     impressions, likes, comments, reposts, saves,
                     profileVisits, follows, linkClicks, videoViews, avgWatchSeconds, note);
-            ManualTask task = manualTasks.getById(id);
-            metricsService.saveManual(task.publicationId(), null, parsed.values(), parsed.note());
-            return UiWebFlash.redirect(tasksUrl(series), "LinkedIn metrics saved and task closed.");
+            ManualTask task = manualTasks.getById(currentActor.userId(), id);
+            metricsService.saveManual(currentActor.userId(), task.publicationId(), null, parsed.values(), parsed.note());
+            return UiWebFlash.redirect(tasksUrl(series), UiNotice.LINKEDIN_METRICS_SAVED);
         } catch (IllegalArgumentException | DomainException invalid) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .type(MediaType.TEXT_HTML)
-                    .entity(renderPage(series, null, invalid.getMessage()))
+                    .entity(renderPage(series, null, UiForm.of(id,
+                            UiForm.pairs("impressions", impressions, "likes", likes, "comments", comments,
+                                    "reposts", reposts, "saves", saves, "linkClicks", linkClicks, "profileVisits",
+                                    profileVisits, "follows", follows, "videoViews", videoViews,
+                                    "avgWatchSeconds", avgWatchSeconds, "note", note),
+                            ManualMetricFormParser.fieldOf(invalid), invalid.getMessage())))
                     .build();
         }
     }
 
-    private TemplateInstance renderPage(String series, String flash, String error) {
-        TasksUiService.Page page = views.build(series);
+    private TemplateInstance renderPage(String series, String flash, UiForm form) {
+        TasksUiService.Page page = views.build(currentActor.userId(), series);
         TemplateInstance rendered = tasksTemplate
                 .data("active", "tasks")
                 .data("flash", flash)
-                .data("error", error)
+                .data("form", form)
                 .data("page", page);
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
@@ -148,9 +150,5 @@ public class UiTasksResource {
             return "/ui/tasks";
         }
         return "/ui/tasks?series=" + URLEncoder.encode(series.strip(), StandardCharsets.UTF_8);
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 }

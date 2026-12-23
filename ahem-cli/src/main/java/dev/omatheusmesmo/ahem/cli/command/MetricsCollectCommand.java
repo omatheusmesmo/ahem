@@ -10,7 +10,7 @@ import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "collect", description = "Collect metrics for a published publication now")
+@CommandDefinition(generateHelp = true, name = "collect", description = "Collect metrics for a published publication now")
 public class MetricsCollectCommand extends AhemCommand {
 
     @Mixin

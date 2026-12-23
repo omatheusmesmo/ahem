@@ -46,6 +46,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -94,7 +95,7 @@ class YouTubeUploadAheadTest {
         wiremock.resetRequests();
         clock.fix(T0);
         accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Network.YOUTUBE, "UC_ahead_" + accountId, "@ahead", "Ahead",
+        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.YOUTUBE, "UC_ahead_" + accountId, "@ahead", "Ahead",
                 AccountStatus.ACTIVE, T0, T0));
         vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of("yt-ahead-access"), T0.plus(Duration.ofHours(1)));
     }
@@ -120,7 +121,7 @@ class YouTubeUploadAheadTest {
 
     @Test
     void uploadAheadSendsPrivateWithPublishAt() throws IOException {
-        UUID videoId = mediaService.upload(
+        UUID videoId = mediaService.upload(Owners.admin(),
                 new ByteArrayInputStream(MediaFixtures.mp4Header(1080, 1920, 1000, 15_000)), "ahead.mp4")
                 .asset().id();
         wiremock.register(post(urlPathEqualTo("/upload/youtube/v3/videos"))
@@ -138,7 +139,7 @@ class YouTubeUploadAheadTest {
         UUID pubId = UUID.randomUUID();
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, "Ahead Short", "Desc",
                 List.of(new PublicationItemMedia(videoId, 0, MediaRole.PRIMARY)));
-        Publication draft = Publication.draft(pubId, null, accountId, PublicationFormat.YOUTUBE_SHORT, false,
+        Publication draft = Publication.draft(pubId, Owners.admin(), null, accountId, PublicationFormat.YOUTUBE_SHORT, false,
                 List.of(item), T0)
                 .withMadeForKids(false, T0)
                 .scheduledFor(T0, T0)
@@ -150,7 +151,7 @@ class YouTubeUploadAheadTest {
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/upload/youtube/v3/videos"))
                 .withRequestBody(containing("\"privacyStatus\":\"private\""))
                 .withRequestBody(containing("\"publishAt\":\"" + T0 + "\"")));
-        assertEquals(PublicationStatus.PUBLISHED, publications.findById(pubId).orElseThrow().status());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     public static final class UploadAheadProfile implements QuarkusTestProfile {

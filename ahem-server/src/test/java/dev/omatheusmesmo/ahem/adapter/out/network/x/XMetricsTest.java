@@ -46,6 +46,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -195,7 +196,7 @@ class XMetricsTest {
         assertEquals(14L, values.linkClicks());
         assertEquals(640L, values.videoViews());
 
-        BigDecimal spent = readCosts.sumCostUsd(T0.minus(Duration.ofDays(1)), T0.plus(Duration.ofDays(1)));
+        BigDecimal spent = readCosts.sumCostUsd(Owners.admin(), T0.minus(Duration.ofDays(1)), T0.plus(Duration.ofDays(1)));
         assertEquals(new BigDecimal("0.015000"), spent);
     }
 
@@ -280,7 +281,7 @@ class XMetricsTest {
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.X, "x-metrics-" + id, "@xmetrics", "X Metrics",
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.X, "x-metrics-" + id, "@xmetrics", "X Metrics",
                 AccountStatus.ACTIVE, T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofHours(2)));
         return id;
@@ -290,7 +291,7 @@ class XMetricsTest {
         UUID pubId = UUID.randomUUID();
         List<PublicationItem> items = List.of(
                 new PublicationItem(UUID.randomUUID(), 0, null, "Thread lead"));
-        Publication pub = Publication.draft(pubId, null, accountId, PublicationFormat.X_THREAD, false, items,
+        Publication pub = Publication.draft(pubId, Owners.admin(), null, accountId, PublicationFormat.X_THREAD, false, items,
                 publishedAt.minusSeconds(60))
                 .scheduledFor(publishedAt, publishedAt.minusSeconds(60))
                 .transitionTo(PublicationStatus.SCHEDULED, publishedAt.minusSeconds(30))

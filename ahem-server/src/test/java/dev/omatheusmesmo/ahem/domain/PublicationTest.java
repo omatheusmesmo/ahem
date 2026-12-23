@@ -14,11 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -120,6 +122,40 @@ class PublicationTest {
     }
 
     @Test
+    void publishingNowOrApprovingALateSlotOpensTheCancelWindow() {
+        Duration grace = Duration.ofMinutes(2);
+        Publication scheduled = draft().scheduledFor(SLOT, NOW).transitionTo(SCHEDULED, NOW);
+        Instant early = SLOT.minus(grace);
+        Instant late = SLOT.plusSeconds(60);
+
+        Publication ahead = scheduled.transitionTo(APPROVED, early);
+        assertEquals(Optional.empty(), ahead.heldUntil(grace));
+        assertEquals(Optional.of(early.plus(grace)), ahead.publishNow(early).heldUntil(grace));
+        assertEquals(Optional.of(late.plus(grace)), ahead.publishNow(late).heldUntil(grace));
+        assertEquals(Optional.of(late.plus(grace)), scheduled.transitionTo(APPROVED, late).heldUntil(grace));
+        assertEquals(Optional.of(SLOT.plus(grace)), scheduled.transitionTo(APPROVED, SLOT).heldUntil(grace));
+        Instant near = SLOT.minusSeconds(1);
+        assertEquals(Optional.of(near.plus(grace)), scheduled.transitionTo(APPROVED, near).heldUntil(grace));
+        assertEquals(Optional.empty(), scheduled.transitionTo(APPROVED, late).heldUntil(Duration.ZERO));
+        assertEquals(Optional.of(late.plus(grace)), publicationIn(PUBLISHING).failed("boom", NOW).retry(late)
+                .heldUntil(grace));
+    }
+
+    @Test
+    void unapprovingADuePublicationThatNeedsNoApprovalWouldSendIt() {
+        Duration grace = Duration.ofMinutes(2);
+        Publication approved = draft().scheduledFor(SLOT, NOW).transitionTo(SCHEDULED, NOW).transitionTo(APPROVED, NOW);
+
+        assertTrue(approved.unapprovalWouldSend(false, grace, SLOT));
+        assertFalse(approved.unapprovalWouldSend(true, grace, SLOT));
+        assertFalse(approved.unapprovalWouldSend(false, Duration.ZERO, SLOT));
+        assertFalse(approved.unapprovalWouldSend(false, grace, SLOT.minusSeconds(1)));
+        Publication near = draft().scheduledFor(SLOT, NOW).transitionTo(SCHEDULED, NOW).transitionTo(APPROVED,
+                SLOT.minusSeconds(60));
+        assertTrue(near.unapprovalWouldSend(false, grace, SLOT.minusSeconds(30)));
+    }
+
+    @Test
     void retryAfterAFailureClearsTheFailureReason() {
         Publication failed = publicationIn(PUBLISHING).failed("429 from the network", NOW);
 
@@ -155,7 +191,7 @@ class PublicationTest {
     void formatMustBelongToTheNetwork() {
         assertEquals(Network.X, draft().network());
         assertThrows(DomainException.class,
-                () -> new Publication(UUID.randomUUID(), null, UUID.randomUUID(), Network.YOUTUBE,
+                () -> new Publication(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), Network.YOUTUBE,
                         PublicationFormat.X_THREAD, DRAFT, null, null, null, null, null, null, false, null, List.of(),
                         null,
                         CREATED, CREATED));
@@ -166,18 +202,37 @@ class PublicationTest {
         List<PublicationItem> items = List.of(new PublicationItem(UUID.randomUUID(), 0, null, "first"),
                 new PublicationItem(UUID.randomUUID(), 0, null, "second"));
 
-        assertThrows(DomainException.class, () -> Publication.draft(UUID.randomUUID(), null, UUID.randomUUID(),
-                PublicationFormat.X_THREAD, false, items, CREATED));
+        assertThrows(DomainException.class,
+                () -> Publication.draft(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(),
+                        PublicationFormat.X_THREAD, false, items, CREATED));
+    }
+
+    @Test
+    void theCompositionFlagsSurviveTheWholeLifeCycle() {
+        Publication published = draft().composedAt(3).customizedByOwner().scheduledFor(SLOT, NOW)
+                .transitionTo(SCHEDULED, NOW)
+                .transitionTo(APPROVED, NOW)
+                .transitionTo(PUBLISHING, NOW)
+                .withEstimatedCost(null, NOW)
+                .recordPublishedRef("1", null, NOW)
+                .published("1", null, NOW);
+
+        assertEquals(3L, published.compositionRevision());
+        assertTrue(published.customized());
+        assertThrows(DomainException.class, () -> draft().customizedByOwner()
+                .recomposed(PublicationFormat.X_THREAD, List.of(), null, false, null, 1, NOW));
     }
 
     private static Publication draft() {
-        return Publication.draft(UUID.randomUUID(), null, UUID.randomUUID(), PublicationFormat.X_THREAD, false,
+        return Publication.draft(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), PublicationFormat.X_THREAD,
+                false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, null, "ahem")), CREATED);
     }
 
     private static Publication publicationIn(PublicationStatus status) {
         Publication draft = draft();
-        return new Publication(draft.id(), draft.postId(), draft.accountId(), draft.network(), draft.format(), status,
+        return new Publication(draft.id(), UUID.randomUUID(), draft.postId(), draft.accountId(), draft.network(),
+                draft.format(), status,
                 SLOT, null, null, null, null, null, false, null, draft.items(), 0L, CREATED, CREATED);
     }
 }

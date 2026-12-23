@@ -29,7 +29,7 @@ import dev.omatheusmesmo.ahem.cli.StoredSettings;
 import dev.omatheusmesmo.ahem.cli.command.LoopbackCallbackServer.CallbackResult;
 import io.quarkus.arc.Arc;
 
-@CommandDefinition(name = "login", description = "Sign in through the browser using OAuth 2.1 and PKCE")
+@CommandDefinition(generateHelp = true, name = "login", description = "Sign in through the browser using OAuth 2.1 and PKCE")
 public class AuthLoginCommand extends AhemCommand {
 
     private static final String CLIENT_NAME = "ahem-cli";
@@ -85,7 +85,7 @@ public class AuthLoginCommand extends AhemCommand {
                         requestedRole);
                 System.err.println("Opening browser to sign in. If it does not open, visit:");
                 System.err.println(authorizationUrl);
-                BrowserLauncher.open(authorizationUrl);
+                Arc.container().instance(BrowserLauncher.class).get().open(authorizationUrl);
                 callback = loopback.await(LOGIN_TIMEOUT_SECONDS);
             }
         }

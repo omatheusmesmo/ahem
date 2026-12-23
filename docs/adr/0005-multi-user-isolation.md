@@ -18,7 +18,11 @@ Ahem started as a single-operator service: one web user, global API keys, and no
 - A request for another user's row answers `404` with the same problem body as a missing row. It is never `403`.
 - The acting user comes from the credential: the web session, the owner of the API key, or the owner of the OAuth grant. A request never names the user it acts for.
 
-Delivery is in parts. Part 1 (this ADR and issue #143) covers users, roles, invitations, API keys, OAuth grants and codes, and web sessions. **Social accounts, series, posts, publications, media, tasks and metrics stay shared by every user until parts 2 and 3 give them owners.** An operator should not invite somebody who must not see the existing content before then. An invited `approver` can also approve and publish it to the connected accounts.
+Delivery is in parts. Part 1 (issue #143) covers users, roles, invitations, API keys, OAuth grants and codes, and web sessions. Part 2 (issue #144) gives series, posts, publications, media, manual tasks and metrics an owner; the existing content goes to the bootstrap administrator. Part 3 (issue #145) gives social accounts, pending OAuth authorizations and credentials an owner; the existing ones go to the bootstrap administrator. Two users may connect the same account of a network: each has a row, and what protects the account at the network (daily publishing cap, one publication at a time, YouTube quota) counts both. A disconnect does not revoke the token at the network while another user holds the same account. An OAuth callback attaches the account to the user who started the flow; a different signed-in user is refused, and only an instance administrator may finish one without a session, so that nobody can send a link and receive another person's account. Until the developer apps of part 3 exist, only the instance administrator connects accounts.
+
+A publication uses only the series, posts and media of its owner, and the publishing engine reads them as that owner. The instance webhook (`AHEM_NOTIFY_WEBHOOK_URL`) belongs to the operator, so it reports only publications of an instance administrator until users have their own.
+
+`POST /api/v1/kits/import-path` and the Import page read one directory of the server, so they are for credentials of an instance administrator, and the content they import is the administrator's. Other users send the kit descriptor to `POST /api/v1/kits/import` after uploading their media. A directory per user was rejected: the server would have to manage who may write into each, and nobody but the operator has file access to it.
 
 ### Roles
 
@@ -65,7 +69,7 @@ Disabling is how a compromised or departed user is cut off, so it revokes, in on
 
 The user row is locked while this runs, and whatever issues a key, code or token reads that row with a shared lock, so a credential issued at the same moment is either refused or revoked with the rest.
 
-Publications the user approved stay approved and are published at their time: a publication records when it was approved, not by whom. The administrator reviews the approved queue after disabling, using the approval events of that user in the audit log. Recording the approver and holding their pending approvals belongs to a later part, when publications get owners.
+Publications of a disabled user wait (issue #146): the dispatcher claims nothing of theirs and their metrics are not collected. Tokens are still refreshed. After enabling, a publication past the maximum lateness needs attention and is not sent late. Nothing is cancelled, so disabling stays reversible.
 
 The password and the second factor do not change. If they are compromised, keep the user disabled: there is no administrator reset of them yet.
 
@@ -83,6 +87,16 @@ From the second comment on #85. There is one switch per network, `ahem.networks.
 Startup rejects a shared app for X and YouTube. Each user sets their own X budget, because X bills each of them directly.
 
 Before the first other user connects through a shared LinkedIn app, its description in the developer portal has to stop saying "personal use", and LinkedIn API Terms Sec 7.1.d (report a security incident within 24 hours) covers other members' data too.
+
+**Added on 2026-12-22.** LinkedIn API Terms of Use section 2.2 says "do not require your Users to obtain their own Access Credentials to use your Application" (https://www.linkedin.com/legal/l/api-terms-of-use, last revised 2022-12-13, checked 2026-12-22, Confirmed). It supports the shared instance app for invited users. How it applies to self-hosted operators who each register an app is not stated anywhere (Unconfirmed). The question it raises: with the shared LinkedIn app off, which is the default, an invited user would have to register their own app. The decision above stands until the live tests of ADR 0008 or a later ADR change it. See [ADR 0008](0008-connecting-accounts.md).
+
+### Background jobs
+
+Users take turns in the dispatcher: each with due work gets a slot before anyone gets a second one, the one served longest ago first (`dispatch_turn`), and one tick claims at most `ahem.scheduler.per-owner-batch-size` publications of a user. Metrics collection takes turns the same way within its batch. Publishing has one circuit breaker per user and network, so that the failing app or account of one user does not stop the others, and a token or key that cannot be read skips that account only.
+
+### Deletion
+
+Deleting a user is resumable: the status `DELETING` cuts them off and cannot be reverted, each phase (accounts, media, rows) can run again, and the user row goes last, in the same transaction as the rest of their rows. Content is removed, not only cancelled: publications, series, posts, tasks, manual metrics and media. Audit events have no foreign key and stay. Retention (#105) and lock down (#114) need no change: retention removes rows by age regardless of the owner, and the lock down is an instance switch that stops everybody.
 
 ## Consequences
 

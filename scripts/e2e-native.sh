@@ -170,6 +170,9 @@ srv_env=(
   -e "AHEM_PUBLIC_MEDIA_SIGNING_KEY=$media_key"
   -e AHEM_SECURITY_TOTP_REQUIRED=false
   -e AHEM_SCHEDULER_POLL_INTERVAL=1s
+  -e AHEM_PUBLISHING_GRACE_PERIOD=PT0S
+  -e AHEM_CALENDAR_MIN_LEAD_TIME=7m
+  -e AHEM_MEDIA_MIN_FREE_SPACE=1M
   -e AHEM_METRICS_POLL_INTERVAL=2s
   -e AHEM_NETWORKS_X_ENABLED=true
   -e AHEM_NETWORKS_X_CLIENT_ID=e2e-x-client
@@ -313,12 +316,23 @@ fi
 export AHEM_SERVER="$base_url"
 export AHEM_API_KEY="$api_key"
 
+log "Asking the native CLI for help"
+"$cli_bin" --help > "$tmp_dir/help.txt"
+
 start_date=$(date -u -d "+1 day" +%Y-%m-%d 2>/dev/null || date -u -v+1d +%Y-%m-%d)
 log "Importing 3-day fixture kit via native CLI (start=$start_date)"
 "$cli_bin" kit import "$fixture_dir" --start "$start_date" > "$tmp_dir/import.json"
 
 log "Validating calendar via native CLI"
 "$cli_bin" calendar validate "$series_slug" > "$tmp_dir/calendar-validate.json"
+
+log "Reading the publishing rules via native CLI"
+"$cli_bin" rules > "$tmp_dir/rules.json"
+if ! grep -q "PT7M" "$tmp_dir/rules.json"; then
+  echo "ahem rules does not show the server's configured minimum lead time" >&2
+  cat "$tmp_dir/rules.json" >&2
+  exit 1
+fi
 
 log "Approving all publications in $series_slug via native CLI"
 "$cli_bin" pub approve --series "$series_slug" --yes --force > "$tmp_dir/approve.json"
@@ -495,6 +509,14 @@ if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
   if ! grep -q "PUBLISHED" "$tmp_dir/mcp-pubs.out"; then
     echo "MCP list_publications returned no PUBLISHED publication for $series_slug" >&2
     cat "$tmp_dir/mcp-pubs.out" >&2
+    exit 1
+  fi
+  curl -fsS -X POST "${mcp_call_headers[@]}" \
+    -d '{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"ahem://rules/calendar"}}' \
+    "http://127.0.0.1:${mcp_port}/mcp" > "$tmp_dir/mcp-rules.out"
+  if ! grep -q "PT7M" "$tmp_dir/mcp-rules.out"; then
+    echo "MCP ahem://rules/calendar does not show the server's configured minimum lead time" >&2
+    cat "$tmp_dir/mcp-rules.out" >&2
     exit 1
   fi
   kill "$mcp_pid" 2>/dev/null || true

@@ -12,7 +12,7 @@ import org.aesh.command.option.Option;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "revoke", description = "Sign a web session out")
+@CommandDefinition(generateHelp = true, name = "revoke", description = "Sign a web session out")
 public class SessionsRevokeCommand extends AhemCommand {
 
     @Mixin
@@ -21,7 +21,7 @@ public class SessionsRevokeCommand extends AhemCommand {
     @Argument(description = "Session id, as shown by sessions list")
     String id;
 
-    @Option(name = "totp", description = "Current authenticator code, when the key owner has one enrolled")
+    @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
     String totp;
 
     @Override
@@ -32,8 +32,11 @@ public class SessionsRevokeCommand extends AhemCommand {
     @Override
     protected void run(Session session) throws CliException {
         UUID sessionId = KeysCommand.parseId(id);
-        session.api().callVoid(session.settings(),
-                (api, authorization) -> api.revokeSession(authorization, totp, sessionId));
+        StepUp.send(totp, code -> {
+            session.api().callVoid(session.settings(),
+                    (api, authorization) -> api.revokeSession(authorization, code, sessionId));
+            return null;
+        });
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("revoked", sessionId.toString());
         fields.put("ok", true);

@@ -1,5 +1,8 @@
 package dev.omatheusmesmo.ahem.domain;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 /**
  * A value that must never be printed, such as an OAuth token. It is a class with a private field and
  * no accessor on purpose: a log statement, a string concatenation or a JSON serializer that receives
@@ -24,6 +27,14 @@ public final class Secret {
 
     public String reveal() {
         return value;
+    }
+
+    /**
+     * Compares two secrets in constant time for equal lengths, without revealing either.
+     */
+    public boolean matches(Secret other) {
+        return other != null && MessageDigest.isEqual(value.getBytes(StandardCharsets.UTF_8),
+                other.value.getBytes(StandardCharsets.UTF_8));
     }
 
     @Override

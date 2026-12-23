@@ -16,6 +16,8 @@ import dev.omatheusmesmo.ahem.application.task.AgendaService.AgendaDay;
 import dev.omatheusmesmo.ahem.application.task.AgendaService.AgendaPublication;
 import dev.omatheusmesmo.ahem.application.task.AgendaService.AgendaView;
 import dev.omatheusmesmo.ahem.domain.ManualTask;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.PostLink;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
@@ -35,8 +37,8 @@ public class AgendaUiService {
     }
 
     @Transactional
-    public Page build(String seriesSlug, String rawLang) {
-        List<Series> allSeries = seriesService.list(PageRequest.first(100));
+    public Page build(UUID ownerId, String seriesSlug, String rawLang) {
+        List<Series> allSeries = seriesService.list(ownerId, PageRequest.first(100));
         AgendaLanguage language = AgendaLanguage.parse(rawLang, agendaConfig.defaultLang());
         String selected = resolveSeriesSlug(seriesSlug, allSeries);
         if (selected.isBlank()) {
@@ -50,7 +52,7 @@ public class AgendaUiService {
                     List.of());
         }
 
-        AgendaView view = agendaService.build(selected, language.code());
+        AgendaView view = agendaService.build(ownerId, selected, language.code());
         List<DayRow> days = view.days().stream()
                 .map(day -> toDayRow(day, view.language()))
                 .toList();
@@ -66,10 +68,10 @@ public class AgendaUiService {
     }
 
     @Transactional
-    public MarkdownExport exportMarkdown(String seriesSlug, String rawLang) {
-        List<Series> allSeries = seriesService.list(PageRequest.first(100));
+    public MarkdownExport exportMarkdown(UUID ownerId, String seriesSlug, String rawLang) {
+        List<Series> allSeries = seriesService.list(ownerId, PageRequest.first(100));
         String selected = resolveSeriesSlug(seriesSlug, allSeries);
-        AgendaView view = agendaService.build(selected, rawLang);
+        AgendaView view = agendaService.build(ownerId, selected, rawLang);
         String markdown = AgendaMarkdownRenderer.render(view);
         return new MarkdownExport(view.seriesSlug(), markdown);
     }
@@ -91,27 +93,23 @@ public class AgendaUiService {
     private static PublicationRow toPublicationRow(AgendaPublication entry, AgendaLanguage lang) {
         Publication pub = entry.publication();
         boolean published = pub.status() == PublicationStatus.PUBLISHED;
-        String permalink = published && pub.permalink() != null && !pub.permalink().isBlank()
-                ? pub.permalink().strip()
-                : null;
         List<TaskRow> tasks = entry.openTasks().stream()
-                .map(AgendaUiService::toTaskRow)
+                .map(task -> toTaskRow(task, pub.network()))
                 .toList();
         return new PublicationRow(
                 pub.id(),
                 published,
                 entry.localTime(),
-                lang.networkLabel(pub.network()),
+                pub.network(),
                 pub.format().name(),
                 entry.postTitle(),
                 lang.statusLabel(pub.status()),
-                permalink,
+                pub.publishedLink(),
                 tasks);
     }
 
-    private static TaskRow toTaskRow(ManualTask task) {
-        String link = task.link() != null && !task.link().isBlank() ? task.link().strip() : null;
-        return new TaskRow(task.id(), task.title(), task.instructions(), link);
+    private static TaskRow toTaskRow(ManualTask task, Network network) {
+        return new TaskRow(task.id(), task.title(), task.instructions(), PostLink.safe(network, task.link()));
     }
 
     public record MarkdownExport(String seriesSlug, String content) {
@@ -137,11 +135,11 @@ public class AgendaUiService {
             UUID id,
             boolean published,
             String localTime,
-            String networkLabel,
+            Network network,
             String formatName,
             String postTitle,
             String statusLabel,
-            String permalink,
+            String link,
             List<TaskRow> openTasks) {
     }
 

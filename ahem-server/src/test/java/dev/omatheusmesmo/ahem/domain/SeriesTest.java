@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -32,7 +33,16 @@ class SeriesTest {
         assertEquals(Instant.parse("2026-11-01T05:30:00Z"), series.instantAt(LocalDateTime.of(2026, 11, 1, 1, 30)));
     }
 
+    @Test
+    void anotherUserCannotUseTheSeries() {
+        Series series = seriesIn(Series.DEFAULT_TIMEZONE);
+
+        series.requireOwnedBy(series.ownerId());
+
+        assertThrows(DomainException.class, () -> series.requireOwnedBy(UUID.randomUUID()));
+    }
+
     private static Series seriesIn(String zone) {
-        return new Series(UUID.randomUUID(), "series", "Series", ZoneId.of(zone));
+        return new Series(UUID.randomUUID(), UUID.randomUUID(), "series", "Series", ZoneId.of(zone));
     }
 }

@@ -10,7 +10,7 @@ import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "list", description = "List manual tasks")
+@CommandDefinition(generateHelp = true, name = "list", description = "List manual tasks")
 public class TasksListCommand extends AhemCommand {
 
     @Mixin

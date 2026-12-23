@@ -50,9 +50,7 @@ public class UiLogoutResource {
     @POST
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response logout(@FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return Response.seeOther(URI.create("/ui/error?message=Invalid%20request")).build();
-        }
+        csrf.require(routingContext, csrfToken);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "LOGOUT", actor.actor(), "SUCCESS", actor.clientAddress());
         WebSessionInfo session = stepUp.currentSession();

@@ -28,7 +28,7 @@ Publications created or changed through these tools are never approved by doing 
 | `compose_post` | Save a composition (the post as UUID or `<series>/<post>`) and create or update one draft per account. An ERROR finding creates no drafts unless `onlyValid` is true; the composition stays saved. Never schedules, approves or publishes |
 | `create_publication` | New draft or scheduled publication. Media is referenced by asset id. A `LINKEDIN_POST` image takes its `altText` on the media entry |
 | `update_publication` | Change a draft or scheduled publication. Pass the current version |
-| `schedule_publication` | Set the date and time |
+| `schedule_publication` | Set the date and time. Never approves |
 | `apply_calendar` | Give default slots to the unscheduled drafts of a series |
 | `cancel_publication` | Cancel. Only when the human asks |
 

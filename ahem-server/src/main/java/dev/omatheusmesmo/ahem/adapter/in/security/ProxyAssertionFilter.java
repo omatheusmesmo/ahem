@@ -13,15 +13,15 @@ import jakarta.enterprise.event.Observes;
 
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyAssertionResult;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyAssertionService;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyAssertionSettings;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyIdentity;
-import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
-import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.Context;
 import io.vertx.ext.web.RoutingContext;
@@ -123,13 +123,13 @@ public class ProxyAssertionFilter {
             context.response().putHeader("Retry-After", Long.toString(RETRY_AFTER_SECONDS));
         }
         String path = context.normalizedPath();
+        ProblemType type = unavailable ? ProblemType.PROXY_ASSERTION_UNAVAILABLE : ProblemType.PROXY_ASSERTION_REFUSED;
+        ProblemDocument problem = ProblemDocument.logged(type, message, path);
         if (isBrowserPath(path)) {
             context.response().putHeader("Content-Type", "text/html;charset=UTF-8")
-                    .end(page.data("message", message).render());
+                    .end(page.data("message", message).data("errorId", problem.errorId()).render());
             return;
         }
-        Problem problem = new Problem("about:blank", status, unavailable ? "Service Unavailable" : "Forbidden",
-                message, path);
         context.response().putHeader("Content-Type", "application/problem+json").end(json.toJson(problem));
     }
 
@@ -165,10 +165,5 @@ public class ProxyAssertionFilter {
         }
         warned.put(reason, now);
         return true;
-    }
-
-    @JqMapped
-    @RegisterForReflection
-    record Problem(String type, int status, String title, String detail, String instance) {
     }
 }

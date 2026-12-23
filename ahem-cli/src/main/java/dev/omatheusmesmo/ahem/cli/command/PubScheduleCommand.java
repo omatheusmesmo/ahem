@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.cli.command;
 
+import java.io.Console;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -7,6 +8,9 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import org.aesh.command.CommandDefinition;
@@ -19,7 +23,7 @@ import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "schedule", description = "Schedule a draft or scheduled publication")
+@CommandDefinition(generateHelp = true, name = "schedule", description = "Schedule a draft or scheduled publication")
 public class PubScheduleCommand extends AhemCommand {
 
     private static final DateTimeFormatter SPACE_LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -37,6 +41,15 @@ public class PubScheduleCommand extends AhemCommand {
     @Option(name = "zone", description = "Optional IANA time zone for local date-time")
     String zone;
 
+    @Option(name = "approve", hasValue = false, description = "Approve in the same step; needs the approver role")
+    boolean approve;
+
+    @Option(name = "force", hasValue = false, description = "With --approve, approve even if calendar validation reports errors")
+    boolean force;
+
+    @Option(name = "yes", hasValue = false, description = "With --approve, skip the interactive confirmation prompt")
+    boolean yes;
+
     @Override
     protected GlobalOptions options() {
         return options;
@@ -44,34 +57,69 @@ public class PubScheduleCommand extends AhemCommand {
 
     @Override
     protected void run(Session session) throws CliException {
+        if (!approve && (force || yes)) {
+            throw CliException.usage("--force and --yes are only used with --approve");
+        }
+        Console console = System.console();
+        if (approve && !yes && (console == null || !console.isTerminal())) {
+            throw CliException.usage("Refusing to approve without a TTY; pass --yes to confirm");
+        }
         UUID publicationId = PubCommand.parseId(id);
         ZoneId validatedZone = zone == null || zone.isBlank() ? null : PubCommand.parseZone(zone);
         String zoneId = validatedZone == null ? null : validatedZone.getId();
         PublicationScheduleRequest request = parseSchedule(at, zoneId);
+        ZoneId displayZone = validatedZone == null ? ZoneOffset.UTC : validatedZone;
+        if (approve && !confirmApproval(session, console, publicationId, displayZone)) {
+            Map<String, Object> aborted = new LinkedHashMap<>();
+            aborted.put("scheduled", false);
+            aborted.put("approved", false);
+            session.output().print(aborted);
+            return;
+        }
         PublicationResponse scheduled = session.api().call(session.settings(),
                 (api, auth) -> api.schedulePublication(auth, publicationId, request));
-        ZoneId displayZone = validatedZone == null ? ZoneOffset.UTC : validatedZone;
         session.output().print(PubCommand.fields(scheduled, displayZone, options.table()));
     }
 
-    private static PublicationScheduleRequest parseSchedule(String raw, String zone) throws CliException {
+    private boolean confirmApproval(Session session, Console console, UUID publicationId, ZoneId zone)
+            throws CliException {
+        PublicationResponse preview = session.api().call(session.settings(),
+                (api, auth) -> api.publication(auth, publicationId));
+        System.err.println(preview.network()
+                + "  " + preview.format()
+                + "  new time " + at.strip() + (this.zone == null || this.zone.isBlank() ? "" : " " + this.zone)
+                + "  ai=" + (preview.aiGenerated() ? "yes" : "no")
+                + "  " + PubCommand.preview(preview));
+        if (yes) {
+            return true;
+        }
+        String answer = console.readLine("Schedule and approve this publication? [y/N]: ");
+        if (answer == null) {
+            return false;
+        }
+        String normalized = answer.strip().toLowerCase(Locale.ROOT);
+        return "y".equals(normalized) || "yes".equals(normalized);
+    }
+
+    private PublicationScheduleRequest parseSchedule(String raw, String zone) throws CliException {
         if (raw == null || raw.isBlank()) {
             throw CliException.usage("--at is required");
         }
         String value = raw.strip();
         try {
-            return new PublicationScheduleRequest(OffsetDateTime.parse(value), null, zone);
+            return new PublicationScheduleRequest(OffsetDateTime.parse(value), null, zone, approve, force);
         } catch (DateTimeParseException ignored) {
         }
         try {
-            return new PublicationScheduleRequest(Instant.parse(value).atOffset(ZoneOffset.UTC), null, zone);
+            return new PublicationScheduleRequest(Instant.parse(value).atOffset(ZoneOffset.UTC), null, zone,
+                    approve, force);
         } catch (DateTimeParseException ignored) {
         }
         LocalDateTime local = parseLocal(value);
         if (local == null) {
             throw CliException.usage("Invalid timestamp for --at: " + raw);
         }
-        return new PublicationScheduleRequest(null, local, zone);
+        return new PublicationScheduleRequest(null, local, zone, approve, force);
     }
 
     static LocalDateTime parseLocal(String value) {

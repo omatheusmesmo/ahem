@@ -1,10 +1,9 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
-import java.net.URI;
-
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.security.SecondFactorRequiredException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -16,8 +15,6 @@ import io.quarkiverse.httpproblem.postprocessing.PostProcessorsRegistry;
 @Provider
 public class SecondFactorRequiredExceptionMapper extends ExceptionMapperBase<SecondFactorRequiredException> {
 
-    private static final URI PROBLEM_TYPE = URI.create("urn:ahem:problem:second-factor-required");
-
     @Inject
     public SecondFactorRequiredExceptionMapper(PostProcessorsRegistry postProcessors) {
         super(postProcessors);
@@ -25,10 +22,7 @@ public class SecondFactorRequiredExceptionMapper extends ExceptionMapperBase<Sec
 
     @Override
     protected HttpProblem toProblem(SecondFactorRequiredException exception) {
-        return HttpProblem.builder()
-                .withType(PROBLEM_TYPE)
-                .withStatus(403)
-                .withTitle("Second factor required")
+        return ProblemType.SECOND_FACTOR_REQUIRED.problem()
                 .withDetail(exception.getMessage())
                 .build();
     }

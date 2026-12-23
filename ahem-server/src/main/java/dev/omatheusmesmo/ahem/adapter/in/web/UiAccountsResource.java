@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -20,6 +21,7 @@ import jakarta.ws.rs.core.Response;
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
+import dev.omatheusmesmo.ahem.api.NetworkAppRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.oauth.AppSource;
@@ -42,6 +44,8 @@ import io.vertx.ext.web.RoutingContext;
 @RolesAllowed(Roles.READER)
 @Path("/ui/accounts")
 public class UiAccountsResource {
+
+    private static final Pattern ONE_VALUE = Pattern.compile(NetworkAppRequest.ONE_VALUE);
 
     private final Template accounts;
     private final Template disconnectConfirm;
@@ -90,12 +94,15 @@ public class UiAccountsResource {
 
     @GET
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance page(@QueryParam("flash") String flash) {
+    public TemplateInstance page(@QueryParam("flash") String flash, @QueryParam("saved") String saved) {
+        AccountsUiService.Page page = views.snapshot(currentActor.userId(), navigation.isInstanceAdmin());
+        boolean canManage = currentActor.roles().contains(Role.APPROVER);
         TemplateInstance rendered = accounts
                 .data("active", "accounts")
                 .data("flash", UiNotice.text(flash))
-                .data("page", views.snapshot(currentActor.userId(), navigation.isInstanceAdmin()))
-                .data("canManage", currentActor.roles().contains(Role.APPROVER));
+                .data("page", page)
+                .data("continueTo", canManage ? page.networkWithOwnApp(saved) : null)
+                .data("canManage", canManage);
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -166,13 +173,16 @@ public class UiAccountsResource {
                 || clientSecret.length() > 2048) {
             return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_INCOMPLETE);
         }
+        if (!ONE_VALUE.matcher(clientId).matches() || !ONE_VALUE.matcher(clientSecret).matches()) {
+            return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_MALFORMED);
+        }
         try {
             apps.save(currentActor.userId(), network, clientId, Secret.of(clientSecret));
         } catch (NetworkAppInUseException refused) {
             return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_IN_USE_ON_SAVE);
         }
         recordApp("NETWORK_APP_SAVED", network);
-        return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_SAVED);
+        return UiWebFlash.redirect("/ui/accounts?saved=" + network.name(), UiNotice.APP_SAVED);
     }
 
     @RolesAllowed(Roles.APPROVER)

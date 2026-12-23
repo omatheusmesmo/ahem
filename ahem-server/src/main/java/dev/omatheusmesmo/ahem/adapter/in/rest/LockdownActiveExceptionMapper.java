@@ -1,10 +1,9 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
-import java.net.URI;
-
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -16,8 +15,6 @@ import io.quarkiverse.httpproblem.postprocessing.PostProcessorsRegistry;
 @Provider
 public class LockdownActiveExceptionMapper extends ExceptionMapperBase<LockdownActiveException> {
 
-    private static final URI PROBLEM_TYPE = URI.create("urn:ahem:problem:lockdown-active");
-
     @Inject
     public LockdownActiveExceptionMapper(PostProcessorsRegistry postProcessors) {
         super(postProcessors);
@@ -25,10 +22,7 @@ public class LockdownActiveExceptionMapper extends ExceptionMapperBase<LockdownA
 
     @Override
     protected HttpProblem toProblem(LockdownActiveException exception) {
-        return HttpProblem.builder()
-                .withType(PROBLEM_TYPE)
-                .withStatus(409)
-                .withTitle("Lock down in effect")
+        return ProblemType.LOCKDOWN_ACTIVE.problem()
                 .withDetail(exception.getMessage())
                 .build();
     }

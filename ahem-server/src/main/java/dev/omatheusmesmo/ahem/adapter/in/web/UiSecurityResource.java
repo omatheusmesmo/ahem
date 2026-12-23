@@ -37,7 +37,6 @@ import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingEnrolment;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
 import dev.omatheusmesmo.ahem.application.PageRequest;
-import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.WebSessionRepository;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
@@ -128,7 +127,7 @@ public class UiSecurityResource {
         List<SessionRow> rows = session == null ? List.of() : sessionRows(session, page);
         TemplateInstance rendered = securityTemplate
                 .data("active", "security")
-                .data("flash", flash == null || flash.isBlank() ? null : flash)
+                .data("flash", UiNotice.text(flash))
                 .data("username", session == null ? "" : session.username())
                 .data("totpEnabled", session != null && session.totpEnrolled())
                 .data("stepUpFresh", stepUp.isWebStepUpFresh())
@@ -146,22 +145,16 @@ public class UiSecurityResource {
     @Path("/sessions/{id}/sign-out")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response signOutSession(@PathParam("id") UUID id, @FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean current = sessions.isCurrent(id, session.sessionId());
         if (!current && !stepUp.isWebStepUpFresh()) {
             return redirectToStepUp(SECURITY_PAGE);
         }
-        try {
-            sessions.revokeOwn(session.userId(), id, session.username(), clientAddress);
-        } catch (ResourceNotFoundException unknown) {
-            return UiWebFlash.redirect(SECURITY_PAGE, "There is no such session.");
-        }
+        sessions.revokeOwn(session.userId(), id, session.username(), clientAddress);
         if (!current) {
-            return UiWebFlash.redirect(SECURITY_PAGE, "The session was signed out.");
+            return UiWebFlash.redirect(SECURITY_PAGE, UiNotice.SESSION_SIGNED_OUT);
         }
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         return Response.seeOther(URI.create(LOGIN_PAGE))
@@ -202,9 +195,7 @@ public class UiSecurityResource {
     @Path("/totp/replace")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response startReplacement(@FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
         if (!stepUp.isWebStepUpFresh()) {
             return redirectToStepUp(TOTP_PAGE);
@@ -226,9 +217,7 @@ public class UiSecurityResource {
     public Response confirmEnrolment(
             @FormParam("code") String code,
             @FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         Optional<PendingEnrolment> pending = currentPending(session);
@@ -296,9 +285,7 @@ public class UiSecurityResource {
             @FormParam("code") String code,
             @FormParam("returnTo") String returnTo,
             @FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
         String safeTarget = safeLocalPath(returnTo);
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
@@ -321,9 +308,7 @@ public class UiSecurityResource {
     @Path("/sign-out-everywhere")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response signOutEverywhere(@FormParam("csrf-token") String csrfToken) {
-        if (!csrf.valid(routingContext, csrfToken)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         users.signOutEverywhere(session.userId(), session.username(), clientAddress);

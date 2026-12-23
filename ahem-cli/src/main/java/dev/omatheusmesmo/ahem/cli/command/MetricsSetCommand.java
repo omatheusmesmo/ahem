@@ -13,7 +13,7 @@ import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "set", description = "Record manual metric values for a publication")
+@CommandDefinition(generateHelp = true, name = "set", description = "Record manual metric values for a publication")
 public class MetricsSetCommand extends AhemCommand {
 
     @Mixin

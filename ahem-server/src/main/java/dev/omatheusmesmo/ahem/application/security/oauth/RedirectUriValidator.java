@@ -7,13 +7,16 @@ import java.util.Objects;
 
 /**
  * Validates redirect URIs for OAuth 2.1 public clients. Allows HTTPS or RFC 8252 loopback HTTP URIs
- * ({@code 127.0.0.1} and {@code [::1]}) with dynamic ephemeral port matching.
+ * ({@code 127.0.0.1}, {@code [::1]} and the exact name {@code localhost}, which RFC 8252 section 8.3 advises
+ * against but common clients register) with dynamic ephemeral port matching. The hosts are not
+ * interchangeable: a registered URI matches only a request for the same host.
  */
 public final class RedirectUriValidator {
 
     private static final String LOOPBACK_IPV4 = "127.0.0.1";
     private static final String LOOPBACK_IPV6_BRACKETED = "[::1]";
     private static final String LOOPBACK_IPV6 = "::1";
+    private static final String LOOPBACK_NAME = "localhost";
 
     private RedirectUriValidator() {
     }
@@ -64,7 +67,8 @@ public final class RedirectUriValidator {
     }
 
     public static boolean isLoopbackHost(String normalizedHost) {
-        return LOOPBACK_IPV4.equals(normalizedHost) || LOOPBACK_IPV6_BRACKETED.equals(normalizedHost);
+        return LOOPBACK_IPV4.equals(normalizedHost) || LOOPBACK_IPV6_BRACKETED.equals(normalizedHost)
+                || LOOPBACK_NAME.equals(normalizedHost);
     }
 
     public static String hostOf(String raw) {

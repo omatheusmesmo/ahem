@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,7 +41,6 @@ import io.restassured.response.Response;
 class CalendarWebTest {
 
     private static final String SESSION_COOKIE = "ahem-session";
-    private static final String INVALID_MONTH_NOTICE = "Month must be a year and month, for example 2027-07.";
 
     @Inject
     SocialAccountRepository accounts;
@@ -86,7 +86,7 @@ class CalendarWebTest {
     }
 
     @Test
-    void rescheduleRefusesAMonthThatIsNotAYearAndMonthAndCarriesTheNoticeEncoded() {
+    void rescheduleRefusesAMonthThatIsNotAYearAndMonthWithoutRepeatingIt() {
         String session = login();
         String slug = "ui-cal-" + UUID.randomUUID().toString().substring(0, 8);
 
@@ -101,10 +101,8 @@ class CalendarWebTest {
                 .then()
                 .extract();
 
-        assertEquals(303, refused.statusCode());
-        assertEquals("/ui/calendar?series=" + WebStepUpSupport.encode(slug) + "&flash="
-                + WebStepUpSupport.encode(INVALID_MONTH_NOTICE),
-                WebStepUpSupport.pathAndQuery(refused.header("Location")));
+        assertEquals(400, refused.statusCode());
+        assertFalse(refused.asString().contains("injected"), refused.asString());
     }
 
     private static String login() {

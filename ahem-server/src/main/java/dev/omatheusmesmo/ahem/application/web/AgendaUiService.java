@@ -16,6 +16,8 @@ import dev.omatheusmesmo.ahem.application.task.AgendaService.AgendaDay;
 import dev.omatheusmesmo.ahem.application.task.AgendaService.AgendaPublication;
 import dev.omatheusmesmo.ahem.application.task.AgendaService.AgendaView;
 import dev.omatheusmesmo.ahem.domain.ManualTask;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.PostLink;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
@@ -91,27 +93,23 @@ public class AgendaUiService {
     private static PublicationRow toPublicationRow(AgendaPublication entry, AgendaLanguage lang) {
         Publication pub = entry.publication();
         boolean published = pub.status() == PublicationStatus.PUBLISHED;
-        String permalink = published && pub.permalink() != null && !pub.permalink().isBlank()
-                ? pub.permalink().strip()
-                : null;
         List<TaskRow> tasks = entry.openTasks().stream()
-                .map(AgendaUiService::toTaskRow)
+                .map(task -> toTaskRow(task, pub.network()))
                 .toList();
         return new PublicationRow(
                 pub.id(),
                 published,
                 entry.localTime(),
-                lang.networkLabel(pub.network()),
+                pub.network(),
                 pub.format().name(),
                 entry.postTitle(),
                 lang.statusLabel(pub.status()),
-                permalink,
+                pub.publishedLink(),
                 tasks);
     }
 
-    private static TaskRow toTaskRow(ManualTask task) {
-        String link = task.link() != null && !task.link().isBlank() ? task.link().strip() : null;
-        return new TaskRow(task.id(), task.title(), task.instructions(), link);
+    private static TaskRow toTaskRow(ManualTask task, Network network) {
+        return new TaskRow(task.id(), task.title(), task.instructions(), PostLink.safe(network, task.link()));
     }
 
     public record MarkdownExport(String seriesSlug, String content) {
@@ -137,11 +135,11 @@ public class AgendaUiService {
             UUID id,
             boolean published,
             String localTime,
-            String networkLabel,
+            Network network,
             String formatName,
             String postTitle,
             String statusLabel,
-            String permalink,
+            String link,
             List<TaskRow> openTasks) {
     }
 

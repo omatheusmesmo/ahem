@@ -23,7 +23,7 @@ import dev.omatheusmesmo.ahem.password.PasswordRejectedException;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.arc.Arc;
 
-@CommandDefinition(name = "hash-password", description = "Print the Argon2id hash of a new admin password (the value for AHEM_ADMIN_PASSWORD_HASH)")
+@CommandDefinition(generateHelp = true, name = "hash-password", description = "Print the Argon2id hash of a new admin password (the value for AHEM_ADMIN_PASSWORD_HASH)")
 public class HashPasswordCommand implements Command<CommandInvocation> {
 
     private static final int STANDARD_INPUT_LIMIT = 4096;

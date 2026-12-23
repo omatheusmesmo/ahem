@@ -1,0 +1,15 @@
+{#include ui/layout title='Storage' active=active flash=flash}
+<div class="ui-page-header">
+  <h1 class="ui-title">Storage</h1>
+</div>
+<section class="ui-panel">
+  <h2>Media volume</h2>
+  <p class="ui-muted">Uploads are refused when they would leave less than the reserve free, so that the database can keep working.</p>
+  <dl class="ui-dl ui-dl-large">
+    <div><dt>Total</dt><dd>{view.total}</dd></div>
+    <div><dt>Used by media</dt><dd>{view.media}</dd></div>
+    <div><dt>Free</dt><dd>{view.free}</dd></div>
+    <div><dt>Reserve</dt><dd>{view.reserve}</dd></div>
+  </dl>
+</section>
+{/include}

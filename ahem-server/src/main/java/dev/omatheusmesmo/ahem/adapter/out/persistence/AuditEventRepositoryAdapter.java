@@ -2,6 +2,8 @@ package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -53,10 +55,32 @@ class AuditEventRepositoryAdapter implements AuditEventRepository {
     @AcrossOwners
     @Override
     @Transactional
+    public Optional<String> latestAction(Set<String> actions) {
+        return events.find("action in ?1", Sort.descending("at").and("id"), actions)
+                .page(Page.ofSize(1))
+                .firstResultOptional()
+                .map(entity -> entity.action);
+    }
+
+    @AcrossOwners
+    @Override
+    @Transactional
     public boolean hasSuccessfulSignIn(String actor, String clientAddress, Instant since, Instant until,
             UUID excluded) {
         return events.find("action = 'LOGIN_SUCCESS' and at >= ?1 and at <= ?2 and actor = ?3"
                 + " and clientAddress = ?4 and id <> ?5", since, until, actor, clientAddress, excluded)
+                .page(Page.ofSize(1))
+                .firstResultOptional()
+                .isPresent();
+    }
+
+    @Override
+    @Transactional
+    public boolean hasSuccessfulAuthentication(UUID userId, String clientAddress, Instant since, Instant until,
+            UUID excluded) {
+        return events.find("action in ('LOGIN_SUCCESS', 'STEP_UP_VERIFIED') and outcome = 'SUCCESS'"
+                + " and at >= ?1 and at <= ?2 and actorUserId = ?3 and clientAddress = ?4 and id <> ?5",
+                since, until, userId, clientAddress, excluded)
                 .page(Page.ofSize(1))
                 .firstResultOptional()
                 .isPresent();

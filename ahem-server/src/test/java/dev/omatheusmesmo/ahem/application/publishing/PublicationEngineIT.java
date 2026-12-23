@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
@@ -18,15 +19,19 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.postgresql.Driver;
 
+import dev.omatheusmesmo.ahem.support.JsonLog;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.restassured.path.json.JsonPath;
 
 @QuarkusIntegrationTest
 @TestProfile(PublicationEngineIT.LoopbackProfile.class)
 class PublicationEngineIT {
+
+    private static final JsonLog LOG = new JsonLog("publications");
 
     DevServicesContext devServices;
 
@@ -108,9 +113,19 @@ class PublicationEngineIT {
 
             assertEquals("PUBLISHED", finalStatus, "Timed out waiting for packaged scheduler to publish");
             assertEquals("loopback-" + pubId, externalId);
-            assertEquals("https://x.test/loopback/loopback-" + pubId, permalink);
+            assertEquals("https://x.com/loopback/status/loopback-" + pubId, permalink);
             assertNotNull(publishedAt);
             assertNull(lockedUntil);
+
+            JsonPath published = LOG.await("the publication as published",
+                    line -> pubId.toString().equals(line.getString("mdc.publicationId"))
+                            && "PUBLISHED".equals(line.getString("mdc.toStatus")));
+            assertEquals("publication.status", published.getString("mdc.event"));
+            JsonPath step = LOG.await("publication.step", "publicationId", pubId.toString());
+            assertEquals("DONE", step.getString("mdc.outcome"));
+            assertEquals(accountId.toString(), step.getString("mdc.accountId"));
+            assertNotNull(step.getString("mdc.runId"));
+            assertEquals(step.getString("mdc.runId"), published.getString("mdc.runId"));
 
             try (Connection db = database();
                     PreparedStatement countDone = db.prepareStatement("""
@@ -151,10 +166,11 @@ class PublicationEngineIT {
 
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of(
-                    "quarkus.scheduler.enabled", "true",
-                    "ahem.scheduler.loopback-publisher-enabled", "true",
-                    "ahem.scheduler.poll-interval", "1s");
+            Map<String, String> overrides = new HashMap<>(LOG.configuration());
+            overrides.put("quarkus.scheduler.enabled", "true");
+            overrides.put("ahem.scheduler.loopback-publisher-enabled", "true");
+            overrides.put("ahem.scheduler.poll-interval", "1s");
+            return overrides;
         }
     }
 }

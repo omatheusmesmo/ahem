@@ -5,6 +5,11 @@ import java.util.List;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
+import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
+
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
@@ -20,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 @ApplicationScoped
 public class VaultMigrationService {
 
+    private static final Logger LOG = Logger.getLogger(VaultMigrationService.class);
     private static final int MIGRATION_BATCH = 50;
 
     private final CredentialRepository credentials;
@@ -68,6 +74,13 @@ public class VaultMigrationService {
                 + userSettings.countNeedingReencryption(source);
         long remainingTotp = users != null ? users.countTotpSecretsNeedingMigration(source) : 0;
 
+        LogFields.event("vault.migrated")
+                .and(LogField.KEY_PROVIDER, targetProvider)
+                .and(LogField.KEY_VERSION, targetKeyVersion)
+                .and(LogField.CREDENTIALS, credentialsMigrated)
+                .and(LogField.TOTP_SECRETS, totpMigrated)
+                .and(LogField.REMAINING, remainingCredentials + remainingTotp)
+                .log(LOG, Level.INFO, "vault migrated");
         return new VaultMigration(targetProvider, targetKeyVersion, credentialsMigrated, totpMigrated,
                 Math.toIntExact(remainingCredentials + remainingTotp));
     }

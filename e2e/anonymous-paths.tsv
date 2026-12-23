@@ -32,7 +32,8 @@
 # permit /ui/assets/*: static assets of the sign-in page.
 200	GET	/ui/assets/ahem.css
 200	GET	/ui/assets/favicon.svg
-200	GET	/ui/assets/ahem-mark.svg
+200	GET	/ui/assets/ahem-logo-dark.svg
+200	GET	/ui/assets/icons.svg
 200	GET	/ui/assets/fonts.css
 404	GET	/ui/assets/no-such-file.css
 # permit /_static/*: the font stylesheets and font files that fonts.css leads the sign-in page to.
@@ -69,6 +70,7 @@
 302	GET	/ui/
 302	GET	/ui/index.html
 302	GET	/ui/dashboard
+302	GET	/ui/posts/new
 302	GET	/ui/publications
 302	GET	/ui/publication
 302	GET	/ui/calendar

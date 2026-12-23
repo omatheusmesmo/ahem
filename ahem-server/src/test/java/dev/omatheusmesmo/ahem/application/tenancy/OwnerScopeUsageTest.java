@@ -43,17 +43,17 @@ class OwnerScopeUsageTest {
     private static final Map<String, String> EXPECTED = Map.ofEntries(
             Map.entry("adapter/in/health/AccountHealthCheck", ".healthAcrossOwners"),
             Map.entry("adapter/in/security/WebSessionIdentityProvider", "actingAs"),
-            Map.entry("adapter/out/network/linkedin/LinkedInPublishingAuth", ".findByIdAcrossOwners"),
-            Map.entry("adapter/out/network/x/XPublishingAuth", ".findByIdAcrossOwners"),
             Map.entry("adapter/out/network/youtube/YouTubeAccountHealthEnricher", ".usageForAcrossOwners"),
             Map.entry("adapter/out/network/youtube/YouTubeMetricsReconfirmationJob",
                     ".deleteNonManualByAccountAcrossOwners .deleteNonManualByPublicationAcrossOwners"
                             + " .findByIdAcrossOwners .findStaleApiSnapshotsByNetworkAcrossOwners"
                             + " .markReconfirmedAcrossOwners @reconfirmStaleSnapshots"),
             Map.entry("adapter/out/network/youtube/YouTubePublisher", ".usageForAcrossOwners"),
-            Map.entry("adapter/out/network/youtube/YouTubePublishingAuth", ".findByIdAcrossOwners"),
-            Map.entry("adapter/out/persistence/AuditEventRepositoryAdapter", "@hasSuccessfulSignIn"),
-            Map.entry("adapter/out/persistence/MediaAssetRepositoryAdapter", "@existsByStoragePathAcrossOwners"),
+            Map.entry("adapter/out/persistence/AuditEventRepositoryAdapter", "@hasSuccessfulSignIn @latestAction"),
+            Map.entry("adapter/out/persistence/MediaAssetRepositoryAdapter",
+                    "@existsByStoragePathAcrossOwners @storedBytesAcrossOwners"),
+            Map.entry("adapter/out/persistence/MediaPurgeRepositoryAdapter",
+                    "@purge @queuedAfter @removeFromQueue"),
             Map.entry("adapter/out/persistence/MediaRelocationRepositoryAdapter",
                     "@findAssetsOutsideOwnerDirectoryAcrossOwners @findBySha256AcrossOwners"
                             + " @findVariantsOutsideOwnerDirectoryAcrossOwners @relocateAcrossOwners"),
@@ -70,7 +70,8 @@ class OwnerScopeUsageTest {
                     "@findByIdAcrossOwners @findPublishedDueForCheckpointAcrossOwners @holdDueAcrossOwners"),
             Map.entry("adapter/out/persistence/RetentionRepositoryAdapter", "@delete"),
             Map.entry("adapter/out/persistence/SocialAccountRepositoryAdapter",
-                    "@findByIdAcrossOwners @isSharedThroughInstanceAppAcrossOwners @listAcrossOwners"),
+                    "@findByIdAcrossOwners @findByIdForUpdateAcrossOwners"
+                            + " @isSharedThroughInstanceAppAcrossOwners @listAcrossOwners"),
             Map.entry("adapter/out/persistence/UserPurgeRepositoryAdapter",
                     "@cancelQueuedPublications @detachRecordedSpend @dropPendingAuthorizations @handOverQuotaUsage @purge"
                             + " @unsharedMediaOutsideOwnDirectory @usersBeingDeleted"),
@@ -83,13 +84,17 @@ class OwnerScopeUsageTest {
                             + " .findBySha256AcrossOwners .findVariantsOutsideOwnerDirectoryAcrossOwners"
                             + " .relocateAcrossOwners @run"),
             Map.entry("application/media/MediaService", ".existsByStoragePathAcrossOwners"),
+            Map.entry("application/media/StorageService", ".storedBytesAcrossOwners"),
+            Map.entry("application/oauth/AccountTokenRefresher", ".findByIdForUpdateAcrossOwners"),
+            Map.entry("application/retention/MediaPurgeBatch", ".existsByStoragePathAcrossOwners"),
             Map.entry("application/metrics/MetricsCollectionJob",
                     ".findPublishedDueForCheckpointAcrossOwners actingAs"),
-            Map.entry("application/notify/SecurityAlertNotifier", "actingAs"),
+            Map.entry("application/notify/SecurityAlertNotifier", ".findByIdAcrossOwners actingAs"),
             Map.entry("application/notify/WebhookNotifier", ".findByIdAcrossOwners actingAs"),
             Map.entry("application/oauth/AccountService",
                     ".deleteNonManualByAccountAcrossOwners .findByIdAcrossOwners"
-                            + " .isSharedThroughInstanceAppAcrossOwners .listAcrossOwners @healthAcrossOwners"),
+                            + " .findByIdForUpdateAcrossOwners .isSharedThroughInstanceAppAcrossOwners .listAcrossOwners"
+                            + " @healthAcrossOwners"),
             Map.entry("application/oauth/NetworkAppService",
                     ".listAcrossOwners @countNeedingReencryption @reencrypt"),
             Map.entry("application/oauth/OAuthService", "actingAs"),

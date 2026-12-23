@@ -20,7 +20,8 @@ import io.quarkiverse.mcp.server.Tool;
 
 /**
  * Checks the tool and resource names that the CLI's skill and the MCP documentation use against the
- * tools this server declares. A name in backticks with an underscore is read as a tool name.
+ * tools this server declares. A name in backticks with an underscore is read as a tool name, and so is a
+ * declared tool without one.
  */
 class SkillMatchesToolsTest {
 
@@ -42,14 +43,14 @@ class SkillMatchesToolsTest {
 
     @Test
     void skillListsEveryTool() throws IOException {
-        assertEquals(tools(), matches(TOOL_NAME, Files.readString(SKILL.resolve("references/mcp.md"))));
+        assertEquals(tools(), toolsNamedIn(Files.readString(SKILL.resolve("references/mcp.md"))));
     }
 
     @Test
     void mcpPageListsEveryToolAndOnlyThose() throws IOException {
         String page = Files.readString(MCP_PAGE);
         assertNamesExist(page);
-        assertEquals(tools(), matches(TOOL_NAME, page));
+        assertEquals(tools(), toolsNamedIn(page));
     }
 
     private static void assertNamesExist(String text) {
@@ -61,9 +62,18 @@ class SkillMatchesToolsTest {
         }
     }
 
+    private static Set<String> toolsNamedIn(String text) {
+        Set<String> names = matches(TOOL_NAME, text);
+        tools().stream()
+                .filter(tool -> !tool.contains("_") && text.contains("`" + tool + "`"))
+                .forEach(names::add);
+        return names;
+    }
+
     private static Set<String> tools() {
         Set<String> names = new TreeSet<>();
-        for (Class<?> type : List.of(McpReadTools.class, McpWriteTools.class, McpApprovalTools.class)) {
+        for (Class<?> type : List.of(McpReadTools.class, McpWriteTools.class, McpApprovalTools.class,
+                McpCompositionTools.class)) {
             for (Method method : type.getDeclaredMethods()) {
                 Tool tool = method.getAnnotation(Tool.class);
                 if (tool != null) {
@@ -71,6 +81,7 @@ class SkillMatchesToolsTest {
                 }
             }
         }
+        names.add(McpScheduleTool.SCHEDULE_TOOL_NAME);
         assertTrue(names.size() > 10, names::toString);
         return names;
     }

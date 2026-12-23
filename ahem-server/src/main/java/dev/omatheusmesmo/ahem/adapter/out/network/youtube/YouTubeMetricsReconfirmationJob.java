@@ -18,7 +18,9 @@ import jakarta.ws.rs.WebApplicationException;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideosListResponse;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeNetworkConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaBucket;
@@ -51,7 +53,7 @@ public class YouTubeMetricsReconfirmationJob {
     private final MetricSnapshotRepository snapshots;
     private final PublicationRepository publications;
     private final YouTubeApiClient youtubeApi;
-    private final YouTubePublishingAuth auth;
+    private final PublishingAuth auth;
     private final YouTubeApiResponseHandler errors;
     private final YouTubeNetworkConfig youtubeConfig;
     private final YouTubeQuotaRepository quota;
@@ -62,7 +64,7 @@ public class YouTubeMetricsReconfirmationJob {
             MetricSnapshotRepository snapshots,
             PublicationRepository publications,
             @RestClient YouTubeApiClient youtubeApi,
-            YouTubePublishingAuth auth,
+            PublishingAuth auth,
             YouTubeApiResponseHandler errors,
             YouTubeNetworkConfig youtubeConfig,
             YouTubeQuotaRepository quota,
@@ -82,7 +84,7 @@ public class YouTubeMetricsReconfirmationJob {
     @Scheduled(every = "{ahem.metrics.reconfirmation-interval}", concurrentExecution = ConcurrentExecution.SKIP, skipExecutionIf = Scheduled.ApplicationNotRunning.class)
     @RunOnVirtualThread
     void poll() {
-        reconfirmStaleSnapshots();
+        LogFields.job("metrics-reconfirmation").run(this::reconfirmStaleSnapshots);
     }
 
     @AcrossOwners

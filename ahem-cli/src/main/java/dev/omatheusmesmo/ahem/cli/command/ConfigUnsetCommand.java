@@ -11,8 +11,8 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.StoredSettings;
 
-@CommandDefinition(name = "unset", description = "Clear one setting from the global CLI configuration file")
-public class ConfigUnsetCommand extends AhemCommand {
+@CommandDefinition(generateHelp = true, name = "unset", description = "Clear one setting from the global CLI configuration file")
+public class ConfigUnsetCommand extends LocalCommand {
 
     @Mixin
     GlobalOptions options;

@@ -35,6 +35,7 @@ import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Invitation;
+import dev.omatheusmesmo.ahem.domain.RejectedFieldException;
 import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.domain.UserAccount;
 import dev.omatheusmesmo.ahem.password.PasswordPolicy;
@@ -171,20 +172,22 @@ public class InvitationService {
     public ChosenAccount choose(String username, String displayName, char[] password) {
         String name = username == null ? "" : username.strip();
         if (!USERNAME.matcher(name).matches()) {
-            throw new DomainException("The user name must have 3 to 64 characters: letters, digits, dot, underscore"
-                    + " or hyphen, starting with a letter or digit");
+            throw new RejectedFieldException("username",
+                    "The user name must have 3 to 64 characters: letters, digits, dot, underscore"
+                            + " or hyphen, starting with a letter or digit");
         }
         String shown = displayName == null || displayName.isBlank() ? null : displayName.strip();
         if (shown != null && shown.length() > MAX_DISPLAY_NAME) {
-            throw new DomainException("The display name must have at most " + MAX_DISPLAY_NAME + " characters");
+            throw new RejectedFieldException("displayName",
+                    "The display name must have at most " + MAX_DISPLAY_NAME + " characters");
         }
         try {
             passwordPolicy.check(password, name);
         } catch (PasswordRejectedException rejected) {
-            throw new DomainException(rejected.getMessage());
+            throw new RejectedFieldException("password", rejected.getMessage());
         }
         if (RESERVED_NAMES.contains(name.toLowerCase(Locale.ROOT)) || users.isUsernameTaken(name)) {
-            throw new DomainException("This user name is not available");
+            throw new RejectedFieldException("username", "This user name is not available");
         }
         char[] copy = Arrays.copyOf(password, password.length);
         try {
@@ -216,7 +219,7 @@ public class InvitationService {
             throw new InvitationUnusableException();
         }
         if (users.isUsernameTaken(chosen.username()) || users.findByEmail(invitation.email()).isPresent()) {
-            throw new DomainException("This user name is not available");
+            throw new RejectedFieldException("username", "This user name is not available");
         }
         List<String> recoveryCodes = accounts.createEnrolledUser(userId, chosen.username(), chosen.passwordHash(),
                 UserAccount.invited(chosen.displayName(), invitation.email(), invitation.roleCeiling()), totpSecret,

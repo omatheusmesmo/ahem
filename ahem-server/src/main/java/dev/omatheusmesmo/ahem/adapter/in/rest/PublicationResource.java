@@ -3,11 +3,13 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
@@ -47,6 +49,7 @@ import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.AllowedActions;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.content.PublicationService.BulkApproval;
 import dev.omatheusmesmo.ahem.application.content.PublicationService.PublicationDetail;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Cursor;
@@ -62,6 +65,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.Roles;
+import io.quarkus.security.ForbiddenException;
 import io.quarkus.security.identity.SecurityIdentity;
 
 @Path("/api/v1/publications")
@@ -165,8 +169,16 @@ public class PublicationResource {
             @PathParam("id") UUID id,
             @Valid PublicationScheduleRequest request) {
         Instant explicit = request.scheduledAt() == null ? null : request.scheduledAt().toInstant();
-        PublicationDetail detail = publicationService.schedule(currentActor.userId(), id, explicit, request.localDateTime(),
-                request.zone());
+        if (!Boolean.TRUE.equals(request.approve())) {
+            return withEtag(RestResponse.Status.OK, publicationService.schedule(currentActor.userId(), id, explicit,
+                    request.localDateTime(), request.zone()));
+        }
+        if (!identity.hasRole(Roles.APPROVER)) {
+            throw new ForbiddenException();
+        }
+        PublicationDetail detail = publicationService.scheduleAndApprove(currentActor.userId(), id, explicit,
+                request.localDateTime(), request.zone(), Boolean.TRUE.equals(request.force()), null);
+        recordApproval(detail);
         return withEtag(RestResponse.Status.OK, detail);
     }
 
@@ -177,9 +189,7 @@ public class PublicationResource {
             @PathParam("id") UUID id,
             @QueryParam("force") @DefaultValue("false") boolean force) {
         PublicationDetail detail = publicationService.approve(currentActor.userId(), id, force);
-        AuditActorResolver.ActorInfo actor = actorResolver.current();
-        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", id.toString(), "SUCCESS",
-                actor.clientAddress());
+        recordApproval(detail);
         return withEtag(RestResponse.Status.OK, detail);
     }
 
@@ -232,12 +242,26 @@ public class PublicationResource {
         Instant from = request.from() == null ? null : request.from().toInstant();
         Instant to = request.to() == null ? null : request.to().toInstant();
         boolean force = Boolean.TRUE.equals(request.force());
-        List<UUID> approved = publicationService.bulkApprove(currentActor.userId(), request.ids(), request.series(), from, to,
-                force);
+        BulkApproval approval = publicationService.bulkApprove(currentActor.userId(), request.ids(), request.series(), from,
+                to, force);
+        List<UUID> approved = approval.approved();
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
                 "count=" + approved.size(), "SUCCESS", actor.clientAddress());
+        approval.due().forEach(due -> audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE",
+                due.toString(), "SUCCESS", actor.clientAddress()));
         return RestResponse.ok(new BulkApproveResponse(approved, approved.size()));
+    }
+
+    private void recordApproval(PublicationDetail detail) {
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        String target = detail.publication().id().toString();
+        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
+                actor.clientAddress());
+        if (publicationService.approvedImmediately(detail.publication())) {
+            audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE", target, "SUCCESS",
+                    actor.clientAddress());
+        }
     }
 
     private RestResponse<PublicationResponse> withEtag(RestResponse.Status status, PublicationDetail detail) {
@@ -285,7 +309,7 @@ public class PublicationResource {
                 publication.approvedAt(),
                 publication.publishedAt(),
                 publication.externalId(),
-                publication.permalink(),
+                publication.postLink(),
                 publication.failureReason(),
                 publication.aiGenerated(),
                 publication.madeForKids(),
@@ -313,11 +337,13 @@ public class PublicationResource {
         return new PublicationItemMedia(req.mediaAssetId(), req.position(), role, req.altText());
     }
 
-    private static <E extends Enum<E>> E parseEnum(Class<E> enumType, String raw, String field) {
+    static <E extends Enum<E>> E parseEnum(Class<E> enumType, String raw, String field) {
         try {
             return Enum.valueOf(enumType, raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException | NullPointerException invalid) {
-            throw new DomainException("Invalid " + field + ": " + raw);
+            String accepted = Arrays.stream(enumType.getEnumConstants()).map(Enum::name)
+                    .collect(Collectors.joining(", "));
+            throw new DomainException("Invalid " + field + ": " + raw + ". Accepted values: " + accepted);
         }
     }
 

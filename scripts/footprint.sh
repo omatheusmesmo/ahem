@@ -454,6 +454,7 @@ else
     -e "AHEM_VAULT_KEYS_1=$AHEM_VAULT_KEYS_1" \
     -e AHEM_VAULT_ACTIVE_KEY_VERSION=1 \
     -e AHEM_PUBLIC_BASE_URL="http://127.0.0.1:${port}" \
+    -e AHEM_MEDIA_MIN_FREE_SPACE=1M \
     -e "AHEM_PUBLIC_MEDIA_SIGNING_KEY=$AHEM_PUBLIC_MEDIA_SIGNING_KEY" \
     "$image")
   create_ms=$(($(now_ms) - t_create))
@@ -581,6 +582,7 @@ if [ -n "${AHEM_JVM_IMAGE:-}" ]; then
     -e "AHEM_VAULT_KEYS_1=$AHEM_VAULT_KEYS_1" \
     -e AHEM_VAULT_ACTIVE_KEY_VERSION=1 \
     -e AHEM_PUBLIC_BASE_URL="http://127.0.0.1:${jvm_port}" \
+    -e AHEM_MEDIA_MIN_FREE_SPACE=1M \
     -e "AHEM_PUBLIC_MEDIA_SIGNING_KEY=$AHEM_PUBLIC_MEDIA_SIGNING_KEY" \
     "$jvm_image")
   jvm_ready_result=$(start_and_wait_ready "$jvm_cid") || {

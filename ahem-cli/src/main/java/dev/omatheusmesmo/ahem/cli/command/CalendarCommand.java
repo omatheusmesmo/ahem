@@ -14,7 +14,7 @@ import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 
-@CommandDefinition(name = "calendar", description = "View, validate and populate a series calendar", groupCommands = {
+@CommandDefinition(generateHelp = true, name = "calendar", description = "View, validate and populate a series calendar", groupCommands = {
         CalendarShowCommand.class, CalendarValidateCommand.class, CalendarApplyDefaultSlotsCommand.class })
 public class CalendarCommand extends GroupCommand {
 

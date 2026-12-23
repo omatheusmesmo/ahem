@@ -14,8 +14,8 @@ import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.skill.SkillBundle;
 import io.quarkus.arc.Arc;
 
-@CommandDefinition(name = "show", description = "Print SKILL.md, or a reference file of the skill")
-public class SkillShowCommand extends AhemCommand {
+@CommandDefinition(generateHelp = true, name = "show", description = "Print SKILL.md, or a reference file of the skill")
+public class SkillShowCommand extends LocalCommand {
 
     @Mixin
     GlobalOptions options;

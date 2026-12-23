@@ -15,10 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,10 +38,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.notify.WebhookNotifier;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.domain.Credential;
@@ -47,21 +51,27 @@ import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
+import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
+@QuarkusTestResource(WebhookTestResource.class)
 @ConnectWireMock(restClient = "fake-oauth")
 class OAuthConnectFlowTest {
 
     WireMock wiremock;
+
+    @InjectWebhookServer
+    WireMockServer webhookServer;
 
     @Inject
     CredentialVault vault;
@@ -89,6 +99,60 @@ class OAuthConnectFlowTest {
         for (UUID id : createdAccounts) {
             Rows.across(() -> accountService.delete(Owners.admin(), id));
         }
+    }
+
+    @Test
+    void connectingAnAccountSendsASignedAlertWithoutTokens() {
+        String accessToken = "x-access-" + UUID.randomUUID();
+        String refreshToken = "x-refresh-" + UUID.randomUUID();
+        String externalId = "x-ext-" + UUID.randomUUID();
+        stubSuccessfulExchange(accessToken, refreshToken, externalId, "@alerted", "Alerted");
+        webhookServer.stubFor(post(urlEqualTo(WebhookTestResource.PATH)).willReturn(aResponse().withStatus(200)));
+        String authUrl = ApiKeys.asAdmin()
+                .when().post("/api/v1/accounts/connect/x")
+                .then().statusCode(200)
+                .extract().path("authorizationUrl");
+
+        given()
+                .queryParam("code", "auth-code-alert")
+                .queryParam("state", parseQuery(URI.create(authUrl)).get("state"))
+                .redirects().follow(false)
+                .when().get("/oauth/callback/x")
+                .then().statusCode(303);
+
+        String accountId = ApiKeys.asAdmin()
+                .queryParam("size", 100)
+                .when().get("/api/v1/accounts")
+                .then().statusCode(200)
+                .extract().path("find { it.externalId == '" + externalId + "' }.id");
+        createdAccounts.add(UUID.fromString(accountId));
+        LoggedRequest alert = awaitAccountAlert(accountId);
+        String body = alert.getBodyAsString();
+        assertEquals(WebhookNotifier.sign(WebhookTestResource.SECRET, body),
+                alert.getHeader("X-Ahem-Signature-256"));
+        assertFalse(body.contains(accessToken), "The alert carries the access token");
+        assertFalse(body.contains(refreshToken), "The alert carries the refresh token");
+    }
+
+    private LoggedRequest awaitAccountAlert(String accountId) {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(20));
+        while (Instant.now().isBefore(deadline)) {
+            List<LoggedRequest> found = webhookServer.getAllServeEvents().stream()
+                    .map(event -> event.getRequest())
+                    .filter(request -> request.getBodyAsString().contains("\"alert\":\"ACCOUNT_CONNECTED\"")
+                            && request.getBodyAsString().contains(accountId))
+                    .toList();
+            if (!found.isEmpty()) {
+                return found.getFirst();
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return fail("No account connected alert arrived");
     }
 
     @Test
@@ -177,7 +241,7 @@ class OAuthConnectFlowTest {
                 .then()
                 .statusCode(400)
                 .contentType("application/problem+json")
-                .body("title", equalTo("Bad Request"));
+                .body("title", equalTo("Account connection failed"));
     }
 
     @Test

@@ -35,7 +35,10 @@ public class ApiKeyService {
 
     private final AppUserRepository users;
 
-    public ApiKeyService(ApiKeyRepository apiKeys, AppUserRepository users, Clock clock) {
+    private final LockdownService lockdown;
+
+    public ApiKeyService(ApiKeyRepository apiKeys, AppUserRepository users, LockdownService lockdown, Clock clock) {
+        this.lockdown = lockdown;
         this.users = users;
         this.apiKeys = apiKeys;
         this.clock = clock;
@@ -47,11 +50,19 @@ public class ApiKeyService {
         return create(ownerUserId, name, roles, null);
     }
 
+    /**
+     * Creates a key for the user. A lock down refuses it, like any other new authorization.
+     *
+     * @throws LockdownActiveException while locked down
+     */
     @Transactional
     public CreatedApiKey create(UUID ownerUserId, String name, Set<Role> roles, Instant expiresAt) {
         Instant now = clock.instant();
         if (expiresAt != null && !expiresAt.isAfter(now)) {
             throw new DomainException("API key expiresAt must be in the future");
+        }
+        if (!lockdown.tryAllowNewGrant()) {
+            throw new LockdownActiveException();
         }
         users.lockShared(ownerUserId).filter(AppUser::isActive)
                 .orElseThrow(() -> new DomainException("This account cannot create API keys"));

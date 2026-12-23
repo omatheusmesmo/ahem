@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.application.web;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -12,6 +14,7 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
+import dev.omatheusmesmo.ahem.api.YouTubeNotice;
 import dev.omatheusmesmo.ahem.application.content.AllowedActions;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService.PublicationDetail;
@@ -23,6 +26,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Cursor;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Filter;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.SearchPage;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
+import dev.omatheusmesmo.ahem.application.publishing.PublishingCapsConfig;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
@@ -38,6 +42,7 @@ import dev.omatheusmesmo.ahem.domain.Series;
 public class PublicationUiService {
 
     private static final int DEFAULT_PAGE_SIZE = 20;
+    private static final DateTimeFormatter HELD_UNTIL = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("UTC"));
 
     private final PublicationService publications;
@@ -45,13 +50,19 @@ public class PublicationUiService {
     private final PostRepository posts;
     private final SeriesRepository seriesRepository;
     private final MediaService media;
+    private final PublishingCapsConfig publishing;
+    private final Clock clock;
 
     PublicationUiService(
             PublicationService publications,
             PublicationRepository publicationRepository,
             PostRepository posts,
             SeriesRepository seriesRepository,
-            MediaService media) {
+            MediaService media,
+            PublishingCapsConfig publishing,
+            Clock clock) {
+        this.publishing = publishing;
+        this.clock = clock;
         this.publications = publications;
         this.publicationRepository = publicationRepository;
         this.posts = posts;
@@ -106,7 +117,7 @@ public class PublicationUiService {
                 publication.aiGenerated(),
                 editableAi,
                 publication.madeForKids(),
-                publication.permalink(),
+                publication.postLink(),
                 publication.failureReason(),
                 items,
                 steps,
@@ -116,7 +127,22 @@ public class PublicationUiService {
                 canSchedule,
                 altTextSupported,
                 mediaAltTextSupported,
+                cancelWindow(publication, context.zone()),
                 publication.postId());
+    }
+
+    private String cancelWindow(Publication publication, ZoneId zone) {
+        Instant now = clock.instant();
+        return publication.heldUntil(publishing.gracePeriod())
+                .filter(now::isBefore)
+                .map(until -> "Goes out in " + remaining(Duration.between(now, until)) + ", at "
+                        + HELD_UNTIL.format(until.atZone(zone)) + " (" + zone.getId() + ").")
+                .orElse(null);
+    }
+
+    private static String remaining(Duration left) {
+        long seconds = Math.max(1, left.plusNanos(999_999_999).toSeconds());
+        return seconds < 60 ? seconds + " s" : (seconds / 60) + " min " + (seconds % 60) + " s";
     }
 
     @Transactional
@@ -142,7 +168,8 @@ public class PublicationUiService {
                 context.postTitle(),
                 publication.network(),
                 publication.status(),
-                formatInstant(publication.scheduledAt(), context.zone()));
+                formatInstant(publication.scheduledAt(), context.zone()),
+                publication.publishedLink());
     }
 
     private ItemRow toItemRow(UUID ownerId, PublicationFormat format, PublicationItem item) {
@@ -173,6 +200,7 @@ public class PublicationUiService {
                         null,
                         false,
                         false,
+                        false,
                         false));
     }
 
@@ -195,7 +223,8 @@ public class PublicationUiService {
                 asset.height(),
                 video,
                 image,
-                pdf);
+                pdf,
+                asset.purged());
     }
 
     private static StepRow toStep(PublicationStep step) {
@@ -254,7 +283,13 @@ public class PublicationUiService {
             String filterSeriesSlug) {
     }
 
-    public record Row(UUID id, String postTitle, Network network, PublicationStatus status, String scheduledAt) {
+    public record Row(
+            UUID id,
+            String postTitle,
+            Network network,
+            PublicationStatus status,
+            String scheduledAt,
+            String link) {
     }
 
     public record DetailPage(
@@ -270,7 +305,7 @@ public class PublicationUiService {
             boolean aiGenerated,
             boolean editableAi,
             Boolean madeForKids,
-            String permalink,
+            String link,
             String failureReason,
             List<ItemRow> items,
             List<StepRow> steps,
@@ -280,7 +315,12 @@ public class PublicationUiService {
             boolean canSchedule,
             boolean altTextSupported,
             boolean mediaAltTextSupported,
+            String cancelWindow,
             UUID postId) {
+
+        public String youTubeUploadNotice() {
+            return YouTubeNotice.UPLOAD;
+        }
     }
 
     public record ItemRow(
@@ -306,7 +346,8 @@ public class PublicationUiService {
             Integer height,
             boolean video,
             boolean image,
-            boolean pdf) {
+            boolean pdf,
+            boolean removed) {
     }
 
     public record StepRow(String action, String status, int attempts, String lastError) {

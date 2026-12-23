@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.security;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,6 +19,16 @@ import io.restassured.response.Response;
 
 @QuarkusTest
 class SecurityHeadersTest {
+
+    @Test
+    void requestIdOfAClientThatIsNotATrustedProxyIsReplaced() {
+        given()
+                .header("X-Request-Id", "chosen-by-the-client")
+                .header("X-Forwarded-Trusted-Proxy", "true")
+                .when().get("/ui/login")
+                .then().statusCode(200)
+                .header("X-Request-Id", matchesPattern("[0-9a-f-]{36}"));
+    }
 
     @Test
     void restResponseCarriesCommonHeadersAndNoStoreWithoutHsts() {

@@ -81,9 +81,11 @@ public record TenantRows(UUID user, UUID account, UUID series, UUID post, UUID p
                         """.formatted(publication),
                 """
                         insert into media_asset (id, owner_user_id, sha256, original_filename, content_type,
-                            size_bytes, storage_path, created_at)
-                        values ('%s', '%s', '%s', 'made-up.png', 'image/png', 1, '%2$s/made-up', now())
+                            size_bytes, storage_path, created_at, last_uploaded_at)
+                        values ('%s', '%s', '%s', 'made-up.png', 'image/png', 1, '%2$s/made-up', now(), now())
                         """.formatted(asset, user, "0".repeat(64)),
+                "insert into media_file_deletion (storage_path, owner_user_id) values ('%1$s/gone', '%1$s')"
+                        .formatted(user),
                 """
                         insert into media_variant (asset_id, variant_name, sha256, size_bytes, storage_path)
                         values ('%s', 'jpeg', '%s', 1, '%s/made-up.jpg')
@@ -193,6 +195,7 @@ public record TenantRows(UUID user, UUID account, UUID series, UUID post, UUID p
                 "delete from post where series_id = '" + series + "'",
                 "delete from series where owner_user_id = '" + user + "'",
                 "delete from media_asset where owner_user_id = '" + user + "'",
+                "delete from media_file_deletion where owner_user_id = '" + user + "'",
                 "delete from oauth_pending where owner_user_id = '" + user + "'",
                 "delete from social_account where owner_user_id = '" + user + "'",
                 "delete from oauth_authorization_code where owner_user_id = '" + user + "'",

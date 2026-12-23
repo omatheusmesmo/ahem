@@ -131,7 +131,8 @@ public class OAuthAuthorizationServerService {
         for (String uri : redirectUris) {
             if (uri == null || uri.length() > MAX_URI_LENGTH || !RedirectUriValidator.isAllowedForRegistration(uri)) {
                 throw new OAuthProtocolException(400, "invalid_redirect_uri",
-                        "Redirect URIs must use HTTPS or RFC 8252 loopback HTTP without fragments");
+                        "Redirect URIs must start with https://, or with http:// followed by localhost, 127.0.0.1"
+                                + " or [::1] and any port. No fragment and no user name is allowed.");
             }
         }
         if (clients.lockAndCountWithoutGrant() >= retentionConfig.maxUnusedClients()) {

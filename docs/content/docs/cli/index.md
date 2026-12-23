@@ -32,18 +32,25 @@ ahem auth check
 
 `ahem config set` accepts `server`, `output` (`json` or `table`), `pretty`, `no-color` and `default-series`. A server behind an identity-aware proxy needs extra headers: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).
 
+To act as more than one user from the same computer, or to see whom a key belongs to, see [Profiles and whoami](/docs/cli/profiles/).
+
+## Help
+
+`ahem --help` lists the commands. `--help` or `-h` after a group or a command (`ahem pub --help`, `ahem pub create --help`) prints its description, options and arguments, and exits 0. `ahem --version` prints the same as `ahem version`.
+
 ## Output and exit codes
 
-The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable.
+The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable, 5 a composition blocked by an `ERROR` finding.
 
 ## Commands
 
-Every command that calls the server takes `--server`, `--api-key`, `--output`, `--pretty`, `--no-color` and `-v` (`--verbose`). A test checks this table against the command tree of the CLI.
+Every command that calls the server takes `--server`, `--api-key`, `--profile`, `--output`, `--pretty`, `--no-color` and `-v` (`--verbose`). A test checks this table against the command tree of the CLI.
 
 | Command | What it does |
 |---|---|
 | `ahem version` | CLI version |
 | `ahem info` | Server name, version and build time |
+| `ahem whoami` | The user the credential belongs to and what it may do |
 | `ahem auth login` | Browser sign-in with OAuth (`--role`, `--no-browser`) |
 | `ahem auth logout` | Revoke the OAuth session |
 | `ahem auth set` | Store the server and an API key |
@@ -54,11 +61,14 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem config get` | One setting |
 | `ahem config set` | Change one setting |
 | `ahem config unset` | Remove one setting |
+| `ahem config profile set` | Create or replace a profile (`--server`, `--api-key-env`, `--api-key-file`) |
+| `ahem config profile list` | List the profiles |
+| `ahem config profile remove` | Remove a profile |
 | `ahem accounts list` | Connected accounts |
 | `ahem accounts get` | One account |
 | `ahem accounts health` | Token expiry and health |
 | `ahem accounts connect` | Connect an account (`--timeout`) |
-| `ahem accounts remove` | Disconnect an account |
+| `ahem accounts remove` | Disconnect an account (`--totp`) |
 | `ahem media upload` | Upload files |
 | `ahem media list` | Uploaded media (`--page`, `--size`) |
 | `ahem media get` | One media asset |
@@ -66,12 +76,14 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem series get` | One series |
 | `ahem kit scan` | Read a kit folder without changing anything |
 | `ahem kit import` | Import a kit (`--start`, `--dry-run`, `--ai-generated`) |
+| `ahem post compose` | [Compose once](/docs/compose-once/#command-line) and get one draft per account (`--title`, `--text`, `--text-file`, `--media`, `--to`, `--override`, `--schedule`, `--ai-generated`, `--file`, `--dry-run`, `--apply`, `--only-valid`) |
+| `ahem post composition get` | The stored composition of a post |
 | `ahem pub list` | Publications (`--status`, `--network`, `--series`, `--from`, `--to`, `--cursor`, `--size`) |
 | `ahem pub get` | One publication |
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
 | `ahem pub set` | Set the AI-generated flag |
-| `ahem pub schedule` | Schedule (`--at`, `--zone`) |
-| `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`) |
+| `ahem pub schedule` | Schedule (`--at`, `--zone`); with `--approve`, also approve (`--force`, `--yes`, `--made-for-kids`) |
+| `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--made-for-kids`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
 | `ahem pub cancel` | Cancel |
 | `ahem pub retry` | Queue a failed publication again |
@@ -89,19 +101,33 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem metrics collect` | Collect metrics of a publication now |
 | `ahem metrics set` | Record metrics by hand |
 | `ahem keys list` | Your API keys (`--page`, `--size`) |
-| `ahem keys create` | New key (`--name`, `--roles`, `--expires-at`) |
-| `ahem keys revoke` | Revoke a key |
+| `ahem keys create` | New key (`--name`, `--roles`, `--expires-at`, `--totp`) |
+| `ahem keys revoke` | Revoke a key (`--totp`) |
 | `ahem audit` | Security audit events |
 | `ahem lockdown` | Pause publishing and revoke sessions and grants (`--revoke-keys`, `--status`) |
 | `ahem sessions list` | List the active web sessions (administrators, `--user-id`) |
 | `ahem sessions revoke <session-id>` | Sign one web session out (`--totp`) |
 | `ahem admin hash-password` | Hash an admin password, without a server (`--stdin`, `--min-length`, `--username`) |
+| `ahem admin users list` | Users of the instance (`--page`, `--size`) |
+| `ahem admin users disable` | Disable a user (`--totp`) |
+| `ahem admin users enable` | Enable a user again (`--totp`) |
+| `ahem admin invitations create` | Invite a person (`--email`, `--role`, `--totp`) |
+| `ahem admin invitations list` | Invitations and their state (`--page`, `--size`) |
+| `ahem admin invitations revoke` | Revoke a pending invitation (`--totp`) |
+| `ahem me network-apps list` | Your developer apps |
+| `ahem me network-apps set` | Store a developer app (`--client-id`, `--client-secret-file`, `--totp`) |
+| `ahem me network-apps remove` | Remove a developer app (`--totp`) |
+| `ahem me settings show` | Your X budget and whether a webhook is set |
+| `ahem me settings set` | Change them (`--x-monthly-budget`, `--no-x-budget`, `--webhook-url-file`, `--webhook-secret-file`, `--remove-webhook`, `--totp`) |
 | `ahem skill install` | Install the agent skill (`--target`, `--scope`, `--dir`, `--force`) |
 | `ahem skill show` | Print the skill (`--file`) |
 | `ahem skill path` | Where it is installed |
 | `ahem skill uninstall` | Remove it (`--force`) |
 | `ahem mcp config` | Print MCP client configuration (`--client`, `--url`) |
 | `ahem completion` | Shell completion script for bash or zsh |
+
+`ahem pub list` and `ahem pub get` show the link of a published post in the `permalink` field, as
+`ahem agenda` does. In the `pub list` table, `-` means there is no link yet.
 
 ## LinkedIn text and image posts
 
@@ -116,7 +142,29 @@ The limits are on the [LinkedIn](/docs/networks/linkedin/#text-and-image-posts) 
 
 ## Users and roles
 
-A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key, and the CLI does not send one: they use the REST API with the `X-Ahem-Totp` header.
+A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key. Instance administrators and each user's own apps and settings have their own commands: see [Users, network apps and settings](/docs/cli/administration/).
+
+`ahem pub schedule` only schedules, whatever the role of the key. `--approve` also approves, needs the
+`approver` role, and, like `ahem pub approve`, asks for confirmation on a terminal and needs `--yes`
+without one.
+
+## YouTube publications
+
+When a publication to approve is for YouTube, `ahem pub approve` and `ahem pub schedule --approve` show
+the [upload notice](/docs/networks/youtube/#tos-section-91-upload-certification) of the YouTube Terms of
+Service before the confirmation, and the Made for Kids value of each YouTube publication
+(`made-for-kids=true`, `false` or `unset`). Without a terminal, `--yes` is not enough: state the value with
+`--made-for-kids`.
+
+```shell
+ahem pub approve <publication-id> --yes --made-for-kids false
+```
+
+The option only confirms the value that is stored: it never changes it, and nothing is approved when it
+differs from one of the YouTube publications. Approve publications with different values separately. With
+`unset`, a task reminds you after the upload to set the value in YouTube Studio.
+
+When the server asks for a fresh authenticator code, `ahem pub approve`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke` and `ahem sessions revoke` ask for it on a terminal. Without a terminal, pass `--totp`. A typed code stays out of the process list and the history files, and the interactive shell does not record a line that has `--totp`.
 
 ## Lock down
 

@@ -67,12 +67,14 @@ public class SecurityTestResource implements QuarkusTestResourceLifecycleManager
                 Map.entry("ahem.admin.password-hash", new Argon2idPasswordHasher().hash(ADMIN_PASSWORD.toCharArray(),
                         TEST_ARGON2_MEMORY_KB, TEST_ARGON2_ITERATIONS, TEST_ARGON2_PARALLELISM)),
                 Map.entry("ahem.security.totp.required", "false"),
+                Map.entry("ahem.publishing.grace-period", "PT0S"),
                 Map.entry("quarkus.http.auth.session.encryption-key", "test-only-session-encryption-key"),
                 Map.entry("ahem.vault.keys.1", VAULT_KEY_1),
                 Map.entry("ahem.vault.keys.2", VAULT_KEY_2),
                 Map.entry("ahem.vault.active-key-version", String.valueOf(ACTIVE_VAULT_KEY_VERSION)),
                 Map.entry("ahem.media.root", mediaRoot.toString()),
                 Map.entry("ahem.media.uploads-dir", mediaRoot.resolve(".uploads").toString()),
+                Map.entry("ahem.media.min-free-space", "${it.min-free-space:1M}"),
                 Map.entry("ahem.kits.root", kitsRoot.toString()),
                 Map.entry("ahem.public-media.signing-key", PUBLIC_MEDIA_SIGNING_KEY)));
         return properties;

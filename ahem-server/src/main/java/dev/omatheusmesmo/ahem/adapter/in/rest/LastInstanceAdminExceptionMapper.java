@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.security.LastInstanceAdminException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -18,7 +19,7 @@ public class LastInstanceAdminExceptionMapper extends ExceptionMapperBase<LastIn
 
     @Override
     protected HttpProblem toProblem(LastInstanceAdminException exception) {
-        return HttpProblem.builder().withStatus(409).withTitle("Conflict").withDetail(exception.getMessage())
+        return ProblemType.LAST_INSTANCE_ADMIN.problem().withDetail(exception.getMessage())
                 .build();
     }
 }

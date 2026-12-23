@@ -111,6 +111,35 @@ class WebStepUpTest {
     }
 
     @Test
+    void schedulingAsApproverNeedsFreshStepUpAndKeepsTheTypedTime() {
+        Publication publication = scheduled();
+        String session = WebStepUpSupport.loginWithRecoveryCode(enrolment);
+        waitPastStepUpWindow();
+        String slot = "2031-03-04T09:00";
+
+        ExtractableResponse<Response> response = given().redirects().follow(false)
+                .cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", csrfFrom(session, "/ui/publications"))
+                .formParam("id", publication.id().toString())
+                .formParam("version", Long.toString(publication.version()))
+                .formParam("localDateTime", slot)
+                .when().post("/ui/publication/schedule")
+                .then()
+                .extract();
+
+        assertStepUpRedirect(response, PUBLICATION_PAGE + publication.id() + "&localDateTime=" + encode(slot));
+        Publication unchanged = publications.findByIdAcrossOwners(publication.id()).orElseThrow();
+        assertEquals(PublicationStatus.SCHEDULED, unchanged.status());
+        assertEquals(publication.scheduledAt(), unchanged.scheduledAt());
+        given().cookie(SESSION_COOKIE, session)
+                .urlEncodingEnabled(false)
+                .when().get(PUBLICATION_PAGE + publication.id() + "&localDateTime=" + encode(slot))
+                .then()
+                .statusCode(200)
+                .body(containsString("value=\"" + slot + "\""));
+    }
+
+    @Test
     void publishNowNeedsFreshStepUpAndChangesNothingWhenStale() {
         UUID fresh = scheduledPublication();
         UUID stale = scheduledPublication();
@@ -155,7 +184,7 @@ class WebStepUpTest {
         ExtractableResponse<Response> imported = runImport(session, freshKit);
         assertEquals(303, imported.statusCode());
         assertTrue(WebStepUpSupport.pathAndQuery(imported.header("Location")).startsWith("/ui/import"));
-        assertTrue(imported.header("Location").contains("Import"));
+        assertTrue(imported.header("Location").contains("flash=import-finished"), imported.header("Location"));
 
         waitPastStepUpWindow();
         ExtractableResponse<Response> refused = runImport(session, staleKit);

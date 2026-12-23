@@ -3,10 +3,12 @@ package dev.omatheusmesmo.ahem.adapter.out.network.linkedin;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -143,6 +145,7 @@ class LinkedInVideoPublisherTest {
                 .withQueryParam("action", equalTo("finalizeUpload"))
                 .withRequestBody(containing("etag-0"))
                 .withRequestBody(containing("etag-2")));
+        wiremock.verify(1, getRequestedFor(urlEqualTo("/rest/videos/urn%3Ali%3Avideo%3Avid-1")));
 
         Publication published = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, published.status());

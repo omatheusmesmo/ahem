@@ -13,7 +13,7 @@ import dev.omatheusmesmo.ahem.cli.McpClientConfig;
 import dev.omatheusmesmo.ahem.cli.McpClientConfig.Client;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "config", description = "Print MCP client configuration, with a placeholder instead of the key")
+@CommandDefinition(generateHelp = true, name = "config", description = "Print MCP client configuration, with a placeholder instead of the key")
 public class McpConfigCommand extends AhemCommand {
 
     @Mixin

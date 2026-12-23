@@ -91,7 +91,7 @@ public class WebhookNotifier {
                 event.to().name(),
                 event.from() != null ? event.from().name() : null,
                 network,
-                publication.permalink(),
+                publication.postLink(),
                 truncate(publication.failureReason()),
                 event.at());
         if (own.isPresent()) {

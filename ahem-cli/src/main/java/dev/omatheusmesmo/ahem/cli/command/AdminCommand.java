@@ -2,7 +2,7 @@ package dev.omatheusmesmo.ahem.cli.command;
 
 import org.aesh.command.CommandDefinition;
 
-@CommandDefinition(name = "admin", description = "Administer the server from its host, without a server or an API key", groupCommands = {
-        HashPasswordCommand.class })
+@CommandDefinition(name = "admin", generateHelp = true, description = "Administer the instance: users and invitations as an instance administrator, and the admin password hash offline", groupCommands = {
+        UsersCommand.class, InvitationsCommand.class, HashPasswordCommand.class })
 public class AdminCommand extends GroupCommand {
 }

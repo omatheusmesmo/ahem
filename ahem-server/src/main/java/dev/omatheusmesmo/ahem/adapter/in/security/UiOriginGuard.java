@@ -14,6 +14,7 @@ import jakarta.ws.rs.core.UriInfo;
 import org.eclipse.microprofile.config.Config;
 import org.jboss.resteasy.reactive.server.ServerRequestFilter;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 
@@ -47,7 +48,10 @@ public class UiOriginGuard {
         }
         return Response.status(Response.Status.FORBIDDEN)
                 .type(MediaType.TEXT_HTML_TYPE)
-                .entity(refused.data("message", REFUSED_MESSAGE).render())
+                .entity(refused.data("message", REFUSED_MESSAGE)
+                        .data("errorId", ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, "Forbidden", 403,
+                                "Cross-site request refused", path, null).errorId())
+                        .render())
                 .build();
     }
 

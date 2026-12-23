@@ -16,6 +16,7 @@ import java.util.concurrent.Semaphore;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.content.FormatLimits;
+import dev.omatheusmesmo.ahem.application.media.DiskReserve;
 import dev.omatheusmesmo.ahem.application.media.MediaConfig;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.application.port.ImageTranscoder;
@@ -24,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.port.SlideDocumentWriter;
 import dev.omatheusmesmo.ahem.domain.CompositionFinding;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.MediaPurgedException;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 
 /**
@@ -42,15 +44,17 @@ class SlideDocuments {
     private final SlideDocumentWriter writer;
     private final MediaService media;
     private final MediaConfig config;
+    private final DiskReserve reserve;
     private final Semaphore decoding = new Semaphore(1);
 
     SlideDocuments(MediaStore store, ImageTranscoder transcoder, SlideDocumentWriter writer, MediaService media,
-            MediaConfig config) {
+            MediaConfig config, DiskReserve reserve) {
         this.store = store;
         this.transcoder = transcoder;
         this.writer = writer;
         this.media = media;
         this.config = config;
+        this.reserve = reserve;
     }
 
     /** What can be told about the slides without decoding them or writing anything. */
@@ -74,17 +78,24 @@ class SlideDocuments {
     }
 
     /**
+     * The converted slides and the document are on disk together, each no larger than the document may be.
+     *
      * @throws DomainException when a slide cannot be used or the document is too large
      */
     MediaAsset build(UUID ownerId, List<MediaAsset> slides) {
         try {
             Path uploads = Path.of(config.uploadsDir()).toAbsolutePath().normalize();
             Files.createDirectories(uploads);
-            Path work = Files.createTempDirectory(uploads, "slides-");
+            DiskReserve.Claim temporaryFiles = reserve.claim(uploads, 2 * maxDocumentBytes());
             try {
-                return save(ownerId, write(work, jpegs(work, slides)));
+                Path work = Files.createTempDirectory(uploads, "slides-");
+                try {
+                    return save(ownerId, write(work, jpegs(work, slides)));
+                } finally {
+                    delete(work);
+                }
             } finally {
-                delete(work);
+                temporaryFiles.close();
             }
         } catch (IOException failure) {
             throw new UncheckedIOException("Failed to build the document from the slides", failure);
@@ -142,12 +153,19 @@ class SlideDocuments {
     }
 
     private Path file(MediaAsset slide) {
+        if (slide.purged()) {
+            throw new MediaPurgedException(slide.id());
+        }
         return store.resolve(slide.storagePath())
                 .orElseThrow(() -> new DomainException("The file of a slide is missing, upload it again"));
     }
 
+    private static long maxDocumentBytes() {
+        return FormatLimits.of(PublicationFormat.LINKEDIN_DOCUMENT).media().maxSizeBytes();
+    }
+
     private static void requireWithinSize(long bytes) {
-        long limit = FormatLimits.of(PublicationFormat.LINKEDIN_DOCUMENT).media().maxSizeBytes();
+        long limit = maxDocumentBytes();
         if (bytes > limit) {
             throw new DomainException("The document built from the slides is larger than the " + limit
                     + " bytes LinkedIn accepts. Use fewer or smaller slides.");

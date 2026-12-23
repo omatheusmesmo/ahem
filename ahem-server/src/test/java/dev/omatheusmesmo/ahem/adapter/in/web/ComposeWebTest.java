@@ -78,7 +78,7 @@ class ComposeWebTest {
         String previewed = submit(form, "preview");
 
         assertTrue(previewed.contains("10 of 280 weighted characters"), previewed);
-        assertTrue(previewed.contains("Preview: X_THREAD"), previewed);
+        assertTrue(previewed.contains("Preview: X thread"), previewed);
         ApiKeys.asAdmin().get("/api/v1/posts/" + postId + "/composition").then().statusCode(404);
     }
 
@@ -109,6 +109,23 @@ class ComposeWebTest {
         String stored = ApiKeys.asAdmin().get("/api/v1/posts/" + postId + "/composition").then().extract()
                 .path("body");
         assertEquals(body.replace("\r\n", "\n"), stored);
+    }
+
+    @Test
+    void thePreviewOfADocumentBuiltFromSlidesShowsThemInOrder() {
+        String first = upload("page-one.png");
+        String second = upload("page-two.png");
+        Map<String, Object> form = form("", "Text", linkedIn);
+        form.put("media-base", List.of(second, first));
+        form.put("format-" + linkedIn, "LINKEDIN_DOCUMENT");
+
+        String previewed = submit(form, "preview");
+
+        int start = previewed.indexOf("class=\"compose-preview\"");
+        assertTrue(start >= 0, previewed);
+        String preview = previewed.substring(start, previewed.indexOf("</section>", start));
+        assertTrue(preview.indexOf("page-two.png") >= 0, preview);
+        assertTrue(preview.indexOf("page-one.png") > preview.indexOf("page-two.png"), preview);
     }
 
     @Test
@@ -165,8 +182,9 @@ class ComposeWebTest {
         Map<String, Object> form = form("", "A long text. ".repeat(40), x, linkedIn);
         form.put("single-" + x, "true");
 
-        String refused = submit(form, "drafts");
+        String refused = submit(422, form, "drafts");
         assertTrue(refused.contains("Nothing was created"), refused);
+        assertTrue(refused.contains("class=\"ui-alert\" role=\"alert\" tabindex=\"-1\" autofocus"), refused);
         assertTrue(refused.contains("value=\"drafts-valid\""), refused);
         assertTrue(refused.contains("name=\"revision\" value=\"1\""), refused);
 
@@ -192,9 +210,10 @@ class ComposeWebTest {
         submit(form("", "First", x), "save");
 
         for (String revision : List.of("", "7")) {
-            String stale = submit(form(revision, "Typed by me", x), "save");
+            String stale = submit(409, form(revision, "Typed by me", x), "save");
             assertTrue(stale.contains("The composition changed since you opened this page"), stale);
             assertTrue(stale.contains("Typed by me"), stale);
+            assertTrue(stale.contains("<a href=\"/ui/compose/" + postId + "\">Open the current version</a>"), stale);
         }
         assertEquals("First", ApiKeys.asAdmin().get("/api/v1/posts/" + postId + "/composition").then().extract()
                 .path("body"));
@@ -204,16 +223,42 @@ class ComposeWebTest {
     void invalidFieldsAreExplainedOnThePage() {
         Map<String, Object> form = form("", "Text", x);
         form.put("title", "t".repeat(256));
-        String longTitle = submit(form, "save");
-        assertTrue(longTitle.contains("Title: size must be between 0 and 255."), longTitle);
+        String longTitle = submit(422, form, "save");
+        assertTrue(longTitle.contains("Title: must have at most 255 characters."), longTitle);
+
+        form.put("title", "");
+        form.put("custom-" + x, "true");
+        form.put("title-" + x, "t".repeat(256));
+        String longOverride = submit(422, form, "save");
+        assertTrue(marked(longOverride, "title-" + x), longOverride);
+        assertFalse(marked(longOverride, "text-" + x), longOverride);
+        form.remove("custom-" + x);
+        form.remove("title-" + x);
 
         form.put("title", "");
         form.put("scheduledAt-" + x, "tomorrow");
-        assertTrue(submit(form, "drafts").contains("Give the scheduled time as a date and a time"));
+        String unreadable = submit(422, form, "drafts");
+        assertTrue(unreadable.contains("Give the scheduled time as a date and a time"), unreadable);
+        assertTrue(marked(unreadable, "scheduledAt-" + x), unreadable);
+        assertTrue(unreadable.contains("name=\"target-" + x + "\" value=\"true\" checked"), unreadable);
 
         form.put("scheduledAt-" + x, "");
         form.put("format-" + x, "NOT_A_FORMAT");
-        assertTrue(submit(form, "preview").contains("Choose a format from the list."));
+        String unknown = submit(form, "preview");
+        assertTrue(unknown.contains("Choose a format from the list."), unknown);
+        assertTrue(marked(unknown, "format-" + x), unknown);
+        ApiKeys.asAdmin().get("/api/v1/posts/" + postId + "/composition").then().statusCode(404);
+    }
+
+    @Test
+    void anUnreadableHiddenValueOrAMissingPostIsAnErrorPage() {
+        Map<String, Object> form = form("not-a-number", "Text", x);
+        String unreadable = submit(400, form, "save");
+        assertTrue(unreadable.contains("errorId"), unreadable);
+
+        given().cookie(SESSION_COOKIE, session).get("/ui/compose/" + UUID.randomUUID()).then()
+                .statusCode(404)
+                .body(containsString("errorId"));
         ApiKeys.asAdmin().get("/api/v1/posts/" + postId + "/composition").then().statusCode(404);
     }
 
@@ -241,7 +286,15 @@ class ComposeWebTest {
         return form;
     }
 
+    private static boolean marked(String html, String id) {
+        return Pattern.compile("id=\"" + id + "\"[^>]*aria-invalid=\"true\"").matcher(html).find();
+    }
+
     private String submit(Map<String, Object> form, String action) {
+        return submit(200, form, action);
+    }
+
+    private String submit(int status, Map<String, Object> form, String action) {
         RequestSpecification request = given().cookie(SESSION_COOKIE, session)
                 .contentType("application/x-www-form-urlencoded; charset=UTF-8")
                 .formParam("action", action);
@@ -252,7 +305,7 @@ class ComposeWebTest {
                 request.formParam(name, value);
             }
         });
-        return request.post("/ui/compose/" + postId).then().statusCode(200).extract().asString();
+        return request.post("/ui/compose/" + postId).then().statusCode(status).extract().asString();
     }
 
     private static List<String> listed(String html, String scope) {

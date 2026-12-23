@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.not;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -78,6 +79,7 @@ class DashboardWebTest {
                 .statusCode(200)
                 .body(containsString("data-status=\"SCHEDULED\""))
                 .body(containsString("Seeded headline"))
+                .body(not(containsString("Next step")))
                 .body(containsString("https://github.com/omatheusmesmo/ahem"))
                 .body(containsString("AGPL-3.0-only"));
     }

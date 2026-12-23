@@ -35,7 +35,9 @@ import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.CalendarResponse;
 import dev.omatheusmesmo.ahem.api.InfoResponse;
-import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
+import dev.omatheusmesmo.ahem.api.InvitationCreateRequest;
+import dev.omatheusmesmo.ahem.api.InvitationCreatedResponse;
+import dev.omatheusmesmo.ahem.api.InvitationResponse;
 import dev.omatheusmesmo.ahem.api.KitImportRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.LockdownRequest;
@@ -45,7 +47,8 @@ import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
-import dev.omatheusmesmo.ahem.api.PostResponse;
+import dev.omatheusmesmo.ahem.api.NetworkAppRequest;
+import dev.omatheusmesmo.ahem.api.NetworkAppResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
@@ -54,12 +57,17 @@ import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.UserResponse;
+import dev.omatheusmesmo.ahem.api.UserSettingsRequest;
+import dev.omatheusmesmo.ahem.api.UserSettingsResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
+import dev.omatheusmesmo.ahem.client.CompositionApi;
+import dev.omatheusmesmo.ahem.client.IdentityApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
-public interface AhemApi {
+public interface AhemApi extends IdentityApi, CompositionApi {
 
     @GET
     @Path("/info")
@@ -94,7 +102,8 @@ public interface AhemApi {
 
     @DELETE
     @Path("/accounts/{id}")
-    void removeAccount(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+    void removeAccount(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, @PathParam("id") UUID id);
 
     @POST
     @Path("/media")
@@ -128,14 +137,6 @@ public interface AhemApi {
     @GET
     @Path("/series/{slug}")
     SeriesResponse series(@HeaderParam("Authorization") String authorization, @PathParam("slug") String slug);
-
-    @GET
-    @Path("/series/{slug}/posts")
-    List<PostResponse> posts(
-            @HeaderParam("Authorization") String authorization,
-            @PathParam("slug") String slug,
-            @QueryParam("page") int page,
-            @QueryParam("size") int size);
 
     @GET
     @Path("/publications")
@@ -205,7 +206,8 @@ public interface AhemApi {
     @POST
     @Path("/publications/approve")
     @Consumes(MediaType.APPLICATION_JSON)
-    BulkApproveResponse bulkApprove(@HeaderParam("Authorization") String authorization, BulkApproveRequest request);
+    BulkApproveResponse bulkApprove(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, BulkApproveRequest request);
 
     @GET
     @Path("/series/{slug}/calendar")
@@ -237,17 +239,10 @@ public interface AhemApi {
     KitImportResponse importKit(@HeaderParam("Authorization") String authorization, KitImportRequest request);
 
     @POST
-    @Path("/kits/import-path")
-    @Consumes(MediaType.APPLICATION_JSON)
-    KitImportResponse importPath(
-            @HeaderParam("Authorization") String authorization,
-            KitImportPathRequest request,
-            @QueryParam("dryRun") boolean dryRun);
-
-    @POST
     @Path("/api-keys")
     @Consumes(MediaType.APPLICATION_JSON)
     ApiKeyCreatedResponse createKey(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
             ApiKeyCreateRequest request);
 
     @GET
@@ -259,7 +254,8 @@ public interface AhemApi {
 
     @DELETE
     @Path("/api-keys/{id}")
-    void revokeKey(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+    void revokeKey(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, @PathParam("id") UUID id);
 
     @GET
     @Path("/publications/{id}/metrics")
@@ -354,4 +350,79 @@ public interface AhemApi {
     @Path("/admin/lockdown")
     @Consumes(MediaType.APPLICATION_JSON)
     LockdownResponse enterLockdown(@HeaderParam("Authorization") String authorization, LockdownRequest request);
+
+    @GET
+    @Path("/admin/users")
+    List<UserResponse> users(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @POST
+    @Path("/admin/users/{id}/disable")
+    UserResponse disableUser(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            @PathParam("id") UUID id);
+
+    @POST
+    @Path("/admin/users/{id}/enable")
+    UserResponse enableUser(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            @PathParam("id") UUID id);
+
+    @POST
+    @Path("/admin/invitations")
+    @Consumes(MediaType.APPLICATION_JSON)
+    InvitationCreatedResponse createInvitation(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            InvitationCreateRequest request);
+
+    @GET
+    @Path("/admin/invitations")
+    List<InvitationResponse> invitations(
+            @HeaderParam("Authorization") String authorization,
+            @QueryParam("page") int page,
+            @QueryParam("size") int size);
+
+    @DELETE
+    @Path("/admin/invitations/{id}")
+    void revokeInvitation(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            @PathParam("id") UUID id);
+
+    @GET
+    @Path("/me/network-apps")
+    List<NetworkAppResponse> networkApps(@HeaderParam("Authorization") String authorization);
+
+    @PUT
+    @Path("/me/network-apps/{network}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    NetworkAppResponse saveNetworkApp(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            @PathParam("network") String network,
+            NetworkAppRequest request);
+
+    @DELETE
+    @Path("/me/network-apps/{network}")
+    void removeNetworkApp(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            @PathParam("network") String network);
+
+    @GET
+    @Path("/me/settings")
+    UserSettingsResponse settings(@HeaderParam("Authorization") String authorization);
+
+    @PUT
+    @Path("/me/settings")
+    @Consumes(MediaType.APPLICATION_JSON)
+    UserSettingsResponse saveSettings(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp,
+            UserSettingsRequest request);
 }

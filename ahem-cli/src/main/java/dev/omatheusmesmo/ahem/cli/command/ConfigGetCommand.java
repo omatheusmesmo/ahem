@@ -11,8 +11,8 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.StoredSettings;
 
-@CommandDefinition(name = "get", description = "Read one setting from the global CLI configuration file")
-public class ConfigGetCommand extends AhemCommand {
+@CommandDefinition(generateHelp = true, name = "get", description = "Read one setting from the global CLI configuration file")
+public class ConfigGetCommand extends LocalCommand {
 
     @Mixin
     GlobalOptions options;

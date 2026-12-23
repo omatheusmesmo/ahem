@@ -9,8 +9,8 @@ import org.aesh.command.option.Mixin;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "clear", description = "Remove the stored configuration file")
-public class AuthClearCommand extends AhemCommand {
+@CommandDefinition(generateHelp = true, name = "clear", description = "Remove the stored configuration file")
+public class AuthClearCommand extends DefaultAccountCommand {
 
     @Mixin
     GlobalOptions options;

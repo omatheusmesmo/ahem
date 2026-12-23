@@ -458,16 +458,22 @@ The installer script of the repository does the download and the checksum in one
 
 ## Run the MCP server
 
-`ahem-mcp` is a separate process that gives agents the Ahem tools over Streamable HTTP on `/mcp`. It holds no key: each MCP client sends its own API key, and the server forwards it to Ahem. Give an agent an `editor` key.
+`ahem-mcp` is a separate process that gives agents the Ahem tools over Streamable HTTP on `/mcp`. It holds no key: each MCP client sends its own OAuth access token or API key, and the server forwards it to Ahem.
 
 ### With Docker Compose
 
-The Compose file has an `ahem-mcp` service that starts only with the `mcp` profile. It calls Ahem at `http://ahem:8080`, joins only the outbound network (never the database network), and is limited to 128 MB of memory (`-Xmx64m`, `AHEM_MCP_MAX_HEAP`).
+The Compose file has an `ahem-mcp` service that starts only with the `mcp` profile. It calls Ahem at `http://ahem:8080` (`AHEM_MCP_API_URL`) and announces `AHEM_PUBLIC_BASE_URL` to OAuth clients (`AHEM_MCP_SERVER_URL`), joins only the outbound network (never the database network), and is limited to 128 MB of memory (`-Xmx64m`, `AHEM_MCP_MAX_HEAP`).
 
 The base file publishes no port for it. Add `deploy/compose.mcp-port.yaml` to publish it on the loopback address of the host, port `AHEM_MCP_PORT` (default `8081`):
 
 ```shell
 docker compose -f deploy/compose.yaml -f deploy/compose.mcp-port.yaml --profile mcp up -d
+claude mcp add --transport http ahem http://127.0.0.1:8081/mcp
+```
+
+Then run `/mcp` in a session, choose `ahem` and authenticate: the browser opens the Ahem consent page. For a client without OAuth, or an agent that runs unattended, use an `editor` key instead:
+
+```shell
 claude mcp add --transport http ahem http://127.0.0.1:8081/mcp --header "Authorization: Bearer ahm_..."
 ```
 
@@ -475,7 +481,7 @@ Pass the same files and `--profile mcp` to later `docker compose` commands, or t
 
 From another machine, use an SSH tunnel (`ssh -L 8081:127.0.0.1:8081 user@host`) and the same URL. To serve it through a reverse proxy on the host instead, terminate TLS there and set `AHEM_MCP_PUBLIC_BASE_URL` to the public origin, for example `https://ahem.example.com`. Do not publish `/mcp` on the internet without reading [Public access](/docs/self-hosting/public-access/).
 
-Sign in with an API key. The OAuth discovery document of `ahem-mcp` names `AHEM_MCP_SERVER_URL` as the authorization server, which in this stack is an internal address that clients cannot reach. Ahem sees every MCP client at the address of the MCP container, so they share one budget of refused requests (`AHEM_SECURITY_RATE_LIMIT_API_401_PER_MINUTE`).
+For OAuth, the client and your browser must be able to open the sign-in endpoints of the server at `AHEM_PUBLIC_BASE_URL`. The default, `http://localhost:8080`, works only for a client on the host itself, or through a tunnel of that port too. A [public access](/docs/self-hosting/public-access/) setup that exposes only the media gateway and the OAuth callback does not expose those endpoints. The two addresses are explained in [MCP](/docs/mcp/#the-two-addresses). Ahem sees every MCP client at the address of the MCP container, so they share one budget of refused requests (`AHEM_SECURITY_RATE_LIMIT_API_401_PER_MINUTE`).
 
 ### The image
 
@@ -496,6 +502,8 @@ Releases also carry `ahem-mcp-<version>-linux-<arch>.tar.gz` with its `.sha256` 
 ```shell
 QUARKUS_HTTP_HOST=127.0.0.1 AHEM_MCP_SERVER_URL=http://localhost:8080 ./ahem-mcp
 ```
+
+When the binary reaches Ahem at another address than clients do, set `AHEM_MCP_SERVER_URL` to the public one and `AHEM_MCP_API_URL` to the other.
 
 ## Verify the image before you run it
 

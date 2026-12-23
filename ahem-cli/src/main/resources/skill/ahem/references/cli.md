@@ -2,6 +2,8 @@
 
 Every command takes `--server`, `--output` (`json` or `table`), `--pretty`, `--no-color` and `--verbose`. Do not pass `--api-key`: the key would end up in the process list and the shell history.
 
+Commands that call the server also take `--profile`, which selects a named profile (a server and a reference to an API key), as does the `AHEM_PROFILE` environment variable. Use the profile the human named and do not switch to another one.
+
 Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable, 5 a composition blocked by an `ERROR` finding.
 
 ## Connection
@@ -12,8 +14,12 @@ ahem info
 ahem config show
 ahem config get server
 ahem auth check
+ahem whoami
+ahem config profile list
 ahem lockdown --status
 ```
+
+`ahem whoami` shows the user the credential belongs to and its roles.
 
 `ahem lockdown --status` only reads. It works with any role on the administrator's keys and answers 403 to other users.
 
@@ -94,6 +100,17 @@ ahem metrics set <publication-id> --impressions 100 --note "from the network's o
 
 Record manual metrics only with numbers the human gave you.
 
+## Your own account and the instance
+
+```shell
+ahem me settings show
+ahem me network-apps list
+ahem admin users list --page 0 --size 50
+ahem admin invitations list --page 0 --size 50
+```
+
+The `admin` commands need a key of an instance administrator. Never ask for an authenticator code and never pass `--totp`.
+
 ## Commands that need the human
 
-`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem sessions revoke`, `ahem lockdown`, `ahem auth set` and `ahem auth login` are for the human to run. An authenticator code (`--totp`) is theirs alone: never ask for it.
+`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem sessions revoke`, `ahem lockdown`, `ahem auth set`, `ahem auth login`, `ahem config profile set`, `ahem config profile remove`, `ahem me settings set`, `ahem me network-apps set`, `ahem me network-apps remove`, `ahem admin users disable`, `ahem admin users enable`, `ahem admin invitations create`, `ahem admin invitations revoke` and `ahem admin hash-password` are for the human to run. An authenticator code (`--totp`) is theirs alone: never ask for it.

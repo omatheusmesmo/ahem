@@ -56,10 +56,11 @@ expectation() {
 }
 
 # Keys that belong to no container of the stack: the CLI and a binary ahem-mcp run outside Compose read them.
-# In the stack ahem-mcp calls the server directly, on the port and address that the Compose file fixes.
+# In the stack ahem-mcp calls the server directly, on the port and address that the Compose file fixes, and
+# announces AHEM_PUBLIC_BASE_URL to OAuth clients.
 outside_compose() {
     case $1 in
-        AHEM_PROXY_* | AHEM_MCP_HTTP_PORT | AHEM_MCP_SERVER_URL) return 0 ;;
+        AHEM_PROXY_* | AHEM_MCP_HTTP_PORT | AHEM_MCP_SERVER_URL | AHEM_MCP_API_URL) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -121,8 +122,8 @@ leaked="$(jq -r '.services.ahem.environment | to_entries[]
 [[ -z $leaked ]] || fail "the server receives $leaked"
 holders="$(jq -r '.services.ahem.environment | to_entries[] | select(.value == "probe-POSTGRES_PASSWORD") | .key' <<<"$stack")"
 [[ $holders == AHEM_DB_MIGRATION_PASSWORD ]] || fail "the database owner password is in: ${holders:-nothing}"
-jq -e '.services["ahem-mcp"].environment | keys == ["AHEM_MCP_ALLOW_APPROVAL", "AHEM_MCP_PUBLIC_BASE_URL", "AHEM_MCP_SERVER_URL"]' \
-    <<<"$stack" >/dev/null || fail 'the MCP server receives more than its own three settings'
+jq -e '.services["ahem-mcp"].environment | keys == ["AHEM_MCP_ALLOW_APPROVAL", "AHEM_MCP_API_URL", "AHEM_MCP_PUBLIC_BASE_URL", "AHEM_MCP_SERVER_URL"]' \
+    <<<"$stack" >/dev/null || fail 'the MCP server receives more than its own four settings'
 
 if ((failures > 0)); then
     printf '%d check(s) failed\n' "$failures" >&2

@@ -290,7 +290,7 @@ See [YouTube](/docs/networks/youtube/).
 | `AHEM_APPROVAL_REQUIRED` | `true` | Nothing is sent without approval. LinkedIn and Instagram always need it. | Keep it on. |
 | `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often due publications are looked for. | Rarely. |
 | `AHEM_SCHEDULER_MAX_LATENESS` | `2h` | A publication later than this is not sent and needs attention. | To allow a longer outage. |
-| `AHEM_SCHEDULER_MAX_ATTEMPTS` | `5` | Attempts of a step that fails for a passing reason. | Rarely. |
+| `AHEM_SCHEDULER_MAX_ATTEMPTS` | `5` | Attempts of a step that fails for a passing reason. Also the failed token refreshes in a row before account health reads `REFRESH_FAILING`. | Rarely. |
 | `AHEM_SCHEDULER_MAX_WAITS` | `60` | Times a step may wait for a network to finish processing. | Rarely. |
 | `AHEM_SCHEDULER_PER_OWNER_BATCH_SIZE` | `4` | How many publications of one user a single tick claims. | Rarely. |
 | `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](/docs/self-hosting/#cancel-window) before publish now, a retry, or an approval given after the slot or less than this period before it goes out. `0` disables it. | To have more or less time to stop a publication. |
@@ -347,7 +347,8 @@ For [`ahem-mcp`](/docs/mcp/), a separate program.
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |
 | `AHEM_MCP_HTTP_PORT` | `8081` | Port of a binary run without Compose. Compose does not use it. | Rarely. |
-| `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | Where a binary run without Compose finds the server. Compose sets http://ahem:8080. | Rarely. |
+| `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | Address of the server announced to OAuth clients. Compose sets the value of `AHEM_PUBLIC_BASE_URL`. | For OAuth, with a binary. |
+| `AHEM_MCP_API_URL` | `AHEM_MCP_SERVER_URL` | Address a binary run without Compose calls. Compose sets http://ahem:8080. | When it differs from the announced one. |
 | `AHEM_MCP_ALLOW_APPROVAL` | `false` | Lets an agent approve after your confirmation, also while scheduling. | Only if you accept that risk. |
 | `AHEM_MCP_PUBLIC_BASE_URL` | empty | Address MCP clients use, behind a proxy. | Rarely. |
 | `AHEM_MCP_IMAGE` | `ghcr.io/omatheusmesmo/ahem-mcp:dev` | Image for Compose. | To pin a version. |

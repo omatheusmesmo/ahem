@@ -38,7 +38,7 @@ class UiInstanceAdminTest {
                 "publicationsPerDay", ""), 303);
         usage(user.id()).then().body("mediaBytesLimit", equalTo((int) bytes), "accountsLimit", equalTo(3));
 
-        for (String refused : List.of("-1", "abc", "999999999999")) {
+        for (String refused : List.of("-1", "abc", "999999999999", Long.toString(Long.MAX_VALUE))) {
             post(session, page + "/limits", Map.of("csrf-token", csrf, "mediaMebibytes", refused), 422);
         }
         usage(user.id()).then().body("accountsLimit", equalTo(3));

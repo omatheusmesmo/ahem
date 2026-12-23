@@ -280,7 +280,7 @@ public class UiAdminUsersResource {
             return stored;
         }
         long max = limitsConfig.maxMediaBytes().asLongValue() / MEBIBYTE;
-        if (mebibytes > max) {
+        if (mebibytes > Long.MAX_VALUE / MEBIBYTE || mebibytes > max) {
             throw new DomainException("The media limit is at most " + max + " MiB on this instance");
         }
         return mebibytes * MEBIBYTE;

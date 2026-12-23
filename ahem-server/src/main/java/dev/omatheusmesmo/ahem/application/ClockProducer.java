@@ -17,10 +17,10 @@ import io.quarkus.arc.Unremovable;
 @Unremovable
 public class ClockProducer {
 
-    private final TestClockConfig testClockConfig;
+    private final TestBuildConfig testBuildConfig;
 
-    public ClockProducer(TestClockConfig testClockConfig) {
-        this.testClockConfig = testClockConfig;
+    public ClockProducer(TestBuildConfig testBuildConfig) {
+        this.testBuildConfig = testBuildConfig;
     }
 
     @Produces
@@ -32,6 +32,6 @@ public class ClockProducer {
     }
 
     boolean clockControlEnabled() {
-        return testClockConfig.clockControl().enabled();
+        return testBuildConfig.clockControl().enabled();
     }
 }

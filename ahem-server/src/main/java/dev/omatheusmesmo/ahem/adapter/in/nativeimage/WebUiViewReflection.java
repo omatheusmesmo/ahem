@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.nativeimage;
 
 import dev.omatheusmesmo.ahem.adapter.in.rest.ConnectionFailurePage;
+import dev.omatheusmesmo.ahem.adapter.in.web.UiSecurityResource;
 import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -51,6 +52,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         MetricsUiService.ComparisonCard.class,
         MetricsUiService.RowView.class,
         Series.class,
+        UiSecurityResource.PasskeyRow.class,
         KitImportResponse.class,
         KitImportPublicationResult.class,
         KitImportSkippedResult.class,

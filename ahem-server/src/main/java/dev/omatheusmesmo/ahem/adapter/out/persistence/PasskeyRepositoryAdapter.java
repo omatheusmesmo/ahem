@@ -4,18 +4,23 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
+import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyCeremonyType;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
+import dev.omatheusmesmo.ahem.domain.PasskeyTransport;
 
 /**
  * Every change of a row is one statement with its condition, so that of two concurrent requests only one can use a
@@ -34,8 +39,10 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
 
     private static final String SAVE = """
             insert into passkey_credential
-                (id, user_id, credential_id, aaguid, public_key, algorithm, signature_counter, created_at)
-            values (:id, :userId, :credentialId, :aaguid, :publicKey, :algorithm, :counter, :createdAt)
+                (id, user_id, credential_id, aaguid, public_key, algorithm, signature_counter, label,
+                 relying_party_id, transports, created_at)
+            values (:id, :userId, :credentialId, :aaguid, :publicKey, :algorithm, :counter, :label,
+                 :relyingPartyId, :transports, :createdAt)
             on conflict (credential_id) do nothing
             """;
 
@@ -71,7 +78,8 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
 
     @Override
     @Transactional
-    public boolean save(PasskeyCredential credential, Instant now) {
+    public boolean save(Passkey passkey) {
+        PasskeyCredential credential = passkey.credential();
         return entityManager.createNativeQuery(SAVE)
                 .setParameter("id", UUID.randomUUID())
                 .setParameter("userId", credential.userId())
@@ -80,13 +88,20 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
                 .setParameter("publicKey", credential.publicKey())
                 .setParameter("algorithm", credential.algorithm())
                 .setParameter("counter", credential.counter())
-                .setParameter("createdAt", now)
+                .setParameter("label", passkey.label())
+                .setParameter("relyingPartyId", passkey.relyingPartyId())
+                .setParameter("transports", passkey.transports()
+                        .stream()
+                        .sorted()
+                        .map(Enum::name)
+                        .collect(Collectors.joining(",")))
+                .setParameter("createdAt", passkey.createdAt())
                 .executeUpdate() == 1;
     }
 
     @Override
     @Transactional
-    public Optional<PasskeyCredential> findByCredentialIdAcrossOwners(String credentialId) {
+    public Optional<Passkey> findByCredentialIdAcrossOwners(String credentialId) {
         return credentials.find("credentialId", credentialId)
                 .firstResultOptional()
                 .map(PasskeyRepositoryAdapter::toDomain);
@@ -94,7 +109,7 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
 
     @Override
     @Transactional
-    public List<PasskeyCredential> findByUserId(UUID userId) {
+    public List<Passkey> findByUserId(UUID userId) {
         return credentials.find("userId = ?1 order by createdAt, id", userId)
                 .page(0, MAX_PER_USER)
                 .list()
@@ -105,15 +120,21 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
 
     @Override
     @Transactional
-    public boolean advanceCounter(UUID userId, String credentialId, long counter) {
-        return credentials.update("signatureCounter = ?1 where credentialId = ?2 and userId = ?3"
-                + " and (signatureCounter < ?1 or (signatureCounter = 0 and ?1 = 0))", counter, credentialId,
+    public boolean recordUse(UUID userId, String credentialId, long counter, Instant usedAt) {
+        return credentials.update("signatureCounter = ?1, lastUsedAt = ?2 where credentialId = ?3 and userId = ?4"
+                + " and (signatureCounter < ?1 or (signatureCounter = 0 and ?1 = 0))", counter, usedAt, credentialId,
                 userId) == 1;
     }
 
-    private static PasskeyCredential toDomain(PasskeyCredentialEntity entity) {
-        return new PasskeyCredential(entity.credentialId, entity.userId, entity.aaguid, entity.publicKey,
-                entity.algorithm, entity.signatureCounter);
+    private static Passkey toDomain(PasskeyCredentialEntity entity) {
+        PasskeyCredential credential = new PasskeyCredential(entity.credentialId, entity.userId, entity.aaguid,
+                entity.publicKey, entity.algorithm, entity.signatureCounter);
+        Set<PasskeyTransport> transports = Arrays.stream(entity.transports.split(","))
+                .filter(name -> !name.isEmpty())
+                .map(PasskeyTransport::valueOf)
+                .collect(Collectors.toSet());
+        return new Passkey(credential, entity.label, entity.relyingPartyId, transports, entity.createdAt,
+                entity.lastUsedAt);
     }
 
     private static String hash(String challenge) {

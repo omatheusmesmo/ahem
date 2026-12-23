@@ -49,9 +49,26 @@ jobs:
       commit: ${{ steps.meta.outputs.commit }}
       source_url: ${{ steps.meta.outputs.source_url }}
     steps:
+      - name: Check out main, which holds the publishing guard
+        if: inputs.dry_run != true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          path: guard
+          fetch-depth: 0
+          persist-credentials: false
+      - id: guard
+        name: Refuse to publish a commit that did not go through main
+        if: inputs.dry_run != true
+        working-directory: guard
+        env:
+          PUBLISH_REF: refs/tags/${{ inputs.tag || github.ref_name }}
+          PUBLISH_VERSION: ${{ inputs.tag || github.ref_name }}
+          RUN_REF: ${{ github.ref }}
+        run: bash .github/scripts/require-reviewed-commit.sh
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ steps.guard.outputs.commit || github.event.inputs.tag || github.ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Compute release metadata
@@ -216,7 +233,7 @@ jobs:
       attestations: write
     with:
       version: ${{ needs.prepare.outputs.version }}
-      ref: ${{ needs.prepare.outputs.tag }}
+      ref: ${{ needs.prepare.outputs.commit }}
       push: ${{ needs.prepare.outputs.dry_run == 'false' }}
       commit: ${{ needs.prepare.outputs.commit }}
 
@@ -231,7 +248,7 @@ jobs:
       attestations: write
     with:
       version: ${{ needs.prepare.outputs.version }}
-      ref: ${{ needs.prepare.outputs.tag }}
+      ref: ${{ needs.prepare.outputs.commit }}
       push: ${{ needs.prepare.outputs.dry_run == 'false' }}
       commit: ${{ needs.prepare.outputs.commit }}
 
@@ -253,7 +270,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ needs.prepare.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -325,7 +342,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ needs.prepare.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -381,7 +398,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ needs.prepare.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:

@@ -108,6 +108,21 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - name: Check out main, which holds the publishing guard
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          path: guard
+          fetch-depth: 0
+          persist-credentials: false
+      - id: guard
+        name: Refuse to publish a commit that did not go through main
+        working-directory: guard
+        env:
+          PUBLISH_REF: ${{ github.sha }}
+          PUBLISH_VERSION: dev
+          RUN_REF: ${{ github.ref }}
+        run: bash .github/scripts/require-reviewed-commit.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dev-cli-linux-amd64

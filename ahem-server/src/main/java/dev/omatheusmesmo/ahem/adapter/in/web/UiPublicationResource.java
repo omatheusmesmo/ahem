@@ -213,6 +213,7 @@ public class UiPublicationResource {
                 .data("flash", null)
                 .data("page", page)
                 .data("action", action)
+                .data("allowed", currentActor.roles().contains(requiresApprover(action) ? Role.APPROVER : Role.EDITOR))
                 .data("calendarBlocked", calendarMessage != null)
                 .data("calendarMessage", calendarMessage)
                 .data("stepUpFresh", stepUp.isWebStepUpFresh());

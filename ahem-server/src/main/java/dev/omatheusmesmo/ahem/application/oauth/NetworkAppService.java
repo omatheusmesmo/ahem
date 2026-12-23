@@ -137,6 +137,21 @@ public class NetworkAppService {
         return credentials(account.ownerId(), account.network(), account.networkAppId());
     }
 
+    /**
+     * The app that issued the tokens of this account, also when its owner may not connect through it any more:
+     * revoking those tokens is still right.
+     */
+    @Transactional
+    public Optional<ResolvedClientCredentials> issuerCredentials(SocialAccount account) {
+        if (account.networkAppId() != null) {
+            return apps.findById(account.ownerId(), account.networkAppId()).map(this::open);
+        }
+        if (!NetworkClientSettings.isConfigured(config, account.network())) {
+            return Optional.empty();
+        }
+        return Optional.of(NetworkClientSettings.requireConfigured(config, account.network()));
+    }
+
     public ResolvedClientCredentials requireForAccount(SocialAccount account) {
         return forAccount(account).orElseThrow(() -> new NetworkNotConfiguredException(account.network(),
                 "The developer app that connected this account is not available any more"));
@@ -192,8 +207,8 @@ public class NetworkAppService {
                 .orElseThrow(() -> new IllegalStateException("Missing secret of developer app " + app.id()));
         byte[] plaintext = decrypt(app, stored);
         try {
-            return new ResolvedClientCredentials(app.clientId(), new String(plaintext, StandardCharsets.UTF_8),
-                    false);
+            return new ResolvedClientCredentials(app.clientId(),
+                    Secret.of(new String(plaintext, StandardCharsets.UTF_8)), false);
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }

@@ -44,6 +44,7 @@
     </div>
     <p>{task.instructions}</p>
 
+    {#if cdi:uiNav.editor}
     {#if task.linkedInMetrics}
     {#let f=form.row(task.id)}
     <details class="task-metrics-details" open>
@@ -84,6 +85,7 @@
         <button type="submit" class="ui-button-quiet">Dismiss</button>
       </form>
     </div>
+    {/if}
   </article>
   {/for}
 </section>

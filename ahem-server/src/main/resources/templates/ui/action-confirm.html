@@ -18,6 +18,7 @@
 {#if page.youTube && (action == 'approve' || action == 'publish_now')}
 {#include ui/youtube-notice formId='confirm-form' /}
 {/if}
+{#if allowed}
 <form id="confirm-form" method="post" action="/ui/publication" class="ui-actions">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <input type="hidden" name="id" value="{page.id}">
@@ -29,5 +30,8 @@
   {/if}
   <a class="ui-button-quiet" href="/ui/publication?id={page.id}">Back</a>
 </form>
+{#else}
+<p class="ui-muted">Your role does not allow this action.</p>
+{/if}
 </section>
 {/include}

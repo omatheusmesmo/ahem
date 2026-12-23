@@ -5,12 +5,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyCeremonyType;
-import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 
 public interface PasskeyRepository {
 
-    int MAX_PER_USER = 20;
+    int MAX_PER_USER = 10;
 
     /**
      * Records an issued challenge. A known one is accepted again, with the later expiry, only for the same user
@@ -22,17 +22,18 @@ public interface PasskeyRepository {
     boolean consumeChallenge(String challenge, UUID userId, PasskeyCeremonyType type, Instant now);
 
     /** Returns false when the credential id is already registered, to this user or to another. */
-    boolean save(PasskeyCredential credential, Instant now);
+    boolean save(Passkey passkey);
 
     /** For verification only: the caller checks the owner of what it gets. */
-    Optional<PasskeyCredential> findByCredentialIdAcrossOwners(String credentialId);
+    Optional<Passkey> findByCredentialIdAcrossOwners(String credentialId);
 
     /** Oldest first, at most {@link #MAX_PER_USER}. */
-    List<PasskeyCredential> findByUserId(UUID userId);
+    List<Passkey> findByUserId(UUID userId);
 
     /**
-     * Moves the counter of a credential of the user forward. False when there is no such credential or the counter
-     * is not greater than the stored one, unless both are zero.
+     * Records an accepted assertion: moves the counter of a credential of the user forward and sets when it was last
+     * used. False, with nothing changed, when there is no such credential or the counter is not greater than the
+     * stored one, unless both are zero.
      */
-    boolean advanceCounter(UUID userId, String credentialId, long counter);
+    boolean recordUse(UUID userId, String credentialId, long counter, Instant usedAt);
 }

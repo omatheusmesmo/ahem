@@ -3,65 +3,65 @@ package dev.omatheusmesmo.ahem.adapter.in.problem;
 import java.util.UUID;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
+
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 
 /**
- * Writes the one log line of a failed request, which carries the {@code errorId} the client received.
+ * Writes the one log line that says why a request failed. The {@code errorId} the client received is the id of the
+ * request, so it also finds every other line of that request.
  * <p>
- * The line holds no request header, query or body. Text that can contain user input is reduced to one
- * line of visible characters, and the token in a public media path is left out. A server error is
+ * The line holds no request header, query or body, and the token in a public media path is masked. A server error is
  * logged with its stack trace, which is the only place its cause can be read.
  */
 public final class ProblemLog {
 
-    public static final String CATEGORY = "dev.omatheusmesmo.ahem.problem";
+    static final String CATEGORY = "dev.omatheusmesmo.ahem.problem";
+    static final String EVENT = "request.problem";
+    static final String MESSAGE = "request problem";
 
     private static final Logger LOG = Logger.getLogger(CATEGORY);
-    private static final String PUBLIC_MEDIA = "/public/media/";
-    private static final int MAX_TEXT = 300;
-    private static final int SERVER_ERROR = 500;
+    private static final int MAX_PATH = 200;
+    private static final int MAX_REASON = 300;
+    private static final int INTERNAL_ERROR = 500;
 
     private ProblemLog() {
     }
 
-    public static String newErrorId() {
-        return UUID.randomUUID().toString();
+    /**
+     * Logs the failure and returns its {@code errorId}: the id of the current request, or a new one where there is no
+     * request.
+     */
+    static String write(int status, String type, String path, String reason, String violations, Throwable cause) {
+        String errorId = LogFields.currentValue(LogField.REQUEST_ID).orElseGet(() -> UUID.randomUUID().toString());
+        LogFields.event(EVENT)
+                .and(LogField.REQUEST_ID, errorId)
+                .and(LogField.STATUS, status)
+                .and(LogField.PROBLEM_TYPE, type)
+                .and(LogField.PATH, truncate(absolute(path), MAX_PATH))
+                .and(LogField.REASON, truncate(reason, MAX_REASON))
+                .and(LogField.VIOLATIONS, truncate(violations, MAX_REASON))
+                .log(LOG, levelOf(status), MESSAGE, status >= INTERNAL_ERROR ? cause : null);
+        return errorId;
     }
 
-    public static void write(String errorId, int status, String type, String path, String detail, Throwable cause) {
-        String line = "errorId=" + errorId + " status=" + status + " type=" + type + " path=\"" + path(path)
-                + "\" detail=\"" + singleLine(detail) + "\"";
-        if (status >= SERVER_ERROR) {
-            LOG.error(line, cause);
-        } else {
-            LOG.info(line);
+    private static Level levelOf(int status) {
+        if (status == INTERNAL_ERROR) {
+            return Level.ERROR;
         }
+        return status > INTERNAL_ERROR ? Level.WARN : Level.INFO;
     }
 
-    private static String path(String path) {
-        if (path == null) {
-            return "";
-        }
-        String absolute = path.startsWith("/") ? path : "/" + path;
-        return absolute.startsWith(PUBLIC_MEDIA) ? PUBLIC_MEDIA : singleLine(absolute);
+    /**
+     * The mask of public media tokens needs the leading slash, which some callers leave out.
+     */
+    private static String absolute(String path) {
+        return path == null || path.startsWith("/") ? path : "/" + path;
     }
 
-    static String singleLine(String text) {
-        if (text == null) {
-            return "";
-        }
-        StringBuilder clean = new StringBuilder();
-        text.codePoints().limit(MAX_TEXT).forEach(point -> clean.appendCodePoint(visible(point)));
-        return clean.toString();
-    }
-
-    private static int visible(int point) {
-        if (point == '"') {
-            return '\'';
-        }
-        int category = Character.getType(point);
-        boolean hidden = Character.isISOControl(point) || category == Character.LINE_SEPARATOR
-                || category == Character.PARAGRAPH_SEPARATOR || category == Character.FORMAT
-                || category == Character.SURROGATE;
-        return hidden ? '_' : point;
+    private static String truncate(String value, int maxLength) {
+        return value == null ? null : LogText.truncate(value, maxLength);
     }
 }

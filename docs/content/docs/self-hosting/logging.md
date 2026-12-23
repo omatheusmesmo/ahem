@@ -35,7 +35,7 @@ Turn on the detail of Ahem's own code with `QUARKUS_LOG_CATEGORY__DEV_OMATHEUSME
 
 ## Requests
 
-Every HTTP request has an id. It is in the `X-Request-Id` response header, in the `requestId` field of a problem response from the REST API, and in the `requestId` field of the log lines the request causes. Search for it first when something went wrong:
+Every HTTP request has an id. It is in the `X-Request-Id` response header, in the `errorId` of a [problem response](/docs/reference/problems/) or an error page, and in the `requestId` field of the log lines the request causes. Search for it first when something went wrong:
 
 ```bash
 docker compose -f deploy/compose.yaml logs --no-log-prefix ahem | grep 6d4c012d-cab7-4f2c-8209-5c3c37954a9a
@@ -43,10 +43,12 @@ docker compose -f deploy/compose.yaml logs --no-log-prefix ahem | grep 6d4c012d-
 
 The server makes the id up, unless the request comes from a [trusted proxy](/docs/self-hosting/public-access/) that sends one in the header named by `AHEM_LOGGING_REQUEST_ID_HEADER` (letters, digits, dots, dashes and underscores, at most 64). The log of the proxy and the log of Ahem then share the id. Configure the proxy to replace that header, not to pass on what the client sent. With the Cloudflare Tunnel overlay the header is `Cf-Ray`.
 
+The remote MCP server (`ahem-mcp`) writes the same `request.problem` event when it refuses a call without a key, with the `errorId` of its answer as `requestId`. An error that comes from the Ahem server keeps the `errorId` of the server, so search the log of the server for it.
+
 | Event | Category | Level | Fields |
 | --- | --- | --- | --- |
 | `request.completed` | `ahem.access` | `INFO`, `WARN` for a status of 500 or more, `DEBUG` for static files | `method`, `path`, `status`, `durationMs`, `clientAddress`, `userId`, `credential`, `aborted` when the client went away |
-| `request.problem` | the class name | `INFO` for a refused request, `ERROR` for a 500, `WARN` for the other server errors | `status`, `reason`, `violations` with the names of invalid fields |
+| `request.problem` | `dev.omatheusmesmo.ahem.problem` | `INFO` for a refused request, `ERROR` for a 500, `WARN` for the other server errors | `status`, `problemType`, `path`, `reason`, `violations` with each invalid field and what is wrong with it |
 
 `credential` is `web-session`, or the id of the API key (`api-key:...`) or of the OAuth grant (`grant:...`), never the secret. The path has no query, and the token of a public media link is masked. The access log of Quarkus (`quarkus.http.access-log.*`) does neither: leave it off.
 

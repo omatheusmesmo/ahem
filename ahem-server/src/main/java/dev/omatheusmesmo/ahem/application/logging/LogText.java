@@ -25,11 +25,11 @@ public final class LogText {
     }
 
     /**
-     * Replaces control characters and line separators, so that a value cannot start a line of its own.
+     * Replaces control characters and line separators by a space, so that a value cannot start a line of its own.
      */
     public static String printable(String value) {
         StringBuilder clean = new StringBuilder(value.length());
-        value.codePoints().forEach(point -> clean.appendCodePoint(isLineBreaking(point) ? '?' : point));
+        value.codePoints().forEach(point -> clean.appendCodePoint(isLineBreaking(point) ? ' ' : point));
         return clean.toString();
     }
 
@@ -53,7 +53,8 @@ public final class LogText {
     private static boolean isLineBreaking(int point) {
         int type = Character.getType(point);
         return Character.isISOControl(point) || type == Character.LINE_SEPARATOR
-                || type == Character.PARAGRAPH_SEPARATOR || type == Character.FORMAT;
+                || type == Character.PARAGRAPH_SEPARATOR || type == Character.FORMAT
+                || type == Character.SURROGATE;
     }
 
     private record Redaction(Pattern pattern, String replacement) {

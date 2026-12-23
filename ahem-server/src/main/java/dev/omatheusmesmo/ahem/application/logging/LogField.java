@@ -19,6 +19,7 @@ public final class LogField {
     public static final String ABORTED = "aborted";
     public static final String REASON = "reason";
     public static final String VIOLATIONS = "violations";
+    public static final String PROBLEM_TYPE = "problemType";
 
     private LogField() {
     }

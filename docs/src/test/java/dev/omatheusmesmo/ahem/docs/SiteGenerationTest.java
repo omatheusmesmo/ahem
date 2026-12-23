@@ -53,6 +53,15 @@ class SiteGenerationTest {
     }
 
     @Test
+    void documentationRootListsTheSections() {
+        given()
+                .when().get("/docs/")
+                .then()
+                .statusCode(200)
+                .body(containsString("href=\"/docs/getting-started/\""));
+    }
+
+    @Test
     void agentSkillPageShowsThePackagedSkill() {
         given()
                 .when().get("/docs/cli/agent-skill/")

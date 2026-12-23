@@ -179,9 +179,21 @@ Finally, clear `AHEM_BOOTSTRAP_API_KEY=` in `deploy/.env`. Until you do, the ser
 
 Ahem separates authentication mechanisms by path:
 
-- `/oauth/callback/*`, `/public/media/*`, and the `/ui/login` page are reachable without credentials. Health (`/q/health/*`) is not on the public port at all: it is served on the management interface, which is never published.
-- `/api/*` and `/q/openapi` accept only an API key (`Authorization: Bearer ahm_...`). The server has no `/mcp`: that path belongs to the separate [MCP server](#run-the-mcp-server), which takes the same keys.
-- `/ui/*` accepts only the form session cookie (`ahem-session`).
+- These paths, and no others, are reachable without credentials:
+
+  | Paths | What they are |
+  |---|---|
+  | `/oauth/callback/*` | Where a social network sends the browser back after you authorize |
+  | `/public/media/*` | Signed, expiring media links that Instagram downloads |
+  | `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/token`, `/oauth/revoke` | Metadata and endpoints of the built-in OAuth server, for CLI and MCP clients |
+  | `/ui/login`, `/ui/login.html`, `/ui/login/totp`, `/ui/j_security_check`, `/ui/session-expired` | Sign-in |
+  | `/ui/invitation`, `/ui/invitation/confirm` | Accepting an [invitation](/docs/self-hosting/users/) |
+  | `/ui/assets/*`, `/_static/*` | Style sheets, fonts, images and scripts of those pages |
+
+  Anonymous requests are still rate limited on the sensitive ones: see [Rate limits](/docs/self-hosting/public-access/#rate-limits).
+- `/api/*` and `/q/openapi` accept only a bearer token: an API key (`Authorization: Bearer ahm_...`) or an access token of the built-in OAuth server. The server has no `/mcp`: that path belongs to the separate [MCP server](#run-the-mcp-server), which takes the same credentials.
+- `/ui/*` and the OAuth consent page `/oauth/authorize` accept only the form session cookie (`ahem-session`).
+- Health (`/q/health/*`) is not on the public port at all: it is served on the management interface, which is never published.
 - Everything else is denied by default.
 
 Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/callback/` through your reverse proxy or tunnel. See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx examples.

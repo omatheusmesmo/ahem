@@ -6,7 +6,8 @@ import java.util.UUID;
 /**
  * Credential expiry and health view of a connected social account.
  *
- * @param healthStatus one of {@code HEALTHY}, {@code EXPIRING_SOON}, {@code EXPIRED}, or {@code NEEDS_REAUTH}
+ * @param healthStatus one of {@code HEALTHY}, {@code EXPIRING_SOON}, {@code EXPIRED}, {@code NEEDS_REAUTH} or
+ *        {@code REFRESH_FAILING}
  * @param reauthRequiredBy deadline by which the user must re-authorize the account, when known
  * @param publishingQuotaUsed posts published in the network quota window, when the network reports one
  * @param publishingQuotaLimit posts allowed in that window, when the network reports one

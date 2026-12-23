@@ -24,6 +24,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiCli
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.InsightsResponse;
 import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConfig;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.AccountTokenRefresher;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -60,6 +61,7 @@ public class InstagramMetrics implements MetricsPort {
     private final CredentialVault vault;
     private final SocialAccountRepository accounts;
     private final AccountService accountService;
+    private final AccountTokenRefresher refresher;
     private final Clock clock;
 
     InstagramMetrics(
@@ -69,6 +71,7 @@ public class InstagramMetrics implements MetricsPort {
             CredentialVault vault,
             SocialAccountRepository accounts,
             AccountService accountService,
+            AccountTokenRefresher refresher,
             Clock clock) {
         this.graphApi = graphApi;
         this.errors = errors;
@@ -76,6 +79,7 @@ public class InstagramMetrics implements MetricsPort {
         this.vault = vault;
         this.accounts = accounts;
         this.accountService = accountService;
+        this.refresher = refresher;
         this.clock = clock;
     }
 
@@ -142,7 +146,7 @@ public class InstagramMetrics implements MetricsPort {
             InstagramGraphApiResponseHandler.Failure inspected = errors.inspect(failure);
             Optional<String> rejected = inspected.rejectedMetric(requestedMetrics);
             if (rejected.isEmpty() || requestedMetrics.size() <= 1) {
-                return handleApiFailure(publication.accountId(), inspected);
+                return handleApiFailure(publication.accountId(), accessToken, inspected);
             }
             droppedMetric = rejected.get();
             List<String> reducedMetrics = removeMetric(requestedMetrics, droppedMetric);
@@ -155,7 +159,7 @@ public class InstagramMetrics implements MetricsPort {
                         String.join(",", reducedMetrics),
                         accessToken.reveal());
             } catch (WebApplicationException retryFailure) {
-                return handleApiFailure(publication.accountId(), errors.inspect(retryFailure));
+                return handleApiFailure(publication.accountId(), accessToken, errors.inspect(retryFailure));
             } catch (RuntimeException retryFailure) {
                 return new CollectResult.Retryable("Instagram Graph API insights request failed");
             }
@@ -166,9 +170,10 @@ public class InstagramMetrics implements MetricsPort {
         return mapResponse(publication.format(), response, droppedMetric);
     }
 
-    private CollectResult handleApiFailure(UUID accountId, InstagramGraphApiResponseHandler.Failure failure) {
+    private CollectResult handleApiFailure(UUID accountId, Secret used,
+            InstagramGraphApiResponseHandler.Failure failure) {
         if (failure.isTokenError()) {
-            accountService.markNeedsReauth(accountId);
+            refresher.markRefused(accountId, used);
         }
         return errors.toCollectResult(failure);
     }

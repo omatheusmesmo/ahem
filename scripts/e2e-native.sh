@@ -473,6 +473,100 @@ if [ -f "$golden_csv" ]; then
   fi
 fi
 
+log "Seeding a second user whose role ceiling is editor, with an API key that asks for approver"
+second_key="ahm_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
+second_key_hash=$(printf '%s' "$second_key" | sha256sum | cut -d' ' -f1)
+docker exec -i -e "PGPASSWORD=$pg_password" "$pg_cid" \
+  psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ahem -d ahem >/dev/null <<SQL
+with second as (
+  insert into app_user (id, username, password_hash, totp_enabled, session_version, failed_attempts, instance_role,
+      role_ceiling, status, created_at, updated_at)
+  values (gen_random_uuid(), 'e2e-second', 'no-password-sign-in', false, 1, 0, 'USER', 'EDITOR', 'ACTIVE', now(), now())
+  returning id)
+insert into api_key (id, owner_user_id, name, key_hash, prefix, roles, created_at)
+select gen_random_uuid(), id, 'e2e-second', '$second_key_hash', '${second_key:0:12}', 'APPROVER', now() from second;
+SQL
+
+second_config="$tmp_dir/second/config.json"
+export AHEM_E2E_SECOND_KEY="$second_key"
+AHEM_CONFIG="$second_config" "$cli_bin" config profile set second --server "$base_url" \
+  --api-key-env AHEM_E2E_SECOND_KEY >/dev/null
+
+as_second() {
+  AHEM_CONFIG="$second_config" "$cli_bin" "$@" --profile second
+}
+
+fail_isolation() {
+  echo "[e2e-native] FAILED isolation: $1" >&2
+  cat "$tmp_dir/second.out" >&2 || true
+  exit 1
+}
+
+expect_second_refused() {
+  local status="$1"
+  shift
+  if as_second "$@" > "$tmp_dir/second.out" 2>&1; then
+    fail_isolation "the second user was allowed: ahem $*"
+  fi
+  if ! grep -q "\"status\":$status" "$tmp_dir/second.out"; then
+    fail_isolation "expected HTTP $status for the second user: ahem $*"
+  fi
+}
+
+log "Checking with the native CLI that the second user sees and changes nothing of the first"
+as_second whoami > "$tmp_dir/second.out"
+grep -q '"username":"e2e-second"' "$tmp_dir/second.out" || fail_isolation "a profile did not act as the second user"
+for listing in "accounts list" "series list" "pub list" "media list" "tasks list"; do
+  read -r -a words <<<"$listing"
+  "$cli_bin" "${words[@]}" > "$tmp_dir/first.out"
+  as_second "${words[@]}" > "$tmp_dir/second.out"
+  if [ "${words[0]}" != "tasks" ] && ! grep -q '"id"' "$tmp_dir/first.out"; then
+    fail_isolation "ahem $listing shows the first user nothing, so this check proves nothing"
+  fi
+  if grep -q '"id"' "$tmp_dir/second.out"; then
+    fail_isolation "ahem $listing shows rows to the second user"
+  fi
+done
+expect_second_refused 404 series get "$series_slug"
+expect_second_refused 404 pub get "$linkedin_post_id"
+expect_second_refused 404 pub cancel "$linkedin_post_id"
+expect_second_refused 404 metrics csv "$series_slug"
+expect_second_refused 404 pub approve "$linkedin_post_id" --yes
+approve_status=$(curl -sS -o "$tmp_dir/second.out" -w '%{http_code}' -X POST \
+  -H "Authorization: Bearer $second_key" "$base_url/api/v1/publications/$linkedin_post_id/approve") || true
+if [ "$approve_status" != "403" ]; then
+  fail_isolation "a key asking for approver under an editor ceiling got HTTP $approve_status on approve"
+fi
+"$cli_bin" pub get "$linkedin_post_id" | grep -q '"status":"PUBLISHED"' \
+  || fail_isolation "the publication of the first user changed"
+
+log "Checking with the native CLI that the first user sees nothing of the second"
+series_status=$(curl -sS -o "$tmp_dir/second.out" -w '%{http_code}' -X POST \
+  -H "Authorization: Bearer $second_key" -H "Content-Type: application/json" \
+  -d '{"slug":"e2e-second-series","title":"Second user series"}' "$base_url/api/v1/series") || true
+if [ "$series_status" != "201" ] && [ "$series_status" != "200" ]; then
+  fail_isolation "the second user could not create a series: HTTP $series_status"
+fi
+as_second series list > "$tmp_dir/second.out"
+grep -q 'e2e-second-series' "$tmp_dir/second.out" || fail_isolation "the second user does not see their own series"
+"$cli_bin" series list > "$tmp_dir/first.out"
+if grep -q 'e2e-second-series' "$tmp_dir/first.out"; then
+  fail_isolation "the administrator lists a series of the second user"
+fi
+if "$cli_bin" series get e2e-second-series > "$tmp_dir/second.out" 2>&1; then
+  fail_isolation "the administrator read a series of the second user"
+fi
+grep -q '"status":404' "$tmp_dir/second.out" || fail_isolation "expected HTTP 404 for a series of another user"
+
+log "Running the native CLI commands for users, developer apps and settings"
+"$cli_bin" admin users list > "$tmp_dir/first.out"
+grep -q 'e2e-second' "$tmp_dir/first.out" || fail_isolation "admin users list does not show the second user"
+"$cli_bin" admin invitations list >/dev/null
+"$cli_bin" me network-apps list >/dev/null
+"$cli_bin" me settings show | grep -q 'webhookConfigured' || fail_isolation "me settings show did not answer"
+"$cli_bin" me settings set --x-monthly-budget 10 | grep -q '"xMonthlyBudgetUsd":10' \
+  || fail_isolation "me settings set did not store the budget"
+
 if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
   log "Starting native ahem-mcp and verifying Streamable HTTP MCP session"
   AHEM_MCP_HTTP_PORT="$mcp_port" AHEM_MCP_SERVER_URL="$base_url" \
@@ -519,6 +613,42 @@ if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
     cat "$tmp_dir/mcp-rules.out" >&2
     exit 1
   fi
+
+  log "Checking over MCP that the second user sees nothing of the first"
+  curl -fsS -D "$mcp_headers" -X POST \
+    -H "Authorization: Bearer $second_key" \
+    -H "Content-Type: application/json" \
+    -H "Accept: application/json, text/event-stream" \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ahem-e2e","version":"1.0"}}}' \
+    "http://127.0.0.1:${mcp_port}/mcp" > "$tmp_dir/second.out"
+  second_session=$(awk 'tolower($1)=="mcp-session-id:"{print $2}' "$mcp_headers" | tr -d '\r')
+  second_headers=(-H "Authorization: Bearer $second_key" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream")
+  if [ -n "$second_session" ]; then
+    second_headers+=(-H "Mcp-Session-Id: $second_session")
+  fi
+  second_tool() {
+    curl -fsS -X POST "${second_headers[@]}" \
+      -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" \
+      "http://127.0.0.1:${mcp_port}/mcp" > "$tmp_dir/second.out"
+  }
+  second_tool whoami '{}'
+  grep -q 'e2e-second' "$tmp_dir/second.out" || fail_isolation "MCP whoami did not answer for the second user"
+  second_tool list_publications '{}'
+  grep -qE 'items[^a-z0-9]{1,6}\[\]' "$tmp_dir/second.out" \
+    || fail_isolation "MCP list_publications did not answer an empty list"
+  if grep -q "PUBLISHED\|$linkedin_post_id" "$tmp_dir/second.out"; then
+    fail_isolation "MCP list_publications shows rows of the first user"
+  fi
+  second_tool get_publication "{\"id\":\"$linkedin_post_id\"}"
+  grep -q 'HTTP 404' "$tmp_dir/second.out" || fail_isolation "MCP get_publication did not answer 404"
+  second_tool cancel_publication "{\"id\":\"$linkedin_post_id\"}"
+  grep -q 'HTTP 404' "$tmp_dir/second.out" || fail_isolation "MCP cancel_publication did not answer 404"
+  second_tool schedule_publication "{\"id\":\"$linkedin_post_id\",\"scheduledAt\":\"2100-01-05T10:00:00Z\"}"
+  grep -q 'HTTP 404' "$tmp_dir/second.out" || fail_isolation "MCP schedule_publication did not answer 404"
+  second_tool update_publication "{\"id\":\"$linkedin_post_id\",\"expectedVersion\":1,\"aiGenerated\":false}"
+  grep -q 'HTTP 404' "$tmp_dir/second.out" || fail_isolation "MCP update_publication did not answer 404"
+  "$cli_bin" pub get "$linkedin_post_id" | grep -q '"status":"PUBLISHED"' \
+    || fail_isolation "the second user changed the publication of the first"
   kill "$mcp_pid" 2>/dev/null || true
   wait "$mcp_pid" 2>/dev/null || true
   mcp_pid=""

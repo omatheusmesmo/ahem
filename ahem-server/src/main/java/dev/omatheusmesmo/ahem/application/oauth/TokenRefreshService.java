@@ -43,6 +43,7 @@ public class TokenRefreshService {
     private final NetworkAppService apps;
     private final OAuthConfig config;
     private final Clock clock;
+    private final RefreshBackoff backoff;
 
     public TokenRefreshService(
             SocialAccountRepository accounts,
@@ -52,7 +53,8 @@ public class TokenRefreshService {
             OAuthProviderIndex providers,
             NetworkAppService apps,
             OAuthConfig config,
-            Clock clock) {
+            Clock clock,
+            RefreshBackoff backoff) {
         this.accounts = accounts;
         this.accountService = accountService;
         this.refresher = refresher;
@@ -61,6 +63,7 @@ public class TokenRefreshService {
         this.apps = apps;
         this.config = config;
         this.clock = clock;
+        this.backoff = backoff;
     }
 
     public void refreshExpiringTokens() {
@@ -124,6 +127,10 @@ public class TokenRefreshService {
         Duration minAge = policy.minAgeBeforeRefresh();
         Instant updatedAt = refresh.get().updatedAt();
         if (minAge != null && updatedAt != null && updatedAt.plus(minAge).isAfter(now)) {
+            return;
+        }
+
+        if (backoff.remaining(account.id()) != null) {
             return;
         }
 

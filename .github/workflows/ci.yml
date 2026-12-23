@@ -19,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          # The analysis needs the history to attribute lines to commits.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -34,8 +36,18 @@ jobs:
           key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
           restore-keys: |
             m2-${{ runner.os }}-${{ runner.arch }}-
-      - name: Compile, check formatting and run the unit and Quarkus tests
-        run: ./mvnw -B verify -DskipITs=true
+      - name: Compile, check formatting and run the unit and Quarkus tests with coverage
+        # install, not verify: the analysis step is a second Maven run and resolves the modules from the local repository.
+        run: ./mvnw -B install -DskipITs=true -Pcoverage
+      - name: Analyse with SonarQube Cloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::notice::SonarQube Cloud analysis skipped: this run has no SONAR_TOKEN (pull requests from forks and from Dependabot receive no secrets)."
+            exit 0
+          fi
+          ./mvnw -B -Pcoverage org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
 
   integration-tests:
     runs-on: ubuntu-latest

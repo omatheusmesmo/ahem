@@ -429,6 +429,10 @@ public class McpSupport {
         if (!violations.isEmpty()) {
             out.append(" (").append(violations).append(")");
         }
+        String instance = textOf(problem, "instance");
+        if (instance != null) {
+            out.append(" [").append(instance).append(']');
+        }
         String errorId = textOf(problem, "errorId");
         if (errorId != null) {
             out.append(" [errorId ").append(errorId).append("]");

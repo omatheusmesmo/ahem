@@ -40,7 +40,7 @@ jobs:
         # install, not verify: the analysis step is a second Maven run and resolves the modules from the local repository.
         # The Quarkus tests restart the application once per test profile inside one JVM, and the default
         # heap of a quarter of the runner's memory no longer holds them all.
-        run: ./mvnw -B install -DskipITs=true -Pcoverage -Dahem.test.heap-args=-Xmx8g
+        run: ./mvnw -B install -DskipITs=true -Pcoverage -Dtest.jvm.heap-args=-Xmx8g
       - name: Analyse with SonarQube Cloud
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

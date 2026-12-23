@@ -38,6 +38,7 @@ import dev.omatheusmesmo.ahem.cli.command.SessionsCommand;
 import dev.omatheusmesmo.ahem.cli.command.SkillCommand;
 import dev.omatheusmesmo.ahem.cli.command.TasksCommand;
 import dev.omatheusmesmo.ahem.cli.command.VersionCommand;
+import dev.omatheusmesmo.ahem.cli.command.WhoamiCommand;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.runtime.QuarkusApplication;
 import io.quarkus.runtime.annotations.QuarkusMain;
@@ -93,7 +94,8 @@ public class AhemCli implements QuarkusApplication {
     static ReadlineConsole console(Path historyFile, SettingsBuilder<CommandInvocation> settings) {
         try {
             CommandRegistry<CommandInvocation> registry = AeshCommandRegistryBuilder.<CommandInvocation> builder()
-                    .commands(VersionCommand.class, InfoCommand.class, AuthCommand.class, AccountsCommand.class,
+                    .commands(VersionCommand.class, InfoCommand.class, WhoamiCommand.class,
+                            AuthCommand.class, AccountsCommand.class,
                             MediaCommand.class, SeriesCommand.class, PostCommand.class, PubCommand.class,
                             CalendarCommand.class, TasksCommand.class, AgendaCommand.class, RulesCommand.class,
                             KitCommand.class, KeysCommand.class, SessionsCommand.class, SkillCommand.class,

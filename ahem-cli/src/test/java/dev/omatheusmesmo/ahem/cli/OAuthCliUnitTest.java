@@ -97,17 +97,19 @@ class OAuthCliUnitTest {
         assertEquals("ahm_static", cleared.apiKey());
 
         CliConfig config = stubConfig(server);
-        SettingsResolver oauthResolver = new SettingsResolver(config, stubStore(withOAuth));
-        Settings resolvedOAuth = oauthResolver.resolve(null, null);
+        SettingsResolver oauthResolver = new SettingsResolver(config, stubStore(withOAuth),
+                new ProfileStore(stubStore(withOAuth), JqMapper.create()));
+        Settings resolvedOAuth = oauthResolver.resolveDefault(null, null);
         assertEquals(AuthMode.OAUTH, resolvedOAuth.authMode());
         assertEquals("aht_access", resolvedOAuth.apiKey());
 
-        Settings overridden = oauthResolver.resolve(null, "ahm_flag");
+        Settings overridden = oauthResolver.resolveDefault(null, "ahm_flag");
         assertEquals(AuthMode.API_KEY, overridden.authMode());
         assertEquals("ahm_flag", overridden.apiKey());
 
-        SettingsResolver staticResolver = new SettingsResolver(config, stubStore(cleared));
-        Settings resolvedStatic = staticResolver.resolve(null, null);
+        SettingsResolver staticResolver = new SettingsResolver(config, stubStore(cleared),
+                new ProfileStore(stubStore(cleared), JqMapper.create()));
+        Settings resolvedStatic = staticResolver.resolveDefault(null, null);
         assertEquals(AuthMode.API_KEY, resolvedStatic.authMode());
         assertEquals("ahm_static", resolvedStatic.apiKey());
     }

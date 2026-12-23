@@ -32,7 +32,7 @@ public class PublicationValidator {
     static final int LINKEDIN_MAX_ALT_TEXT = 1000;
     static final long LINKEDIN_IMAGE_PIXEL_LIMIT = 36_152_320L;
     static final int INSTAGRAM_MAX_ALT_TEXT = 1000;
-    static final long YOUTUBE_MAX_THUMBNAIL_BYTES = 50L * 1024 * 1024;
+    public static final long YOUTUBE_MAX_THUMBNAIL_BYTES = 50L * 1024 * 1024;
     private static final Pattern INSTAGRAM_MENTION = Pattern.compile("(?<![\\p{L}\\p{N}_.])@[\\p{L}\\p{N}_]");
 
     private final SocialAccountRepository accounts;

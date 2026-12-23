@@ -20,6 +20,9 @@ public class StepUpGuard {
 
     public static final String TOTP_HEADER = "X-Ahem-Totp";
 
+    private static final String PASSKEY_ONLY_REFUSAL = "Passkey only is on for this account, and a header cannot"
+            + " carry a passkey. Do this in the web UI, or turn passkey only off under Security first.";
+
     private final SecurityIdentity identity;
     private final CurrentActor currentActor;
     private final AppUserService users;
@@ -126,7 +129,8 @@ public class StepUpGuard {
 
     /**
      * Enforces step-up on REST endpoints when the owner of the credential has TOTP enrolled. Callers must provide
-     * a valid 6-digit TOTP code of that owner in the {@code X-Ahem-Totp} header.
+     * a valid 6-digit TOTP code of that owner in the {@code X-Ahem-Totp} header. With passkey only on, no code is
+     * accepted and the request is refused.
      */
     public void requireRestStepUp(String totpHeader) {
         Optional<AppUser> owner = users.findById(currentActor.userId());
@@ -134,15 +138,16 @@ public class StepUpGuard {
             return;
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
+        boolean passkeyOnly = users.isPasskeyOnly(owner.get().id());
         if (totpHeader == null || totpHeader.isBlank()) {
-            throw new StepUpRequiredException(
-                    "Step-up authentication required: provide a valid TOTP code in the " + TOTP_HEADER + " header.");
+            throw new StepUpRequiredException(passkeyOnly ? PASSKEY_ONLY_REFUSAL
+                    : "Step-up authentication required: provide a valid TOTP code in the " + TOTP_HEADER + " header.");
         }
         boolean verified = users.verifyRestStepUpCode(owner.get().id(), totpHeader, credentialOf(actor),
                 actor.actor(), actor.actorType(), actor.clientAddress());
         if (!verified) {
-            throw new StepUpRequiredException(
-                    "Step-up authentication failed: the TOTP code in " + TOTP_HEADER + " was not accepted.");
+            throw new StepUpRequiredException(passkeyOnly ? PASSKEY_ONLY_REFUSAL
+                    : "Step-up authentication failed: the TOTP code in " + TOTP_HEADER + " was not accepted.");
         }
     }
 

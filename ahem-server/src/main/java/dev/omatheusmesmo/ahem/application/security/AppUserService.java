@@ -366,18 +366,12 @@ public class AppUserService {
                     clientAddress);
             return Optional.empty();
         }
-        byte[] secret = decryptTotpSecret(user);
-        try {
-            OptionalLong matchedStep = TotpCodec.verify(secret, submittedCode, now, user.totpLastStep());
-            if (matchedStep.isPresent()) {
-                AppUser updated = users.save(user.withLoginSucceeded(matchedStep.getAsLong(), now));
-                audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("totp", proxy),
-                        "SUCCESS",
-                        clientAddress);
-                return Optional.of(updated);
-            }
-        } finally {
-            Arrays.fill(secret, (byte) 0);
+        OptionalLong matchedStep = matchSignInCode(user, submittedCode, now);
+        if (matchedStep.isPresent()) {
+            AppUser updated = users.save(user.withLoginSucceeded(matchedStep.getAsLong(), now));
+            audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("totp", proxy),
+                    "SUCCESS", clientAddress);
+            return Optional.of(updated);
         }
 
         if (consumeRecoveryCode(user, submittedCode, now)) {
@@ -496,16 +490,11 @@ public class AppUserService {
             audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "DENIED", clientAddress);
             return false;
         }
-        byte[] secret = decryptTotpSecret(user);
-        try {
-            OptionalLong matchedStep = TotpCodec.verify(secret, code, now, user.totpLastStep());
-            if (matchedStep.isPresent()) {
-                users.save(user.withTotpLastStep(matchedStep.getAsLong(), now));
-                audit.record(actor, actorType, "STEP_UP_VERIFIED", "totp", "SUCCESS", clientAddress);
-                return true;
-            }
-        } finally {
-            Arrays.fill(secret, (byte) 0);
+        OptionalLong matchedStep = matchSignInCode(user, code, now);
+        if (matchedStep.isPresent()) {
+            users.save(user.withTotpLastStep(matchedStep.getAsLong(), now));
+            audit.record(actor, actorType, "STEP_UP_VERIFIED", "totp", "SUCCESS", clientAddress);
+            return true;
         }
         if (allowRecoveryCode && consumeRecoveryCode(user, code, now)) {
             users.save(user.withLoginSucceeded(null, now));
@@ -543,7 +532,7 @@ public class AppUserService {
         }
         AppUser user = found.get();
         Instant now = clock.instant();
-        if (!user.totpEnabled() || user.totpSecretEnc() == null) {
+        if (!user.totpEnabled() || user.totpSecretEnc() == null || users.isPasskeyOnly(userId)) {
             audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "DENIED", clientAddress);
             return false;
         }
@@ -565,6 +554,17 @@ public class AppUserService {
         audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "FAILURE", clientAddress);
         pauseAfterFailure();
         return false;
+    }
+
+    /** Whether no TOTP code of this user is accepted any more, at sign-in or step-up. */
+    @Transactional
+    public boolean isPasskeyOnly(UUID userId) {
+        return users.isPasskeyOnly(userId);
+    }
+
+    /** Empty while passkey only is on: the secret stays stored and is not even read. */
+    private OptionalLong matchSignInCode(AppUser user, String code, Instant now) {
+        return users.isPasskeyOnly(user.id()) ? OptionalLong.empty() : matchTotp(user, code, now);
     }
 
     private OptionalLong matchTotp(AppUser user, String code, Instant now) {

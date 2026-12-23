@@ -84,9 +84,25 @@
       <form method="post" action="/ui/publication/schedule">
         <input type="hidden" name="csrf-token" value="{csrfToken}">
         <input type="hidden" name="id" value="{page.id}">
+        {#if approvesOnSchedule}
+        <input type="hidden" name="version" value="{page.version}">
+        <p class="ui-hint" id="schedule-approves">You are an approver: scheduling also approves this text, media and time.</p>
+        {#if !stepUpFresh}
+        <p class="ui-note">{#icon name='security' /} This needs your second factor: you will be asked for a fresh code, then press the button again.</p>
+        {/if}
+        {#if page.youTube}
+        {#include ui/youtube-notice /}
+        {/if}
+        {/if}
         <label>Reschedule <input type="datetime-local" name="localDateTime" value="{form.value('localDateTime', '')}" required {form.attributes('localDateTime').raw}></label>
         {#fieldError form=form name='localDateTime' /}
+        {#if !approvesOnSchedule}
         <button type="submit" class="ui-button-secondary">Update schedule</button>
+        {#else if calendarBlocked}
+        <button type="submit" name="force" value="true">Schedule and approve with calendar override</button>
+        {#else}
+        <button type="submit" aria-describedby="schedule-approves">Schedule and approve</button>
+        {/if}
       </form>
       {/if}
     </section>

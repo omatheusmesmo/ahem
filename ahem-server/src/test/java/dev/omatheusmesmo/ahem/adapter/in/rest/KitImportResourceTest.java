@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.kit.KitFiles;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
@@ -180,6 +182,17 @@ class KitImportResourceTest {
                     .body(dryRun ? "compositionFindings.postKitFolder" : "findings.postKitFolder",
                             hasItem("post-01-composed"));
         }
+        ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("path", tooLong, "startDate", "2028-03-01"))
+                .when().post("/api/v1/kits/import-path")
+                .then()
+                .statusCode(422)
+                .contentType("application/problem+json")
+                .body("type", equalTo(ProblemType.COMPOSITION_REFUSED.uri().toString()))
+                .body("title", equalTo(ProblemType.COMPOSITION_REFUSED.title()))
+                .body("status", equalTo(422))
+                .body("instance", equalTo("/api/v1/kits/import-path"));
         ApiKeys.withKey(editorKey)
                 .when().get("/api/v1/series/" + tooLong + "/posts")
                 .then()

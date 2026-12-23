@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceException;
@@ -24,6 +25,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.publishing.PublicationSaved;
 import dev.omatheusmesmo.ahem.domain.MetricSource;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -41,11 +43,13 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
     private final PanachePublicationRepository publications;
     private final EntityManager entityManager;
+    private final Event<PublicationSaved> saved;
 
     private final MediaReferenceGuard media;
 
     PublicationRepositoryAdapter(PanachePublicationRepository publications, EntityManager entityManager,
-            MediaReferenceGuard media) {
+            Event<PublicationSaved> saved, MediaReferenceGuard media) {
+        this.saved = saved;
         this.media = media;
         this.publications = publications;
         this.entityManager = entityManager;
@@ -60,6 +64,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
     @Transactional
     public Publication save(Publication publication) {
         PublicationEntity entity = publications.findById(publication.id());
+        PublicationStatus previous = entity == null ? null : entity.status;
         if (entity == null) {
             entity = new PublicationEntity();
             entity.id = publication.id();
@@ -84,6 +89,11 @@ class PublicationRepositoryAdapter implements PublicationRepository {
                 throw failure;
             }
             throw new ConcurrentUpdateException("Publication", publication.id());
+        }
+        if (previous != publication.status()) {
+            saved.fire(new PublicationSaved(publication.id(), publication.accountId(), publication.ownerId(),
+                    publication.network(), previous,
+                    publication.status(), publication.failureReason()));
         }
         return toDomain(entity);
     }

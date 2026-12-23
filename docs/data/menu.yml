@@ -25,6 +25,8 @@ items:
         url: /docs/self-hosting/network-isolation/
       - title: If you think you were compromised
         url: /docs/self-hosting/compromised/
+      - title: Logs and troubleshooting
+        url: /docs/self-hosting/logging/
       - title: Security alerts and audit log
         url: /docs/self-hosting/security-alerts/
       - title: Database roles

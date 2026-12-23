@@ -19,7 +19,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.media.MediaOwnerDirectoryMigration;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -107,13 +110,14 @@ public class PublicationDispatcher {
     public int dispatchDue(String workerId) {
         dispatchesInProgress.incrementAndGet();
         try {
-            return claimAndRun(workerId);
+            LogFields run = LogFields.job("publishing").and(LogField.WORKER_ID, workerId);
+            return run.call(() -> claimAndRun(workerId, run));
         } finally {
             dispatchesInProgress.decrementAndGet();
         }
     }
 
-    private int claimAndRun(String workerId) {
+    private int claimAndRun(String workerId, LogFields run) {
         if (shuttingDown.get() || !mediaMigration.isFinished()) {
             return 0;
         }
@@ -122,6 +126,9 @@ public class PublicationDispatcher {
         boolean includeScheduledWithoutApproval = !approvalConfig.required();
         List<UUID> claimed = claimRepository.claimDuePublicationsAcrossOwners(now, includeScheduledWithoutApproval, workerId,
                 leaseUntil, schedulerConfig.batchSize());
+        LogFields.event("scheduler.poll")
+                .and(LogField.CLAIMED, claimed.size())
+                .log(LOG, Level.DEBUG, "scheduler poll");
         if (claimed.isEmpty()) {
             return 0;
         }
@@ -131,14 +138,14 @@ public class PublicationDispatcher {
             return 0;
         }
         if (claimed.size() == 1) {
-            runOne(claimed.getFirst(), workerId);
+            runOne(claimed.getFirst(), workerId, run);
             return 1;
         }
         List<Throwable> errors = new ArrayList<>();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<?>> futures = new ArrayList<>(claimed.size());
             for (UUID publicationId : claimed) {
-                futures.add(pool.submit(() -> runOne(publicationId, workerId)));
+                futures.add(pool.submit(() -> runOne(publicationId, workerId, run)));
             }
             for (Future<?> future : futures) {
                 try {
@@ -163,15 +170,24 @@ public class PublicationDispatcher {
         return claimed.size();
     }
 
-    private void runOne(UUID publicationId, String workerId) {
+    /**
+     * Sets the fields of the run again, because a thread of the pool does not have them.
+     */
+    private void runOne(UUID publicationId, String workerId, LogFields run) {
+        LogFields.of(LogField.PUBLICATION_ID, publicationId).and(run)
+                .run(() -> runClaimed(publicationId, workerId));
+    }
+
+    private void runClaimed(UUID publicationId, String workerId) {
         activePublications.incrementAndGet();
         try {
+            LogFields.event("publication.claimed").log(LOG, Level.INFO, "publication claimed");
             executor.execute(publicationId, workerId, shuttingDown::get);
         } catch (Error crash) {
-            LOG.errorf(crash, "Simulated crash or fatal JVM error on publication %s", publicationId);
+            LogFields.event("publication.run_failed").log(LOG, Level.ERROR, "publication run failed", crash);
             throw crash;
         } catch (RuntimeException failure) {
-            LOG.warnf(failure, "Failed processing publication %s", publicationId);
+            LogFields.event("publication.run_failed").log(LOG, Level.WARN, "publication run failed", failure);
         } finally {
             heldLeases.remove(publicationId, workerId);
             activePublications.decrementAndGet();
@@ -198,10 +214,14 @@ public class PublicationDispatcher {
         try {
             claimRepository.releaseLease(publicationId, workerId);
             heldLeases.remove(publicationId, workerId);
-            LOG.infof("Released lease for publication %s during graceful shutdown", publicationId);
+            LogFields.event("publication.released")
+                    .and(LogField.PUBLICATION_ID, publicationId)
+                    .and(LogField.REASON, "shutdown")
+                    .log(LOG, Level.INFO, "publication released");
         } catch (RuntimeException failure) {
-            LOG.warnf("Failed releasing lease for publication %s during shutdown: %s", publicationId,
-                    failure.getMessage());
+            LogFields.event("publication.release_failed")
+                    .and(LogField.PUBLICATION_ID, publicationId)
+                    .log(LOG, Level.WARN, "publication not released", failure);
         }
     }
 

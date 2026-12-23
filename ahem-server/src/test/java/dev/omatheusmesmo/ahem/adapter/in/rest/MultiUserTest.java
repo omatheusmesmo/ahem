@@ -205,7 +205,7 @@ class MultiUserTest {
         assertEquals(unknown.statusCode(), disabled.statusCode());
         assertEquals(unknown.header("Location"), disabled.header("Location"));
         assertEquals(unknown.header("Location"), wrong.header("Location"));
-        assertEquals(unknown.asString(), disabled.asString());
+        assertEquals(Problems.withoutErrorId(unknown.asString()), Problems.withoutErrorId(disabled.asString()));
 
         ApiKeys.asAdmin().when().post("/api/v1/admin/users/" + user.id() + "/enable")
                 .then().statusCode(200).body("status", equalTo("ACTIVE"));

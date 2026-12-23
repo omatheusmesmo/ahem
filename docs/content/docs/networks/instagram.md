@@ -16,6 +16,28 @@ Facts in this guide were verified against the official Meta / Instagram document
 
 No Facebook Page and no Meta Business portfolio are required with Instagram Login.
 
+## The short path: paste a token
+
+For your own professional account, Meta says no login flow has to be implemented: the App Dashboard generates a long-lived token, valid for 60 days, next to the account ([ADR 0008](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0008-connecting-accounts.md)). With that token Ahem needs no redirect URL, no `AHEM_PUBLIC_BASE_URL` reachable by anyone but you and no app secret.
+
+It does not remove the public media address: Meta still downloads every image and video from `AHEM_PUBLIC_MEDIA_BASE_URL`.
+
+1. Create the app and add your account to it (steps 1 to 3 of [Create the app step by step](#create-the-app-step-by-step)), with the `instagram_business_basic` and `instagram_business_content_publish` permissions.
+2. In the App Dashboard, click **Generate token** next to the account and copy it.
+3. In Ahem, open **Accounts**, then **Paste a token from the Meta App Dashboard** in the Instagram panel, and paste it. Saving needs the `approver` role and a fresh second factor.
+
+The CLI reads the token from a file or from standard input, never from an argument:
+
+```shell
+ahem accounts connect-token instagram --token-file instagram-token.txt
+```
+
+Delete the file afterwards. Over the API, `POST /api/v1/accounts/connect/instagram/token` takes `{"token":"..."}` with an `approver` key and the `X-Ahem-Totp` header.
+
+Ahem asks Instagram which account the token belongs to and refuses a personal account. It cannot check the publishing permission: a token without it connects and then fails to publish. The token is stored encrypted and never shown again.
+
+Instagram does not say when a pasted token ends, so Ahem shows 7 days until it renews the token, which it does once the token has been in Ahem for 24 hours. From then on the date is the one Instagram gave. Paste a freshly generated token: one that is about to end can expire before that first renewal. To connect again, generate a new token and paste it in the same place.
+
 ## Why Instagram Login (ADR 0004)
 
 Meta documents two login families for Instagram publishing:

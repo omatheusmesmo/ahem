@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import org.aesh.AeshRuntimeRunner;
 import org.aesh.AeshRuntimeRunner.AnsiMode;
@@ -36,6 +37,7 @@ import dev.omatheusmesmo.ahem.cli.command.SessionsCommand;
 import dev.omatheusmesmo.ahem.cli.command.SkillCommand;
 import dev.omatheusmesmo.ahem.cli.command.TasksCommand;
 import dev.omatheusmesmo.ahem.cli.command.VersionCommand;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.runtime.QuarkusApplication;
 import io.quarkus.runtime.annotations.QuarkusMain;
 
@@ -44,12 +46,23 @@ public class AhemCli implements QuarkusApplication {
 
     private final SettingsStore store;
 
-    public AhemCli(SettingsStore store) {
+    private final JqMapper mapper;
+
+    public AhemCli(SettingsStore store, JqMapper mapper) {
         this.store = store;
+        this.mapper = mapper;
     }
 
     @Override
-    public int run(String... args) throws IOException {
+    public int run(String... args) {
+        return CliFailures.guard(() -> dispatch(args), failure -> {
+            boolean verbose = Arrays.asList(args).contains("--verbose") || Arrays.asList(args).contains("-v");
+            return CliFailures.report(new CliOutput(mapper, false, false), failure, verbose,
+                    UnaryOperator.identity());
+        });
+    }
+
+    private int dispatch(String[] args) throws IOException {
         if (args.length == 0 && System.console() != null && System.console().isTerminal()) {
             return interactive();
         }

@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.UUID;
 
@@ -35,7 +36,7 @@ class CalendarWebIT {
     }
 
     @Test
-    void rescheduleRefusesAMonthThatIsNotAYearAndMonthInTheNativeImage() {
+    void rescheduleRefusesAMonthThatIsNotAYearAndMonthWithoutRepeatingIt() {
         String session = given().redirects().follow(false)
                 .formParam("j_username", SecurityTestResource.ADMIN_USERNAME)
                 .formParam("j_password", SecurityTestResource.ADMIN_PASSWORD)
@@ -55,9 +56,7 @@ class CalendarWebIT {
                 .then()
                 .extract();
 
-        assertEquals(303, refused.statusCode());
-        assertEquals("/ui/calendar?series=" + WebStepUpSupport.encode(slug) + "&flash="
-                + WebStepUpSupport.encode("Month must be a year and month, for example 2027-07."),
-                WebStepUpSupport.pathAndQuery(refused.header("Location")));
+        assertEquals(400, refused.statusCode());
+        assertFalse(refused.asString().contains("injected"), refused.asString());
     }
 }

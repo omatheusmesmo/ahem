@@ -4,6 +4,7 @@ import static dev.omatheusmesmo.ahem.support.ProblemBodies.withoutRequestId;
 import static io.restassured.RestAssured.given;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.Problems;
 import io.restassured.response.Response;
 
 /**
@@ -23,6 +24,7 @@ record PathPolicyAnswer(int status, String contentType, String authenticate, Str
 
     private static PathPolicyAnswer of(Response response, String path) {
         return new PathPolicyAnswer(response.statusCode(), response.contentType(),
-                response.header("WWW-Authenticate"), withoutRequestId(response.asString().replace(path, "{path}")));
+                response.header("WWW-Authenticate"),
+                withoutRequestId(Problems.withoutErrorId(response.asString())).replace(path, "{path}"));
     }
 }

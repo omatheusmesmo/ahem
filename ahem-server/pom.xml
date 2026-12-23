@@ -17,6 +17,8 @@
         <fraunces.version>5.3.2</fraunces.version>
         <atkinson-hyperlegible-next.version>5.3.1</atkinson-hyperlegible-next.version>
         <jetbrains-mono.version>5.3.1</jetbrains-mono.version>
+        <!-- Not managed by the BOM: kept equal to the BOM version of webauthn4j-core-async. -->
+        <webauthn4j-test.version>0.31.11.RELEASE</webauthn4j-test.version>
     </properties>
 
     <dependencies>
@@ -86,6 +88,10 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-security-webauthn</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -181,6 +187,12 @@
         <dependency>
             <groupId>com.google.zxing</groupId>
             <artifactId>core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.webauthn4j</groupId>
+            <artifactId>webauthn4j-test</artifactId>
+            <version>${webauthn4j-test.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -292,6 +304,16 @@
                     </plugin>
                 </plugins>
             </build>
+        </profile>
+        <profile>
+            <id>coverage</id>
+            <dependencies>
+                <dependency>
+                    <groupId>io.quarkus</groupId>
+                    <artifactId>quarkus-jacoco</artifactId>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
         </profile>
     </profiles>
 </project>

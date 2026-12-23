@@ -12,10 +12,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.webauthn4j.converter.util.ObjectConverter;
+import com.webauthn4j.data.AuthenticatorAssertionResponse;
 import com.webauthn4j.data.AuthenticatorAttestationResponse;
 import com.webauthn4j.data.PublicKeyCredential;
 import com.webauthn4j.data.PublicKeyCredentialCreationOptions;
+import com.webauthn4j.data.PublicKeyCredentialRequestOptions;
 import com.webauthn4j.data.client.Origin;
+import com.webauthn4j.data.extension.client.AuthenticationExtensionClientOutput;
 import com.webauthn4j.data.extension.client.RegistrationExtensionClientOutput;
 import com.webauthn4j.test.authenticator.webauthn.NoneAttestationAuthenticator;
 import com.webauthn4j.test.authenticator.webauthn.WebAuthnAuthenticatorAdaptor;
@@ -24,7 +27,7 @@ import com.webauthn4j.test.client.ClientPlatform;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
 
-/** The browser side of a registration over the web pages: what the script of the ceremony page does. */
+/** The browser side of the ceremonies over the web pages: what the scripts of the ceremony pages do. */
 final class PasskeyWebSupport {
 
     static final String PAGE = "/ui/security";
@@ -58,17 +61,29 @@ final class PasskeyWebSupport {
     }
 
     static Ceremony start(String session, String csrf) {
-        ExtractableResponse<Response> response = post(session, START, Map.of("csrf-token", csrf))
+        return ceremony(post(session, START, Map.of("csrf-token", csrf))
                 .then().statusCode(200)
-                .extract();
+                .extract());
+    }
+
+    /** The options and the challenge cookie of a ceremony page. */
+    static Ceremony ceremony(ExtractableResponse<Response> response) {
         Matcher options = OPTIONS.matcher(response.asString());
         assertTrue(options.find(), response.asString());
         return new Ceremony(unescape(options.group(1)), response.cookie(CHALLENGE_COOKIE));
     }
 
-    static Map<String, String> answer(Ceremony ceremony, String csrf, String label) {
-        ClientPlatform browser = new ClientPlatform(Origin.create(UiPasskeyProfile.ORIGIN),
+    /** A browser with an authenticator of its own. */
+    static ClientPlatform device() {
+        return new ClientPlatform(Origin.create(UiPasskeyProfile.ORIGIN),
                 new WebAuthnAuthenticatorAdaptor(new NoneAttestationAuthenticator()));
+    }
+
+    static Map<String, String> answer(Ceremony ceremony, String csrf, String label) {
+        return answer(ceremony, csrf, label, device());
+    }
+
+    static Map<String, String> answer(Ceremony ceremony, String csrf, String label, ClientPlatform browser) {
         PublicKeyCredential<AuthenticatorAttestationResponse, RegistrationExtensionClientOutput> credential = browser
                 .create(CONVERTER.getJsonConverter().readValue(ceremony.options(),
                         PublicKeyCredentialCreationOptions.class));
@@ -93,10 +108,31 @@ final class PasskeyWebSupport {
                 .when().post(FINISH);
     }
 
+    /** The form fields the script of an assertion page fills. */
+    static Map<String, String> assertion(String options, ClientPlatform browser) {
+        PublicKeyCredential<AuthenticatorAssertionResponse, AuthenticationExtensionClientOutput> credential = browser
+                .get(CONVERTER.getJsonConverter().readValue(options, PublicKeyCredentialRequestOptions.class));
+        AuthenticatorAssertionResponse response = credential.getResponse();
+        Map<String, String> fields = new HashMap<>();
+        fields.put("passkey", "answer");
+        fields.put("id", encode(credential.getRawId()));
+        fields.put("rawId", encode(credential.getRawId()));
+        fields.put("type", credential.getType());
+        fields.put("clientDataJSON", encode(response.getClientDataJSON()));
+        fields.put("authenticatorData", encode(response.getAuthenticatorData()));
+        fields.put("signature", encode(response.getSignature()));
+        fields.put("userHandle", response.getUserHandle() == null ? "" : encode(response.getUserHandle()));
+        return fields;
+    }
+
     /** Registers a passkey and returns the session cookie the answer hands out. */
     static String register(String session, String csrf, String label) {
+        return register(session, csrf, label, device());
+    }
+
+    static String register(String session, String csrf, String label, ClientPlatform browser) {
         Ceremony ceremony = start(session, csrf);
-        ExtractableResponse<Response> added = finish(session, ceremony, answer(ceremony, csrf, label))
+        ExtractableResponse<Response> added = finish(session, ceremony, answer(ceremony, csrf, label, browser))
                 .then().statusCode(303)
                 .extract();
         assertTrue(added.header("Location").endsWith("flash=passkey-added"), added.header("Location"));

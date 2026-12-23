@@ -29,6 +29,7 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -61,7 +62,7 @@ class LinkedInOAuthConnectTest {
     @AfterEach
     void cleanAccounts() {
         for (UUID id : createdAccounts) {
-            accountService.delete(id);
+            accountService.delete(Owners.admin(), id);
         }
     }
 

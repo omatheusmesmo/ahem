@@ -313,7 +313,7 @@ class XPublisherTest {
         wiremock.register(post(urlEqualTo("/2/oauth2/token")).willReturn(aResponse().withStatus(400)));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
-        assertEquals(AccountStatus.NEEDS_REAUTH, accounts.findById(accountId).orElseThrow().status());
+        assertEquals(AccountStatus.NEEDS_REAUTH, accounts.findById(Owners.admin(), accountId).orElseThrow().status());
         Publication failed = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertTrue(failed.status() == PublicationStatus.NEEDS_ATTENTION
                 || failed.status() == PublicationStatus.FAILED);
@@ -391,7 +391,8 @@ class XPublisherTest {
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.X, "user-1", "@publisher", "Publisher", AccountStatus.ACTIVE, T0, T0));
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.X, "user-1", "@publisher", "Publisher",
+                AccountStatus.ACTIVE, T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofHours(2)));
         vault.store(id, CredentialKind.REFRESH_TOKEN, Secret.of("refresh-token"), T0.plus(Duration.ofDays(30)));
         return id;

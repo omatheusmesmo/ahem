@@ -3,6 +3,8 @@ package dev.omatheusmesmo.ahem.adapter.in.health;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 
 import java.net.URL;
@@ -18,6 +20,7 @@ import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -70,7 +73,7 @@ class ObservabilityHealthTest {
         UUID accountId = UUID.randomUUID();
         String handle = "@reauth-" + accountId.toString().substring(0, 8);
         Instant now = Instant.now();
-        accounts.save(new SocialAccount(accountId, Network.X, "ext-" + accountId, handle, "Needs Reauth",
+        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, handle, "Needs Reauth",
                 AccountStatus.NEEDS_REAUTH, now, now));
         try {
             given()
@@ -79,7 +82,8 @@ class ObservabilityHealthTest {
                     .statusCode(200)
                     .body("status", equalTo("UP"))
                     .body("checks.find { it.name == 'Connected accounts' }.status", equalTo("UP"))
-                    .body("checks.find { it.name == 'Connected accounts' }.data.accounts", containsString(handle));
+                    .body("checks.find { it.name == 'Connected accounts' }.data.needsReauthCount", greaterThanOrEqualTo(1))
+                    .body(not(containsString(handle)));
 
             given()
                     .when().get(readiness)

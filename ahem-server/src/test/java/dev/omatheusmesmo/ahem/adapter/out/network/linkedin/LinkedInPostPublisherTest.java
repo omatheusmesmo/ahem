@@ -516,8 +516,9 @@ class LinkedInPostPublisherTest {
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.LINKEDIN, personUrn, "Matheus", "Matheus", AccountStatus.ACTIVE,
-                T0, T0));
+        accounts.save(
+                new SocialAccount(id, Owners.admin(), Network.LINKEDIN, personUrn, "Matheus", "Matheus", AccountStatus.ACTIVE,
+                        T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofDays(55)));
         return id;
     }

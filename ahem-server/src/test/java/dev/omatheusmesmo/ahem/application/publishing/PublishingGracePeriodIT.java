@@ -106,8 +106,9 @@ class PublishingGracePeriodIT {
         try (Connection db = database();
                 PreparedStatement insert = db.prepareStatement("""
                         insert into social_account
-                            (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                        values (?, 'X', ?, ?, 'Grace X', 'ACTIVE', ?, ?)
+                            (id, network, external_id, handle, display_name, status, created_at, updated_at, owner_user_id)
+                        values (?, 'X', ?, ?, 'Grace X', 'ACTIVE', ?, ?,
+                            (select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1))
                         """)) {
             insert.setObject(1, accountId);
             insert.setString(2, "ext-" + accountId);

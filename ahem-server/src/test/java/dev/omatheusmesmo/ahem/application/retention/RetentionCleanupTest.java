@@ -220,8 +220,9 @@ class RetentionCleanupTest {
 
     private String insertPending(Instant expiresAt) throws SQLException {
         String state = "retention-" + UUID.randomUUID();
-        update("insert into oauth_pending (state, network, pkce_verifier, redirect_uri, created_at, expires_at)"
-                + " values (?, 'X', 'verifier', 'http://127.0.0.1/callback', ?, ?)", state, expiresAt, expiresAt);
+        update("insert into oauth_pending (owner_user_id, state, network, pkce_verifier, redirect_uri, created_at, expires_at)"
+                + " values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'X', 'verifier', 'http://127.0.0.1/callback', ?, ?)",
+                state, expiresAt, expiresAt);
         return state;
     }
 

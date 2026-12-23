@@ -101,7 +101,7 @@ public class InstagramMetrics implements MetricsPort {
         }
         String mediaId = externalId.trim();
 
-        SocialAccount account = accounts.findById(publication.accountId()).orElse(null);
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElse(null);
         if (account == null) {
             return new CollectResult.Unavailable("Instagram account not found");
         }

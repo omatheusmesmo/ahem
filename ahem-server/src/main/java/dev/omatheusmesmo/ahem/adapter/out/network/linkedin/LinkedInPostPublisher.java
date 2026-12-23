@@ -147,7 +147,7 @@ public class LinkedInPostPublisher implements PublisherPort {
             return new StepResult.Fatal("LinkedIn image upload index out of range: " + index);
         }
         File file = imageFile(publication.ownerId(), images.get(index).mediaAssetId());
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         InitializeImageUploadRequest request = new InitializeImageUploadRequest(
                 new InitializeImageUploadInner(account.externalId()));
         var response = auth.call(publication.accountId(), authorization -> imagesApi.initializeUpload(
@@ -174,7 +174,7 @@ public class LinkedInPostPublisher implements PublisherPort {
     private StepResult createPost(StepContext context) {
         Publication publication = context.publication();
         PublicationItem item = soleItem(publication);
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         CreatePostRequest request = new CreatePostRequest(
                 account.externalId(),
                 LinkedInCommentaryEscaper.escape(item.text()),

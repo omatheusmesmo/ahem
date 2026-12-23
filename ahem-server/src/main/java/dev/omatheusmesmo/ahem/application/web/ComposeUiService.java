@@ -105,12 +105,12 @@ public class ComposeUiService {
     /** Creates or updates the drafts of the stored composition. */
     public ComposePage.Result apply(UUID ownerId, UUID postId, boolean onlyValid) {
         CompositionApplyResult result = compositions.apply(ownerId, postId, onlyValid);
-        return new ComposePage.Result(false, outcomes(result.created()), outcomes(result.updated()),
-                outcomes(result.skipped()), outcomes(result.refused()));
+        return new ComposePage.Result(false, outcomes(ownerId, result.created()), outcomes(ownerId, result.updated()),
+                outcomes(ownerId, result.skipped()), outcomes(ownerId, result.refused()));
     }
 
-    public ComposePage.Result blocked(List<CompositionOutcome> refused) {
-        return new ComposePage.Result(true, List.of(), List.of(), List.of(), outcomes(refused));
+    public ComposePage.Result blocked(UUID ownerId, List<CompositionOutcome> refused) {
+        return new ComposePage.Result(true, List.of(), List.of(), List.of(), outcomes(ownerId, refused));
     }
 
     /**
@@ -138,7 +138,7 @@ public class ComposeUiService {
         Map<UUID, ComposePage.Media> files = new LinkedHashMap<>();
         ComposePage.MediaList base = mediaList(ownerId, "base", draft.media(), files, focus);
         List<ComposePage.Card> cards = new ArrayList<>();
-        for (SocialAccount account : accountsFor(draft)) {
+        for (SocialAccount account : accountsFor(ownerId, draft)) {
             cards.add(card(ownerId, account, draft, plan, shown, files, focus));
         }
         return new ComposePage(postId.toString(), post.title(), owningSeries.slug(), owningSeries.timezone().getId(),
@@ -304,15 +304,15 @@ public class ComposeUiService {
                 composition.aiGenerated(), composition.media(), cards, 0);
     }
 
-    private List<SocialAccount> accountsFor(ComposeDraft draft) {
-        List<SocialAccount> shown = new ArrayList<>(accounts.list(PageRequest.first(ACCOUNT_PAGE_SIZE)));
+    private List<SocialAccount> accountsFor(UUID ownerId, ComposeDraft draft) {
+        List<SocialAccount> shown = new ArrayList<>(accounts.list(ownerId, PageRequest.first(ACCOUNT_PAGE_SIZE)));
         draft.cards().values().stream()
                 .filter(ComposeDraft.Card::selected)
                 .map(ComposeDraft.Card::accountId)
                 .filter(id -> shown.stream().noneMatch(account -> account.id().equals(id)))
                 .limit(Composition.MAX_TARGETS)
                 .toList()
-                .forEach(id -> accounts.findById(id).ifPresent(shown::add));
+                .forEach(id -> accounts.findById(ownerId, id).ifPresent(shown::add));
         return shown;
     }
 
@@ -429,10 +429,10 @@ public class ComposeUiService {
                 found.stream().map(ComposeUiService::file).toList());
     }
 
-    private List<ComposePage.Outcome> outcomes(List<CompositionOutcome> outcomes) {
+    private List<ComposePage.Outcome> outcomes(UUID ownerId, List<CompositionOutcome> outcomes) {
         return outcomes.stream()
                 .map(outcome -> new ComposePage.Outcome(
-                        accounts.findById(outcome.accountId())
+                        accounts.findById(ownerId, outcome.accountId())
                                 .map(account -> account.network() + " " + account.handle())
                                 .orElseGet(() -> outcome.accountId().toString()),
                         outcome.publicationId() == null ? null : outcome.publicationId().toString(),

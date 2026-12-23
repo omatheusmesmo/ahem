@@ -27,6 +27,7 @@ import org.postgresql.Driver;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.TestUsers;
+import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
@@ -42,8 +43,9 @@ class NewPostWebTest {
 
     @Test
     void aFirstPostCreatesItsSeriesAndCanBeApprovedFromTheBrowser() throws SQLException {
-        String account = account();
-        Browser editor = Browser.signIn("approver");
+        TestUser owner = TestUsers.create("approver");
+        String account = account(owner.id());
+        Browser editor = Browser.of(owner);
 
         String dashboard = editor.get("/ui/dashboard");
         assertTrue(dashboard.contains("<a href=\"/ui/posts/new\">Write your first post</a>"), dashboard);
@@ -268,17 +270,18 @@ class NewPostWebTest {
                 credentials);
     }
 
-    private String account() throws SQLException {
+    private String account(UUID owner) throws SQLException {
         UUID id = UUID.randomUUID();
         try (Connection database = database();
                 PreparedStatement insert = database.prepareStatement(
-                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
-                                + " values (?, 'LINKEDIN', ?, ?, 'ACTIVE', ?, ?)")) {
+                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at,"
+                                + " owner_user_id) values (?, 'LINKEDIN', ?, ?, 'ACTIVE', ?, ?, ?)")) {
             insert.setObject(1, id);
             insert.setString(2, "ext-" + id);
             insert.setString(3, "@new-post-" + id.toString().substring(0, 8));
             insert.setObject(4, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
             insert.setObject(5, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
+            insert.setObject(6, owner);
             insert.executeUpdate();
         }
         return id.toString();
@@ -287,7 +290,11 @@ class NewPostWebTest {
     private record Browser(String session, String csrf) {
 
         static Browser signIn(String role) {
-            String session = TestUsers.create(role).signIn();
+            return of(TestUsers.create(role));
+        }
+
+        static Browser of(TestUser user) {
+            String session = user.signIn();
             return new Browser(session, TestUsers.csrfOf(session, "/ui/dashboard"));
         }
 

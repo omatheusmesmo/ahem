@@ -45,19 +45,23 @@ class YouTubeQuotaRepositoryAdapter implements YouTubeQuotaRepository {
     @Override
     @Transactional
     public int usageFor(UUID accountId, LocalDate quotaDate, YouTubeQuotaBucket bucket) {
-        Integer used = entityManager.createQuery("""
-                select q.unitsUsed from YouTubeQuotaUsageEntity q
-                where q.accountId = :accountId
+        return entityManager.createQuery("""
+                select coalesce(sum(q.unitsUsed), 0) from YouTubeQuotaUsageEntity q
+                where q.accountId in (
+                    select other.id
+                    from SocialAccountEntity other, SocialAccountEntity own
+                    where own.id = :accountId
+                      and other.network = own.network
+                      and other.externalId = own.externalId
+                )
                   and q.quotaDate = :quotaDate
                   and q.bucket = :bucket
-                """, Integer.class)
+                """, Long.class)
                 .setParameter("accountId", accountId)
                 .setParameter("quotaDate", quotaDate)
                 .setParameter("bucket", bucket)
-                .getResultStream()
-                .findFirst()
-                .orElse(0);
-        return used == null ? 0 : used;
+                .getSingleResult()
+                .intValue();
     }
 
     @Override

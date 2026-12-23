@@ -95,7 +95,7 @@ class YouTubeUploadAheadTest {
         wiremock.resetRequests();
         clock.fix(T0);
         accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Network.YOUTUBE, "UC_ahead_" + accountId, "@ahead", "Ahead",
+        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.YOUTUBE, "UC_ahead_" + accountId, "@ahead", "Ahead",
                 AccountStatus.ACTIVE, T0, T0));
         vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of("yt-ahead-access"), T0.plus(Duration.ofHours(1)));
     }

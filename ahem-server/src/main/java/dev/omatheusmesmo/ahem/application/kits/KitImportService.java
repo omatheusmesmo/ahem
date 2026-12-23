@@ -211,11 +211,11 @@ public class KitImportService {
                     Composition composition = composition(ownerId, post.id(), postDescriptor, seriesDescriptor,
                             importAiGenerated, zone, policy, plannedDate, accountHandles, kitMedia);
                     compositionImporter.apply(ownerId, series.id(), postDescriptor.kitFolder(), composition,
-                            accountNetworks(), report);
+                            accountNetworks(ownerId), report);
                 }
                 for (KitPublicationDescriptor publicationDescriptor : postDescriptor.publications()) {
                     PublicationFormat format = PublicationFormat.valueOf(publicationDescriptor.format().name());
-                    SocialAccount account = resolveAccount(format.network(), accountHandles);
+                    SocialAccount account = resolveAccount(ownerId, format.network(), accountHandles);
                     Optional<KitImportLink> existingLink = kitLinks.find(
                             ownerId,
                             series.id(),
@@ -302,8 +302,8 @@ public class KitImportService {
             if (network == null) {
                 throw new DomainException("Unknown composition network: " + target.network());
             }
-            SocialAccount account = target.account() == null ? resolveAccount(network, accountHandles)
-                    : resolveAccount(network, Map.of(network, target.account()), true);
+            SocialAccount account = target.account() == null ? resolveAccount(ownerId, network, accountHandles)
+                    : resolveAccount(ownerId, network, Map.of(network, target.account()), true);
             targets.add(new CompositionTarget(
                     account.id(),
                     format(target.format()),
@@ -335,10 +335,10 @@ public class KitImportService {
         }
     }
 
-    private Map<UUID, Network> accountNetworks() {
+    private Map<UUID, Network> accountNetworks(UUID ownerId) {
         Map<UUID, Network> networks = new HashMap<>();
         for (Network network : Network.values()) {
-            accounts.listActiveByNetwork(network).forEach(account -> networks.put(account.id(), network));
+            accounts.listActiveByNetwork(ownerId, network).forEach(account -> networks.put(account.id(), network));
         }
         return networks;
     }
@@ -557,12 +557,16 @@ public class KitImportService {
         return Boolean.TRUE.equals(importDefault);
     }
 
-    private SocialAccount resolveAccount(Network network, Map<Network, String> accountHandles) {
-        return resolveAccount(network, accountHandles, false);
+    private SocialAccount resolveAccount(UUID ownerId, Network network, Map<Network, String> accountHandles) {
+        return resolveAccount(ownerId, network, accountHandles, false);
     }
 
-    private SocialAccount resolveAccount(Network network, Map<Network, String> accountHandles, boolean named) {
-        List<SocialAccount> active = accounts.listActiveByNetwork(network);
+    private SocialAccount resolveAccount(UUID ownerId, Network network, Map<Network, String> accountHandles,
+            boolean named) {
+        List<SocialAccount> active = accounts.listActiveByNetwork(ownerId, network);
+        if (active.isEmpty()) {
+            throw new DomainException("No active " + network + " account is connected");
+        }
         if (!named && active.size() == 1) {
             return active.getFirst();
         }

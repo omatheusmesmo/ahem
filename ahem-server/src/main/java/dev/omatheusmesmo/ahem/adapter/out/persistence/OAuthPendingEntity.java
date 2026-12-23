@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,6 +21,8 @@ public class OAuthPendingEntity extends PanacheEntityBase {
     @Column(length = 128)
     public String state;
 
+    @Column(name = "owner_user_id", nullable = false)
+    public UUID ownerUserId;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     public Network network;

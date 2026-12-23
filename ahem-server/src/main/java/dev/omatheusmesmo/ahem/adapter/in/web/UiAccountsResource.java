@@ -18,6 +18,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
@@ -47,6 +48,8 @@ public class UiAccountsResource {
     private final RoutingContext routingContext;
     private final UiNavModel navigation;
 
+    private final CurrentActor currentActor;
+
     @Inject
     UiAccountsResource(
             @Location("ui/accounts.html") Template accounts,
@@ -59,8 +62,10 @@ public class UiAccountsResource {
             AuditActorResolver actorResolver,
             UiCsrf csrf,
             RoutingContext routingContext,
-            UiNavModel navigation) {
+            UiNavModel navigation,
+            CurrentActor currentActor) {
         this.navigation = navigation;
+        this.currentActor = currentActor;
         this.accounts = accounts;
         this.disconnectConfirm = disconnectConfirm;
         this.views = views;
@@ -79,7 +84,7 @@ public class UiAccountsResource {
         TemplateInstance rendered = accounts
                 .data("active", "accounts")
                 .data("flash", UiNotice.text(flash))
-                .data("page", views.snapshot(navigation.isInstanceAdmin()));
+                .data("page", views.snapshot(currentActor.userId(), navigation.isInstanceAdmin()));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -103,7 +108,7 @@ public class UiAccountsResource {
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/accounts/connect/" + network.name());
         }
-        OAuthAuthorization authorization = oauth.startConnect(network);
+        OAuthAuthorization authorization = oauth.startConnect(currentActor.userId(), network);
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED", rawNetwork, "SUCCESS",
                 actor.clientAddress());
@@ -119,9 +124,11 @@ public class UiAccountsResource {
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/accounts/disconnect-confirm?id=" + id);
         }
-        accountService.delete(id);
+        if (id == null || !accountService.delete(currentActor.userId(), id)) {
+            throw new NotFoundException("There is no account " + id);
+        }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
-        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id == null ? null : id.toString(),
+        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id.toString(),
                 "SUCCESS", actor.clientAddress());
         return UiWebFlash.redirect("/ui/accounts", UiNotice.ACCOUNT_DISCONNECTED);
     }

@@ -23,6 +23,12 @@ public class CredentialEntity extends PanacheEntityBase {
     @Column(name = "account_id", nullable = false)
     public UUID accountId;
 
+    @Column(name = "owner_user_id", nullable = false)
+    public UUID ownerUserId;
+
+    @Column(name = "aad_version", nullable = false)
+    public int aadVersion;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     public CredentialKind kind;

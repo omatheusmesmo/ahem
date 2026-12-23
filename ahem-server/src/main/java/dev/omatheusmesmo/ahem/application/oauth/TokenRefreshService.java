@@ -60,7 +60,7 @@ public class TokenRefreshService {
         int page = 0;
         List<SocialAccount> batch;
         do {
-            batch = accounts.list(new PageRequest(page, BATCH_SIZE));
+            batch = accounts.listAcrossOwners(new PageRequest(page, BATCH_SIZE));
             for (SocialAccount account : batch) {
                 if (account.status() == AccountStatus.ACTIVE) {
                     processAccount(account, now);

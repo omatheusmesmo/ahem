@@ -38,8 +38,8 @@ public class AccountsUiService {
     }
 
     @Transactional
-    public Page snapshot(boolean administrator) {
-        List<AccountHealth> health = accounts.health(PageRequest.first(100));
+    public Page snapshot(UUID ownerId, boolean administrator) {
+        List<AccountHealth> health = accounts.health(ownerId, PageRequest.first(100));
         Map<Network, List<AccountCard>> byNetwork = new EnumMap<>(Network.class);
         for (Network network : Network.values()) {
             byNetwork.put(network, new ArrayList<>());

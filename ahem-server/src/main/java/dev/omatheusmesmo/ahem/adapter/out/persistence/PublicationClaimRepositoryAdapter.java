@@ -23,14 +23,23 @@ import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
 
     private static final String CLAIM_SQL = """
-            select p.id, p.account_id
+            select p.id, a.network, a.external_id
             from publication p
             join social_account a on a.id = p.account_id
+            join social_account channel on channel.id = (
+                select s.id
+                from social_account s
+                where s.network = a.network and s.external_id = a.external_id
+                order by s.id
+                limit 1
+            )
             where (p.locked_until is null or p.locked_until <= :now)
               and not exists (
                   select 1
                   from publication active
-                  where active.account_id = p.account_id
+                  join social_account busy on busy.id = active.account_id
+                  where busy.network = a.network
+                    and busy.external_id = a.external_id
                     and active.id <> p.id
                     and active.locked_until > :now
               )
@@ -60,7 +69,7 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
                   )
               )
             order by p.scheduled_at asc nulls last, p.created_at asc
-            for update of p, a skip locked
+            for update of p, a, channel skip locked
             """;
 
     private final EntityManager entityManager;
@@ -103,12 +112,11 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
                 .getResultList();
 
         List<UUID> claimed = new ArrayList<>();
-        Set<UUID> claimedAccounts = new HashSet<>();
+        Set<String> claimedChannels = new HashSet<>();
         for (Object found : rows) {
             Object[] row = (Object[]) found;
             UUID publicationId = asUuid(row[0]);
-            UUID accountId = asUuid(row[1]);
-            if (claimedAccounts.add(accountId)) {
+            if (claimedChannels.add(row[1] + ":" + row[2])) {
                 claimed.add(publicationId);
                 if (claimed.size() >= limit) {
                     break;
@@ -180,7 +188,13 @@ class PublicationClaimRepositoryAdapter implements PublicationClaimRepository {
         return entityManager.createQuery("""
                 select count(p)
                 from PublicationEntity p
-                where p.accountId = :accountId
+                where p.accountId in (
+                    select other.id
+                    from SocialAccountEntity other, SocialAccountEntity own
+                    where own.id = :accountId
+                      and other.network = own.network
+                      and other.externalId = own.externalId
+                )
                   and p.status = :status
                   and p.publishedAt >= :since
                 """, Long.class)

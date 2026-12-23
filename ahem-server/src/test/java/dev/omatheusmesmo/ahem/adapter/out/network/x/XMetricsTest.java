@@ -281,7 +281,7 @@ class XMetricsTest {
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.X, "x-metrics-" + id, "@xmetrics", "X Metrics",
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.X, "x-metrics-" + id, "@xmetrics", "X Metrics",
                 AccountStatus.ACTIVE, T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS), T0.plus(Duration.ofHours(2)));
         return id;

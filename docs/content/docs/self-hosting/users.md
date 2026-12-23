@@ -5,9 +5,9 @@ description: Invite people you trust, choose what they may do, and disable them.
 
 One Ahem instance can have several users. There is no public sign-up and Ahem sends no e-mail: an administrator creates an invitation and passes the link along.
 
-**Read this first.** Series, posts, publications, media, tasks and metrics belong to one user, and nobody else can see or change them, the administrator included (through the application; whoever runs the server can read its database and files). The **social accounts are still shared**: every user sees them, and an `approver` can publish their own content to them. Invite only people you would let post on those accounts. Accounts get an owner in a later release.
+**Read this first.** Series, posts, publications, media, tasks and metrics belong to one user, and nobody else can see or change them, the administrator included (through the application; whoever runs the server can read its database and files). **Social accounts have an owner too**: nobody else sees them or publishes to them. Connecting one is still reserved to the administrator, so invited users cannot publish until they can bring their own developer apps, in a later release. Publications they had approved for a shared account are not sent: they move to needs attention.
 
-Also shared until then: the daily publishing limit of each account, the X budget and the YouTube quota. A failure message may mention the spend of the whole instance. The instance webhook reports only the administrator's publications.
+The daily publishing limit and the YouTube quota belong to the account at the network, so they are shared by users who connected the same one. The X budget is still one for the instance. A failure message may mention the spend of the whole instance. The instance webhook reports only the administrator's publications.
 
 ## Two kinds of role
 

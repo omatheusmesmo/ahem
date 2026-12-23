@@ -101,7 +101,7 @@ public class AccountTokenRefresher {
     }
 
     private SocialAccount lock(UUID accountId) {
-        return accounts.findByIdForUpdate(accountId)
+        return accounts.findByIdForUpdateAcrossOwners(accountId)
                 .orElseThrow(() -> new IllegalStateException("There is no account " + accountId));
     }
 

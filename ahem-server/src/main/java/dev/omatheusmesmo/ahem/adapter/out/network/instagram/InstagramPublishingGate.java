@@ -57,7 +57,7 @@ class InstagramPublishingGate {
 
     StepResult withAccount(Publication publication, String invalidConfiguration,
             BiFunction<String, Secret, StepResult> action) {
-        SocialAccount account = accounts.findById(publication.accountId()).orElse(null);
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElse(null);
         if (account == null || account.status() != AccountStatus.ACTIVE || account.externalId() == null
                 || account.externalId().isBlank()) {
             return new StepResult.NeedsAttention("Reconnect the Instagram account before publishing");

@@ -140,7 +140,7 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public void revoke(Secret accessToken, Secret refreshToken) {
+    public void revoke(ResolvedClientCredentials credentials, Secret accessToken, Secret refreshToken) {
         Secret target = refreshToken != null ? refreshToken : accessToken;
         if (target == null) {
             return;

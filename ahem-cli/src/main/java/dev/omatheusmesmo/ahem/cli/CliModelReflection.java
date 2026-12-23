@@ -79,6 +79,7 @@ import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationStepResponse;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
+import dev.omatheusmesmo.ahem.api.ReviewedPublication;
 import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
@@ -164,6 +165,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         PublicationScheduleRequest.class,
         PublicationStepResponse.class,
         PublicationUpdateRequest.class,
+        ReviewedPublication.class,
         SeriesMetricRowResponse.class,
         SeriesMetricsResponse.class,
         SeriesResponse.class,

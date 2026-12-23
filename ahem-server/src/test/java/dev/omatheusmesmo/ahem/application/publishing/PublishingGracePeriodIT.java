@@ -29,6 +29,7 @@ import dev.omatheusmesmo.ahem.application.notify.WebhookNotifier;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.Versions;
 import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
@@ -62,7 +63,7 @@ class PublishingGracePeriodIT {
                 .then().statusCode(201)
                 .extract().path("id");
 
-        ApiKeys.asAdmin().when().post("/api/v1/publications/" + id + "/publish-now").then().statusCode(200);
+        ApiKeys.asAdmin().when().post(Versions.publishNowPath(id)).then().statusCode(200);
 
         LoggedRequest alert = awaitAlert(id);
         String body = alert.getBodyAsString();

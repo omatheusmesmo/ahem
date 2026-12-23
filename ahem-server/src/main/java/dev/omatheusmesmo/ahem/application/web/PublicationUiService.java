@@ -6,7 +6,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -158,7 +160,8 @@ public class PublicationUiService {
                 publication.network(),
                 publication.status(),
                 formatInstant(publication.scheduledAt(), context.zone()),
-                publication.aiGenerated());
+                publication.aiGenerated(),
+                publication.version());
     }
 
     private Row toRow(Publication publication) {
@@ -359,7 +362,8 @@ public class PublicationUiService {
             Network network,
             PublicationStatus status,
             String scheduledAt,
-            boolean aiGenerated) {
+            boolean aiGenerated,
+            Long version) {
     }
 
     public static List<UUID> parseIds(String[] ids) {
@@ -373,5 +377,20 @@ public class PublicationUiService {
             }
         }
         return List.copyOf(parsed);
+    }
+
+    /**
+     * Reads the {@code id:version} pairs of the publications a confirmation page showed.
+     */
+    public static Map<UUID, Long> parseReviewed(List<String> reviewed) {
+        Map<UUID, Long> versions = new HashMap<>();
+        for (String raw : reviewed == null ? List.<String> of() : reviewed) {
+            int colon = raw.indexOf(':');
+            if (colon < 0) {
+                throw new IllegalArgumentException("Not an id and a version: " + raw);
+            }
+            versions.put(UUID.fromString(raw.substring(0, colon)), Long.parseLong(raw.substring(colon + 1)));
+        }
+        return Map.copyOf(versions);
     }
 }

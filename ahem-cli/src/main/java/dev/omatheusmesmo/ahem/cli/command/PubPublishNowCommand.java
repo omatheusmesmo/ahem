@@ -28,8 +28,14 @@ public class PubPublishNowCommand extends AhemCommand {
     @Override
     protected void run(Session session) throws CliException {
         UUID publicationId = PubCommand.parseId(id);
+        PublicationResponse current = session.api().call(session.settings(),
+                (api, auth) -> api.publication(auth, publicationId));
+        if (!"APPROVED".equals(current.status())) {
+            throw CliException.usage("publish-now takes an approved publication and this one is " + current.status()
+                    + ". Review and approve it first: ahem pub approve " + publicationId);
+        }
         PublicationResponse publication = session.api().call(session.settings(),
-                (api, auth) -> api.publishNow(auth, publicationId));
+                (api, auth) -> api.publishNow(auth, publicationId, current.version()));
         session.output().print(PubCommand.fields(publication, ZoneOffset.UTC, options.table()));
         System.err.println("Publish now accepted for " + publication.network() + " publication " + publication.id()
                 + ". It is sent when the server's cancel window ends (2 minutes by default)."

@@ -20,6 +20,7 @@ import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
 import dev.omatheusmesmo.ahem.api.BulkApproveResponse;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
+import dev.omatheusmesmo.ahem.api.ReviewedPublication;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
@@ -95,8 +96,9 @@ public class PubApproveCommand extends AhemCommand {
 
         if (hasIds && publicationIds.size() == 1) {
             UUID id = publicationIds.getFirst();
+            long version = previews.getFirst().version();
             PublicationResponse approved = session.api().call(session.settings(),
-                    (api, auth) -> api.approvePublication(auth, id, force));
+                    (api, auth) -> api.approvePublication(auth, id, version, force));
             session.output().print(PubCommand.fields(approved, zone, options.table()));
             System.err.println("Approved " + approved.network() + " publication " + approved.id() + ", scheduled for "
                     + PubCommand.formatIso(approved.scheduledAt(), zone)
@@ -109,7 +111,10 @@ public class PubApproveCommand extends AhemCommand {
                 hasSeries ? series.strip() : null,
                 fromTime,
                 toTime,
-                force);
+                force,
+                previews.stream()
+                        .map(preview -> new ReviewedPublication(preview.id(), preview.version()))
+                        .toList());
         BulkApproveResponse response = StepUp.send(totp, code -> session.api().call(session.settings(),
                 (api, auth) -> api.bulkApprove(auth, code, request)));
         Map<String, Object> out = new LinkedHashMap<>();

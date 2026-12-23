@@ -533,7 +533,7 @@ expect_second_refused 404 pub cancel "$linkedin_post_id"
 expect_second_refused 404 metrics csv "$series_slug"
 expect_second_refused 404 pub approve "$linkedin_post_id" --yes
 approve_status=$(curl -sS -o "$tmp_dir/second.out" -w '%{http_code}' -X POST \
-  -H "Authorization: Bearer $second_key" "$base_url/api/v1/publications/$linkedin_post_id/approve") || true
+  -H "Authorization: Bearer $second_key" "$base_url/api/v1/publications/$linkedin_post_id/approve?version=0") || true
 if [ "$approve_status" != "403" ]; then
   fail_isolation "a key asking for approver under an editor ceiling got HTTP $approve_status on approve"
 fi

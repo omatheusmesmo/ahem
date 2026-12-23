@@ -105,7 +105,7 @@ class WebStepUpTest {
 
         waitPastStepUpWindow();
         ExtractableResponse<Response> refused = postAction(session, stale, "approve");
-        assertStepUpRedirect(refused, "/ui/publication/confirm?id=" + stale + "&action=approve");
+        assertStepUpRedirect(refused, "/ui/publication/confirm?id=" + stale + "&action=approve&version=" + version(stale));
         assertEquals(PublicationStatus.SCHEDULED, status(stale));
         wiremock.verify(0, anyRequestedFor(anyUrl()));
     }
@@ -152,7 +152,8 @@ class WebStepUpTest {
 
         waitPastStepUpWindow();
         ExtractableResponse<Response> refused = postAction(session, stale, "publish_now");
-        assertStepUpRedirect(refused, "/ui/publication/confirm?id=" + stale + "&action=publish_now");
+        assertStepUpRedirect(refused, "/ui/publication/confirm?id=" + stale + "&action=publish_now&version="
+                + version(stale));
         assertEquals(PublicationStatus.SCHEDULED, status(stale));
         wiremock.verify(0, anyRequestedFor(anyUrl()));
     }
@@ -170,7 +171,7 @@ class WebStepUpTest {
 
         waitPastStepUpWindow();
         ExtractableResponse<Response> refused = postAction(session, stale, "retry");
-        assertStepUpRedirect(refused, "/ui/publication/confirm?id=" + stale + "&action=retry");
+        assertStepUpRedirect(refused, "/ui/publication/confirm?id=" + stale + "&action=retry&version=" + version(stale));
         assertEquals(PublicationStatus.FAILED, status(stale));
         wiremock.verify(0, anyRequestedFor(anyUrl()));
     }
@@ -235,6 +236,7 @@ class WebStepUpTest {
         given().cookie(SESSION_COOKIE, session)
                 .queryParam("id", publication)
                 .queryParam("action", "approve")
+                .queryParam("version", version(publication))
                 .when().get("/ui/publication/confirm")
                 .then().statusCode(200)
                 .body(not(containsString("needs your second factor")));
@@ -243,11 +245,13 @@ class WebStepUpTest {
         given().cookie(SESSION_COOKIE, session)
                 .queryParam("id", publication)
                 .queryParam("action", "approve")
+                .queryParam("version", version(publication))
                 .when().get("/ui/publication/confirm")
                 .then().statusCode(200)
                 .body(containsString("needs your second factor"));
 
-        String confirmPath = "/ui/publication/confirm?id=" + publication + "&action=approve";
+        String confirmPath = "/ui/publication/confirm?id=" + publication + "&action=approve&version="
+                + version(publication);
         ExtractableResponse<Response> refused = postAction(session, publication, "approve");
         assertStepUpRedirect(refused, confirmPath);
         assertEquals(PublicationStatus.SCHEDULED, status(publication));
@@ -274,24 +278,30 @@ class WebStepUpTest {
         assertEquals(STEP_UP_PREFIX + encode(returnTo), WebStepUpSupport.pathAndQuery(response.header("Location")));
     }
 
-    private static ExtractableResponse<Response> postAction(String session, UUID id, String action) {
+    private ExtractableResponse<Response> postAction(String session, UUID id, String action) {
         String csrf = csrfFrom(session, PUBLICATION_PAGE + id);
         return given().redirects().follow(false)
                 .cookie(SESSION_COOKIE, session)
                 .formParam("csrf-token", csrf)
                 .formParam("id", id.toString())
                 .formParam("action", action)
+                .formParam("version", version(id))
                 .when().post("/ui/publication")
                 .then()
                 .extract();
     }
 
-    private static ExtractableResponse<Response> bulkApprove(String session, UUID id) {
+    private long version(UUID id) {
+        return publications.findByIdAcrossOwners(id).orElseThrow().version();
+    }
+
+    private ExtractableResponse<Response> bulkApprove(String session, UUID id) {
         String csrf = csrfFrom(session, "/ui/publications");
         return given().redirects().follow(false)
                 .cookie(SESSION_COOKIE, session)
                 .formParam("csrf-token", csrf)
                 .formParam("id", id.toString())
+                .formParam("reviewed", id + ":" + version(id))
                 .when().post("/ui/publications/bulk-approve")
                 .then()
                 .extract();

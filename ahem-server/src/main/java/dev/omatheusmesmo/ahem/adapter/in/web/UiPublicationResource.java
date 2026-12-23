@@ -199,20 +199,25 @@ public class UiPublicationResource {
     @GET
     @Path("confirm")
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance confirm(@QueryParam("id") UUID id, @QueryParam("action") String action) {
+    public TemplateInstance confirm(@QueryParam("id") UUID id, @QueryParam("action") String action,
+            @QueryParam("version") Long version) {
         if (action == null || !CONFIRMABLE.contains(action)) {
             throw ProblemType.INVALID_REQUEST.problem().build();
         }
-        return confirmPage(id, action, null);
+        return confirmPage(id, action, version, null);
     }
 
-    private TemplateInstance confirmPage(UUID id, String action, String calendarMessage) {
+    private TemplateInstance confirmPage(UUID id, String action, Long version, String calendarMessage) {
         DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
+        if (approves(action) && !Objects.equals(version, page.version())) {
+            throw changedMeanwhile(id);
+        }
         TemplateInstance rendered = actionConfirm
                 .data("active", "publications")
                 .data("flash", null)
                 .data("page", page)
                 .data("action", action)
+                .data("version", version)
                 .data("allowed", currentActor.roles().contains(requiresApprover(action) ? Role.APPROVER : Role.EDITOR))
                 .data("calendarBlocked", calendarMessage != null)
                 .data("calendarMessage", calendarMessage)
@@ -227,6 +232,7 @@ public class UiPublicationResource {
             @FormParam("id") UUID id,
             @FormParam("action") String action,
             @FormParam("force") String force,
+            @FormParam("version") Long version,
             @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
         if (requiresApprover(action) && !currentActor.roles().contains(Role.APPROVER)) {
@@ -234,7 +240,8 @@ public class UiPublicationResource {
         }
         if (requiresStepUp(action) && !stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(
-                    "/ui/publication/confirm?id=" + id + "&action=" + encode(String.valueOf(action)));
+                    "/ui/publication/confirm?id=" + id + "&action=" + encode(String.valueOf(action))
+                            + (version == null ? "" : "&version=" + version));
         }
         boolean forced = force != null && force.equals("true");
         try {
@@ -243,7 +250,7 @@ public class UiPublicationResource {
             UiNotice done;
             switch (action == null ? "" : action) {
                 case "approve" -> {
-                    recordApproval(publications.approve(currentActor.userId(), id, forced));
+                    recordApproval(publications.approve(currentActor.userId(), id, forced, version));
                     done = UiNotice.APPROVED;
                 }
                 case "unapprove", "cancel" -> {
@@ -256,7 +263,7 @@ public class UiPublicationResource {
                     done = UiNotice.RETRIED;
                 }
                 case "publish_now" -> {
-                    publications.publishNow(currentActor.userId(), id);
+                    publications.publishNow(currentActor.userId(), id, version);
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_PUBLISH_NOW", target, "SUCCESS",
                             actor.clientAddress());
                     done = UiNotice.PUBLISH_REQUESTED;
@@ -270,7 +277,7 @@ public class UiPublicationResource {
             if ("approve".equals(action) && !forced) {
                 return Response.status(Response.Status.CONFLICT)
                         .type(MediaType.TEXT_HTML)
-                        .entity(confirmPage(id, action, violation.getMessage()))
+                        .entity(confirmPage(id, action, version, violation.getMessage()))
                         .build();
             }
             throw violation;
@@ -410,6 +417,10 @@ public class UiPublicationResource {
         }
         return new PublicationItemMedia(attachment.mediaAssetId(), attachment.position(), attachment.role(),
                 submitted);
+    }
+
+    private static boolean approves(String action) {
+        return "approve".equals(action) || "publish_now".equals(action);
     }
 
     private static boolean requiresApprover(String action) {

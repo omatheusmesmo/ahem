@@ -59,7 +59,7 @@
       <div class="action-list">
         {#for action in page.actions}
         {#if action != 'edit' && action != 'schedule'}
-        <a class="action-{action} {#if action == 'approve' || action == 'retry'}ui-button{#else if action == 'cancel'}ui-button-danger{#else}ui-button-secondary{/if}" href="/ui/publication/confirm?id={page.id}&action={action}">{action.human}</a>
+        <a class="action-{action} {#if action == 'approve' || action == 'retry'}ui-button{#else if action == 'cancel'}ui-button-danger{#else}ui-button-secondary{/if}" href="/ui/publication/confirm?id={page.id}&action={action}{#if action == 'approve' || action == 'publish_now'}&version={page.version}{/if}">{action.human}</a>
         {/if}
         {/for}
         {#if page.canEdit}

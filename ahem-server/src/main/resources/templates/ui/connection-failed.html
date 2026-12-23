@@ -1,0 +1,9 @@
+{#include ui/auth title='Connection failed'}
+<h1 class="ui-title">{page.network} was not connected</h1>
+<p class="ui-alert" role="alert">{page.cause}</p>
+<p>{page.fix}</p>
+{#if page.callbackUrl}
+<p><code class="network-callback">{page.callbackUrl}</code></p>
+{/if}
+<p><a href="/ui/accounts">Back to Accounts</a></p>
+{/include}

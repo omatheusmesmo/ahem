@@ -17,6 +17,7 @@ import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedCl
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
+import dev.omatheusmesmo.ahem.application.port.TokenErrorReader;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
@@ -40,6 +41,7 @@ public class OAuthService {
     private final SecureRandom random;
 
     private final LimitsService limits;
+    private final TokenErrorReader tokenErrors;
 
     public OAuthService(
             OAuthProviderIndex providers,
@@ -49,7 +51,9 @@ public class OAuthService {
             NetworkAppService apps,
             OAuthConfig config,
             Clock clock,
-            LimitsService limits) {
+            LimitsService limits,
+            TokenErrorReader tokenErrors) {
+        this.tokenErrors = tokenErrors;
         this.limits = limits;
         this.providers = providers;
         this.pendingRepository = pendingRepository;
@@ -139,7 +143,8 @@ public class OAuthService {
             throw new OAuthCallbackException("OAuth authorization has expired");
         }
         if (error != null && !error.isBlank()) {
-            throw new OAuthCallbackException("Provider rejected authorization: " + sanitize(error));
+            throw new OAuthCallbackException("Provider rejected authorization: " + sanitize(error),
+                    ConnectionFailure.ofRedirectError(error));
         }
         if (code == null || code.isBlank()) {
             throw new OAuthCallbackException("Missing OAuth authorization code");
@@ -180,8 +185,11 @@ public class OAuthService {
         } catch (RuntimeException failure) {
             LOG.warnf("OAuth code exchange failed for %s (%s)", NetworkClientSettings.slug(network),
                     failure.getClass().getSimpleName());
+            ConnectionFailure cause = tokenErrors.errorCode(failure)
+                    .map(ConnectionFailure::ofTokenError)
+                    .orElse(ConnectionFailure.UNKNOWN);
             throw new OAuthProviderException(
-                    "OAuth code exchange failed for " + NetworkClientSettings.slug(network), failure);
+                    "OAuth code exchange failed for " + NetworkClientSettings.slug(network), failure, cause);
         }
     }
 

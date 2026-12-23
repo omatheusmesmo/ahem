@@ -207,7 +207,7 @@ class ComposeWebTest {
         Map<String, Object> form = form("", "Text", x);
         form.put("title", "t".repeat(256));
         String longTitle = submit(422, form, "save");
-        assertTrue(longTitle.contains("Title: size must be between 0 and 255."), longTitle);
+        assertTrue(longTitle.contains("Title: must have at most 255 characters."), longTitle);
 
         form.put("title", "");
         form.put("custom-" + x, "true");

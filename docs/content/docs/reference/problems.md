@@ -30,11 +30,16 @@ A record that belongs to another user answers exactly like one that does not exi
 
 In the web UI the same failures are HTML pages with the status, what happened, what to do next and the `errorId`. `/ui/error?code=` accepts only `csrf`, `not-found`, `invalid-input`, `conflict` and `step-up-required`.
 
+## In the command line and in agents
+
+The CLI prints `title`, `detail`, each violation as `field: message` and the `errorId` on standard error, and exits with a non-zero code. A failure it did not expect has the title `Unexpected CLI error`; run the command again with `--verbose` to see the stack trace, with credentials masked. The MCP server puts the same members in the error of the tool. When the answer is not a problem document (a proxy page, an empty body), neither of them passes it on: they give the status and say what to check.
+
 ## Types of Ahem
 
 | Type | Status | Title | When it happens | What to do |
 |------|--------|-------|-----------------|------------|
 | `urn:ahem:problem:calendar-rule-violated` | 409 | Calendar rule violated | The schedule breaks a calendar rule that is set to `ERROR`. | Choose another time, or change the rule. |
+| `urn:ahem:problem:composition-refused` | 422 | Composition refused | A composition cannot be applied to every target, so nothing was written. | Fix what `findings` and `refused` list, or apply only the valid targets. |
 | `urn:ahem:problem:concurrent-update` | 409 | Changed by someone else | The record changed since you read it. | Read it again and repeat the change. |
 | `urn:ahem:problem:csrf-token-invalid` | 403 | Form out of date | A web UI form came without the token of the current session. | Reload the page and send the form again. |
 | `urn:ahem:problem:duplicate-resource` | 409 | Already exists | Something with that name or key is already there. | Use another value, or change the existing record. |
@@ -71,7 +76,7 @@ These have the type `about:blank`: the status says it all.
 | 403 | The credential may not do this. | Use a credential with a higher role. |
 | 404 | There is no such path. | Check the URL against the OpenAPI document at `/q/openapi`. |
 | 405 | The path does not accept that method. | Check the method. |
-| 413 | The body is too large, or has no `Content-Length`. | Send a smaller body with its length. |
+| 413 | The body is too large, or has no `Content-Length`. A chunked media upload over the limit is cut off with an empty body. | Send a smaller body with its length. |
 | 415 | The path does not accept that `Content-Type`. | Send the type the path expects. |
 | 429 | Too many requests. | Wait for the time in `Retry-After`. |
 | 500 | Ahem failed unexpectedly. | Search the log for the `errorId` and report it. |

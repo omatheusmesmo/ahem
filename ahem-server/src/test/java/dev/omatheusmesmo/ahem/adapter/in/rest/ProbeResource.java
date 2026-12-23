@@ -18,6 +18,7 @@ import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.DuplicateResourceException;
 import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.content.composition.CompositionRefusedException;
 import dev.omatheusmesmo.ahem.application.media.MediaInUseException;
 import dev.omatheusmesmo.ahem.application.media.PublicMediaNotFoundException;
 import dev.omatheusmesmo.ahem.application.media.UnsupportedMediaTypeException;
@@ -101,6 +102,7 @@ public class ProbeResource {
     private static RuntimeException failure(String kind) {
         return switch (ProblemType.valueOf(kind)) {
             case CALENDAR_RULE_VIOLATED -> new CalendarViolationException("The day is full", List.of());
+            case COMPOSITION_REFUSED -> new CompositionRefusedException(List.of(), List.of());
             case CONCURRENT_UPDATE -> new ConcurrentUpdateException("Publication", RECORD);
             case DUPLICATE_RESOURCE -> new DuplicateResourceException("A series with that slug already exists");
             case ILLEGAL_STATUS_TRANSITION ->

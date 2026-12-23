@@ -94,6 +94,7 @@ class McpServerTest {
         HttpResponse<String> response = http.send(anonymous, HttpResponse.BodyHandlers.ofString());
         assertEquals(401, response.statusCode());
         assertTrue(response.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
+        assertFalse(new JsonObject(response.body()).getString("errorId").isBlank());
         String challenge = response.headers().firstValue("WWW-Authenticate").orElse("");
         assertTrue(challenge.contains("resource_metadata="), challenge);
         assertTrue(challenge.contains("/.well-known/oauth-protected-resource"), challenge);

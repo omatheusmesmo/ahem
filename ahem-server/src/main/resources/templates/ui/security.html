@@ -8,7 +8,7 @@
   {#if totpEnabled}
   <p>Two-factor authentication is <strong>enabled</strong>.</p>
   <p class="ui-muted">Last TOTP verification: {#if lastTotpVerifiedAt}{lastTotpVerifiedAt.minute}{#else}none{/if} ({#if stepUpFresh}fresh{#else}step-up required for sensitive actions{/if}).</p>
-  <p class="ui-actions"><a class="ui-button-secondary" href="/ui/security/step-up?returnTo=/ui/security">Verify TOTP now</a>
+  <p class="ui-actions"><a class="ui-button-secondary" href="/ui/security/step-up?returnTo=/ui/security">{#if passkeyOnly}Confirm your identity now{#else}Verify TOTP now{/if}</a>
   <a class="ui-button-secondary" href="/ui/security/totp">Replace authenticator app</a></p>
   {#else}
   <p>Two-factor authentication is <strong>not enrolled</strong> yet.</p>
@@ -17,7 +17,7 @@
 </section>
 <section class="ui-panel">
   <h2>Passkeys</h2>
-  <p class="ui-muted">A passkey can take the place of a code after your password and when you confirm an action. Codes keep working, and can still be phished. Adding or removing a passkey signs out your other sessions.</p>
+  <p class="ui-muted">A passkey can take the place of a code after your password and when you confirm an action. Unless passkey only is on, codes keep working, and can still be phished. Adding or removing a passkey signs out your other sessions.</p>
   {#if passkeys.isEmpty()}
   <p>No passkey is registered.</p>
   {#else}
@@ -53,6 +53,27 @@
     <input type="hidden" name="csrf-token" value="{csrfToken}">
     <button type="submit" class="ui-button-secondary">Add a passkey</button>
   </form>
+  {/if}
+  {#if totpEnabled && (passkeyOnly || passkeyUsable)}
+  <h3>Passkey only</h3>
+  {#if passkeyOnly}
+  <p>Passkey only is <strong>on</strong>. Codes from your authenticator app are refused when you sign in and when you confirm an action, and REST calls that need <code>X-Ahem-Totp</code> are refused.</p>
+  <p>Recovery codes left: <strong>{recoveryCodesLeft}</strong>. Without a working passkey and without a recovery code you cannot get in. Replacing the authenticator app gives 10 new codes.</p>
+  {#if !passkeyUsable}
+  <p class="ui-alert" role="alert">No passkey works on this address: only a recovery code gets you in. Add a passkey or turn passkey only off.</p>
+  {/if}
+  <form method="post" action="/ui/security/passkeys/only/disable">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <button type="submit" class="ui-button-secondary">Turn passkey only off</button>
+  </form>
+  {#else}
+  <p>Passkey only is <strong>off</strong>, so a fake sign-in page can still ask you for a code and relay it. Turning it on refuses the codes of your authenticator app. Recovery codes keep working: you have <strong>{recoveryCodesLeft}</strong>, keep them safe.</p>
+  <form method="post" action="/ui/security/passkeys/only/enable">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <button type="submit" class="ui-button-secondary">Turn passkey only on</button>
+  </form>
+  {/if}
+  <p class="ui-muted">Passkey only does not protect your password or your recovery codes from being phished, nor a stolen session cookie.</p>
   {/if}
 </section>
 <section class="ui-panel">

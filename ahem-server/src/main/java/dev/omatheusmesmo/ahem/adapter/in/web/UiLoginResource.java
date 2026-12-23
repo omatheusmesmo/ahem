@@ -170,7 +170,8 @@ public class UiLoginResource {
         return Response.ok(loginTotp.data(
                 "showError", error != null && !passkeyRefused,
                 "showPasskeyError", passkeyRefused,
-                "passkeyAvailable", passkeys.isAvailableTo(challenge.get().userId()))).build();
+                "passkeyAvailable", passkeys.isAvailableTo(challenge.get().userId()),
+                "passkeyOnly", passkeys.isPasskeyOnly(challenge.get().userId()))).build();
     }
 
     @POST

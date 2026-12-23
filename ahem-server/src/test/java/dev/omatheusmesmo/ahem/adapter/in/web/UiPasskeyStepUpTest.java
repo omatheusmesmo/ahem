@@ -46,6 +46,10 @@ class UiPasskeyStepUpTest {
         asksForStepUp(PasskeyWebSupport.finish(session, ceremony, answer));
         asksForStepUp(PasskeyWebSupport.post(session, "/ui/security/passkeys/" + id + "/remove",
                 Map.of("csrf-token", csrf)));
+        asksForStepUp(PasskeyWebSupport.post(session, "/ui/security/passkeys/only/enable",
+                Map.of("csrf-token", csrf)));
+        asksForStepUp(PasskeyWebSupport.post(session, "/ui/security/passkeys/only/disable",
+                Map.of("csrf-token", csrf)));
         assertEquals(List.of(id), PasskeyWebSupport.listedIds(session));
     }
 

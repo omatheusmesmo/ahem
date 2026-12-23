@@ -149,6 +149,9 @@ public class UiSecurityResource {
                 .data("lockedDown", lockdown.current().active())
                 .data("passkeys", session == null ? List.of() : passkeyRows(session.userId()))
                 .data("passkeyOrigin", passkeyOrigin.configured().orElse(null))
+                .data("passkeyOnly", session != null && passkeys.isPasskeyOnly(session.userId()))
+                .data("passkeyUsable", session != null && passkeys.isAvailableTo(session.userId()))
+                .data("recoveryCodesLeft", session == null ? 0 : passkeys.unusedRecoveryCodes(session.userId()))
                 .data("sessions", rows)
                 .data("hasNewer", page > 0)
                 .data("newerPage", page > 0 ? page - 1 : 0)
@@ -312,6 +315,7 @@ public class UiSecurityResource {
                 .data("showError", error != null && !passkeyRefused)
                 .data("showPasskeyError", passkeyRefused)
                 .data("passkeyAvailable", session != null && passkeys.isAvailableTo(session.userId()))
+                .data("passkeyOnly", session != null && passkeys.isPasskeyOnly(session.userId()))
                 .data("returnTo", safeLocalPath(returnTo));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }

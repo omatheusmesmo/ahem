@@ -3,12 +3,16 @@
   <h1 class="ui-title">Confirm your identity</h1>
 </div>
 <section class="ui-panel ui-narrow">
+  {#if passkeyOnly}
+  <p>This action requires your passkey, or one of your recovery codes. Passkey only is on, so codes from an authenticator app are not accepted.</p>
+  {#else}
   <p>This action requires a fresh 6-digit code from your authenticator app, or one of your recovery codes.</p>
+  {/if}
   {#if showError}
   <p class="ui-alert" role="alert">The verification code was not accepted.</p>
   {/if}
   {#if showPasskeyError}
-  <p class="ui-alert" role="alert">The passkey was not accepted. Try again, or enter a code.</p>
+  <p class="ui-alert" role="alert">The passkey was not accepted. Try again, or enter {#if passkeyOnly}a recovery code{#else}a code{/if}.</p>
   {/if}
   {#if passkeyAvailable}
   <form method="post" action="/ui/security/step-up">
@@ -22,7 +26,7 @@
     <input type="hidden" name="csrf-token" value="{csrfToken}">
     <input type="hidden" name="returnTo" value="{returnTo}">
     <label>
-      <span>Verification code or recovery code</span>
+      <span>{#if passkeyOnly}Recovery code{#else}Verification code or recovery code{/if}</span>
       <input name="code" autocomplete="one-time-code" required {#if showError}aria-invalid="true" autofocus{/if}>
     </label>
     <button type="submit">Confirm</button>

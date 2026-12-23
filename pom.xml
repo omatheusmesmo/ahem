@@ -23,6 +23,7 @@
         <module>ahem-kit</module>
         <module>ahem-password</module>
         <module>ahem-client</module>
+        <module>ahem-tracing</module>
         <module>ahem-vault-spi</module>
         <module>ahem-server</module>
         <module>ahem-cli</module>
@@ -109,6 +110,11 @@
             <dependency>
                 <groupId>dev.omatheusmesmo</groupId>
                 <artifactId>ahem-client</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.omatheusmesmo</groupId>
+                <artifactId>ahem-tracing</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

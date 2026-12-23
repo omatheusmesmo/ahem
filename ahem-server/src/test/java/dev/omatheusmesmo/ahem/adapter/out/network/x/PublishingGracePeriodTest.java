@@ -114,6 +114,7 @@ class PublishingGracePeriodTest {
         clock.fix(T0);
         accountId = Rows.across(this::seedAccount);
         wiremock.register(post(urlEqualTo("/2/oauth2/token"))
+                .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                         .withBody("""
                                 {"access_token":"rotated-access","expires_in":7200,

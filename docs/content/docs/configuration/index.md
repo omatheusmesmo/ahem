@@ -172,6 +172,19 @@ Fields, events and levels are described in [Logs and troubleshooting](/docs/self
 | `QUARKUS_LOG_CATEGORY__AHEM_OUTBOUND__LEVEL` | `INFO` | Level of the line per call to a network. | WARN to keep only refused calls. |
 | `AHEM_LOGGING_REQUEST_ID_HEADER` | `X-Request-Id` | Header with the request id of a trusted proxy. `Cf-Ray` with the tunnel overlay. | To match your proxy. |
 
+## Tracing
+
+OpenTelemetry traces of the server and the MCP server. See [Traces](/docs/self-hosting/logging/#traces) for what is sent.
+
+| Variable | Default | Meaning | When to change |
+| --- | --- | --- | --- |
+| `AHEM_TRACING_ENABLED` | `false` | Traces are made and sent. `true` or `false`, in lower case. | When you run a collector. |
+| `AHEM_TRACING_ENDPOINT` | `http://localhost:4318` | Address of the OTLP collector. | With tracing on. Inside a container `localhost` is the container itself. |
+| `AHEM_TRACING_PROTOCOL` | `http/protobuf` | `http/protobuf` or `grpc`. | Your collector listens only for gRPC, usually on port 4317. |
+| `AHEM_TRACING_SAMPLE_RATIO` | `1.0` | Share of requests and publishing steps that are traced. A caller that sends `traceparent` decides for its own request. | Too much data for your collector. |
+| `AHEM_TRACING_HEADERS` | none | `name=value` pairs, comma separated, sent to the collector. A secret. | Your collector wants a token. |
+| `AHEM_TRACING_HEADERS_FILE` | none | The same, read from a file. | With Docker secrets. |
+
 ## Container and network
 
 Read by Compose.

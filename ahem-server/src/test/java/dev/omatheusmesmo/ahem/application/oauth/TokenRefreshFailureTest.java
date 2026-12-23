@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import com.github.tomakehurst.wiremock.client.MappingBuilder;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
@@ -125,7 +126,8 @@ class TokenRefreshFailureTest {
     @EnumSource(Network.class)
     void rateLimitIsHonouredAndLeavesTheAccountConnected(Network network) {
         UUID accountId = seed(network);
-        wiremock.register(any(anyUrl()).willReturn(aResponse().withStatus(429).withHeader("Retry-After", "3600")));
+        wiremock.register(tokenEndpoint(network)
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "3600")));
         Secret used = access(accountId);
 
         TokenRefreshDeferredException first = assertThrows(TokenRefreshDeferredException.class,
@@ -144,7 +146,7 @@ class TokenRefreshFailureTest {
     @EnumSource(Network.class)
     void refusedGrantMarksTheAccount(Network network) {
         UUID accountId = seed(network);
-        wiremock.register(any(anyUrl()).willReturn(json(400, refusal(network))));
+        wiremock.register(tokenEndpoint(network).willReturn(json(400, refusal(network))));
 
         assertThrows(TokenRefusedException.class, () -> refresher.refresh(accountId, access(accountId)));
 
@@ -162,7 +164,7 @@ class TokenRefreshFailureTest {
     @Test
     void repeatedFailuresShowInHealthWhileTheStatusStays() {
         UUID accountId = seed(Network.X);
-        wiremock.register(any(anyUrl()).willReturn(aResponse().withStatus(503)));
+        wiremock.register(tokenEndpoint(Network.X).willReturn(aResponse().withStatus(503)));
 
         for (int attempt = 0; attempt < 4; attempt++) {
             refreshService.refreshExpiringTokens();
@@ -177,7 +179,7 @@ class TokenRefreshFailureTest {
         assertTrue(((Number) group.getData().orElseThrow().get("refreshFailingCount")).intValue() >= 1);
 
         wiremock.resetMappings();
-        wiremock.register(any(anyUrl()).willReturn(json(200,
+        wiremock.register(tokenEndpoint(Network.X).willReturn(json(200,
                 "{\"access_token\":\"new-access\",\"expires_in\":7200,\"refresh_token\":\"new-refresh\"}")));
         clock.advance(Duration.ofMinutes(11));
         refreshService.refreshExpiringTokens();
@@ -189,7 +191,8 @@ class TokenRefreshFailureTest {
     @Test
     void scheduledRefreshWaitsForRetryAfter() {
         UUID accountId = seed(Network.X);
-        wiremock.register(any(anyUrl()).willReturn(aResponse().withStatus(429).withHeader("Retry-After", "1800")));
+        wiremock.register(tokenEndpoint(Network.X)
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "1800")));
 
         refreshService.refreshExpiringTokens();
         clock.advance(Duration.ofMinutes(10));
@@ -204,7 +207,7 @@ class TokenRefreshFailureTest {
     @Test
     void passingFailureIsLoggedOnceWithItsFieldsAndWithoutTokens() {
         UUID accountId = seed(Network.X);
-        wiremock.register(any(anyUrl()).willReturn(aResponse().withStatus(503)));
+        wiremock.register(tokenEndpoint(Network.X).willReturn(aResponse().withStatus(503)));
         CapturedLog log = CapturedLog.open();
         try {
             assertThrows(TokenRefreshDeferredException.class,
@@ -225,7 +228,7 @@ class TokenRefreshFailureTest {
     @Test
     void refusalIsLoggedOnceAndAsksForANewConnection() {
         UUID accountId = seed(Network.X);
-        wiremock.register(any(anyUrl()).willReturn(json(400, refusal(Network.X))));
+        wiremock.register(tokenEndpoint(Network.X).willReturn(json(400, refusal(Network.X))));
         CapturedLog log = CapturedLog.open();
         try {
             assertThrows(TokenRefusedException.class, () -> refresher.refresh(accountId, access(accountId)));
@@ -260,13 +263,19 @@ class TokenRefreshFailureTest {
         }
     }
 
+    private static MappingBuilder tokenEndpoint(Network network) {
+        MappingBuilder endpoint = any(anyUrl());
+        return network == Network.X ? endpoint.withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
+                : endpoint;
+    }
+
     private static RequestPatternBuilder refreshOf(UUID accountId) {
         return anyRequestedFor(anyUrl()).withRequestBody(containing("refresh-" + accountId));
     }
 
     private void assertDeferred(Network network, ResponseDefinitionBuilder response) {
         wiremock.resetMappings();
-        wiremock.register(any(anyUrl()).willReturn(response));
+        wiremock.register(tokenEndpoint(network).willReturn(response));
         UUID accountId = seed(network);
 
         assertThrows(TokenRefreshDeferredException.class, () -> refresher.refresh(accountId, access(accountId)));

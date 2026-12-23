@@ -21,6 +21,7 @@ import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableExcep
 import dev.omatheusmesmo.ahem.application.oauth.TokenRefreshDeferredException;
 import dev.omatheusmesmo.ahem.application.oauth.TokenRefusedException;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
+import dev.omatheusmesmo.ahem.application.port.StepTracing;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.PreparedRun;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.StepCommitOutcome;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
@@ -47,10 +48,11 @@ public class PublicationStepExecutor {
     private final Event<PublicationStatusChanged> statusChangedEvent;
     private final ManualTasks manualTasks;
     private final Clock clock;
+    private final StepTracing tracing;
 
     PublicationStepExecutor(PublicationStepTransactions transactions, PublisherRegistry publishers,
             NetworkResilience resilience, Event<PublicationStatusChanged> statusChangedEvent,
-            ManualTasks manualTasks, Clock clock,
+            ManualTasks manualTasks, Clock clock, StepTracing tracing,
             OwnerScope ownerScope) {
         this.ownerScope = ownerScope;
         this.transactions = transactions;
@@ -59,6 +61,7 @@ public class PublicationStepExecutor {
         this.statusChangedEvent = statusChangedEvent;
         this.manualTasks = manualTasks;
         this.clock = clock;
+        this.tracing = tracing;
     }
 
     public void execute(UUID publicationId, String workerId) {
@@ -139,17 +142,19 @@ public class PublicationStepExecutor {
                 .and(LogField.STEP_POSITION, step.position())
                 .and(LogField.ATTEMPT, step.attempts() + 1);
         return fields.call(() -> {
-            LogFields.event("publication.step_started").log(LOG, Level.DEBUG, "publication step started");
-            long startNanos = System.nanoTime();
-            StepResult result = executeGuarded(publisher, publication, step, steps);
-            long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-            StepCommitOutcome committed = transactions.commitOutcome(publication.id(), step, result, workerId);
-            logOutcome(result, committed.step(), durationMs);
-            return committed;
+            try (StepTracing.StepTrace trace = tracing.start(publication, step)) {
+                LogFields.event("publication.step_started").log(LOG, Level.DEBUG, "publication step started");
+                long startNanos = System.nanoTime();
+                StepResult result = executeGuarded(publisher, publication, step, steps);
+                long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+                StepCommitOutcome committed = transactions.commitOutcome(publication.id(), step, result, workerId);
+                trace.outcome(logOutcome(result, committed.step(), durationMs));
+                return committed;
+            }
         });
     }
 
-    private static void logOutcome(StepResult result, PublicationStep step, long durationMs) {
+    private static String logOutcome(StepResult result, PublicationStep step, long durationMs) {
         String outcome = step.status() == PublicationStepStatus.FAILED ? "FAILED" : switch (result) {
             case StepResult.Done done -> "DONE";
             case StepResult.Wait wait -> "WAITING";
@@ -168,6 +173,7 @@ public class PublicationStepExecutor {
                 .and(LogField.NEXT_ATTEMPT_AT, step.nextAttemptAt())
                 .and(LogField.REASON, level == Level.INFO ? null : LogText.freeText(step.lastError()))
                 .log(LOG, level, "publication step finished");
+        return outcome;
     }
 
     private static void logLeaseReleased(UUID publicationId) {

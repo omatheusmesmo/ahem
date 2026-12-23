@@ -30,6 +30,9 @@ public interface PasskeyRepository {
     /** Oldest first, at most {@link #MAX_PER_USER}. */
     List<Passkey> findByUserId(UUID userId);
 
+    /** Returns false, with nothing removed, when the user has no passkey of this id. */
+    boolean delete(UUID userId, UUID passkeyId);
+
     /**
      * Records an accepted assertion: moves the counter of a credential of the user forward and sets when it was last
      * used. False, with nothing changed, when there is no such credential or the counter is not greater than the

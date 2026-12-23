@@ -104,6 +104,16 @@ public class WebSessionService {
         });
     }
 
+    /**
+     * Keeps the current session alive when the session version of its user moved on, without counting it as a
+     * second factor verification.
+     */
+    @Transactional
+    public void keep(UUID token, int sessionVersion) {
+        sessions.findByTokenHash(hash(token))
+                .ifPresent(session -> sessions.changeSessionVersion(session.id(), sessionVersion));
+    }
+
     /** Ends the session of a plain sign out, so that a copy of its cookie stops working too. */
     @Transactional
     public void signOut(UUID token) {

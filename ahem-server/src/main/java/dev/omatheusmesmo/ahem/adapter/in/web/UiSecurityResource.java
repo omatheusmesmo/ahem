@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
@@ -43,8 +44,11 @@ import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolment;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolmentConfirmation;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
+import dev.omatheusmesmo.ahem.application.security.PasskeyOrigin;
+import dev.omatheusmesmo.ahem.application.security.PasskeyService;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.application.security.WebSessionService;
+import dev.omatheusmesmo.ahem.domain.PasskeyTransport;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
@@ -82,6 +86,8 @@ public class UiSecurityResource {
     private final RoutingContext routingContext;
     private final LockdownService lockdown;
     private final WebSessionService sessions;
+    private final PasskeyService passkeys;
+    private final PasskeyOrigin passkeyOrigin;
 
     @Inject
     UiSecurityResource(
@@ -100,7 +106,11 @@ public class UiSecurityResource {
             Clock clock,
             RoutingContext routingContext,
             LockdownService lockdown,
-            WebSessionService sessions) {
+            WebSessionService sessions,
+            PasskeyService passkeys,
+            PasskeyOrigin passkeyOrigin) {
+        this.passkeys = passkeys;
+        this.passkeyOrigin = passkeyOrigin;
         this.sessions = sessions;
         this.securityTemplate = securityTemplate;
         this.totpEnrollTemplate = totpEnrollTemplate;
@@ -132,6 +142,8 @@ public class UiSecurityResource {
                 .data("totpEnabled", session != null && session.totpEnrolled())
                 .data("stepUpFresh", stepUp.isWebStepUpFresh())
                 .data("lockedDown", lockdown.current().active())
+                .data("passkeys", session == null ? List.of() : passkeyRows(session.userId()))
+                .data("passkeyOrigin", passkeyOrigin.configured().orElse(null))
                 .data("sessions", rows)
                 .data("hasNewer", page > 0)
                 .data("newerPage", page > 0 ? page - 1 : 0)
@@ -168,6 +180,17 @@ public class UiSecurityResource {
                 .map(row -> new SessionRow(row.id(), sessions.isSessionOf(row, current.sessionId()),
                         row.createdAt(), row.lastSeenAt(), row.signInAddress(), row.lastSeenAddress(),
                         row.userAgent()))
+                .toList();
+    }
+
+    private List<PasskeyRow> passkeyRows(UUID userId) {
+        Optional<String> host = passkeyOrigin.relyingPartyId();
+        return passkeys.list(userId).stream()
+                .map(passkey -> new PasskeyRow(passkey.id(), passkey.label(), passkey.relyingPartyId(),
+                        passkey.transports().stream().sorted().map(PasskeyTransport::wireName)
+                                .collect(Collectors.joining(", ")),
+                        passkey.createdAt(), passkey.lastUsedAt(),
+                        host.filter(current -> !current.equals(passkey.relyingPartyId())).isPresent()))
                 .toList();
     }
 
@@ -353,6 +376,11 @@ public class UiSecurityResource {
 
     private int maxAgeSeconds() {
         return (int) ENROLMENT_TTL.toSeconds();
+    }
+
+    /** {@code stale} marks a passkey of another host name, which no longer works. */
+    public record PasskeyRow(UUID id, String label, String host, String transports, Instant createdAt,
+            Instant lastUsedAt, boolean stale) {
     }
 
     @RegisterForReflection

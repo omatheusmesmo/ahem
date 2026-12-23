@@ -1,12 +1,15 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -55,6 +58,16 @@ class PasskeyProbeTest {
 
         assertEquals(credentialId, first.path("credentialId"));
         assertTrue(second.<Number> path("counter").longValue() > first.<Number> path("counter").longValue());
+    }
+
+    @Test
+    void keepsTheNameTheHostAndTheKnownTransports() {
+        Ceremony ceremony = options("registration");
+
+        answer("registration", ceremony.cookie(), attestation(ceremony)).then().statusCode(200)
+                .body("label", equalTo("Test key"))
+                .body("relyingPartyId", equalTo("localhost"))
+                .body("transports", contains("hybrid", "internal"));
     }
 
     @Test
@@ -211,6 +224,8 @@ class PasskeyProbeTest {
         Map<String, Object> body = envelope(credential.getRawId(), credential.getType(),
                 credential.getResponse().getClientDataJSON());
         body.put("attestationObject", encode(credential.getResponse().getAttestationObject()));
+        body.put("transports", List.of("internal", "hybrid", "made-up"));
+        body.put("label", "Test key");
         return body;
     }
 

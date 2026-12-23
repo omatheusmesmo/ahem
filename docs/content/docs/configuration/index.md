@@ -209,7 +209,7 @@ A background job deletes old rows. Deleted rows cannot be recovered.
 | `AHEM_RETENTION_AUDIT_EVENTS` | `P180D` | Age at which audit events are deleted. | To keep a longer history. |
 | `AHEM_RETENTION_UNUSED_CLIENT_AGE` | `PT24H` | Age at which an OAuth client without a grant is deleted. | Rarely. |
 | `AHEM_RETENTION_MAX_UNUSED_CLIENTS` | `500` | Registration stops while this many clients have no grant. | Rarely. |
-| `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | Extra time expired codes and tokens are kept. | Rarely. |
+| `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | Extra time expired codes, tokens and passkey challenges are kept. | Rarely. |
 | `AHEM_RETENTION_REVOKED_GRANTS` | `P30D` | Age at which revoked or expired grants are deleted. | Rarely. |
 | `AHEM_RETENTION_INVITATIONS` | `P30D` | Age after expiry at which invitations are deleted. | Rarely. |
 

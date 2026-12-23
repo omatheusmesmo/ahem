@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.out.webauthn;
 
 import java.util.Base64;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -20,6 +21,7 @@ import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
+import dev.omatheusmesmo.ahem.domain.PasskeyRegistration;
 import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
@@ -52,15 +54,16 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
     }
 
     @Override
-    public PasskeyOptions registrationOptions(String userName) {
+    public PasskeyOptions registrationOptions(UUID userId) {
+        String userName = userId.toString();
         PublicKeyCredentialCreationOptions options = webAuthn.getRegisterChallenge(userName, userName, request)
                 .await().indefinitely();
         return new PasskeyOptions(webAuthn.toJsonString(options), base64Url(options.getChallenge()));
     }
 
     @Override
-    public PasskeyOptions assertionOptions(String userName) {
-        PublicKeyCredentialRequestOptions options = webAuthn.getLoginChallenge(userName, request)
+    public PasskeyOptions assertionOptions(UUID userId) {
+        PublicKeyCredentialRequestOptions options = webAuthn.getLoginChallenge(userId.toString(), request)
                 .await().indefinitely();
         return new PasskeyOptions(webAuthn.toJsonString(options), base64Url(options.getChallenge()));
     }
@@ -84,7 +87,7 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
     }
 
     @Override
-    public PasskeyCredential verifyRegistration(String userName, PasskeyRegistrationAnswer answer) {
+    public PasskeyRegistration verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer) {
         requireChallengeCookie();
         WebAuthnRegisterResponse response = new WebAuthnRegisterResponse();
         response.webAuthnId = answer.id();
@@ -92,8 +95,9 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
         response.webAuthnType = answer.type();
         response.webAuthnResponseClientDataJSON = answer.clientDataJson();
         response.webAuthnResponseAttestationObject = answer.attestationObject();
-        return verified(webAuthn.register(userName, response, request)
-                .map(PasskeyRecords::toDomain));
+        return verified(webAuthn.register(userId.toString(), response, request)
+                .map(registered -> new PasskeyRegistration(PasskeyRecords.toDomain(registered),
+                        registered.getClientData().getOrigin().getHost())));
     }
 
     @Override
@@ -117,7 +121,7 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
         }
     }
 
-    private static PasskeyCredential verified(Uni<PasskeyCredential> verification) {
+    private static <T> T verified(Uni<T> verification) {
         try {
             return verification.await().indefinitely();
         } catch (WebAuthnException | IllegalArgumentException e) {

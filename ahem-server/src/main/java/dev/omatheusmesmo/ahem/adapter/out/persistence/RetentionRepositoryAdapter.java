@@ -77,6 +77,11 @@ class RetentionRepositoryAdapter implements RetentionRepository {
                 select s.id from web_session s where s.expires_at < :cutoff or s.revoked_at < :cutoff limit :limit))
             """;
 
+    private static final String PASSKEY_CEREMONIES = """
+            delete from passkey_ceremony where id = any(array(
+                select c.id from passkey_ceremony c where c.expires_at < :cutoff order by c.expires_at limit :limit))
+            """;
+
     private final EntityManager entityManager;
 
     RetentionRepositoryAdapter(EntityManager entityManager) {
@@ -110,6 +115,7 @@ class RetentionRepositoryAdapter implements RetentionRepository {
             case UNUSED_CLIENTS -> UNUSED_CLIENTS;
             case INVITATIONS -> INVITATIONS;
             case WEB_SESSIONS -> WEB_SESSIONS;
+            case PASSKEY_CEREMONIES -> PASSKEY_CEREMONIES;
         };
     }
 }

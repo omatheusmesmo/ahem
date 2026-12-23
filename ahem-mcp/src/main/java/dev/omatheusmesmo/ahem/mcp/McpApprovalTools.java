@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.mcp;
 
 import java.time.ZoneId;
+import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -36,14 +37,21 @@ public class McpApprovalTools {
             UUID publicationId = support.parseRequiredUuid(id, "id");
             String suppliedHash = support.requireNonBlank(confirmationHash, "confirmationHash");
             String auth = support.authorizationHeader();
-            PublicationResponse current = support.call(() -> serverClient.getPublication(auth, publicationId));
-            String expectedHash = ApprovalConfirmationHash.compute(current);
-            if (!ApprovalConfirmationHash.matches(expectedHash, suppliedHash)) {
-                return ToolResponse.error(
-                        "Confirmation hash is stale or does not match the current publication state. Call get_publication again, show the full preview (and YouTube ToS Sec 9.1 notice when applicable) to the human, and obtain explicit confirmation before retrying.");
+            Optional<ToolResponse> stale = refuseStaleConfirmation(auth, publicationId, suppliedHash);
+            if (stale.isPresent()) {
+                return stale.get();
             }
             PublicationResponse approved = support.call(() -> serverClient.approvePublication(auth, publicationId, force));
             return support.ok(support.toDetail(approved, ZoneId.of("UTC")));
         });
+    }
+
+    Optional<ToolResponse> refuseStaleConfirmation(String auth, UUID publicationId, String suppliedHash) {
+        PublicationResponse current = support.call(() -> serverClient.getPublication(auth, publicationId));
+        if (ApprovalConfirmationHash.matches(ApprovalConfirmationHash.compute(current), suppliedHash)) {
+            return Optional.empty();
+        }
+        return Optional.of(ToolResponse.error(
+                "Confirmation hash is stale or does not match the current publication state. Call get_publication again, show the full preview (and YouTube ToS Sec 9.1 notice when applicable) to the human, and obtain explicit confirmation before retrying."));
     }
 }

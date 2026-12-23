@@ -36,7 +36,7 @@ class LoopbackPublisher implements PublisherPort {
     public StepResult execute(StepContext context) {
         if ("publish".equals(context.step().action())) {
             String extId = "loopback-" + context.publication().id();
-            return StepResult.Done.published(extId, null, extId, "https://x.test/loopback/" + extId);
+            return StepResult.Done.published(extId, null, extId, "https://x.com/loopback/status/" + extId);
         }
         return StepResult.Done.of(context.step().action() + "-ok");
     }

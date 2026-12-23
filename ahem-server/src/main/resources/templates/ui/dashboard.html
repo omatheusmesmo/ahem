@@ -37,6 +37,7 @@
 </section>
 
 <div class="ui-columns">
+  <div class="ui-stack">
   <section class="ui-panel" aria-labelledby="upcoming-heading">
     <header class="ui-panel-header">
       <h2 id="upcoming-heading">Next scheduled</h2>
@@ -60,6 +61,22 @@
     <p class="ui-hint">Times in UTC.</p>
     {/if}
   </section>
+
+  {#if !published.isEmpty()}
+  <section class="ui-panel" aria-labelledby="published-heading">
+    <h2 id="published-heading">Recently published</h2>
+    <ul class="ui-rows">
+      {#for row in published}
+      <li>
+        {#network value=row.network /}
+        <a class="ui-row-title" href="/ui/publication?id={row.id}">{row.postTitle}</a>
+        {#if row.link}<span class="ui-row-meta">{#postLink url=row.link network=row.network /}</span>{/if}
+      </li>
+      {/for}
+    </ul>
+  </section>
+  {/if}
+  </div>
 
   <div class="ui-stack">
     <section class="ui-panel" aria-labelledby="accounts-heading">

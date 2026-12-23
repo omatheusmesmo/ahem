@@ -91,7 +91,7 @@ public class SeriesAgendaResource {
                 NetworkClientSettings.slug(pub.network()),
                 pub.format().name(),
                 pub.status().name(),
-                pub.permalink(),
+                pub.postLink(),
                 entry.openTasks().stream().map(ManualTaskResource::toResponse).toList());
     }
 }

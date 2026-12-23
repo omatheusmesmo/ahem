@@ -21,7 +21,8 @@ public interface PasskeyCeremony {
      */
     PasskeyOptions registrationOptions(UUID userId, String accountName, List<Passkey> registered);
 
-    PasskeyOptions assertionOptions(UUID userId);
+    /** The options allow the given credentials and no other. */
+    PasskeyOptions assertionOptions(UUID userId, List<Passkey> registered);
 
     /** Forgets the challenge the client holds, so that the next ceremony gets a new one. */
     void discardChallenge();

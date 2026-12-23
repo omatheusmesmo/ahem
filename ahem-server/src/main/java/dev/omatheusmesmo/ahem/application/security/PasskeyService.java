@@ -2,7 +2,10 @@ package dev.omatheusmesmo.ahem.application.security;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -28,7 +31,7 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 
 /**
  * Registers, lists, removes and verifies passkeys, doing what the WebAuthn extension leaves to the application:
- * single use of the challenge, ownership and the counter. No route of a production build verifies an assertion yet.
+ * single use of the challenge, ownership, user handle and counter. A verified assertion signs nobody in here.
  */
 @ApplicationScoped
 public class PasskeyService {
@@ -61,9 +64,21 @@ public class PasskeyService {
                 PasskeyCeremonyType.REGISTRATION);
     }
 
+    /**
+     * @throws DomainException when the user has no passkey that works on the configured origin
+     */
     public String assertionOptions(UUID userId) {
         origin.require();
-        return record(ceremony.assertionOptions(userId), userId, PasskeyCeremonyType.ASSERTION);
+        List<Passkey> usable = usable(userId);
+        if (usable.isEmpty()) {
+            throw new DomainException("No passkey of this account works on this address");
+        }
+        return record(ceremony.assertionOptions(userId, usable), userId, PasskeyCeremonyType.ASSERTION);
+    }
+
+    /** Whether passkeys are on and the user has one registered on the host name of the origin. */
+    public boolean isAvailableTo(UUID userId) {
+        return !usable(userId).isEmpty();
     }
 
     /**
@@ -113,10 +128,31 @@ public class PasskeyService {
         consume(answer.clientDataJson(), userId, PasskeyCeremonyType.ASSERTION);
         PasskeyCredential credential = ceremony.verifyAssertion(answer);
         if (!credential.userId().equals(userId)
+                || !namesNobodyElse(answer.userHandle(), userId)
                 || !passkeys.recordUse(userId, credential.credentialId(), credential.counter(), clock.instant())) {
             throw new DomainException("The passkey answer was refused");
         }
         return credential;
+    }
+
+    private List<Passkey> usable(UUID userId) {
+        Optional<String> host = origin.relyingPartyId();
+        return host.map(current -> passkeys.findByUserId(userId)
+                .stream()
+                .filter(passkey -> passkey.relyingPartyId().equals(current))
+                .toList()).orElseGet(List::of);
+    }
+
+    /** An authenticator may leave the user handle out. When it sends one, it is the one of the user (WebAuthn 7.2). */
+    private static boolean namesNobodyElse(String userHandle, UUID userId) {
+        if (userHandle == null || userHandle.isEmpty()) {
+            return true;
+        }
+        try {
+            return Arrays.equals(Base64.getUrlDecoder().decode(userHandle), Passkey.userHandle(userId));
+        } catch (IllegalArgumentException notBase64) {
+            return false;
+        }
     }
 
     private int recordChange(AppUser user, String action, UUID passkeyId, Requester requester) {

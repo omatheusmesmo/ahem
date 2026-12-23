@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -197,6 +198,7 @@ class PasskeyServiceTest {
     @Test
     void refusesTheCredentialOfAnotherUserAndLeavesItsCounter() {
         PasskeyCredential credential = store(alice);
+        store(mallory);
         ceremony.signs(credential, 2);
         service.assertionOptions(mallory);
         PasskeyAssertionAnswer answer = assertion(ceremony.issued);
@@ -204,12 +206,13 @@ class PasskeyServiceTest {
         assertThrows(DomainException.class, () -> service.verify(mallory, answer));
         assertFalse(passkeys.recordUse(mallory, credential.credentialId(), 5, NOW));
         assertEquals(1, passkeys.findByUserId(alice).getFirst().credential().counter());
-        assertTrue(passkeys.findByUserId(mallory).isEmpty());
+        assertEquals(1, passkeys.findByUserId(mallory).size());
     }
 
     @Test
     void refusesAChallengeIssuedToAnotherUser() {
         PasskeyCredential credential = store(alice);
+        store(mallory);
         ceremony.signs(credential, 2);
         service.assertionOptions(mallory);
         PasskeyAssertionAnswer answer = assertion(ceremony.issued);
@@ -217,6 +220,37 @@ class PasskeyServiceTest {
         assertThrows(DomainException.class, () -> service.verify(alice, answer));
         assertFalse(passkeys.recordChallenge(ceremony.issued, alice, PasskeyCeremonyType.ASSERTION,
                 NOW.plusSeconds(60)));
+    }
+
+    @Test
+    void refusesAUserHandleThatNamesSomebodyElseAndLeavesTheCounter() {
+        PasskeyCredential credential = store(alice);
+        ceremony.signs(credential, 2);
+        for (String foreign : List.of(handle(mallory), "AAAA", "not base64!")) {
+            service.assertionOptions(alice);
+            PasskeyAssertionAnswer answer = assertion(ceremony.issued, foreign);
+
+            assertThrows(DomainException.class, () -> service.verify(alice, answer), foreign);
+        }
+        assertEquals(1, passkeys.findByUserId(alice).getFirst().credential().counter());
+
+        service.assertionOptions(alice);
+        service.verify(alice, assertion(ceremony.issued, handle(alice)));
+    }
+
+    @Test
+    void offersOnlyThePasskeysOfTheConfiguredHost() {
+        store(alice);
+        PasskeyService moved = service(Optional.of("https://other.example.com"));
+
+        assertTrue(service.isAvailableTo(alice));
+        assertFalse(service.isAvailableTo(mallory));
+        assertFalse(moved.isAvailableTo(alice));
+        assertFalse(service(Optional.empty()).isAvailableTo(alice));
+        assertThrows(DomainException.class, () -> moved.assertionOptions(alice));
+        assertThrows(DomainException.class, () -> service.assertionOptions(mallory));
+        service.assertionOptions(alice);
+        assertEquals(passkeys.findByUserId(alice), ceremony.allowed);
     }
 
     @Test
@@ -326,14 +360,23 @@ class PasskeyServiceTest {
     }
 
     private static PasskeyAssertionAnswer assertion(String clientDataJson) {
+        return assertion(clientDataJson, null);
+    }
+
+    private static PasskeyAssertionAnswer assertion(String clientDataJson, String userHandle) {
         return new PasskeyAssertionAnswer("credential", "credential", "public-key", clientDataJson, "data",
-                "signature", null);
+                "signature", userHandle);
+    }
+
+    private static String handle(UUID user) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(Passkey.userHandle(user));
     }
 
     private static final class FakeCeremony implements PasskeyCeremony {
 
         private String issued;
         private PasskeyCredential signed;
+        private List<Passkey> allowed;
 
         void signs(PasskeyCredential credential, long counter) {
             signed = new PasskeyCredential(credential.credentialId(), credential.userId(), credential.aaguid(),
@@ -346,7 +389,8 @@ class PasskeyServiceTest {
         }
 
         @Override
-        public PasskeyOptions assertionOptions(UUID userId) {
+        public PasskeyOptions assertionOptions(UUID userId, List<Passkey> registered) {
+            allowed = registered;
             return issue();
         }
 

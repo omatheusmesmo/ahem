@@ -35,7 +35,7 @@ LinkedIn does **not** allow adding the Community Management API to an app that a
 
    LinkedIn requires an absolute HTTPS URL with no `#` fragment.
 5. Do **not** add Community Management to this app.
-6. Copy the **Client ID** and **Client Secret** into `deploy/.env`.
+6. Keep the **Client ID** and **Client Secret** for [Give Ahem the credentials](#give-ahem-the-credentials). Never commit them.
 
 ### First-connection check (unconfirmed in official docs)
 
@@ -72,7 +72,17 @@ When your organization has been approved for the separate Community Management A
 
 Changing `AHEM_NETWORKS_LINKEDIN_SCOPES` invalidates previously issued tokens and forces you to reconnect.
 
-## Environment variables
+## Give Ahem the credentials
+
+In the web UI open **Accounts**. The LinkedIn panel shows the redirect URL to register and takes the client id and the client secret. Saving needs the `approver` role and a fresh second factor, and needs no restart. The secret is stored encrypted and never shown again. Then follow **Continue to LinkedIn authorization**. The same is available over the API with `PUT /api/v1/me/network-apps/linkedin`.
+
+The form checks only that each value has no spaces or special characters inside. LinkedIn checks the values themselves when you authorize.
+
+### With environment variables instead
+
+The variables give the server a default app, used by the instance administrator (and by other users only with `AHEM_NETWORKS_LINKEDIN_SHARED_APP_ENABLED`, see [Users](/docs/self-hosting/users/)). A change needs a restart, and the Accounts page says when a network is set up this way. An app saved in the web UI takes precedence for its owner.
+
+An app saved in the web UI never asks for `r_member_postAnalytics`: post analytics need the app of the server.
 
 ```dotenv
 AHEM_NETWORKS_LINKEDIN_ENABLED=true

@@ -3,7 +3,7 @@ title: Networks
 description: Developer app setup for each supported network.
 ---
 
-Ahem connects to each social network using your own developer app and OAuth credentials. Credentials are passed through environment variables (`AHEM_NETWORKS_<NETWORK>_*`) and never stored in the repository.
+Ahem connects to each social network using your own developer app and OAuth credentials. Enter the client id and secret on the **Accounts** page of the web UI, where they are stored encrypted, or give the server a default app with environment variables (`AHEM_NETWORKS_<NETWORK>_*`). Never put them in the repository.
 
 ## Redirect URI convention
 
@@ -38,13 +38,17 @@ All four network adapters follow the baseline rules in [ADR 0002: Platform terms
 
 ## What the Accounts page shows
 
-For a network that is not ready, `/ui/accounts` shows the instance administrator what is missing, by variable name:
+For each network, a user with the `approver` role sees a link to the developer portal and to the guide, the redirect URL to register, and a form for the client id and secret of their own app. Saving and removing need a fresh second factor, take effect at once and are written to the audit log. The secret is never shown again. After saving, the page offers **Continue to authorization**. The form refuses a value with spaces or special characters inside. It does not ask the network whether the values are right: a wrong one shows up when you authorize. To change the client id or remove an app, disconnect its accounts first.
+
+When the server has an app of its own for a network, set by environment variables, the page says so.
+
+The instance administrator also sees which server settings are missing, by variable name:
 
 - `AHEM_NETWORKS_<NETWORK>_ENABLED`, when the network is off.
 - `AHEM_NETWORKS_<NETWORK>_CLIENT_ID` and `AHEM_NETWORKS_<NETWORK>_CLIENT_SECRET`, when they are not set.
 - `AHEM_PUBLIC_BASE_URL`, when it is not an `https` address.
 
-It also shows the exact callback URL to register and a link to the guide of the network. It never shows the value of a setting other than that URL. Restart the server after changing a variable. Other users only see that the administrator has to enable the network.
+These need a restart. The client id and secret variables are not needed for an app saved on the page. The page never shows the value of a setting other than the redirect URL.
 
 With an `http` public address, **Connect** is still offered for a network that has its credentials: some networks accept an `http` callback for local use, others refuse it.
 
@@ -52,11 +56,11 @@ While no account is connected, the dashboard points to the Accounts page.
 
 ## Connecting an account
 
-Once a network's app credentials are set and `AHEM_NETWORKS_<NETWORK>_ENABLED=true` is active, start the OAuth flow with an `admin` API key (or from `/ui/accounts`):
+With an app saved for the network, or a server app configured, use **Connect** on `/ui/accounts`, or start the OAuth flow with an API key of the `approver` role:
 
 ```shell
 curl -X POST \
-  -H "Authorization: Bearer $ADMIN_KEY" \
+  -H "Authorization: Bearer $APPROVER_KEY" \
   http://127.0.0.1:8080/api/v1/accounts/connect/<network>
 ```
 

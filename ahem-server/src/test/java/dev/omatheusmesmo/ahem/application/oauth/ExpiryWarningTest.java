@@ -32,6 +32,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -66,7 +67,7 @@ class ExpiryWarningTest {
 
     @AfterEach
     void cleanAccounts() {
-        createdAccounts.forEach(id -> accountService.delete(Owners.admin(), id));
+        createdAccounts.forEach(id -> Rows.across(() -> accountService.delete(Owners.admin(), id)));
         createdAccounts.clear();
     }
 
@@ -81,8 +82,8 @@ class ExpiryWarningTest {
         assertEquals(1, sent.size());
         assertTrue(sent.getFirst().contains("\"event\":\"account.connection_expiring\""), sent.getFirst());
 
-        vault.store(account, CredentialKind.ACCESS_TOKEN, Secret.of("li-renewed"),
-                Instant.now().plus(Duration.ofDays(4)));
+        Rows.across(() -> vault.store(account, CredentialKind.ACCESS_TOKEN, Secret.of("li-renewed"),
+                Instant.now().plus(Duration.ofDays(4))));
         warnings.warnOfExpiringConnections();
 
         assertEquals(2, warningsFor(account).size());
@@ -99,10 +100,11 @@ class ExpiryWarningTest {
 
     private UUID linkedInAccount(Duration lifetime) {
         Instant now = Instant.now();
-        UUID id = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.LINKEDIN,
-                "urn:li:person:warn-" + UUID.randomUUID(), "@warned", "Warned", AccountStatus.ACTIVE, now, now)).id();
+        SocialAccount account = new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.LINKEDIN,
+                "urn:li:person:warn-" + UUID.randomUUID(), "@warned", "Warned", AccountStatus.ACTIVE, now, now);
+        UUID id = Rows.across(() -> accounts.save(account)).id();
         createdAccounts.add(id);
-        vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of("li-access"), now.plus(lifetime));
+        Rows.across(() -> vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of("li-access"), now.plus(lifetime)));
         return id;
     }
 

@@ -193,6 +193,7 @@ Every dependency choice must work in a native executable.
 - The current time comes from the injected `java.time.Clock` bean, never from `Instant.now()`. The domain takes the time as a parameter.
 - The claim is one SQL statement that shares each tick between users (`PublicationClaimRepositoryAdapter`). What makes a publication due goes in its `DUE` condition, which is checked both when ranking and again under the row lock. A background job handles each row on its own: the failure of one user must not stop the others.
 - Per user limits (`LimitsService`) refuse new work only, under a lock of the user row taken in the transaction that adds it. Anything that stores media, adds an account or puts a publication on a day goes through it.
+- A new table with rows of a user gets a statement in `UserPurgeRepositoryAdapter` (or an `on delete cascade` to `app_user`), or deleting that user fails.
 - Publish now, retry and an approval given after the slot or less than the grace period before it wait for `ahem.publishing.grace-period` (`AHEM_PUBLISHING_GRACE_PERIOD`, default 2 minutes, `0` disables) before the claim query picks them up (`Publication.heldUntil`). The window starts at `approved_at`, so every action that sends at once must set it.
 - A publication carries a `version` for optimistic locking. Saving a stale one throws `ConcurrentUpdateException`: read again and retry, never overwrite.
 - A bean meant to be replaced (in tests or by another module) is declared with `@Reserve @Priority(0)` from CDI. `@DefaultBean` is deprecated for removal in Quarkus 4.

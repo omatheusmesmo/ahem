@@ -41,6 +41,8 @@ See [Database roles](/docs/self-hosting/database-roles/) for the two role setup.
 | `AHEM_ADMIN_EMAIL` | empty | E-mail of the administrator, stored while the account has none. | When you use an identity-aware proxy. |
 | `AHEM_INVITATIONS_TTL` | `P7D` | How long an invitation link works (PT5M to P30D). | To give people more or less time. |
 | `AHEM_SESSION_ENCRYPTION_KEY` | required | Encrypts the web session cookie. At least 32 characters. | Changing it signs everyone out. |
+| `AHEM_USERS_DELETION_RETRY_EVERY` | `1m` | How often an unfinished user deletion is tried again. See [Users and invitations](/docs/self-hosting/users/). | Rarely. |
+| `AHEM_USERS_DELETION_REVOCATION_DEADLINE` | `24h` | How long a deletion waits for an unavailable vault before it removes a token without revoking it at the network. | Rarely. |
 | `AHEM_SESSION_ENCRYPTION_KEY_FILE` | empty | File with that key. | With Docker secrets. |
 
 ## Sign-in security
@@ -334,7 +336,7 @@ For [`ahem-mcp`](/docs/mcp/), a separate program.
 | --- | --- | --- | --- |
 | `AHEM_MCP_HTTP_PORT` | `8081` | Port of a binary run without Compose. Compose does not use it. | Rarely. |
 | `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | Where a binary run without Compose finds the server. Compose sets http://ahem:8080. | Rarely. |
-| `AHEM_MCP_ALLOW_APPROVAL` | `false` | Lets an agent approve after your confirmation. | Only if you accept that risk. |
+| `AHEM_MCP_ALLOW_APPROVAL` | `false` | Lets an agent approve after your confirmation, also while scheduling. | Only if you accept that risk. |
 | `AHEM_MCP_PUBLIC_BASE_URL` | empty | Address MCP clients use, behind a proxy. | Rarely. |
 | `AHEM_MCP_IMAGE` | `ghcr.io/omatheusmesmo/ahem-mcp:dev` | Image for Compose. | To pin a version. |
 | `AHEM_MCP_MAX_HEAP` | `64m` | Largest heap. | Rarely. |

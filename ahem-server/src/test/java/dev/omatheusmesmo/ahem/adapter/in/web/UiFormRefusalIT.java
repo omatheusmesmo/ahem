@@ -50,7 +50,8 @@ class UiFormRefusalIT extends UiFormRefusalAssertions {
         Instant scheduledAt = now.plus(3, ChronoUnit.DAYS);
         Timestamp published = status == PublicationStatus.PUBLISHED ? Timestamp.from(now) : null;
         login();
-        execute("insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at) values (?, 'X', ?, '@form', 'Form', 'ACTIVE', ?, ?)",
+        execute("insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status,"
+                + " created_at, updated_at) values (" + ADMIN + ", ?, 'X', ?, '@form', 'Form', 'ACTIVE', ?, ?)",
                 account, "ext-" + slug, Timestamp.from(now), Timestamp.from(now));
         seeded.add(new Row("social_account", account));
         execute("insert into series (owner_user_id, id, slug, title, timezone) values (" + ADMIN

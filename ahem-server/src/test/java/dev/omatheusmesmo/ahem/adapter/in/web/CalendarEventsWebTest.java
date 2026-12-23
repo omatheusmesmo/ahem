@@ -61,7 +61,7 @@ class CalendarEventsWebTest {
 
         String lastDay = cell(july, "2027-07-31");
         assertTrue(lastDay.contains("23:30 Late night"), lastDay);
-        assertTrue(lastDay.contains("X · SCHEDULED"), lastDay);
+        assertTrue(lastDay.contains("X · Scheduled"), lastDay);
         assertTrue(lastDay.contains("<summary aria-label=\"Move Late night on X\">Move</summary>"), lastDay);
         assertTrue(lastDay.contains("name=\"localDateTime\" value=\"2027-07-31T23:30\""), lastDay);
         assertFalse(july.contains("No publications this month."), july);

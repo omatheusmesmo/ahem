@@ -13,7 +13,7 @@ import org.aesh.command.option.Option;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "csv", description = "Export series metrics as CSV")
+@CommandDefinition(generateHelp = true, name = "csv", description = "Export series metrics as CSV")
 public class MetricsCsvCommand extends AhemCommand {
 
     @Mixin

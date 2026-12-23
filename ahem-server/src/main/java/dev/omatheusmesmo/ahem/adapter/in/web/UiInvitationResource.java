@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import jakarta.enterprise.context.RequestScoped;
@@ -25,6 +26,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter;
@@ -38,6 +40,7 @@ import dev.omatheusmesmo.ahem.application.security.InvitationService;
 import dev.omatheusmesmo.ahem.application.security.InvitationService.ChosenAccount;
 import dev.omatheusmesmo.ahem.application.security.InvitationUnusableException;
 import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.RejectedFieldException;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
@@ -100,7 +103,7 @@ public class UiInvitationResource {
         if (invitations.findUsable(token).isEmpty()) {
             return unusablePage();
         }
-        return Response.ok(form(token, "", "", null)).build();
+        return Response.ok(form(token, "", "", UiForm.NONE)).build();
     }
 
     @POST
@@ -116,14 +119,14 @@ public class UiInvitationResource {
             return unusablePage();
         }
         if (password == null || !password.equals(passwordConfirm)) {
-            return rejected(token, username, displayName, "The two passwords do not match.");
+            return rejected(token, username, displayName, "passwordConfirm", "The two passwords do not match.");
         }
         char[] secret = password.toCharArray();
         ChosenAccount chosen;
         try {
             chosen = invitations.choose(username, displayName, secret);
         } catch (DomainException refused) {
-            return rejected(token, username, displayName, refused.getMessage());
+            return rejected(token, username, displayName, fieldOf(refused), refused.getMessage());
         } catch (PasswordHashBusyException busy) {
             return busyResponse();
         } finally {
@@ -160,7 +163,8 @@ public class UiInvitationResource {
         } catch (InvitationUnusableException gone) {
             return unusablePage();
         } catch (DomainException refused) {
-            return rejected(token, account.username(), account.displayName(), refused.getMessage());
+            return rejected(token, account.username(), account.displayName(), fieldOf(refused),
+                    refused.getMessage());
         } catch (PasswordHashBusyException busy) {
             return busyResponse();
         }
@@ -172,15 +176,20 @@ public class UiInvitationResource {
                 .build();
     }
 
-    private TemplateInstance form(String token, String username, String displayName, String error) {
+    private TemplateInstance form(String token, String username, String displayName, UiForm form) {
         return accept.data("token", token)
                 .data("username", username == null ? "" : username)
                 .data("displayName", displayName == null ? "" : displayName)
-                .data("error", error);
+                .data("form", form);
     }
 
-    private Response rejected(String token, String username, String displayName, String error) {
-        return Response.status(422).entity(form(token, username, displayName, error)).build();
+    private Response rejected(String token, String username, String displayName, String field, String message) {
+        UiForm refused = UiForm.of("", Map.of(), field, message);
+        return Response.status(422).entity(form(token, username, displayName, refused)).build();
+    }
+
+    private static String fieldOf(DomainException refused) {
+        return refused instanceof RejectedFieldException rejected ? rejected.field() : null;
     }
 
     private TemplateInstance enrolment(String token, PendingAccount pending, boolean showError) {
@@ -192,7 +201,11 @@ public class UiInvitationResource {
     }
 
     private Response unusablePage() {
-        return Response.status(Response.Status.NOT_FOUND).type(MediaType.TEXT_HTML).entity(unusable.instance()).build();
+        String errorId = ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, "Not Found", 404,
+                "Unusable invitation", InvitationService.ACCEPT_PATH, null).errorId();
+        return Response.status(Response.Status.NOT_FOUND).type(MediaType.TEXT_HTML)
+                .entity(unusable.data("errorId", errorId))
+                .build();
     }
 
     private Response busyResponse() {

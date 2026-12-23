@@ -14,7 +14,7 @@ import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "apply-default-slots", description = "Assign default posting slots to unscheduled posts")
+@CommandDefinition(generateHelp = true, name = "apply-default-slots", description = "Assign default posting slots to unscheduled posts")
 public class CalendarApplyDefaultSlotsCommand extends AhemCommand {
 
     @Mixin

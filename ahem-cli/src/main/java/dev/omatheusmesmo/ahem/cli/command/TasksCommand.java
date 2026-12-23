@@ -9,7 +9,7 @@ import org.aesh.command.CommandDefinition;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 
-@CommandDefinition(name = "tasks", description = "List and close manual tasks", groupCommands = {
+@CommandDefinition(generateHelp = true, name = "tasks", description = "List and close manual tasks", groupCommands = {
         TasksListCommand.class, TasksDoneCommand.class, TasksDismissCommand.class })
 public class TasksCommand extends GroupCommand {
 

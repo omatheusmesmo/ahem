@@ -3,7 +3,6 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
@@ -41,7 +40,6 @@ import dev.omatheusmesmo.ahem.application.content.composition.CompositionService
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.domain.Composition;
 import dev.omatheusmesmo.ahem.domain.CompositionTarget;
-import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.Roles;
@@ -145,11 +143,7 @@ public class CompositionResource {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        try {
-            return PublicationFormat.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException invalid) {
-            throw new DomainException("Invalid format: " + raw);
-        }
+        return PublicationResource.parseEnum(PublicationFormat.class, raw, "format");
     }
 
     private static CompositionTargetRequest toResponse(CompositionTarget target) {

@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URL;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefusedException;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
@@ -193,6 +195,20 @@ class ResilienceTest {
                 () -> StepResult.Done.of("sent"));
 
         assertTrue(other instanceof StepResult.Done);
+    }
+
+    @Test
+    void refusedTokensDoNotOpenTheCircuitBreaker() {
+        UUID owner = UUID.randomUUID();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThrows(TokenRefusedException.class, () -> resilience.execute(owner, Network.X, "create-post",
+                    () -> {
+                        throw new TokenRefusedException("refused");
+                    }));
+        }
+
+        assertEquals(CircuitBreakerState.CLOSED, resilience.circuitState(Network.X));
     }
 
     @Test

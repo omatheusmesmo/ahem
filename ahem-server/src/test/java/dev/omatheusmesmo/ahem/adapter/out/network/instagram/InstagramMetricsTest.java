@@ -19,6 +19,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -36,6 +40,7 @@ import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
@@ -90,6 +95,9 @@ class InstagramMetricsTest {
 
     @Inject
     CredentialVault vault;
+
+    @Inject
+    OwnerScope scope;
 
     @Inject
     MutableClock clock;
@@ -195,6 +203,29 @@ class InstagramMetricsTest {
         assertNull(reelValues.follows());
         assertNotNull(reelCollected.note());
         assertTrue(reelCollected.note().contains("views"));
+    }
+
+    @Test
+    void rejectionOfAnAlreadyReplacedTokenDoesNotMarkTheAccount() throws Exception {
+        Publication carousel = seedPublished(null, PublicationFormat.INSTAGRAM_CAROUSEL, "ig-replaced",
+                T0.minus(Duration.ofHours(48)));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/ig-replaced/insights"))
+                .willReturn(aResponse().withStatus(401).withFixedDelay(2000)));
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<CollectResult> collected = executor
+                    .submit(() -> scope.actingAs(Owners.admin(), () -> instagramMetrics.collect(carousel)));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (wiremock.find(getRequestedFor(urlPathEqualTo(VERSION + "/ig-replaced/insights"))).isEmpty()) {
+                assertTrue(System.nanoTime() < deadline);
+                TimeUnit.MILLISECONDS.sleep(20);
+            }
+            vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of("ig-replacement"),
+                    T0.plus(Duration.ofDays(60)));
+            collected.get(30, TimeUnit.SECONDS);
+        }
+
+        assertEquals(AccountStatus.ACTIVE, accounts.findByIdAcrossOwners(accountId).orElseThrow().status());
     }
 
     @Test

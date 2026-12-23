@@ -26,6 +26,7 @@ import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeNetworkConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaBucket;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaClock;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefreshDeferredException;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
@@ -126,6 +127,10 @@ public class YouTubeMetricsReconfirmationJob {
             try {
                 response = auth.call(accountId,
                         authorization -> youtubeApi.videos(authorization, CHECK_PARTS, videoId));
+            } catch (TokenRefreshDeferredException deferred) {
+                LOG.warnf("Deferring YouTube snapshot reconfirmation for publication %s: token refresh did not complete",
+                        publicationId);
+                continue;
             } catch (OAuthProviderException | IllegalStateException revokedOrMissing) {
                 LOG.warnf("Purging YouTube snapshots for account %s after failed reconfirmation: %s",
                         accountId, revokedOrMissing.getClass().getSimpleName());

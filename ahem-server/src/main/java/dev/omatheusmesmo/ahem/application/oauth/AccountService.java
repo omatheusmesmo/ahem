@@ -54,6 +54,7 @@ public class AccountService {
     private final OAuthConfig config;
     private final Event<AccountChange> changes;
     private final Clock clock;
+    private final RefreshBackoff backoff;
     private final LimitsService limits;
 
     public AccountService(
@@ -65,7 +66,8 @@ public class AccountService {
             OAuthConfig config,
             Event<AccountChange> changes,
             Clock clock,
-            LimitsService limits) {
+            LimitsService limits,
+            RefreshBackoff backoff) {
         this.limits = limits;
         this.accounts = accounts;
         this.vault = vault;
@@ -75,6 +77,7 @@ public class AccountService {
         this.config = config;
         this.changes = changes;
         this.clock = clock;
+        this.backoff = backoff;
     }
 
     @Transactional
@@ -93,6 +96,7 @@ public class AccountService {
                         identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now,
                         tokens.grantedScopes()));
         saved = accounts.save(saved.connectedThrough(appId, now));
+        backoff.clear(saved.id());
         vault.store(saved.id(), CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(saved.id(), CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
@@ -231,6 +235,7 @@ public class AccountService {
         vault.delete(account.id());
         boolean deleted = accounts.deleteById(account.ownerId(), account.id());
         if (deleted) {
+            backoff.clear(account.id());
             changes.fire(AccountChange.of(Kind.DISCONNECTED, account));
         }
         return deleted;
@@ -263,6 +268,11 @@ public class AccountService {
         RefreshPolicy policy = provider != null ? provider.refreshPolicy() : null;
         AccountHealth health = computeHealth(account, access.isPresent(), accessExpiresAt, refresh.isPresent(),
                 refreshExpiresAt, policy, config.oauth().warningWindow(), now);
+        if (backoff.isFailing(account.id())
+                && (health.healthStatus() == AccountHealthStatus.HEALTHY
+                        || health.healthStatus() == AccountHealthStatus.EXPIRING_SOON)) {
+            health = health.withStatus(AccountHealthStatus.REFRESH_FAILING);
+        }
         for (AccountHealthEnricher enricher : enrichers) {
             if (enricher.network() == account.network()) {
                 health = enricher.enrich(health);

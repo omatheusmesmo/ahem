@@ -347,7 +347,8 @@ class XPublisherTest {
     void marksAccountNeedsReauthWhenRefreshFails() {
         UUID pubId = insertSingleItem(null, "Hello", false);
         wiremock.register(post(urlPathEqualTo("/2/tweets")).willReturn(aResponse().withStatus(401)));
-        wiremock.register(post(urlEqualTo("/2/oauth2/token")).willReturn(aResponse().withStatus(400)));
+        wiremock.register(post(urlEqualTo("/2/oauth2/token"))
+                .willReturn(aResponse().withStatus(400).withBody("{\"error\":\"invalid_grant\"}")));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
         assertEquals(AccountStatus.NEEDS_REAUTH, accounts.findById(Owners.admin(), accountId).orElseThrow().status());

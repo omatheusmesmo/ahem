@@ -34,6 +34,14 @@ Ahem is a self-hosted social publishing service for your own accounts, built for
 
 Locally the build rewrites sources into the project format (`formatter-maven-plugin` and `impsort-maven-plugin`, the same setup Quarkus core uses). When the `CI` environment variable is set, as on GitHub Actions, the same plugins fail the build if a source is not formatted.
 
+## Code quality
+
+[![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=omatheusmesmo_ahem&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=omatheusmesmo_ahem)
+
+The `unit-tests` job sends the sources and the coverage of the unit and `@QuarkusTest` classes to SonarQube Cloud. Its "Sonar way" quality gate looks at new code only: no new reliability, security or maintainability rating below A, at least 80 percent coverage, at most 3 percent duplicated lines and every security hotspot reviewed. The gate is informative: it is not a required check. Runs without the `SONAR_TOKEN` secret (pull requests from forks and from Dependabot) skip the analysis. The integration tests and the native executable are not measured.
+
+`./mvnw -B verify -Pcoverage` writes the same coverage reports locally, to `target/site/jacoco-aggregate/index.html` of each module.
+
 ## Run the server
 
 ```shell

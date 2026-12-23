@@ -1,7 +1,10 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -81,11 +84,16 @@ class RequestLogTest {
     }
 
     @Test
-    void refusedRequestHasItsIdInTheProblemAndInTheReasonLine() {
-        String requestId = ApiKeys.asAdmin()
+    void errorIdOfARefusalIsTheRequestIdOfTheTrustedProxy() {
+        String requestId = "8f2c1a9e0b7d4c55-GRU." + UUID.randomUUID();
+
+        ApiKeys.asAdmin()
+                .header(REQUEST_ID, requestId)
                 .when().get("/api/v1/publications/" + UUID.randomUUID())
                 .then().statusCode(404)
-                .extract().path("requestId");
+                .header(REQUEST_ID, equalTo(requestId))
+                .body("errorId", equalTo(requestId))
+                .body("$", not(hasKey("requestId")));
 
         JsonPath problem = LOG.await("request.problem", "requestId", requestId);
         assertEquals("404", problem.getString("mdc.status"));
@@ -94,15 +102,34 @@ class RequestLogTest {
     }
 
     @Test
-    void requestRefusedBeforeRoutingStillHasAnIdAndALine() {
-        String requestId = given()
+    void requestRefusedBeforeRoutingHasItsIdInTheBodyAndInTheLog() {
+        String requestId = "early-" + UUID.randomUUID();
+
+        given()
+                .header(REQUEST_ID, requestId)
                 .contentType("application/json")
                 .body("x".repeat(1024 * 1024 + 1))
                 .when().post("/api/v1/publications")
                 .then().statusCode(413)
-                .extract().header(REQUEST_ID);
+                .header(REQUEST_ID, equalTo(requestId))
+                .body("errorId", equalTo(requestId));
 
+        assertEquals("413", LOG.await("request.problem", "requestId", requestId).getString("mdc.status"));
         assertEquals("413", LOG.await("request.completed", "requestId", requestId).getString("mdc.status"));
+    }
+
+    @Test
+    void errorPageOfTheWebUiShowsTheIdOfTheTrustedProxy() {
+        String requestId = "page-" + UUID.randomUUID();
+
+        given()
+                .header(REQUEST_ID, requestId)
+                .queryParam("token", "no-such-token")
+                .when().get("/ui/invitation")
+                .then().statusCode(404)
+                .body(containsString("errorId: <code>" + requestId + "</code>"));
+
+        LOG.await("request.problem", "requestId", requestId);
     }
 
     @Test
@@ -123,8 +150,10 @@ class RequestLogTest {
                 .when().get("/ui/invitation")
                 .then().extract().header(REQUEST_ID);
 
-        assertEquals("/public/media/[redacted]/photo.jpg",
-                LOG.await("request.completed", "requestId", media).getString("mdc.path"));
+        for (String event : new String[] { "request.problem", "request.completed" }) {
+            assertEquals("/public/media/[redacted]/photo.jpg",
+                    LOG.await(event, "requestId", media).getString("mdc.path"));
+        }
         LOG.await("request.completed", "requestId", callback);
         LOG.await("request.completed", "requestId", page);
         String log = LOG.text();

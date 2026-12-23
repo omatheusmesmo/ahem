@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.logging;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -90,6 +91,13 @@ public final class LogFields {
      */
     public void bind() {
         values.forEach(MDC::put);
+    }
+
+    /**
+     * The value a field has in the current logging context, if it is set.
+     */
+    public static Optional<String> currentValue(String name) {
+        return Optional.ofNullable(MDC.get(name)).map(Object::toString);
     }
 
     private static void restore(String name, Object value) {

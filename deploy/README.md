@@ -116,7 +116,7 @@ See [Run the MCP server](../docs/content/docs/self-hosting/index.md#run-the-mcp-
 
 ## Database roles
 
-By default the server uses `POSTGRES_USER` for everything. Set `AHEM_DB_RUNTIME_USER` and `AHEM_DB_RUNTIME_PASSWORD` to have it connect as a role that cannot run DDL or rewrite the audit log, created by `postgres/10-runtime-role.sh`. See [Database roles](../docs/content/docs/self-hosting/database-roles.md), including the steps for an existing installation.
+The server connects as `AHEM_DB_RUNTIME_USER`, a role that cannot run DDL or rewrite the audit log and that row level security applies to; `POSTGRES_USER` runs the migrations. The `database-role` service creates the role with `postgres/10-runtime-role.sh` before the server starts. A new installation needs `AHEM_DB_RUNTIME_PASSWORD` in `.env`. An installation from before this keeps starting with one role until you set both values. See [Database roles](../docs/content/docs/self-hosting/database-roles.md).
 
 ## Upgrading
 
@@ -161,6 +161,7 @@ Store an encrypted copy of `deploy/.env` outside the host, especially:
 - `AHEM_SESSION_ENCRYPTION_KEY`
 - `AHEM_PUBLIC_MEDIA_SIGNING_KEY`
 - `POSTGRES_PASSWORD`
+- `AHEM_DB_RUNTIME_PASSWORD`
 
 To restore PostgreSQL from a dump into a fresh instance:
 

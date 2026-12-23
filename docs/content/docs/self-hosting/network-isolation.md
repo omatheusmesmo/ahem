@@ -9,7 +9,7 @@ If someone ever takes over the server container through a flaw in a dependency o
 
 | Network | Members | Way out |
 | --- | --- | --- |
-| `backend` (`ahem_backend`) | `ahem`, `postgres` | None. It is `internal`, so it has no default route. |
+| `backend` (`ahem_backend`) | `ahem`, `postgres`, `database-role` | None. It is `internal`, so it has no default route. |
 | `default` (`ahem_default`) | `ahem`, and `ahem-mcp` with the [`mcp` profile](/docs/self-hosting/#run-the-mcp-server) | Yes. Its subnet is `AHEM_EGRESS_SUBNET` (default `172.30.251.0/28`), IPv4 only. |
 | `edge` (`ahem_edge`, [tunnel overlay](/docs/self-hosting/hardened-deployment/) only) | `ahem`, `cloudflared` | Yes. Its subnet is `AHEM_EDGE_SUBNET` (default `172.30.250.0/29`). |
 

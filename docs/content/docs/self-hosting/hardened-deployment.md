@@ -157,6 +157,10 @@ services:
     secrets:
       - db_runtime_password
       - db_owner_password
+  database-role:
+    secrets:
+      - db_runtime_password
+      - db_owner_password
 
 secrets:
   db_runtime_password:

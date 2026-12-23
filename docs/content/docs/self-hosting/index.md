@@ -56,7 +56,10 @@ cp deploy/.env.example deploy/.env
 Generate each required secret separately and paste the values into `deploy/.env`:
 
 ```shell
-# Database password
+# Database owner password
+openssl rand -base64 32
+
+# Database runtime role password
 openssl rand -base64 32
 
 # Bootstrap admin API key (must start with ahm_)
@@ -115,14 +118,13 @@ A private network name such as a Tailscale HTTPS name (`https://<machine>.<tailn
 Edit `deploy/.env` with at least these required values:
 
 - `POSTGRES_PASSWORD`
+- `AHEM_DB_RUNTIME_PASSWORD` (the password of the role the server connects with, see [Database roles](/docs/self-hosting/database-roles/))
 - `AHEM_BOOTSTRAP_API_KEY`
 - `AHEM_ADMIN_PASSWORD_HASH`
 - `AHEM_SESSION_ENCRYPTION_KEY`
 - `AHEM_VAULT_KEYS_1`
 - `AHEM_PUBLIC_MEDIA_SIGNING_KEY`
 - `AHEM_PUBLIC_BASE_URL`
-
-Recommended before the first start: set `AHEM_DB_RUNTIME_USER` and `AHEM_DB_RUNTIME_PASSWORD`, so the running server cannot change the schema or rewrite the audit log ([Database roles](/docs/self-hosting/database-roles/)).
 
 Then start Ahem and PostgreSQL:
 
@@ -246,7 +248,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `POSTGRES_DB` | `ahem` | PostgreSQL database name used by Compose. |
 | `POSTGRES_USER` | `ahem` | PostgreSQL user name used by Compose. |
 | `POSTGRES_PASSWORD` | required | PostgreSQL password. |
-| `AHEM_DB_RUNTIME_USER`, `AHEM_DB_RUNTIME_PASSWORD` | empty | Compose only. A second role for the running server, so `POSTGRES_USER` only migrates. See [Database roles](/docs/self-hosting/database-roles/). |
+| `AHEM_DB_RUNTIME_USER`, `AHEM_DB_RUNTIME_PASSWORD` | `ahem_app` in `.env.example`, password required | Compose only. The role of the running server, so `POSTGRES_USER` only migrates. Only an installation from before it may leave both unset. See [Database roles](/docs/self-hosting/database-roles/). |
 | `AHEM_DB_MIGRATION_USER`, `AHEM_DB_MIGRATION_PASSWORD` | datasource user | Owner credentials for the migrations. Compose sets them when a runtime role is named. Set both or neither. |
 | `AHEM_BOOTSTRAP_API_KEY` | empty | Registered as `admin` only when no API key exists yet. Must start with `ahm_`. |
 | `AHEM_ADMIN_USERNAME` | `admin` | Web UI username. |
@@ -639,6 +641,8 @@ This repository's Renovate configuration does not update `deploy/.env`, so move 
    ```shell
    docker compose -f deploy/compose.yaml up -d ahem
    ```
+
+   With a `compose.yaml` of this release, `database-role` runs first. An installation with one database role keeps working and can [switch to two](/docs/self-hosting/database-roles/#existing-installation).
 
 4. Watch startup logs and confirm readiness:
 

@@ -108,6 +108,17 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem sessions list` | List the active web sessions (administrators, `--user-id`) |
 | `ahem sessions revoke <session-id>` | Sign one web session out (`--totp`) |
 | `ahem admin hash-password` | Hash an admin password, without a server (`--stdin`, `--min-length`, `--username`) |
+| `ahem admin users list` | Users of the instance (`--page`, `--size`) |
+| `ahem admin users disable` | Disable a user (`--totp`) |
+| `ahem admin users enable` | Enable a user again (`--totp`) |
+| `ahem admin invitations create` | Invite a person (`--email`, `--role`, `--totp`) |
+| `ahem admin invitations list` | Invitations and their state (`--page`, `--size`) |
+| `ahem admin invitations revoke` | Revoke a pending invitation (`--totp`) |
+| `ahem me network-apps list` | Your developer apps |
+| `ahem me network-apps set` | Store a developer app (`--client-id`, `--client-secret-file`, `--totp`) |
+| `ahem me network-apps remove` | Remove a developer app (`--totp`) |
+| `ahem me settings show` | Your X budget and whether a webhook is set |
+| `ahem me settings set` | Change them (`--x-monthly-budget`, `--no-x-budget`, `--webhook-url-file`, `--webhook-secret-file`, `--remove-webhook`, `--totp`) |
 | `ahem skill install` | Install the agent skill (`--target`, `--scope`, `--dir`, `--force`) |
 | `ahem skill show` | Print the skill (`--file`) |
 | `ahem skill path` | Where it is installed |
@@ -131,7 +142,7 @@ The limits are on the [LinkedIn](/docs/networks/linkedin/#text-and-image-posts) 
 
 ## Users and roles
 
-A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key.
+A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key. Instance administrators and each user's own apps and settings have their own commands: see [Users, network apps and settings](/docs/cli/administration/).
 
 `ahem pub schedule` only schedules, whatever the role of the key. `--approve` also approves, needs the
 `approver` role, and, like `ahem pub approve`, asks for confirmation on a terminal and needs `--yes`

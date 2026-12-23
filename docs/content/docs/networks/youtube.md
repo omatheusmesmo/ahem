@@ -32,7 +32,7 @@ Facts in this guide were verified against the official Google and YouTube docume
    {AHEM_PUBLIC_BASE_URL}/oauth/callback/youtube
    ```
 
-6. Save the **Client ID** and **Client Secret** in `deploy/.env` (never commit them or embed them in source code).
+6. Keep the **Client ID** and **Client Secret** for [Give Ahem the credentials](#give-ahem-the-credentials). Never commit them or embed them in source code.
 
 ## Scopes
 
@@ -44,7 +44,15 @@ Minimal scopes planned for Ahem (per Google API Services User Data Policy, reque
 
 Request offline access so Google returns a refresh token.
 
-## Environment variables
+## Give Ahem the credentials
+
+In the web UI open **Accounts**. The YouTube panel shows the redirect URL to register and takes the client id and the client secret. Saving needs the `approver` role and a fresh second factor, and needs no restart. The secret is stored encrypted and never shown again. Then follow **Continue to YouTube authorization**. The same is available over the API with `PUT /api/v1/me/network-apps/youtube`.
+
+The form checks only that each value has no spaces or special characters inside. YouTube checks the values themselves when you authorize.
+
+### With environment variables instead
+
+The variables give the server a default app, used by the instance administrator (other users save their own app). A change needs a restart, and the Accounts page says when a network is set up this way. An app saved in the web UI takes precedence for its owner.
 
 ```dotenv
 AHEM_NETWORKS_YOUTUBE_ENABLED=true

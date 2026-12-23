@@ -71,6 +71,9 @@ class ConnectGuidanceWebTest {
         String panel = panel(html, "INSTAGRAM");
 
         assertTrue(panel.contains("href=\"/ui/accounts/connect/INSTAGRAM\""), panel);
+        assertTrue(panel.contains("set by environment variables."), panel);
+        assertFalse(panel.contains("Only the administrator connects with it."), panel);
+        assertFalse(panel(html, "X").contains("set by environment variables"), html);
         assertFalse(panel.contains("AHEM_"), panel);
         assertFalse(panel.contains("network-callback"), panel);
         assertFalse(html.contains(CLIENT_ID), html);
@@ -85,6 +88,7 @@ class ConnectGuidanceWebTest {
 
         assertTrue(panel(html, "X").contains("The administrator has to enable this network."), html);
         assertFalse(panel(html, "INSTAGRAM").contains("The administrator has to enable"), html);
+        assertTrue(panel(html, "INSTAGRAM").contains("Only the administrator connects with it."), html);
         assertFalse(html.contains("AHEM_"), html);
         assertFalse(html.contains(BASE_URL), html);
     }

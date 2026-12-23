@@ -62,7 +62,8 @@ public class AccountsUiService {
                     .orElse(null);
             Setup setup = administrator ? setup(network) : null;
             panels.add(new NetworkPanel(network, connectEnabled, instanceApp, ownClientId,
-                    NetworkClientSettings.callbackUrl(oauthConfig, network), setup, byNetwork.get(network)));
+                    NetworkClientSettings.callbackUrl(oauthConfig, network), DeveloperPortal.of(network),
+                    NetworkClientSettings.slug(network), setup, byNetwork.get(network)));
         }
         return new Page(panels);
     }
@@ -75,7 +76,7 @@ public class AccountsUiService {
         if (missing.isEmpty() && !needsHttps) {
             return null;
         }
-        return new Setup(missing, needsHttps, oauth.callbackUrl(network), NetworkClientSettings.slug(network));
+        return new Setup(missing, needsHttps, oauth.callbackUrl(network));
     }
 
     private static AccountCard toCard(AccountHealth health) {
@@ -95,14 +96,38 @@ public class AccountsUiService {
     }
 
     public record Page(List<NetworkPanel> panels) {
+
+        /** The network of this name, when the user has a developer app of their own for it; otherwise null. */
+        public Network networkWithOwnApp(String name) {
+            return panels.stream()
+                    .filter(panel -> panel.ownClientId() != null && panel.network().name().equals(name))
+                    .map(NetworkPanel::network)
+                    .findFirst()
+                    .orElse(null);
+        }
+    }
+
+    /** Where the owner of an account registers a developer app. */
+    public record DeveloperPortal(String name, String url) {
+
+        static DeveloperPortal of(Network network) {
+            return switch (network) {
+                case X -> new DeveloperPortal("X Developer Console", "https://console.x.com");
+                case LINKEDIN -> new DeveloperPortal("LinkedIn Developer Apps",
+                        "https://www.linkedin.com/developers/apps");
+                case INSTAGRAM -> new DeveloperPortal("Meta App Dashboard", "https://developers.facebook.com/apps/");
+                case YOUTUBE -> new DeveloperPortal("Google Auth Platform clients",
+                        "https://console.developers.google.com/auth/clients");
+            };
+        }
     }
 
     public record NetworkPanel(Network network, boolean connectEnabled, boolean instanceApp, String ownClientId,
-            String callbackUrl, Setup setup, List<AccountCard> accounts) {
+            String callbackUrl, DeveloperPortal portal, String guide, Setup setup, List<AccountCard> accounts) {
     }
 
     /** What an instance administrator still has to do: names only, never a configured value. */
-    public record Setup(List<String> missing, boolean needsHttps, String callbackUrl, String guide) {
+    public record Setup(List<String> missing, boolean needsHttps, String callbackUrl) {
     }
 
     public record AccountCard(

@@ -214,7 +214,7 @@ A background job deletes old rows. Deleted rows cannot be recovered.
 
 ## Network apps
 
-Enable a network only after setting its client id and secret. See [Networks](/docs/networks/).
+Each user can save their own developer app on the Accounts page, stored encrypted and in use without a restart. The variables below give the server a default app instead: they are optional, and a change to them needs a restart. Enable a network here only after setting its client id and secret. See [Networks](/docs/networks/).
 
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |

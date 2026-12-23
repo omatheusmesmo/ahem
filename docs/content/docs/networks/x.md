@@ -26,7 +26,7 @@ Facts in this guide were verified against the official X documentation on 2026-1
 
    X validates the callback URL by exact match. A trailing slash, scheme mismatch, or port mismatch fails authorization.
 5. Set **Website URL** (required by the form) to your project or personal site.
-6. Save the **Client ID** and **Client Secret** in `deploy/.env` (never commit them).
+6. Keep the **Client ID** and **Client Secret** for [Give Ahem the credentials](#give-ahem-the-credentials). Never commit them.
 7. Buy pay-per-use credits and set a spending limit in the Developer Console.
 
 Do not configure OAuth 1.0a. It is disabled for new apps and scheduled to retire on 2027-03-31.
@@ -41,7 +41,15 @@ Ahem requests these OAuth 2.0 scopes during authorization (`XOAuthProvider`):
 - `media` (replaces the deprecated alias `media.write`; existing `media.write` tokens continue to work)
 - `offline.access` (required so X issues a refresh token)
 
-## Environment variables
+## Give Ahem the credentials
+
+In the web UI open **Accounts**. The X panel shows the redirect URL to register and takes the client id and the client secret. Saving needs the `approver` role and a fresh second factor, and needs no restart. The secret is stored encrypted and never shown again. Then follow **Continue to X authorization**. The same is available over the API with `PUT /api/v1/me/network-apps/x`.
+
+The form checks only that each value has no spaces or special characters inside. X checks the values themselves when you authorize.
+
+### With environment variables instead
+
+The variables give the server a default app, used by the instance administrator (other users save their own app). A change needs a restart, and the Accounts page says when a network is set up this way. An app saved in the web UI takes precedence for its owner.
 
 ```dotenv
 AHEM_NETWORKS_X_ENABLED=true

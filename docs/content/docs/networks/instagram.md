@@ -35,7 +35,7 @@ If a future live test shows `video_url` fails for the video sizes you publish, r
    {AHEM_PUBLIC_BASE_URL}/oauth/callback/instagram
    ```
 
-5. Copy the Instagram **App ID** and **App Secret** into `deploy/.env`.
+5. Keep the Instagram **App ID** (the client id) and **App Secret** (the client secret) for [Give Ahem the credentials](#give-ahem-the-credentials). Never commit them.
 
 ## Scopes
 
@@ -45,7 +45,17 @@ Default scopes requested by Ahem (`AHEM_NETWORKS_INSTAGRAM_SCOPES`):
 - `instagram_business_content_publish`
 - `instagram_business_manage_insights`
 
-## Environment variables
+## Give Ahem the credentials
+
+In the web UI open **Accounts**. The Instagram panel shows the redirect URL to register and takes the client id and the client secret. Saving needs the `approver` role and a fresh second factor, and needs no restart. The secret is stored encrypted and never shown again. Then follow **Continue to Instagram authorization**. The same is available over the API with `PUT /api/v1/me/network-apps/instagram`.
+
+The form checks only that each value has no spaces or special characters inside. Instagram checks the values themselves when you authorize.
+
+### With environment variables instead
+
+The variables give the server a default app, used by the instance administrator (other users save their own app, unless `AHEM_NETWORKS_INSTAGRAM_SHARED_APP_ENABLED` is on). A change needs a restart, and the Accounts page says when a network is set up this way. An app saved in the web UI takes precedence for its owner.
+
+`AHEM_PUBLIC_BASE_URL` stays a variable in both cases.
 
 ```dotenv
 AHEM_PUBLIC_BASE_URL=https://ahem.example.com

@@ -33,6 +33,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         CalendarUiService.FindingRow.class,
         AccountsUiService.Page.class,
         AccountsUiService.NetworkPanel.class,
+        AccountsUiService.DeveloperPortal.class,
         AccountsUiService.Setup.class,
         AccountsUiService.AccountCard.class,
         TasksUiService.Page.class,

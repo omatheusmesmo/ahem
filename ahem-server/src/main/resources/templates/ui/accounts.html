@@ -1,6 +1,11 @@
 {#include ui/layout title='Accounts' active=active flash=flash}
 <div class="ui-page-header">
   <h1 class="ui-title">Accounts</h1>
+  {#if continueTo}
+  <div class="ui-actions">
+    <a class="ui-button" href="/ui/accounts/connect/{continueTo}?app=own">Continue to {continueTo.human} authorization</a>
+  </div>
+  {/if}
 </div>
 <div class="network-grid">
 {#for panel in page.panels}
@@ -18,6 +23,9 @@
     </div>
     {/if}
   </header>
+  {#if panel.connectEnabled}
+  <p class="ui-muted">This server has a {panel.network.human} developer app set by environment variables.{#if !panel.instanceApp} Only the administrator connects with it.{/if}</p>
+  {/if}
   {#if panel.accounts.isEmpty()}
   <p class="ui-muted">No connected accounts.</p>
   {#else}
@@ -55,6 +63,7 @@
   {#else}
   <p class="ui-muted">To connect with your own developer app, add it below.</p>
   {/if}
+  <p>Create your app in the <a href="{panel.portal.url}" rel="noopener">{panel.portal.name}</a> (<a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.guide}.md" rel="noopener">setup guide</a>), register the redirect URL below, then save its client id and client secret here. No restart is needed.</p>
   <label>Redirect URL to register in your developer app
     <input type="text" readonly value="{panel.callbackUrl}">
   </label>
@@ -69,13 +78,13 @@
     </form>
   </details>
   {/if}
-  {#if !cdi:uiNav.instanceAdmin && !panel.connectEnabled && !panel.ownClientId}
+  {#if !cdi:uiNav.instanceAdmin && !canManage && !panel.connectEnabled && !panel.ownClientId}
   <p class="ui-muted">The administrator has to enable this network.</p>
   {/if}
   {#if panel.setup}
-  <details class="network-setup"{#if panel.accounts.isEmpty()} open{/if}>
-    <summary>Set up {panel.network.human}</summary>
-    <p>To connect {panel.network.human}, set the following and restart the server:</p>
+  <details class="network-setup"{#if panel.accounts.isEmpty() && !panel.ownClientId} open{/if}>
+    <summary>Server settings for {panel.network.human}</summary>
+    <p>These are not set on the server, and a change to them needs a restart:</p>
     <ul class="ui-list">
       {#for name in panel.setup.missing}
       <li><code>{name}</code></li>
@@ -84,9 +93,12 @@
       <li><code>AHEM_PUBLIC_BASE_URL</code> with an https address</li>
       {/if}
     </ul>
+    {#if !panel.setup.missing.isEmpty()}
+    <p>They give the server an app of its own. A developer app saved above works without them.</p>
+    {/if}
     <p>Callback URL to register at the network:</p>
     <p><code class="network-callback">{panel.setup.callbackUrl}</code></p>
-    <p><a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.setup.guide}.md" rel="noopener">Setup guide for {panel.network.human}</a></p>
+    <p><a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.guide}.md" rel="noopener">Setup guide for {panel.network.human}</a></p>
   </details>
   {/if}
   {#if panel.network == 'YOUTUBE'}

@@ -52,6 +52,7 @@ import dev.omatheusmesmo.ahem.api.LockdownRequest;
 import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualMetricsRequest;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
+import dev.omatheusmesmo.ahem.api.MeResponse;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.api.MediaRulesResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
@@ -165,6 +166,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         PublishingRulesResponse.class,
         TextRulesResponse.class,
         WebSessionResponse.class,
+        MeResponse.class,
+        StoredProfile.class,
+        StoredProfiles.class,
         StoredProxy.class,
         StoredProxy.StoredHeader.class,
         StoredProxy.StoredTokenCommand.class

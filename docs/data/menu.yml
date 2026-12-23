@@ -55,6 +55,8 @@ items:
     children:
       - title: Agent skill
         url: /docs/cli/agent-skill/
+      - title: Profiles and whoami
+        url: /docs/cli/profiles/
   - title: MCP
     url: /docs/mcp/
   - title: REST API

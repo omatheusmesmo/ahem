@@ -33,7 +33,7 @@ public class TargetCompleter implements OptionCompleter<CompleterInvocation> {
         try {
             SettingsResolver resolver = Arc.container().instance(SettingsResolver.class).get();
             ApiGateway gateway = Arc.container().instance(ApiGateway.class).get();
-            AccountDirectory directory = AccountDirectory.load(gateway, resolver.resolve(null, null));
+            AccountDirectory directory = AccountDirectory.load(gateway, resolver.resolve(null, null, null));
             return directory.accounts().stream()
                     .map(account -> directory.describe(account.id()))
                     .toList();

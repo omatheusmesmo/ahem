@@ -12,6 +12,7 @@ import org.eclipse.microprofile.health.HealthCheckResponseBuilder;
 import org.eclipse.microprofile.health.Readiness;
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.application.media.PublicMediaAddress;
 import dev.omatheusmesmo.ahem.application.media.PublicMediaNetworks;
 import dev.omatheusmesmo.ahem.application.media.PublicMediaReadiness;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
@@ -28,24 +29,26 @@ public class PublicMediaGatewayHealthCheck implements HealthCheck {
     private static final Logger LOG = Logger.getLogger(PublicMediaGatewayHealthCheck.class);
 
     private final OAuthConfig oauthConfig;
+    private final PublicMediaAddress address;
 
-    public PublicMediaGatewayHealthCheck(OAuthConfig oauthConfig) {
+    public PublicMediaGatewayHealthCheck(OAuthConfig oauthConfig, PublicMediaAddress address) {
         this.oauthConfig = oauthConfig;
+        this.address = address;
     }
 
     void onStart(@Observes StartupEvent started) {
-        PublicMediaReadiness.warning(enabledGatewayNetworks(), oauthConfig.publicBaseUrl()).ifPresent(LOG::warn);
+        PublicMediaReadiness.warning(enabledGatewayNetworks(), address.baseUrl()).ifPresent(LOG::warn);
     }
 
     @Override
     public HealthCheckResponse call() {
         List<String> networks = enabledGatewayNetworks();
-        boolean https = PublicMediaReadiness.https(oauthConfig.publicBaseUrl());
+        boolean https = PublicMediaReadiness.https(address.baseUrl());
         HealthCheckResponseBuilder response = HealthCheckResponse.named(NAME)
                 .withData("networks", String.join(",", networks))
                 .withData("https", https)
                 .up();
-        PublicMediaReadiness.warning(networks, oauthConfig.publicBaseUrl())
+        PublicMediaReadiness.warning(networks, address.baseUrl())
                 .ifPresent(warning -> response.withData("warning", warning));
         return response.build();
     }

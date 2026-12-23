@@ -27,7 +27,7 @@ Open `http://localhost:8080/ui/` and sign in with `AHEM_ADMIN_USERNAME` and the 
 
 ## 3. Connect a network
 
-Each network needs your own developer app: follow its page under [Networks](/docs/networks/), set the `AHEM_NETWORKS_<NETWORK>_*` variables in `deploy/.env` and start the stack again.
+Each network needs your own developer app: follow its page under [Networks](/docs/networks/) and save its client id and secret on the **Accounts** page of the web UI.
 
 ## 4. Publish your first post from the browser
 

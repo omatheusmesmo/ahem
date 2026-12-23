@@ -11,12 +11,25 @@ enum UiNotice {
 
     OAUTH_GRANT_REVOKED("OAuth grant revoked."),
     API_KEY_REVOKED("API key revoked."),
+    API_KEY_LOCKDOWN("Lock down is on: no API key is created until it is lifted."),
+    API_KEY_INVALID("Give the key a name, a role you hold and, if you want it to expire, a number of days from 1"
+            + " to 9999."),
     ACCOUNT_DISCONNECTED("Account disconnected."),
+    CONNECT_BLOCKED("Nothing was sent to the network. Fix what the panel of that network lists, then connect"
+            + " again."),
     NO_DEVELOPER_APP("There is no developer app to connect with. Add your own below, or ask the administrator"
             + " to enable this network."),
+    TOKEN_CONNECTED("Account connected with the token."),
+    TOKEN_MALFORMED("Nothing was connected. Paste the token alone, without spaces or anything around it."),
+    TOKEN_REFUSED("Nothing was connected. The network did not accept the token, or could not be reached. Generate a"
+            + " new token and paste it again."),
+    TOKEN_PERSONAL("Nothing was connected. This account is personal: switch it to a professional account (Creator or"
+            + " Business), then generate a new token."),
     APP_SAVED("Developer app saved."),
     APP_REMOVED("Developer app removed."),
     APP_INCOMPLETE("Give both the client id and the client secret."),
+    APP_MALFORMED("Nothing was saved. A client id or a client secret has no spaces or special characters inside:"
+            + " copy each one again from the developer portal."),
     APP_IN_USE_ON_SAVE("Disconnect the accounts that use this app before changing its client id."),
     APP_IN_USE_ON_DELETE("Disconnect the accounts that use this app before removing it."),
     INVITATION_REVOKED("Invitation revoked."),
@@ -24,6 +37,9 @@ enum UiNotice {
             + " stay approved: review the approved ones, using the audit log entries PUBLICATION_APPROVED and"
             + " PUBLICATION_BULK_APPROVED of this user."),
     USER_ENABLED("User enabled."),
+    X_BUDGET_SAVED("X budget saved."),
+    WEBHOOK_SAVED("Webhook saved."),
+    WEBHOOK_REMOVED("Webhook removed."),
     DELETION_STARTED("Deletion started. The user disappears from this list when everything is removed."),
     DELETION_UNCONFIRMED("Tick the box to confirm that everything of this user is deleted."),
     SESSION_SIGNED_OUT("The session was signed out."),

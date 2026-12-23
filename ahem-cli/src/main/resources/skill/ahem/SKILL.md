@@ -40,10 +40,11 @@ With MCP, call `list_accounts`. With the CLI:
 ahem version
 ahem config show
 ahem auth check
+ahem whoami
 ahem accounts list
 ```
 
-`ahem config show` prints the stored settings and whether a key is stored, never the key. `ahem auth check` prints the server in use, confirms it accepts the credential and shows the role only for a browser sign-in. An API key does not report its role.
+`ahem config show` prints the stored settings and whether a key is stored, never the key. `ahem auth check` prints the server in use, confirms it accepts the credential and shows the role only for a browser sign-in. For an API key, `ahem whoami` shows the user and the roles.
 
 If something is wrong, tell the human exactly what and stop:
 

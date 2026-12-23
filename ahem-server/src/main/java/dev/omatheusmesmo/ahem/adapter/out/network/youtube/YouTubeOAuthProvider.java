@@ -90,7 +90,7 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
                 pkceVerifier,
                 redirectUri.toString(),
                 credentials.clientId(),
-                credentials.clientSecret(),
+                credentials.clientSecret().reveal(),
                 null);
         return toTokens(response);
     }
@@ -104,7 +104,7 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
                     null,
                     null,
                     credentials.clientId(),
-                    credentials.clientSecret(),
+                    credentials.clientSecret().reveal(),
                     refreshToken.reveal());
             return toTokens(response);
         } catch (WebApplicationException failure) {
@@ -140,7 +140,7 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public void revoke(Secret accessToken, Secret refreshToken) {
+    public void revoke(ResolvedClientCredentials credentials, Secret accessToken, Secret refreshToken) {
         Secret target = refreshToken != null ? refreshToken : accessToken;
         if (target == null) {
             return;

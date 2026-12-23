@@ -1,15 +1,9 @@
 package dev.omatheusmesmo.ahem.cli;
 
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.FileAttribute;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Optional;
-import java.util.Set;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -23,7 +17,6 @@ public class SettingsStore {
     private static final String AHEM_CONFIG = "AHEM_CONFIG";
     private static final String XDG_CONFIG_HOME = "XDG_CONFIG_HOME";
     private static final String XDG_STATE_HOME = "XDG_STATE_HOME";
-    private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
 
     private final CliConfig config;
     private final JqMapper mapper;
@@ -61,26 +54,9 @@ public class SettingsStore {
     public void write(StoredSettings settings) throws CliException {
         requireReadable();
         Path file = configFile();
-        Path temp = null;
         try {
-            Path parent = file.toAbsolutePath().getParent();
-            Files.createDirectories(parent);
-            FileAttribute<Set<PosixFilePermission>> attrs = PosixFilePermissions.asFileAttribute(OWNER_ONLY);
-            temp = Files.createTempFile(parent, ".ahem-config-", ".tmp", attrs);
-            Files.write(temp, mapper.toJsonBytes(settings));
-            try {
-                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException fallback) {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-            Files.setPosixFilePermissions(file, OWNER_ONLY);
+            OwnerOnlyFiles.write(file, mapper.toJsonBytes(settings));
         } catch (IOException e) {
-            if (temp != null) {
-                try {
-                    Files.deleteIfExists(temp);
-                } catch (IOException ignored) {
-                }
-            }
             throw new CliException(CliException.FAILURE, 0, "Cannot write the configuration file", file.toString());
         }
     }

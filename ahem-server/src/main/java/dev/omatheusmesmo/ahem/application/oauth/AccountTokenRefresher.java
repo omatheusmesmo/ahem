@@ -1,12 +1,18 @@
 package dev.omatheusmesmo.ahem.application.oauth;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -34,6 +40,8 @@ public class AccountTokenRefresher {
     private final AccountService accountService;
     private final CredentialVault vault;
     private final OAuthProviderIndex providers;
+    private final RefreshBackoff backoff;
+    private final Clock clock;
     private final NetworkAppService apps;
 
     public AccountTokenRefresher(
@@ -41,12 +49,16 @@ public class AccountTokenRefresher {
             AccountService accountService,
             CredentialVault vault,
             OAuthProviderIndex providers,
-            NetworkAppService apps) {
+            NetworkAppService apps,
+            RefreshBackoff backoff,
+            Clock clock) {
+        this.clock = clock;
         this.apps = apps;
         this.accounts = accounts;
         this.accountService = accountService;
         this.vault = vault;
         this.providers = providers;
+        this.backoff = backoff;
     }
 
     /**
@@ -54,7 +66,11 @@ public class AccountTokenRefresher {
      *
      * @param used the access token the caller read, or null when the account had none
      * @return false when the account has to be connected again and nothing was refreshed
-     * @throws RuntimeException the failure of the network, after the account was marked
+     * @throws TokenRefusedException when the network refused the grant, after the account was marked
+     * @throws NetworkNotConfiguredException when the developer app that connected the account is gone, after the
+     *         account was marked
+     * @throws TokenRefreshDeferredException when the refresh failed for a reason that may pass; the
+     *         account keeps its status
      */
     public boolean refresh(UUID accountId, Secret used) {
         Outcome outcome = QuarkusTransaction.requiringNew().call(() -> refreshLocked(accountId, used));
@@ -85,8 +101,13 @@ public class AccountTokenRefresher {
         if (account.status() == AccountStatus.NEEDS_REAUTH) {
             return new Outcome(false, null);
         }
+        Duration held = backoff.remaining(accountId);
+        if (held != null) {
+            return new Outcome(false, deferred(account, "waiting after an earlier failure", held));
+        }
         Optional<Credential> refreshToken = vault.read(accountId, CredentialKind.REFRESH_TOKEN);
         if (refreshToken.isEmpty()) {
+            logFailure(account, "no refresh token", null);
             accountService.markNeedsReauth(accountId);
             return new Outcome(false, null);
         }
@@ -97,14 +118,35 @@ public class AccountTokenRefresher {
                     refreshToken.get().secret());
         } catch (KeyProviderUnavailableException unavailable) {
             throw unavailable;
-        } catch (RuntimeException failure) {
-            LOG.warnf("Token refresh failed for account %s on %s (%s); marking NEEDS_REAUTH",
-                    accountId, NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+        } catch (TokenRefusedException | NetworkNotConfiguredException unusable) {
+            logFailure(account, unusable.getClass().getSimpleName(), null);
             accountService.markNeedsReauth(accountId);
-            return new Outcome(false, failure);
+            backoff.clear(accountId);
+            return new Outcome(false, unusable);
+        } catch (RuntimeException failure) {
+            Duration asked = failure instanceof TokenRefreshDeferredException later ? later.retryAfter() : null;
+            Duration wait = backoff.failed(accountId, asked);
+            logFailure(account, failure.getClass().getSimpleName(), clock.instant().plus(wait));
+            return new Outcome(false, deferred(account, failure.getClass().getSimpleName(), wait));
         }
         accountService.storeRefreshedTokens(accountId, tokens);
+        backoff.clear(accountId);
         return new Outcome(true, null);
+    }
+
+    private static TokenRefreshDeferredException deferred(SocialAccount account, String reason, Duration wait) {
+        return new TokenRefreshDeferredException("Token refresh on " + NetworkClientSettings.slug(account.network())
+                + " did not complete (" + reason + "); it will be retried", wait);
+    }
+
+    private static void logFailure(SocialAccount account, String reason, Instant nextAttemptAt) {
+        LogFields.event("account.refresh_failed")
+                .and(LogField.ACCOUNT_ID, account.id())
+                .and(LogField.OWNER_ID, account.ownerId())
+                .and(LogField.NETWORK, account.network())
+                .and(LogField.REASON, reason)
+                .and(LogField.NEXT_ATTEMPT_AT, nextAttemptAt)
+                .log(LOG, Level.WARN, "tokens not refreshed");
     }
 
     private SocialAccount lock(UUID accountId) {

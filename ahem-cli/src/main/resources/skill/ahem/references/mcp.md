@@ -6,6 +6,7 @@ Publications created or changed through these tools are not approved by doing so
 
 | Tool | Use |
 |---|---|
+| `whoami` | The user your credential belongs to, its roles and ceiling |
 | `list_accounts` | Accounts, token health and quota. Start here |
 | `list_series` | Series and their slugs and time zones |
 | `list_publications` | Filter by status, network, account, series and dates. Page with `cursor` |

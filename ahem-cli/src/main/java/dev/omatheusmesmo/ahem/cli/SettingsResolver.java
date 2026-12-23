@@ -15,13 +15,41 @@ public class SettingsResolver {
 
     private final CliConfig config;
     private final SettingsStore store;
+    private final ProfileStore profiles;
 
-    public SettingsResolver(CliConfig config, SettingsStore store) {
+    public SettingsResolver(CliConfig config, SettingsStore store, ProfileStore profiles) {
         this.config = config;
         this.store = store;
+        this.profiles = profiles;
     }
 
-    public Settings resolve(String serverFlag, String apiKeyFlag) {
+    /**
+     * The credential a command acts with. A selected profile, from {@code --profile} or {@code AHEM_PROFILE}, never
+     * falls back to another account: only the {@code --server} and {@code --api-key} flags go before it.
+     */
+    public Settings resolve(String serverFlag, String apiKeyFlag, String profileFlag) throws CliException {
+        if (profileFlag != null && profileFlag.isBlank()) {
+            throw CliException.usage("--profile needs a name");
+        }
+        String name = firstPresent(profileFlag, System.getenv("AHEM_PROFILE"));
+        if (name == null) {
+            return resolveDefault(serverFlag, apiKeyFlag);
+        }
+        StoredProfile profile = profiles.find(name).orElseThrow(() -> CliException.usage(
+                "There is no profile " + name + " in " + profiles.file()));
+        String server = firstPresent(serverFlag, profile.server());
+        if (server == null) {
+            throw CliException.usage("Profile " + name + " has no server");
+        }
+        String apiKey = firstPresent(apiKeyFlag);
+        if (apiKey == null) {
+            apiKey = ProfileKey.read(profile, System::getenv);
+        }
+        return new Settings(stripTrailingSlash(server), apiKey, AuthMode.API_KEY, null, false, name);
+    }
+
+    /** The default account: flags, then environment variables, then the configuration file. */
+    public Settings resolveDefault(String serverFlag, String apiKeyFlag) {
         StoredSettings stored = store.read().orElse(StoredSettings.empty());
         String server = stripTrailingSlash(
                 firstPresent(serverFlag, System.getenv("AHEM_SERVER"), stored.server(), config.server()));

@@ -16,6 +16,7 @@ Ahem is one core with several ways in. `ahem-server` holds the data and does the
 | `ahem-client` | Code shared by the clients for servers behind an identity-aware proxy |
 | `ahem-kit` | The [kit](/docs/kit-format/) scanner, plain Java |
 | `ahem-password` | Password policy and Argon2id hashing, shared by the server and the CLI |
+| `ahem-tracing` | Optional OpenTelemetry tracing of the server and the MCP server, and the filter for what a span may carry |
 | `ahem-vault-spi` | The port for encryption key providers |
 | `ahem-vault-transit` | Optional [Vault Transit](/docs/self-hosting/vault-transit/) key provider, built with `-Pvault-transit` |
 

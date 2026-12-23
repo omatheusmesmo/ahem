@@ -10,9 +10,12 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.limits.LimitsService;
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
@@ -90,6 +93,10 @@ public class OAuthService {
         pendingRepository.save(new OAuthPending(state, ownerId, network, verifier, redirectUri, now,
                 expiresAt, app.appId()));
         URI authorizationUri = provider.authorizationUri(app.credentials(), state, challenge, redirectUri);
+        LogFields.event("account.connect_started")
+                .and(LogField.OWNER_ID, ownerId)
+                .and(LogField.NETWORK, network)
+                .log(LOG, Level.INFO, "account connection started");
         return new OAuthAuthorization(authorizationUri, expiresAt);
     }
 
@@ -154,7 +161,7 @@ public class OAuthService {
                 .orElseThrow(() -> new OAuthCallbackException(
                         "The developer app of this connection is not available any more"));
         OAuthTokens tokens = exchangeCode(provider, client, network, code, pending);
-        OAuthIdentity identity = fetchIdentity(provider, network, tokens);
+        OAuthIdentity identity = fetchIdentity(provider, pending, tokens);
         return accountService.upsertConnectedAccount(pending.ownerId(), pending.networkAppId(), network, identity,
                 tokens);
     }
@@ -183,8 +190,7 @@ public class OAuthService {
         } catch (OAuthProviderException failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            LOG.warnf("OAuth code exchange failed for %s (%s)", NetworkClientSettings.slug(network),
-                    failure.getClass().getSimpleName());
+            logFailure(pending, "code exchange", failure);
             ConnectionFailure cause = tokenErrors.errorCode(failure)
                     .map(ConnectionFailure::ofTokenError)
                     .orElse(ConnectionFailure.UNKNOWN);
@@ -193,17 +199,25 @@ public class OAuthService {
         }
     }
 
-    private OAuthIdentity fetchIdentity(OAuthProviderPort provider, Network network, OAuthTokens tokens) {
+    private OAuthIdentity fetchIdentity(OAuthProviderPort provider, OAuthPending pending, OAuthTokens tokens) {
+        Network network = pending.network();
         try {
             return provider.fetchIdentity(tokens.accessToken());
         } catch (OAuthProviderException failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            LOG.warnf("OAuth identity lookup failed for %s (%s)", NetworkClientSettings.slug(network),
-                    failure.getClass().getSimpleName());
+            logFailure(pending, "identity lookup", failure);
             throw new OAuthProviderException(
                     "OAuth identity lookup failed for " + NetworkClientSettings.slug(network), failure);
         }
+    }
+
+    private static void logFailure(OAuthPending pending, String operation, RuntimeException failure) {
+        LogFields.event("account.connect_failed")
+                .and(LogField.OWNER_ID, pending.ownerId())
+                .and(LogField.NETWORK, pending.network())
+                .and(LogField.REASON, operation + ": " + failure.getClass().getSimpleName())
+                .log(LOG, Level.WARN, "account not connected");
     }
 
     /** The callback address that has to be registered in the developer application of the network. */

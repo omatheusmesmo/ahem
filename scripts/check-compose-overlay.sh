@@ -81,9 +81,13 @@ merged="$(render -f "$base" --profile mcp)"
 assert_isolation "mcp profile"
 assert "mcp profile: the MCP server publishes no host port" '(.services["ahem-mcp"].ports // []) | length == 0'
 assert "mcp profile: the MCP server stays off the internal network" '(.services["ahem-mcp"].networks | keys) == ["default"]'
-assert "mcp profile: the MCP server calls Ahem by its service name" '.services["ahem-mcp"].environment.AHEM_MCP_SERVER_URL == "http://ahem:8080"'
+assert "mcp profile: the MCP server calls Ahem by its service name" '.services["ahem-mcp"].environment.AHEM_MCP_API_URL == "http://ahem:8080"'
+assert "mcp profile: OAuth clients are told the default address of Ahem" '.services["ahem-mcp"].environment.AHEM_MCP_SERVER_URL == "http://localhost:8080"'
 assert "mcp profile: approval through MCP is off" '.services["ahem-mcp"].environment.AHEM_MCP_ALLOW_APPROVAL == "false"'
 assert "mcp profile: the MCP server is limited and cannot gain privileges" '.services["ahem-mcp"] | (.mem_limit | tonumber) == 134217728 and (.pids_limit | tonumber) > 0 and .read_only == true and ((.security_opt // []) | index("no-new-privileges:true") != null)'
+
+merged="$(AHEM_PUBLIC_BASE_URL=https://ahem.example.com render -f "$base" --profile mcp)"
+assert "mcp profile: OAuth clients are told the public address of Ahem" '.services["ahem-mcp"].environment | .AHEM_MCP_SERVER_URL == "https://ahem.example.com" and .AHEM_MCP_API_URL == "http://ahem:8080"'
 
 merged="$(render -f "$base" -f "$mcp_port" --profile mcp)"
 assert "mcp port: the MCP server is published on loopback port 8081 only" '[.services["ahem-mcp"].ports[] | [.host_ip, (.published | tostring), .target]] == [["127.0.0.1", "8081", 8081]]'

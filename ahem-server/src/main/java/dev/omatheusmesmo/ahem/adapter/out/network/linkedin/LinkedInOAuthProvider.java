@@ -10,9 +10,11 @@ import java.util.stream.Collectors;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.TokenRefreshFailures;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInOAuthApiClient.TokenResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInUserInfoApiClient.UserInfoResponse;
 import dev.omatheusmesmo.ahem.application.network.linkedin.LinkedInNetworkConfig;
@@ -84,14 +86,21 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
     @Override
     public OAuthTokens refresh(ResolvedClientCredentials client, Secret refreshToken) {
         ResolvedClientCredentials credentials = effective(client);
-        TokenResponse response = tokenApi.accessToken(
-                "refresh_token",
-                null,
-                null,
-                credentials.clientId(),
-                credentials.clientSecret(),
-                refreshToken.reveal());
-        return toTokens(response);
+        try {
+            TokenResponse response = tokenApi.accessToken(
+                    "refresh_token",
+                    null,
+                    null,
+                    credentials.clientId(),
+                    credentials.clientSecret(),
+                    refreshToken.reveal());
+            return toTokens(response);
+        } catch (WebApplicationException failure) {
+            throw TokenRefreshFailures.classify(network(), failure,
+                    body -> TokenRefreshFailures.isInvalidGrant(body)
+                            || TokenRefreshFailures.isInvalidRequest(body, "invalid, expired or revoked"),
+                    clock);
+        }
     }
 
     @Override

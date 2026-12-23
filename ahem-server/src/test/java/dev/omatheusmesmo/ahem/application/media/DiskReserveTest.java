@@ -140,11 +140,25 @@ class DiskReserveTest {
         }
     }
 
+    /**
+     * A file that moves from the temporary directory to its final one while the tree is walked can be missed, which
+     * a real volume never does. Two walks in a row that agree rule that out.
+     */
     private long bytesOnDisk() {
+        long previous = walkedBytes();
+        long current = walkedBytes();
+        while (current != previous) {
+            previous = current;
+            current = walkedBytes();
+        }
+        return current;
+    }
+
+    private long walkedBytes() {
         try (Stream<Path> walk = Files.walk(root)) {
             return walk.mapToLong(path -> path.toFile().isFile() ? path.toFile().length() : 0).sum();
         } catch (IOException | UncheckedIOException vanished) {
-            return bytesOnDisk();
+            return walkedBytes();
         }
     }
 }

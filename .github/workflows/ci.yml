@@ -58,8 +58,9 @@ jobs:
           key: m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
           restore-keys: |
             m2-${{ runner.os }}-${{ runner.arch }}-
+      # The passkey probe is compiled in for the CI builds only, so that PasskeyProbeIT runs the ceremonies (#324).
       - name: Package and run the integration tests against the packaged applications
-        run: ./mvnw -B verify -Dahem.skipUnitTests=true
+        run: ./mvnw -B verify -Dahem.skipUnitTests=true -Dahem.test.passkey-probe.enabled=true
       - name: Save the Maven repository
         if: success() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.m2.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -181,9 +182,9 @@ jobs:
             m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Build the native executables and run the integration tests against them
         # The unit-tests job already runs the JVM unit tests, so this job skips them (Surefire only, Failsafe still runs).
-        run: ./mvnw -B verify -Dnative -Dquarkus.native.enable-reports=true -Dahem.skipUnitTests=true
+        run: ./mvnw -B verify -Dnative -Dquarkus.native.enable-reports=true -Dahem.skipUnitTests=true -Dahem.test.passkey-probe.enabled=true
       - name: Test image transcoding in the native container
-        run: ./mvnw -B -pl ahem-server -am verify -Dnative -Dquarkus.native.reuse-existing=true -Dquarkus.container-image.build=true -Dahem.skipUnitTests=true -Dit.test=InstagramImageTranscodingIT
+        run: ./mvnw -B -pl ahem-server -am verify -Dnative -Dquarkus.native.reuse-existing=true -Dquarkus.container-image.build=true -Dahem.skipUnitTests=true -Dit.test=InstagramImageTranscodingIT -Dahem.test.passkey-probe.enabled=true
       - name: Save the Maven repository
         if: success() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.m2.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

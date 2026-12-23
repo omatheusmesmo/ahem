@@ -17,6 +17,8 @@ items:
         url: /docs/self-hosting/small-cloud-instance/
       - title: Users and invitations
         url: /docs/self-hosting/users/
+      - title: Letting other people use your instance
+        url: /docs/self-hosting/other-people/
       - title: Public access
         url: /docs/self-hosting/public-access/
       - title: Network isolation
@@ -44,6 +46,8 @@ items:
         url: /docs/networks/instagram/
       - title: YouTube
         url: /docs/networks/youtube/
+      - title: Connect your accounts as an invited user
+        url: /docs/networks/invited-users/
   - title: Compose once
     url: /docs/compose-once/
   - title: Kit format

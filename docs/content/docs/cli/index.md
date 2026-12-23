@@ -34,6 +34,10 @@ ahem auth check
 
 To act as more than one user from the same computer, or to see whom a key belongs to, see [Profiles and whoami](/docs/cli/profiles/).
 
+## Help
+
+`ahem --help` lists the commands. `--help` or `-h` after a group or a command (`ahem pub --help`, `ahem pub create --help`) prints its description, options and arguments, and exits 0. `ahem --version` prints the same as `ahem version`.
+
 ## Output and exit codes
 
 The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable, 5 a composition blocked by an `ERROR` finding.
@@ -78,7 +82,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem pub get` | One publication |
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
 | `ahem pub set` | Set the AI-generated flag |
-| `ahem pub schedule` | Schedule (`--at`, `--zone`) |
+| `ahem pub schedule` | Schedule (`--at`, `--zone`); with `--approve`, also approve (`--force`, `--yes`) |
 | `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
 | `ahem pub cancel` | Cancel |
@@ -111,6 +115,9 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem mcp config` | Print MCP client configuration (`--client`, `--url`) |
 | `ahem completion` | Shell completion script for bash or zsh |
 
+`ahem pub list` and `ahem pub get` show the link of a published post in the `permalink` field, as
+`ahem agenda` does. In the `pub list` table, `-` means there is no link yet.
+
 ## LinkedIn text and image posts
 
 `ahem pub create --format LINKEDIN_POST` takes a text and no image, one image or several. Give one `--alt-text-file` for each `--media` file, in the same order, or a single one for a single image:
@@ -125,6 +132,10 @@ The limits are on the [LinkedIn](/docs/networks/linkedin/#text-and-image-posts) 
 ## Users and roles
 
 A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key.
+
+`ahem pub schedule` only schedules, whatever the role of the key. `--approve` also approves, needs the
+`approver` role, and, like `ahem pub approve`, asks for confirmation on a terminal and needs `--yes`
+without one.
 
 When the server asks for a fresh authenticator code, `ahem pub approve`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke` and `ahem sessions revoke` ask for it on a terminal. Without a terminal, pass `--totp`. A typed code stays out of the process list and the history files, and the interactive shell does not record a line that has `--totp`.
 

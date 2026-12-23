@@ -54,6 +54,9 @@ public interface PublicationRepository {
 
     List<Publication> findNextScheduled(UUID ownerId, Instant from, int limit);
 
+    /** The published publications of an owner, the latest first. */
+    List<Publication> findRecentlyPublished(UUID ownerId, int limit);
+
     /**
      * Sums {@code estimated_cost_usd} for publications on {@code network} whose {@code created_at}
      * falls in {@code [monthStart, monthEnd)} and whose status is not {@code CANCELLED}.

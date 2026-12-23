@@ -109,7 +109,7 @@ class PublicationEngineTest {
         Publication done = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHED, done.status());
         assertEquals("x-post-" + pubId, done.externalId());
-        assertEquals("https://x.test/user/status/" + pubId, done.permalink());
+        assertEquals("https://x.com/user/status/" + pubId, done.permalink());
         assertEquals(T0, done.publishedAt());
 
         List<PublicationStep> storedSteps = steps.findByPublication(Owners.admin(), pubId);

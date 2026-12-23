@@ -12,7 +12,7 @@ import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "lockdown", description = "Pause publishing and revoke sessions and OAuth grants")
+@CommandDefinition(generateHelp = true, name = "lockdown", description = "Pause publishing and revoke sessions and OAuth grants")
 public class LockdownCommand extends AhemCommand {
 
     @Mixin

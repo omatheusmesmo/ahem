@@ -68,7 +68,7 @@ class SeriesAgendaResourceIT {
                     """
                             insert into publication (owner_user_id, id, post_id, account_id, network, format, status, scheduled_at,
                                 published_at, permalink, ai_generated, version, created_at, updated_at)
-                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, 'X', 'X_THREAD', 'PUBLISHED', ?, ?, 'https://x.test/it/1', false, 0, ?, ?)
+                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, 'X', 'X_THREAD', 'PUBLISHED', ?, ?, 'https://x.com/it/status/1', false, 0, ?, ?)
                             """)) {
                 stmt.setObject(1, pubId);
                 stmt.setObject(2, postId);
@@ -82,7 +82,7 @@ class SeriesAgendaResourceIT {
             try (PreparedStatement stmt = db.prepareStatement(
                     """
                             insert into manual_task (owner_user_id, id, publication_id, kind, title, instructions, link, status, created_at)
-                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, 'MANUAL_CHECK', 'Verify post', 'Check link preview', 'https://x.test/it/1', 'OPEN', ?)
+                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, 'MANUAL_CHECK', 'Verify post', 'Check link preview', 'https://x.com/it/status/1', 'OPEN', ?)
                             """)) {
                 stmt.setObject(1, taskId);
                 stmt.setObject(2, pubId);
@@ -106,9 +106,9 @@ class SeriesAgendaResourceIT {
 
             assertTrue(markdown.contains("# IT Agenda Series"), markdown);
             assertTrue(markdown.contains("## 2027-09-01 (quarta-feira)"), markdown);
-            assertTrue(markdown.contains("- [x] 12:00 | X | X_THREAD | Post One | publicado | https://x.test/it/1"),
+            assertTrue(markdown.contains("- [x] 12:00 | X | X_THREAD | Post One | publicado | https://x.com/it/status/1"),
                     markdown);
-            assertTrue(markdown.contains("  - [ ] Verify post: Check link preview (https://x.test/it/1)"), markdown);
+            assertTrue(markdown.contains("  - [ ] Verify post: Check link preview (https://x.com/it/status/1)"), markdown);
 
             ApiKeys.withKey(editorKey)
                     .when().post("/api/v1/tasks/" + taskId + "/dismiss")

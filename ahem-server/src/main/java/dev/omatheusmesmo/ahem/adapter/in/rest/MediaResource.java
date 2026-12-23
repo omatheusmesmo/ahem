@@ -16,7 +16,6 @@ import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HEAD;
-import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -33,12 +32,14 @@ import org.jboss.resteasy.reactive.multipart.FileUpload;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.media.MediaContent;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.application.media.MediaService.UploadOutcome;
 import dev.omatheusmesmo.ahem.application.media.MediaVariantContent;
 import dev.omatheusmesmo.ahem.application.media.MediaVariantService;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.MediaPurgedException;
 import dev.omatheusmesmo.ahem.domain.Roles;
 
 @Path("/api/v1/media")
@@ -99,7 +100,7 @@ public class MediaResource {
         }
         return mediaService.findBySha256(currentActor.userId(), sha256)
                 .map(MediaResource::toResponse)
-                .orElseThrow(() -> new NotFoundException("There is no media asset for sha256 " + sha256));
+                .orElseThrow(() -> new ResourceNotFoundException("There is no media asset for sha256 " + sha256));
     }
 
     @GET
@@ -109,7 +110,7 @@ public class MediaResource {
     public MediaAssetResponse get(@PathParam("id") UUID id) {
         return mediaService.findById(currentActor.userId(), id)
                 .map(MediaResource::toResponse)
-                .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + id));
     }
 
     @GET
@@ -136,7 +137,7 @@ public class MediaResource {
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<StreamingOutput> prepareInstagramJpeg(@PathParam("id") UUID id) throws IOException {
         MediaVariantContent content = mediaVariantService.prepareInstagramJpeg(currentActor.userId(), id)
-                .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("There is no media asset " + id));
         long size = Files.size(content.file());
         StreamingOutput output = stream -> Files.copy(content.file(), stream);
         return RestResponse.ResponseBuilder.ok(output)
@@ -150,13 +151,16 @@ public class MediaResource {
     @RolesAllowed(Roles.EDITOR)
     public void delete(@PathParam("id") UUID id) {
         if (!mediaService.delete(currentActor.userId(), id)) {
-            throw new NotFoundException("There is no media asset " + id);
+            throw new ResourceNotFoundException("There is no media asset " + id);
         }
     }
 
     private MediaContent resolveContent(UUID id) {
         return mediaService.resolveContent(currentActor.userId(), id)
-                .orElseThrow(() -> new NotFoundException("There is no media asset " + id));
+                .orElseThrow(() -> new ResourceNotFoundException(mediaService.findById(currentActor.userId(), id)
+                        .filter(MediaAsset::purged)
+                        .map(asset -> new MediaPurgedException(id).getMessage())
+                        .orElse("There is no media asset " + id)));
     }
 
     private static <T> RestResponse.ResponseBuilder<T> contentHeaders(RestResponse.ResponseBuilder<T> response,
@@ -175,6 +179,7 @@ public class MediaResource {
                 asset.width(),
                 asset.height(),
                 asset.durationMs(),
-                asset.createdAt());
+                asset.createdAt(),
+                asset.purgedAt());
     }
 }

@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -18,7 +19,7 @@ public class PreconditionFailedExceptionMapper extends ExceptionMapperBase<Preco
 
     @Override
     protected HttpProblem toProblem(PreconditionFailedException exception) {
-        return HttpProblem.builder().withStatus(412).withTitle("Precondition Failed")
+        return ProblemType.PRECONDITION_FAILED.problem()
                 .withDetail(exception.getMessage()).build();
     }
 }

@@ -11,8 +11,10 @@ public interface UserLimitRepository {
     /**
      * Locks the user until the end of the transaction, so that what is counted afterwards cannot grow before the
      * caller has added to it.
+     *
+     * @return {@code false} when the user is gone or being deleted, and may not get anything new
      */
-    void lockOwner(UUID ownerId);
+    boolean lockOwner(UUID ownerId);
 
     Optional<LimitOverrides> find(UUID ownerId);
 

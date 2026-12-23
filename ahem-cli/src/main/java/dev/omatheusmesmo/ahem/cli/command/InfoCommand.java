@@ -11,7 +11,7 @@ import dev.omatheusmesmo.ahem.cli.AhemApi;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "info", description = "Show the name, version and build time of the server")
+@CommandDefinition(generateHelp = true, name = "info", description = "Show the name, version and build time of the server")
 public class InfoCommand extends AhemCommand {
 
     @Mixin

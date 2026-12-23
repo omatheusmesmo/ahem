@@ -10,13 +10,13 @@ import jakarta.validation.constraints.Size;
 
 /** An absent {@code media} keeps the base files and an empty list means none. */
 public record KitCompositionTargetRequest(
-        @NotBlank @Size(max = 32) String network,
-        @Size(max = 255) String account,
-        @Size(max = 32) String format,
+        @NotBlank(message = "is required and must not be blank") @Size(max = 32, message = "must have at most {max} characters") String network,
+        @Size(max = 255, message = "must have at most {max} characters") String account,
+        @Size(max = 32, message = "must have at most {max} characters") String format,
         LocalTime at,
         Boolean single,
         Boolean madeForKids,
-        @Size(max = 255) String title,
-        @Size(max = 50000) String text,
-        @Size(max = 20) List<@NotNull @Valid KitMediaRequest> media) {
+        @Size(max = 255, message = "must have at most {max} characters") String title,
+        @Size(max = 50000, message = "must have at most {max} characters") String text,
+        @Size(max = 20, message = "must have at most {max} entries") List<@NotNull(message = "is required") @Valid KitMediaRequest> media) {
 }

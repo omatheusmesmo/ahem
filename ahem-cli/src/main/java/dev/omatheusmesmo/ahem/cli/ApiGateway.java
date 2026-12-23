@@ -32,7 +32,8 @@ import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
 public class ApiGateway {
 
     private static final Duration REFRESH_SKEW = Duration.ofSeconds(60);
-    private static final int MAX_RAW_DETAIL = 500;
+    private static final String UNREADABLE = "The server answered with a body that cannot be read: check the server URL and any proxy in front of the server";
+    private static final String NOT_A_PROBLEM = "The answer is not an Ahem error document: check the server URL and any proxy in front of the server";
 
     private final OAuthClient oauthClient;
     private final Connections connections;
@@ -158,6 +159,8 @@ public class ApiGateway {
                 throw connection.refused(refusal);
             }
             throw new CliException(CliException.UNREACHABLE, 0, "Server unreachable", connection.server());
+        } catch (IllegalArgumentException unreadable) {
+            throw new CliException(CliException.FAILURE, 0, "Unreadable answer", UNREADABLE);
         } finally {
             close(api);
         }
@@ -176,16 +179,16 @@ public class ApiGateway {
         if (problem == null) {
             boolean html = ProxyRefusal.isHtml(response.getHeaderString(HttpHeaders.CONTENT_TYPE))
                     || body.stripLeading().startsWith("<");
-            String detail = html ? "The server answered with an HTML page"
-                    : body.isBlank() ? null : truncate(connection.proxy().redact(body.strip()));
+            String detail = html ? "The server answered with an HTML page" : body.isBlank() ? null : NOT_A_PROBLEM;
             return new CliException(exitCode, status, response.getStatusInfo().getReasonPhrase(), detail, null);
         }
         String title = connection.proxy().redact(problem.title());
         String detail = connection.proxy().redact(detailOf(problem));
         if (StepUpRequiredCliException.PROBLEM_TYPE.equals(problem.type())) {
-            return new StepUpRequiredCliException(status, title, detail, problem.instance());
+            return new StepUpRequiredCliException(status, title, detail, problem.instance(),
+                    problem.errorId());
         }
-        return new CliException(exitCode, status, title, detail, problem.instance());
+        return new CliException(exitCode, status, title, detail, problem.instance(), problem.errorId());
     }
 
     private static String readBody(Response response) {
@@ -221,7 +224,7 @@ public class ApiGateway {
         }
     }
 
-    private static String detailOf(ProblemResponse problem) {
+    static String detailOf(ProblemResponse problem) {
         if (problem.violations() == null || problem.violations().isEmpty()) {
             return problem.detail();
         }
@@ -229,10 +232,6 @@ public class ApiGateway {
                 .map(violation -> violation.field() + ": " + violation.message())
                 .collect(Collectors.joining("; "));
         return problem.detail() == null ? violations : problem.detail() + " (" + violations + ")";
-    }
-
-    private static String truncate(String text) {
-        return text.length() <= MAX_RAW_DETAIL ? text : text.substring(0, MAX_RAW_DETAIL) + "...";
     }
 
     private static void close(AhemApi api) {

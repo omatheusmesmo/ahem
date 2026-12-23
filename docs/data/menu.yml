@@ -59,5 +59,7 @@ items:
     url: /docs/mcp/
   - title: REST API
     url: /docs/rest-api/
+  - title: Problem types
+    url: /docs/reference/problems/
   - title: Architecture
     url: /docs/architecture/

@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.domain.IllegalStatusTransitionException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -21,7 +22,7 @@ public class IllegalStatusTransitionExceptionMapper extends ExceptionMapperBase<
 
     @Override
     protected HttpProblem toProblem(IllegalStatusTransitionException exception) {
-        return HttpProblem.builder().withStatus(409).withTitle("Conflict").withDetail(exception.getMessage())
+        return ProblemType.ILLEGAL_STATUS_TRANSITION.problem().withDetail(exception.getMessage())
                 .build();
     }
 }

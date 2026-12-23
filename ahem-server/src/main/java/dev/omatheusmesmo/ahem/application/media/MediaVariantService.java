@@ -12,11 +12,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.port.ImageTranscoder;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
+import dev.omatheusmesmo.ahem.application.port.MediaPurgeRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.MediaPurgedException;
 import dev.omatheusmesmo.ahem.domain.MediaVariant;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 
 @ApplicationScoped
 public class MediaVariantService {
@@ -29,10 +32,12 @@ public class MediaVariantService {
     private final MediaStore store;
     private final ImageTranscoder transcoder;
     private final MediaConfig config;
+    private final MediaPurgeRepository cleanup;
     private final DiskReserve reserve;
 
     public MediaVariantService(MediaAssetRepository assets, MediaVariantRepository variants, MediaStore store,
-            ImageTranscoder transcoder, MediaConfig config, DiskReserve reserve) {
+            ImageTranscoder transcoder, MediaConfig config, MediaPurgeRepository cleanup, DiskReserve reserve) {
+        this.cleanup = cleanup;
         this.reserve = reserve;
         this.assets = assets;
         this.variants = variants;
@@ -62,6 +67,9 @@ public class MediaVariantService {
             return Optional.empty();
         }
         MediaAsset asset = found.get();
+        if (asset.purged()) {
+            throw new MediaPurgedException(asset.id());
+        }
         validateDimensions(asset, reelCover);
         if ("image/jpeg".equals(asset.contentType())) {
             validateJpeg(asset.width(), asset.height(), asset.sizeBytes(), reelCover);
@@ -118,13 +126,7 @@ public class MediaVariantService {
             ImageTranscoder.TranscodedImage converted = transcoder.transcodePngToJpeg(source.get(), temporaryFile);
             long sizeBytes = Files.size(temporaryFile);
             validateJpeg(converted.width(), converted.height(), sizeBytes, reelCover);
-            StoredMedia stored;
-            try (InputStream input = Files.newInputStream(temporaryFile)) {
-                stored = publishing ? store.store(asset.ownerId(), input, reserve.exempt())
-                        : store.store(asset.ownerId(), input);
-            }
-            MediaVariant variant = variants.save(asset.ownerId(), new MediaVariant(asset.id(), variantName,
-                    stored.sha256(), stored.sizeBytes(), stored.storagePath()));
+            MediaVariant variant = storeVariant(asset, variantName, temporaryFile, publishing);
             Path file = store.resolve(variant.storagePath())
                     .orElseThrow(() -> new IllegalStateException("Stored Instagram JPEG variant is missing"));
             return Optional.of(new MediaVariantContent("image/jpeg", variant.sha256(), variant.sizeBytes(), file));
@@ -137,6 +139,23 @@ public class MediaVariantService {
                 } catch (IOException ignored) {
                 }
             }
+        }
+    }
+
+    private MediaVariant storeVariant(MediaAsset asset, String variantName, Path temporaryFile, boolean publishing) {
+        return QuarkusTransaction.joiningExisting().call(() -> {
+            cleanup.holdFiles(asset.ownerId());
+            StoredMedia stored = storeFile(asset.ownerId(), temporaryFile, publishing);
+            return variants.save(asset.ownerId(), new MediaVariant(asset.id(), variantName, stored.sha256(),
+                    stored.sizeBytes(), stored.storagePath()));
+        });
+    }
+
+    private StoredMedia storeFile(UUID ownerId, Path file, boolean publishing) {
+        try (InputStream input = Files.newInputStream(file)) {
+            return publishing ? store.store(ownerId, input, reserve.exempt()) : store.store(ownerId, input);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Failed to store the Instagram JPEG", failure);
         }
     }
 

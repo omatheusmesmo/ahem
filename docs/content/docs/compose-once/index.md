@@ -182,6 +182,10 @@ asset. When you change the slides, the earlier document stays in your media unti
 The preview reports all of these except two, which only show when applying: a damaged PNG, and a document
 that passes 100 MB once its PNG slides are turned into JPEG.
 
+## Media that was removed
+
+The [media cleanup](/docs/self-hosting/#media-cleanup) removes files after everything that used them was published or cancelled. The composition stays readable and shows "File removed after publishing" for such a file. Saving or applying it for a new target asks you to upload the same file again.
+
 ## Findings and limits
 
 Findings have a `severity` (`ERROR`, `WARNING` or `INFO`), the `accountId`, the `field`, a `message` and,

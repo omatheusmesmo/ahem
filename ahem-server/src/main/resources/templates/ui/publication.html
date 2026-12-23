@@ -29,7 +29,9 @@
       {/if}
       {#for m in item.media}
       <figure class="media-preview">
-        {#if m.image}
+        {#if m.removed}
+        <p class="ui-muted">File removed after publishing</p>
+        {#else if m.image}
         <img src="{m.contentUrl}" alt="{m.editAltText ?: ''}" class="media-image">
         {#else if m.video}
         <video controls preload="metadata" src="{m.contentUrl}" class="media-video"></video>
@@ -41,6 +43,7 @@
         <figcaption>
           {m.role.human} · {m.contentType}
           {#if m.image && m.altText}<br>Alt text: {m.altText}{/if}
+          {#if m.removed && m.altText && !m.image}<br>Alt text: {m.altText}{/if}
           {#if m.video && m.durationMs != null}<br>Duration: {m.durationMs} ms{/if}
         </figcaption>
       </figure>

@@ -6,7 +6,7 @@
   {#for file in list.files}
   <li>
     <input type="hidden" name="media-{list.scope}" value="{file.id}">
-    {#if file.image}<img src="{file.url}" alt="" loading="lazy" class="compose-thumb">{/if}
+    {#if file.removed}<span class="ui-muted">File removed after publishing</span>{#else if file.image}<img src="{file.url}" alt="" loading="lazy" class="compose-thumb">{/if}
     <span>{file.name} ({file.contentType})</span>
     <button type="submit" name="action" value="up:{list.scope}:{file.id}" class="ui-button-secondary" aria-label="Move {file.name} up" {#if file.focusUp}autofocus{/if}>Up</button>
     <button type="submit" name="action" value="down:{list.scope}:{file.id}" class="ui-button-secondary" aria-label="Move {file.name} down" {#if file.focusDown}autofocus{/if}>Down</button>

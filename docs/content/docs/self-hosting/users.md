@@ -90,7 +90,7 @@ Every user, the administrator included, has three limits. The instance sets the 
 
 | Limit | Variables (default, maximum) | Refused with |
 | --- | --- | --- |
-| Stored media bytes, variants included | `AHEM_LIMITS_MEDIA_BYTES` (`5G`), `AHEM_LIMITS_MAX_MEDIA_BYTES` (`200G`) | `413` on upload and kit import |
+| Stored media bytes, variants included, files removed by the [media cleanup](/docs/self-hosting/#media-cleanup) excluded | `AHEM_LIMITS_MEDIA_BYTES` (`5G`), `AHEM_LIMITS_MAX_MEDIA_BYTES` (`200G`) | `413` on upload and kit import |
 | Connected accounts | `AHEM_LIMITS_ACCOUNTS` (`10`), `AHEM_LIMITS_MAX_ACCOUNTS` (`100`) | `409` on connect. Reconnecting one is always possible |
 | Publications scheduled per UTC day | `AHEM_LIMITS_PUBLICATIONS_PER_DAY` (`50`), `AHEM_LIMITS_MAX_PUBLICATIONS_PER_DAY` (`500`) | `409` on schedule, approve, publish now, retry and kit import |
 

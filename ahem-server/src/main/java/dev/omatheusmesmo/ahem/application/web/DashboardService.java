@@ -74,7 +74,8 @@ public class DashboardService {
         List<AccountRow> attention = listAccountsNeedingAttention(ownerId);
         List<CalendarErrorRow> calendarErrors = listCalendarErrors(ownerId);
         boolean hasAccounts = !accounts.list(ownerId, PageRequest.first(1)).isEmpty();
-        return new DashboardView(counts, upcoming, attention, calendarErrors, hasAccounts);
+        boolean hasPosts = posts.existsByOwner(ownerId);
+        return new DashboardView(counts, upcoming, attention, calendarErrors, hasAccounts, hasPosts);
     }
 
     private ScheduledRow toScheduledRow(Publication publication) {
@@ -120,7 +121,8 @@ public class DashboardService {
             List<ScheduledRow> upcoming,
             List<AccountRow> attention,
             List<CalendarErrorRow> calendarErrors,
-            boolean hasAccounts) {
+            boolean hasAccounts,
+            boolean hasPosts) {
     }
 
     public record StatusCount(PublicationStatus status, long count) {

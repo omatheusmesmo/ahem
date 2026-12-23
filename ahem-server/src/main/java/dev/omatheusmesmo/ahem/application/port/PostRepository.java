@@ -18,4 +18,9 @@ public interface PostRepository {
     Optional<Post> findBySeriesAndOrdinal(UUID ownerId, UUID seriesId, int ordinal);
 
     List<Post> listAllBySeries(UUID ownerId, UUID seriesId);
+
+    /** The largest ordinal used in the series, or 0 when it has no post. */
+    int highestOrdinal(UUID ownerId, UUID seriesId);
+
+    boolean existsByOwner(UUID ownerId);
 }

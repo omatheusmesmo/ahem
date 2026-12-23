@@ -17,6 +17,8 @@ items:
         url: /docs/self-hosting/small-cloud-instance/
       - title: Users and invitations
         url: /docs/self-hosting/users/
+      - title: If you were invited
+        url: /docs/self-hosting/invited/
       - title: Passkeys
         url: /docs/self-hosting/passkeys/
       - title: Public access
@@ -57,6 +59,10 @@ items:
     children:
       - title: Agent skill
         url: /docs/cli/agent-skill/
+      - title: Profiles and whoami
+        url: /docs/cli/profiles/
+      - title: Users, network apps and settings
+        url: /docs/cli/administration/
   - title: MCP
     url: /docs/mcp/
   - title: REST API

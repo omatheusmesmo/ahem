@@ -33,6 +33,7 @@ enum UiNotice {
     PUBLICATION_UPDATED("Publication updated."),
     SCHEDULE_UPDATED("Schedule updated."),
     APPROVED("Publication approved."),
+    SCHEDULED_AND_APPROVED("Publication scheduled and approved."),
     UNAPPROVED("Approval withdrawn."),
     CANCELLED("Publication cancelled."),
     RETRIED("Retry requested."),

@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.mcp;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -111,6 +112,31 @@ class McpApprovalGateTest {
         }
 
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/approve")));
+    }
+
+    @Test
+    void schedulingOverMcpNeverAsksForApprovalWhateverTheKeyMayDo() {
+        wiremock.register(post(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule"))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(publicationJson("SCHEDULED"))));
+
+        try (McpStreamableTestClient client = clientWithKey(APPROVER_KEY)) {
+            client.when()
+                    .toolsCall("schedule_publication", Map.of(
+                            "id", PUB_ID.toString(),
+                            "scheduledAt", "2030-12-25T15:00:00Z",
+                            "approve", true), response -> {
+                                assertFalse(response.isError(), firstText(response));
+                                assertEquals("SCHEDULED", new JsonObject(firstText(response)).getString("status"));
+                            })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule"))
+                .withRequestBody(matchingJsonPath("$[?(@.approve == true)]")));
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule")));
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/approve")));
     }
 
     private McpStreamableTestClient clientWithKey(String key) {

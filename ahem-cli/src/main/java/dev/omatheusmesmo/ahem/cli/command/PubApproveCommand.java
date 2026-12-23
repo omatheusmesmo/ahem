@@ -23,7 +23,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "approve", description = "Approve one or more publications or a series window")
+@CommandDefinition(generateHelp = true, name = "approve", description = "Approve one or more publications or a series window")
 public class PubApproveCommand extends AhemCommand {
 
     @Mixin

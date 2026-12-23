@@ -32,6 +32,10 @@ ahem auth check
 
 `ahem config set` accepts `server`, `output` (`json` or `table`), `pretty`, `no-color` and `default-series`. A server behind an identity-aware proxy needs extra headers: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).
 
+## Help
+
+`ahem --help` lists the commands. `--help` or `-h` after a group or a command (`ahem pub --help`, `ahem pub create --help`) prints its description, options and arguments, and exits 0. `ahem --version` prints the same as `ahem version`.
+
 ## Output and exit codes
 
 The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable, 5 a composition blocked by an `ERROR` finding.
@@ -72,7 +76,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--output`, `
 | `ahem pub get` | One publication |
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
 | `ahem pub set` | Set the AI-generated flag |
-| `ahem pub schedule` | Schedule (`--at`, `--zone`) |
+| `ahem pub schedule` | Schedule (`--at`, `--zone`); with `--approve`, also approve (`--force`, `--yes`) |
 | `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
 | `ahem pub cancel` | Cancel |
@@ -119,6 +123,10 @@ The limits are on the [LinkedIn](/docs/networks/linkedin/#text-and-image-posts) 
 ## Users and roles
 
 A key or a sign-in never does more than the role of the [user](/docs/self-hosting/users/) who owns it. `ahem keys` works on your own keys. The keys of the administrator need an `admin` key. Other users need a TOTP code to create or revoke a key.
+
+`ahem pub schedule` only schedules, whatever the role of the key. `--approve` also approves, needs the
+`approver` role, and, like `ahem pub approve`, asks for confirmation on a terminal and needs `--yes`
+without one.
 
 When the server asks for a fresh authenticator code, `ahem pub approve`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke` and `ahem sessions revoke` ask for it on a terminal. Without a terminal, pass `--totp`. A typed code stays out of the process list and the history files, and the interactive shell does not record a line that has `--totp`.
 

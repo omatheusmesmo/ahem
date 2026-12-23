@@ -15,7 +15,7 @@ import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "upload", description = "Upload one or more files as media assets")
+@CommandDefinition(generateHelp = true, name = "upload", description = "Upload one or more files as media assets")
 public class MediaUploadCommand extends AhemCommand {
 
     @Mixin

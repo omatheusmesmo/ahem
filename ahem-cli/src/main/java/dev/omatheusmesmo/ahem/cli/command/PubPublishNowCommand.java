@@ -11,7 +11,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "publish-now", description = "Start publishing an approved publication immediately")
+@CommandDefinition(generateHelp = true, name = "publish-now", description = "Start publishing an approved publication immediately")
 public class PubPublishNowCommand extends AhemCommand {
 
     @Mixin

@@ -12,7 +12,7 @@ import dev.omatheusmesmo.ahem.api.AuditEventResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "audit", description = "List security audit events")
+@CommandDefinition(generateHelp = true, name = "audit", description = "List security audit events")
 public class AuditCommand extends AhemCommand {
 
     @Mixin

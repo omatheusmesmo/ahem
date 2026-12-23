@@ -10,7 +10,7 @@ import dev.omatheusmesmo.ahem.api.AccountResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "list", description = "List connected social accounts")
+@CommandDefinition(generateHelp = true, name = "list", description = "List connected social accounts")
 public class AccountsListCommand extends AhemCommand {
 
     @Mixin

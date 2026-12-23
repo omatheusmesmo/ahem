@@ -9,6 +9,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -90,7 +91,9 @@ class ProxyAssertionTest {
                 .then()
                 .statusCode(503)
                 .contentType("application/problem+json")
-                .body("status", equalTo(503));
+                .body("status", equalTo(503))
+                .body("type", equalTo("urn:ahem:problem:proxy-assertion-unavailable"))
+                .body("errorId", notNullValue());
         given().when().get(readiness)
                 .then()
                 .statusCode(503)

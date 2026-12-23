@@ -46,6 +46,11 @@ public record UserAccount(
         return new UserAccount(displayName, email, instanceRole, roleCeiling, UserStatus.DISABLED, now);
     }
 
+    /** {@code disabledAt} becomes the moment the deletion was asked for, also for a user disabled before. */
+    public UserAccount deleting(Instant now) {
+        return new UserAccount(displayName, email, instanceRole, roleCeiling, UserStatus.DELETING, now);
+    }
+
     public UserAccount enabled() {
         return new UserAccount(displayName, email, instanceRole, roleCeiling, UserStatus.ACTIVE, null);
     }

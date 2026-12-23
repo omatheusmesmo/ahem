@@ -5,9 +5,13 @@ import java.util.Optional;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 
-import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter.Problem;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+
+import dev.omatheusmesmo.ahem.adapter.in.problem.ErrorPages;
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
 import dev.omatheusmesmo.ahem.application.security.RequestLimitsConfig;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
+import io.quarkus.runtime.configuration.MemorySize;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.http.HttpHeaders;
 import io.vertx.core.http.HttpServerRequest;
@@ -29,15 +33,18 @@ public class RequestGuardFilter {
     static final String STRICT_TRANSPORT_SECURITY = "Strict-Transport-Security";
     static final String HSTS_VALUE = "max-age=31536000";
     static final int PRIORITY = Integer.MAX_VALUE;
-
-    private static final String PROBLEM_TYPE = "about:blank";
-
     private final RequestLimitsConfig limits;
     private final JqMapper json;
+    private final MemorySize uploadLimit;
+    private final ErrorPages pages;
 
-    public RequestGuardFilter(RequestLimitsConfig limits, JqMapper json) {
+    public RequestGuardFilter(RequestLimitsConfig limits, JqMapper json,
+            @ConfigProperty(name = "quarkus.http.limits.max-body-size") MemorySize uploadLimit,
+            ErrorPages pages) {
+        this.pages = pages;
         this.limits = limits;
         this.json = json;
+        this.uploadLimit = uploadLimit;
     }
 
     void register(@Observes Filters filters) {
@@ -55,7 +62,9 @@ public class RequestGuardFilter {
                 request.getHeader(HttpHeaders.CONTENT_LENGTH),
                 request.getHeader(HttpHeaders.TRANSFER_ENCODING) != null,
                 request.version() == HttpVersion.HTTP_2,
-                limits.maxBodySize().asLongValue());
+                limits.maxBodySize().asLongValue())
+                .or(() -> RequestBodyLimit.checkUpload(request.method().name(), request.path(),
+                        request.getHeader(HttpHeaders.CONTENT_LENGTH), uploadLimit.asLongValue()));
         if (refusal.isPresent()) {
             refuse(context, refusal.get());
             return;
@@ -64,6 +73,11 @@ public class RequestGuardFilter {
     }
 
     private void refuse(RoutingContext context, RequestBodyLimit.Refusal refusal) {
+        if (context.normalizedPath().startsWith("/ui/")) {
+            context.response().putHeader(HttpHeaders.CONNECTION, "close");
+            pages.reject(context, refusal.status(), refusal.title(), refusal.detail(), null);
+            return;
+        }
         context.response()
                 .setStatusCode(refusal.status())
                 .putHeader(HttpHeaders.CONTENT_TYPE, "application/problem+json")
@@ -72,6 +86,7 @@ public class RequestGuardFilter {
     }
 
     String problemJson(RequestBodyLimit.Refusal refusal, String instance) {
-        return json.toJson(new Problem(PROBLEM_TYPE, refusal.status(), refusal.title(), refusal.detail(), instance));
+        return json.toJson(ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, refusal.title(), refusal.status(),
+                refusal.detail(), instance, null));
     }
 }

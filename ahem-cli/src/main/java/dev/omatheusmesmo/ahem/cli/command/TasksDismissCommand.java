@@ -10,7 +10,7 @@ import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "dismiss", description = "Dismiss a manual task")
+@CommandDefinition(generateHelp = true, name = "dismiss", description = "Dismiss a manual task")
 public class TasksDismissCommand extends AhemCommand {
 
     @Mixin

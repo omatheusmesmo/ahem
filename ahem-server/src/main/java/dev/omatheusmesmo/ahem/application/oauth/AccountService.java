@@ -20,6 +20,9 @@ import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.vault.CredentialDecryptionException;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
+import dev.omatheusmesmo.ahem.application.vault.UnknownVaultKeyException;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -149,16 +152,56 @@ public class AccountService {
         return deleted;
     }
 
-    private void revokeTokens(SocialAccount account, Secret access, Secret refresh) {
+    /**
+     * Disconnects an account of a user being deleted. The tokens are revoked first, so that a run that stops before
+     * the purge revokes again instead of losing them. An unavailable key provider stops the deletion, unless
+     * {@code giveUpOnKeys}.
+     *
+     * @return {@code false} when tokens were removed although they should have been revoked and were not
+     */
+    public boolean removeForDeletedUser(SocialAccount account, boolean giveUpOnKeys) {
+        boolean revoked = true;
+        boolean revocable = account.networkAppId() != null
+                || !accounts.isSharedThroughInstanceAppAcrossOwners(account.ownerId(), account.network(),
+                        account.externalId());
+        if (revocable) {
+            TokenRead access = readForRevocation(account.id(), CredentialKind.ACCESS_TOKEN, giveUpOnKeys);
+            TokenRead refresh = readForRevocation(account.id(), CredentialKind.REFRESH_TOKEN, giveUpOnKeys);
+            boolean sent = revokeTokens(account, access.token(), refresh.token());
+            revoked = sent && access.readable() && refresh.readable();
+        }
+        purgeAccount(account.ownerId(), account.id());
+        return revoked;
+    }
+
+    private record TokenRead(Secret token, boolean readable) {
+    }
+
+    private TokenRead readForRevocation(UUID accountId, CredentialKind kind, boolean giveUpOnKeys) {
+        try {
+            return new TokenRead(vault.read(accountId, kind).map(Credential::secret).orElse(null), true);
+        } catch (CredentialDecryptionException unreadable) {
+            return new TokenRead(null, false);
+        } catch (KeyProviderUnavailableException | UnknownVaultKeyException unavailable) {
+            if (!giveUpOnKeys) {
+                throw unavailable;
+            }
+            return new TokenRead(null, false);
+        }
+    }
+
+    private boolean revokeTokens(SocialAccount account, Secret access, Secret refresh) {
         OAuthProviderPort provider = providers.get(account.network());
         if (provider == null || (access == null && refresh == null)) {
-            return;
+            return true;
         }
         try {
             provider.revoke(access, refresh);
+            return true;
         } catch (RuntimeException failure) {
             LOG.warnf("Token revocation failed for account %s on %s (%s) after the local purge",
                     account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
+            return false;
         }
     }
 

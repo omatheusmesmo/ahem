@@ -26,6 +26,16 @@ public final class Owners {
         return known;
     }
 
+    /**
+     * Looks the administrator up again. A test class that may run against another database than the one the cached
+     * id came from uses this one: the packaged application of the integration tests is started more than once.
+     */
+    public static UUID freshAdmin() {
+        UUID found = findAdmin();
+        cachedAdmin = found;
+        return found;
+    }
+
     private static UUID findAdmin() {
         List<Map<String, Object>> admins = new ArrayList<>();
         for (int page = 0;; page++) {

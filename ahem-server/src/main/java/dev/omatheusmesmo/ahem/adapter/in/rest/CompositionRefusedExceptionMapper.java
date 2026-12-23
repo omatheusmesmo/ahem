@@ -5,6 +5,7 @@ import java.util.List;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.api.CompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
 import dev.omatheusmesmo.ahem.application.content.composition.CompositionRefusedException;
@@ -26,7 +27,7 @@ public class CompositionRefusedExceptionMapper extends ExceptionMapperBase<Compo
     protected HttpProblem toProblem(CompositionRefusedException exception) {
         List<CompositionFindingResponse> findings = CompositionResponses.findings(exception.findings());
         List<CompositionOutcomeResponse> refused = CompositionResponses.outcomes(exception.refused());
-        return HttpProblem.builder().withStatus(422).withTitle("Unprocessable Content")
+        return ProblemType.COMPOSITION_REFUSED.problem()
                 .withDetail(exception.getMessage())
                 .with("findings", findings)
                 .with("refused", refused)

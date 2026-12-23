@@ -12,10 +12,10 @@ import jakarta.validation.constraints.Size;
  * {@code LINKEDIN_POST}.
  */
 public record PublicationMediaRequest(
-        @NotNull UUID mediaAssetId,
-        @Min(0) int position,
-        @NotBlank @Size(max = 32) String role,
-        @Size(max = 1000) String altText) {
+        @NotNull(message = "is required") UUID mediaAssetId,
+        @Min(value = 0, message = "must be {value} or more") int position,
+        @NotBlank(message = "is required: PRIMARY or THUMBNAIL") @Size(max = 32, message = "must have at most {max} characters") String role,
+        @Size(max = 1000, message = "must have at most {max} characters") String altText) {
 
     public PublicationMediaRequest(UUID mediaAssetId, int position, String role) {
         this(mediaAssetId, position, role, null);

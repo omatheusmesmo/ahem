@@ -13,7 +13,7 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.StoredSettings;
 
-@CommandDefinition(name = "set", description = "Set one global CLI configuration value")
+@CommandDefinition(generateHelp = true, name = "set", description = "Set one global CLI configuration value")
 public class ConfigSetCommand extends LocalCommand {
 
     @Mixin

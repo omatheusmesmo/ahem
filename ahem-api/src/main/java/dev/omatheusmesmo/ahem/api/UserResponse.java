@@ -9,7 +9,7 @@ import java.util.UUID;
  * @param instanceRole {@code USER} or {@code INSTANCE_ADMIN}
  * @param roleCeiling strongest content role the user's credentials can have: {@code reader}, {@code editor} or
  *        {@code approver}
- * @param status {@code ACTIVE} or {@code DISABLED}
+ * @param status {@code ACTIVE}, {@code DISABLED} or {@code DELETING}
  */
 public record UserResponse(
         UUID id,

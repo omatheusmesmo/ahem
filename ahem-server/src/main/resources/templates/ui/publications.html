@@ -1,11 +1,13 @@
 {#include ui/layout title='Publications' active=active flash=flash}
-<h1 class="ui-title">Publications</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Publications</h1>
+</div>
 <form class="ui-filters" method="get" action="/ui/publications">
   <label>Status
     <select name="status">
       <option value="">Any</option>
       {#for s in statuses}
-      <option value="{s}" {#if page.filterStatus == s}selected{/if}>{s}</option>
+      <option value="{s}" {#if page.filterStatus == s}selected{/if}>{s.human}</option>
       {/for}
     </select>
   </label>
@@ -13,48 +15,45 @@
     <select name="network">
       <option value="">Any</option>
       {#for n in networks}
-      <option value="{n}" {#if page.filterNetwork == n}selected{/if}>{n}</option>
+      <option value="{n}" {#if page.filterNetwork == n}selected{/if}>{n.human}</option>
       {/for}
     </select>
   </label>
   <label>Series slug <input name="series" value="{page.filterSeriesSlug ?: ''}"></label>
-  <button type="submit">Filter</button>
+  <button type="submit" class="ui-button-secondary">Filter</button>
 </form>
+{#if page.rows.isEmpty()}
+<div class="ui-panel ui-empty">
+  {#icon name='publications' /}
+  <p>No publications here. Try another filter, or write a post and create its drafts.</p>
+</div>
+{#else}
 {#if page.canBulkApprove}
-<form method="post" action="/ui/publications/bulk-confirm">
+<form method="post" action="/ui/publications/bulk-confirm" class="bulk-form">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
-  <table class="ui-table">
-    <thead><tr><th></th><th>Post</th><th>Network</th><th>Status</th><th>Scheduled</th></tr></thead>
+{/if}
+  <table class="ui-table publication-list">
+    <thead><tr>{#if page.canBulkApprove}<th><span class="visually-hidden">Select</span></th>{/if}<th>Post</th><th>Network</th><th>Status</th><th>Scheduled</th></tr></thead>
     <tbody>
       {#for row in page.rows}
       <tr>
-        <td><input type="checkbox" name="id" value="{row.id}"></td>
-        <td><a href="/ui/publication?id={row.id}">{row.postTitle}</a></td>
-        <td>{row.network}</td>
-        <td>{row.status}</td>
-        <td>{row.scheduledAt}</td>
+        {#if page.canBulkApprove}<td class="ui-cell-check"><input type="checkbox" name="id" value="{row.id}" aria-label="Select {row.postTitle} on {row.network.human}"></td>{/if}
+        <td class="ui-cell-title"><a href="/ui/publication?id={row.id}">{row.postTitle}</a></td>
+        <td data-label="Network"><span class="ui-net">{#network value=row.network /} {row.network.human}</span></td>
+        <td data-label="Status">{#status value=row.status /}{#if row.link} {#postLink url=row.link network=row.network /}{/if}</td>
+        <td data-label="Scheduled" class="ui-when">{row.scheduledAt}</td>
       </tr>
       {/for}
     </tbody>
   </table>
-  <button type="submit">Approve selected…</button>
+  {#if page.canBulkApprove}
+  <div class="bulk-bar">
+    <button type="submit">Approve selected…</button>
+  </div>
 </form>
-{#else}
-<table class="ui-table">
-  <thead><tr><th>Post</th><th>Network</th><th>Status</th><th>Scheduled</th></tr></thead>
-  <tbody>
-    {#for row in page.rows}
-    <tr>
-      <td><a href="/ui/publication?id={row.id}">{row.postTitle}</a></td>
-      <td>{row.network}</td>
-      <td>{row.status}</td>
-      <td>{row.scheduledAt}</td>
-    </tr>
-    {/for}
-  </tbody>
-</table>
+  {/if}
 {/if}
 {#if page.nextCursorId}
-<p><a href="/ui/publications?cursorCreatedAt={page.nextCursorCreatedAt}&cursorId={page.nextCursorId}">Next page</a></p>
+<p class="ui-pagination"><a href="/ui/publications?cursorCreatedAt={page.nextCursorCreatedAt}&cursorId={page.nextCursorId}">Next page</a></p>
 {/if}
 {/include}

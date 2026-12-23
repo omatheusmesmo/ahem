@@ -20,7 +20,7 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 import io.quarkus.arc.Arc;
 
-@CommandDefinition(name = "connect", description = "Open the authorization URL and wait for the new account")
+@CommandDefinition(generateHelp = true, name = "connect", description = "Open the authorization URL and wait for the new account")
 public class AccountsConnectCommand extends AhemCommand {
 
     @Mixin

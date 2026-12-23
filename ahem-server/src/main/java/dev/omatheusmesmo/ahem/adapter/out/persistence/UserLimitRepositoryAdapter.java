@@ -28,10 +28,13 @@ class UserLimitRepositoryAdapter implements UserLimitRepository {
 
     @Override
     @Transactional(TxType.MANDATORY)
-    public void lockOwner(UUID ownerId) {
-        entityManager.createNativeQuery("select id from app_user where id = :id for no key update")
+    public boolean lockOwner(UUID ownerId) {
+        return !entityManager
+                .createNativeQuery(
+                        "select id from app_user where id = :id and status <> 'DELETING' for no key update")
                 .setParameter("id", ownerId)
-                .getResultList();
+                .getResultList()
+                .isEmpty();
     }
 
     @Override
@@ -77,7 +80,8 @@ class UserLimitRepositoryAdapter implements UserLimitRepository {
     @Transactional
     public long mediaBytes(UUID ownerId) {
         long assets = entityManager
-                .createQuery("select coalesce(sum(a.sizeBytes), 0) from MediaAssetEntity a where a.ownerUserId = :owner",
+                .createQuery(
+                        "select coalesce(sum(a.sizeBytes), 0) from MediaAssetEntity a where a.ownerUserId = :owner and a.purgedAt is null",
                         Long.class)
                 .setParameter("owner", ownerId)
                 .getSingleResult();

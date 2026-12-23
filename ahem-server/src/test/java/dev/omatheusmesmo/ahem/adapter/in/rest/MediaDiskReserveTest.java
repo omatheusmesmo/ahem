@@ -148,17 +148,16 @@ class MediaDiskReserveTest {
         Matcher csrf = CSRF.matcher(page.asString());
         assertTrue(csrf.find(), page.asString());
 
-        String location = RestAssured.given().redirects().follow(false)
+        RestAssured.given().redirects().follow(false)
                 .cookie("ahem-session", session)
                 .cookies(page.cookies())
                 .formParam("csrf-token", csrf.group(1))
                 .formParam("path", slug)
                 .formParam("startDate", "2031-01-06")
                 .when().post("/ui/import/preview")
-                .then().statusCode(303)
-                .extract().header("Location");
-
-        assertTrue(location.contains("/ui/import?flash=There+is+not+enough+free+space"), location);
+                .then().statusCode(507)
+                .contentType("text/html")
+                .body(containsString("There is not enough free space"));
     }
 
     @Test

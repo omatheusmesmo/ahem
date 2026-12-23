@@ -316,6 +316,9 @@ fi
 export AHEM_SERVER="$base_url"
 export AHEM_API_KEY="$api_key"
 
+log "Asking the native CLI for help"
+"$cli_bin" --help > "$tmp_dir/help.txt"
+
 start_date=$(date -u -d "+1 day" +%Y-%m-%d 2>/dev/null || date -u -v+1d +%Y-%m-%d)
 log "Importing 3-day fixture kit via native CLI (start=$start_date)"
 "$cli_bin" kit import "$fixture_dir" --start "$start_date" > "$tmp_dir/import.json"

@@ -76,7 +76,7 @@ class MediaResourceTest {
                 .then()
                 .statusCode(415)
                 .contentType("application/problem+json")
-                .body("title", equalTo("Unsupported Media Type"));
+                .body("title", equalTo("Unsupported media file"));
     }
 
     @Test

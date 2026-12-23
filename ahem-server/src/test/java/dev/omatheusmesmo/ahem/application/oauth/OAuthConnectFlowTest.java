@@ -240,7 +240,7 @@ class OAuthConnectFlowTest {
                 .then()
                 .statusCode(400)
                 .contentType("application/problem+json")
-                .body("title", equalTo("Bad Request"));
+                .body("title", equalTo("Account connection failed"));
     }
 
     @Test

@@ -94,6 +94,10 @@ Before the first other user connects through a shared LinkedIn app, its descript
 
 Users take turns in the dispatcher: each with due work gets a slot before anyone gets a second one, the one served longest ago first (`dispatch_turn`), and one tick claims at most `ahem.scheduler.per-owner-batch-size` publications of a user. Metrics collection takes turns the same way within its batch. Publishing has one circuit breaker per user and network, so that the failing app or account of one user does not stop the others, and a token or key that cannot be read skips that account only.
 
+### Deletion
+
+Deleting a user is resumable: the status `DELETING` cuts them off and cannot be reverted, each phase (accounts, media, rows) can run again, and the user row goes last, in the same transaction as the rest of their rows. Content is removed, not only cancelled: publications, series, posts, tasks, manual metrics and media. Audit events have no foreign key and stay. Retention (#105) and lock down (#114) need no change: retention removes rows by age regardless of the owner, and the lock down is an instance switch that stops everybody.
+
 ## Consequences
 
 - ADR 0002 no longer scopes Ahem to the maintainer's own accounts only: see the update in that document.

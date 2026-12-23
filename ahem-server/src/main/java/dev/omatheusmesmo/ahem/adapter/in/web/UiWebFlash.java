@@ -1,8 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 
 import jakarta.ws.rs.core.Response;
 
@@ -15,11 +13,15 @@ final class UiWebFlash {
     private UiWebFlash() {
     }
 
-    static Response redirect(String path, String flash) {
+    static Response redirect(String path, UiNotice notice, int... counts) {
         String target = path;
-        if (flash != null && !flash.isBlank()) {
-            target = path + (path.contains("?") ? "&" : "?") + "flash="
-                    + URLEncoder.encode(flash, StandardCharsets.UTF_8);
+        if (notice != null) {
+            StringBuilder query = new StringBuilder(path.contains("?") ? "&" : "?").append("flash=")
+                    .append(notice.code());
+            for (int index = 0; index < counts.length; index++) {
+                query.append('&').append(index == 0 ? "n" : "m").append('=').append(counts[index]);
+            }
+            target = path + query;
         }
         String location = UiRedirectTargets.localTarget(target);
         if (!location.equals(target)) {

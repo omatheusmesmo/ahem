@@ -81,6 +81,7 @@ class SkillMatchesToolsTest {
                 }
             }
         }
+        names.add(McpScheduleTool.SCHEDULE_TOOL_NAME);
         assertTrue(names.size() > 10, names::toString);
         return names;
     }

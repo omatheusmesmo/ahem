@@ -45,6 +45,12 @@ The server makes the id up, unless the request comes from a [trusted proxy](/doc
 
 The remote MCP server (`ahem-mcp`) writes the same `request.problem` event when it refuses a call without a key, with the `errorId` of its answer as `requestId`. An error that comes from the Ahem server keeps the `errorId` of the server, so search the log of the server for it.
 
+`ahem-mcp` also writes one `outbound.completed` event in the category `ahem.outbound` for every answer it gets from the Ahem server, `WARN` for a status of 400 or more, with `method`, `path` without the query, `status`, `durationMs` and `requestId`. The `requestId` of this line is the one the server made for the call, so search the log of the server for it, also when the tool call succeeded. One tool call can make several calls and has one line for each. With tracing on the lines also have `traceId`. A call that gets no answer has no line.
+
+```bash
+docker compose -f deploy/compose.yaml --profile mcp logs --no-log-prefix ahem-mcp | grep outbound.completed
+```
+
 | Event | Category | Level | Fields |
 | --- | --- | --- | --- |
 | `request.completed` | `ahem.access` | `INFO`, `WARN` for a status of 500 or more, `DEBUG` for static files | `method`, `path`, `status`, `durationMs`, `clientAddress`, `userId`, `credential`, `aborted` when the client went away |
@@ -129,7 +135,7 @@ Read the answer from the top:
 4. `publication.step`: how each step ended. `RETRYABLE` has a `reason` and a `nextAttemptAt`. Nothing happens before that time.
 5. `publication.status` with `PUBLISHED`, `FAILED` or `NEEDS_ATTENTION`: the end, with the `reason`.
 
-A `reason` that comes from a network is cut: addresses, long codes and anything that looks like a response body are left out, so it can read `[body left out]`. The full text is on the page of the publication. The `status` of the last `outbound.completed` says the rest.
+A `reason` that comes from a network is cut: addresses, long codes and anything that looks like a response body are left out, so it can read `[body left out]`. The page of the publication has a longer text: the error message and code of the network, at most 1000 characters, with tokens and long codes masked. The body of the answer is not kept as a reason. The `status` of the last `outbound.completed` says the rest.
 
 If that is not enough, search for the `runId` of the failed step. It also finds the lines that are not about one publication, such as `account.refresh_failed` or `vault.unavailable`.
 

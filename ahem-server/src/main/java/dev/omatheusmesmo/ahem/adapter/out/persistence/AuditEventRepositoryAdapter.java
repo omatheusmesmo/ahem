@@ -11,6 +11,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
@@ -51,6 +52,7 @@ class AuditEventRepositoryAdapter implements AuditEventRepository {
                 .toList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public Optional<String> latestAction(Set<String> actions) {
@@ -60,6 +62,7 @@ class AuditEventRepositoryAdapter implements AuditEventRepository {
                 .map(entity -> entity.action);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public boolean hasSuccessfulSignIn(String actor, String clientAddress, Instant since, Instant until,

@@ -11,6 +11,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.publishing.RetryAfterParser;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
@@ -26,6 +27,8 @@ import io.hyperfoil.tools.jjq.value.JqValues;
 @ApplicationScoped
 class InstagramGraphApiResponseHandler {
 
+    private static final int MAX_MESSAGE = 500;
+
     private final Clock clock;
 
     InstagramGraphApiResponseHandler(Clock clock) {
@@ -39,7 +42,7 @@ class InstagramGraphApiResponseHandler {
     Failure inspect(WebApplicationException failure) {
         Response response = failure.getResponse();
         if (response == null) {
-            return new Failure(0, null, null, null, null, null, null, null);
+            return new Failure(0, null, null, null, null, null, null);
         }
         int status = response.getStatus();
         String body = readBody(response);
@@ -54,22 +57,22 @@ class InstagramGraphApiResponseHandler {
         String message = messageValue.isNull() ? null : messageValue.asText();
         String userMessage = userMessageValue.isNull() ? null : userMessageValue.asText();
         String userTitle = userTitleValue.isNull() ? null : userTitleValue.asText();
-        return new Failure(status, code, subcode, message, userMessage, userTitle, retryAfter(response), body);
+        return new Failure(status, code, subcode, message, userMessage, userTitle, retryAfter(response));
     }
 
     StepResult toStepResult(Failure failure) {
         if (failure.status() == 0) {
             return new StepResult.Fatal("Instagram Graph API call failed");
         }
-        return classify(failure.status(), failure.code(), failure.subcode(), failure.message(), failure.retryAfter(),
-                failure.rawBody());
+        return classify(failure.status(), failure.code(), failure.subcode(), failure.errorMessage(),
+                failure.retryAfter());
     }
 
     CollectResult toCollectResult(Failure failure) {
         if (failure.status() == 0) {
             return new CollectResult.Unavailable("Instagram Graph API call failed");
         }
-        String detail = detail(failure.code(), failure.subcode(), failure.message(), failure.rawBody(), failure.status());
+        String detail = detail(failure.code(), failure.subcode(), failure.errorMessage(), failure.status());
         if (failure.isTokenError()) {
             return new CollectResult.Retryable(detail + " Reconnect the account.", failure.retryAfter());
         }
@@ -84,7 +87,11 @@ class InstagramGraphApiResponseHandler {
     }
 
     record Failure(int status, Integer code, Integer subcode, String message, String userMessage, String userTitle,
-            Duration retryAfter, String rawBody) {
+            Duration retryAfter) {
+
+        String errorMessage() {
+            return message != null && !message.isBlank() ? message : userMessage;
+        }
 
         boolean isTokenError() {
             return status == 401 || (code != null && code == 190);
@@ -165,9 +172,8 @@ class InstagramGraphApiResponseHandler {
         }
     }
 
-    private StepResult classify(int status, Integer code, Integer subcode, String message, Duration retryAfter,
-            String rawBody) {
-        String detail = detail(code, subcode, message, rawBody, status);
+    private StepResult classify(int status, Integer code, Integer subcode, String message, Duration retryAfter) {
+        String detail = detail(code, subcode, message, status);
         if (code != null && code == 190) {
             return new StepResult.NeedsAttention(detail + " Reconnect the account.");
         }
@@ -186,26 +192,17 @@ class InstagramGraphApiResponseHandler {
         return new StepResult.Fatal(detail);
     }
 
-    private static String detail(Integer code, Integer subcode, String message, String rawBody, int status) {
-        String text = message != null && !message.isBlank() ? message : null;
-        if (text == null && rawBody != null && !rawBody.isBlank()) {
-            text = rawBody;
-        }
-        if (text == null) {
-            text = "Instagram Graph API returned HTTP " + status;
-        }
+    private static String detail(Integer code, Integer subcode, String message, int status) {
+        String text = message != null && !message.isBlank()
+                ? LogText.truncate(message, MAX_MESSAGE)
+                : "Instagram Graph API returned HTTP " + status;
         if (code == null) {
-            return sanitize(text);
+            return text;
         }
         if (subcode == null) {
-            return sanitize(text + " (code " + code + ")");
+            return text + " (code " + code + ")";
         }
-        return sanitize(text + " (code " + code + ", subcode " + subcode + ")");
-    }
-
-    static String sanitize(String detail) {
-        String withoutMediaToken = detail.replaceAll("(?i)(/public/media/)[^/?\\s\"']+", "$1[redacted]");
-        return withoutMediaToken.replaceAll("(?i)(access_token[=:\\s]+)[^&,\\s\"}]+", "$1[redacted]");
+        return text + " (code " + code + ", subcode " + subcode + ")";
     }
 
     private Duration retryAfter(Response response) {

@@ -18,6 +18,7 @@ import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
 import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
 import dev.omatheusmesmo.ahem.application.port.RecoveryCodeRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Passkey;
@@ -47,10 +48,12 @@ public class PasskeyService {
     private final AppUserRepository users;
     private final AuditService audit;
     private final RecoveryCodeRepository recoveryCodes;
+    private final OwnerScope ownerScope;
 
     public PasskeyService(PasskeyCeremony ceremony, PasskeyRepository passkeys, Clock clock, PasskeyOrigin origin,
-            AppUserRepository users, AuditService audit, RecoveryCodeRepository recoveryCodes) {
+            AppUserRepository users, AuditService audit, RecoveryCodeRepository recoveryCodes, OwnerScope ownerScope) {
         this.recoveryCodes = recoveryCodes;
+        this.ownerScope = ownerScope;
         this.users = users;
         this.audit = audit;
         this.ceremony = ceremony;
@@ -72,6 +75,10 @@ public class PasskeyService {
      * @throws DomainException when the user has no passkey that works on the configured origin
      */
     public String assertionOptions(UUID userId) {
+        return ownerScope.actingAs(userId, () -> offer(userId));
+    }
+
+    private String offer(UUID userId) {
         origin.require();
         List<Passkey> usable = usable(userId);
         if (usable.isEmpty()) {
@@ -82,7 +89,7 @@ public class PasskeyService {
 
     /** Whether passkeys are on and the user has one registered on the host name of the origin. */
     public boolean isAvailableTo(UUID userId) {
-        return !usable(userId).isEmpty();
+        return ownerScope.actingAs(userId, () -> !usable(userId).isEmpty());
     }
 
     /**
@@ -129,7 +136,7 @@ public class PasskeyService {
     }
 
     public boolean isPasskeyOnly(UUID userId) {
-        return users.isPasskeyOnly(userId);
+        return ownerScope.actingAs(userId, () -> users.isPasskeyOnly(userId));
     }
 
     public int unusedRecoveryCodes(UUID userId) {

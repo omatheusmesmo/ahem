@@ -6,11 +6,12 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.port.ActingUser;
+import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.arc.Arc;
 import io.quarkus.security.identity.SecurityIdentity;
 
 /**
- * The user of the current request for the audit log. Background threads have no request and no user.
+ * The user of the current request, for the audit log and row level security. Background threads have no request and no user.
  */
 @ApplicationScoped
 class SecurityIdentityActingUser implements ActingUser {
@@ -27,5 +28,10 @@ class SecurityIdentityActingUser implements ActingUser {
             return Optional.empty();
         }
         return Optional.ofNullable(identity.getAttribute(Identities.USER_ID));
+    }
+
+    @Override
+    public boolean isInstanceAdmin() {
+        return userId().isPresent() && identity.hasRole(Roles.INSTANCE_ADMIN);
     }
 }

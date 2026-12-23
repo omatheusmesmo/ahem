@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.MutableClock;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 /**
@@ -274,8 +275,8 @@ class RetentionCleanupTest {
     private static Connection database() throws SQLException {
         Config config = ConfigProvider.getConfig();
         Properties credentials = new Properties();
-        credentials.setProperty("user", config.getValue("quarkus.datasource.username", String.class));
-        credentials.setProperty("password", config.getValue("quarkus.datasource.password", String.class));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return DriverManager.getConnection(config.getValue("quarkus.datasource.jdbc.url", String.class), credentials);
     }
 }

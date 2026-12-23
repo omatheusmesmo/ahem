@@ -2,6 +2,8 @@
 # An entry may carry `children`, a list of entries of the same shape, for one level of nesting.
 # The site test fails when an entry points to a page that does not exist.
 items:
+  - title: Overview
+    url: /docs/
   - title: Getting started
     url: /docs/getting-started/
   - title: Web UI

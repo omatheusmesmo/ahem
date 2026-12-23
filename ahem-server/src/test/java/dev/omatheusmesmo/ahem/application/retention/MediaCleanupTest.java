@@ -29,8 +29,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import javax.sql.DataSource;
-
 import jakarta.inject.Inject;
 
 import org.junit.jupiter.api.AfterEach;
@@ -52,6 +50,7 @@ import dev.omatheusmesmo.ahem.application.port.MediaUsageRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Composition;
 import dev.omatheusmesmo.ahem.domain.CompositionFinding;
@@ -72,6 +71,8 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
+import dev.omatheusmesmo.ahem.support.TenantRows;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -129,7 +130,7 @@ class MediaCleanupTest {
     CompositionService composing;
 
     @Inject
-    DataSource dataSource;
+    OwnerScope scope;
 
     @Inject
     MutableClock clock;
@@ -226,12 +227,12 @@ class MediaCleanupTest {
     void removesVariantsWithTheirOriginal() throws SQLException {
         MediaAsset asset = oldAsset();
         var derived = store.store(Owners.admin(), new ByteArrayInputStream(png()));
-        variants.save(Owners.admin(), new MediaVariant(asset.id(), "jpeg", derived.sha256(), derived.sizeBytes(),
-                derived.storagePath()));
+        Rows.across(() -> variants.save(Owners.admin(), new MediaVariant(asset.id(), "jpeg", derived.sha256(),
+                derived.sizeBytes(), derived.storagePath())));
 
         cleanup.purge();
 
-        assertTrue(variants.findByAssetIdAndName(Owners.admin(), asset.id(), "jpeg").isEmpty());
+        assertTrue(Rows.across(() -> variants.findByAssetIdAndName(Owners.admin(), asset.id(), "jpeg")).isEmpty());
         assertTrue(store.resolve(derived.storagePath()).isEmpty());
     }
 
@@ -239,8 +240,8 @@ class MediaCleanupTest {
     void keepsWhatACompositionStillHoldsForLater() throws SQLException {
         MediaAsset asset = oldAsset();
         UUID postId = post();
-        compositions.save(Owners.admin(), new Composition(postId, null, "Text", false, List.of(asset.id()), List.of(),
-                null), now);
+        Rows.across(() -> compositions.save(Owners.admin(),
+                new Composition(postId, null, "Text", false, List.of(asset.id()), List.of(), null), now));
 
         cleanup.purge();
 
@@ -277,27 +278,30 @@ class MediaCleanupTest {
         UUID postId = post();
         Publication published = draft(null, postId).composedAt(1);
         CompositionTarget done = target(published.accountId());
-        compositions.save(Owners.admin(),
-                new Composition(postId, null, "Text", false, List.of(asset.id()), List.of(done), null),
-                ago(UNUSED));
+        Instant savedAt = ago(UNUSED);
+        Rows.across(() -> compositions.save(Owners.admin(),
+                new Composition(postId, null, "Text", false, List.of(asset.id()), List.of(done), null), savedAt));
         publication(published, PublicationStatus.PUBLISHED, ago(PUBLISHED.plus(MARGIN)));
         cleanup.purge();
         assertTrue(reload(asset).purged());
 
-        CompositionPlan plan = composing.preview(Owners.admin(), postId, null);
+        CompositionPlan plan = scope.actingAs(Owners.admin(), () -> composing.preview(Owners.admin(), postId, null));
 
         assertTrue(plan.findings().stream().noneMatch(finding -> finding.severity() == FindingSeverity.ERROR),
                 plan.findings().toString());
-        assertTrue(composing.apply(Owners.admin(), postId, false).created().isEmpty());
+        assertTrue(scope.actingAs(Owners.admin(), () -> composing.apply(Owners.admin(), postId, false)).created()
+                .isEmpty());
 
         UUID added = UUID.randomUUID();
-        accounts.save(new SocialAccount(added, Owners.admin(), Network.LINKEDIN, "ext-" + added, "@" + added,
-                "Account", AccountStatus.ACTIVE, now, now));
+        Rows.across(() -> accounts.save(new SocialAccount(added, Owners.admin(), Network.LINKEDIN, "ext-" + added,
+                "@" + added, "Account", AccountStatus.ACTIVE, now, now)));
         Composition wider = new Composition(postId, null, "Text", false, List.of(asset.id()),
                 List.of(done, new CompositionTarget(added, PublicationFormat.LINKEDIN_POST, null, false, null, null, null,
                         null, null)),
                 null);
-        List<CompositionFinding> findings = composing.preview(Owners.admin(), postId, wider).findings();
+        List<CompositionFinding> findings = scope
+                .actingAs(Owners.admin(), () -> composing.preview(Owners.admin(), postId, wider))
+                .findings();
         assertTrue(findings.stream().anyMatch(finding -> finding.severity() == FindingSeverity.ERROR
                 && finding.message().contains("Upload the same file again")), findings.toString());
     }
@@ -334,10 +338,10 @@ class MediaCleanupTest {
 
         setLimit(user, content.length - 1);
         postMedia(token, content).then().statusCode(413);
-        assertTrue(media.findById(user.id(), id).orElseThrow().purged());
+        assertTrue(Rows.across(() -> media.findById(user.id(), id)).orElseThrow().purged());
 
-        assertTrue(media.listAvailable(user.id(), new PageRequest(0, 10)).isEmpty());
-        assertEquals(1, media.list(user.id(), new PageRequest(0, 10)).size());
+        assertTrue(Rows.across(() -> media.listAvailable(user.id(), new PageRequest(0, 10))).isEmpty());
+        assertEquals(1, Rows.across(() -> media.list(user.id(), new PageRequest(0, 10))).size());
 
         setLimit(user, content.length);
         postMedia(token, content).then().statusCode(200);
@@ -362,8 +366,8 @@ class MediaCleanupTest {
 
     private UUID composition(MediaAsset asset, Instant savedAt) {
         UUID postId = post();
-        compositions.save(Owners.admin(),
-                new Composition(postId, null, "Text", false, List.of(asset.id()), List.of(), null), savedAt);
+        Rows.across(() -> compositions.save(Owners.admin(),
+                new Composition(postId, null, "Text", false, List.of(asset.id()), List.of(), null), savedAt));
         return postId;
     }
 
@@ -387,8 +391,8 @@ class MediaCleanupTest {
         MediaAsset asset = upload(content);
         backdate(asset, UNUSED.plus(MARGIN));
         cleanup.purge();
-        assertTrue(media.resolveContent(Owners.admin(), asset.id()).isEmpty());
-        assertTrue(media.findBySha256(Owners.admin(), asset.sha256()).isEmpty());
+        assertTrue(Rows.across(() -> media.resolveContent(Owners.admin(), asset.id())).isEmpty());
+        assertTrue(Rows.across(() -> media.findBySha256(Owners.admin(), asset.sha256())).isEmpty());
 
         MediaAsset restored = upload(content);
 
@@ -405,7 +409,7 @@ class MediaCleanupTest {
         cleanup.purge();
 
         MediaPurgedException refused = assertThrows(MediaPurgedException.class,
-                () -> publications.save(draft(asset)));
+                () -> scope.actingAs(Owners.admin(), () -> publications.save(draft(asset))));
 
         assertTrue(refused.getMessage().contains("Upload the same file again"));
     }
@@ -415,11 +419,12 @@ class MediaCleanupTest {
         MediaAsset asset = oldAsset();
         CountDownLatch saved = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        CompletableFuture<Void> saving = CompletableFuture.runAsync(() -> QuarkusTransaction.requiringNew().run(() -> {
-            publications.save(draft(asset));
-            saved.countDown();
-            await(release);
-        }));
+        CompletableFuture<Void> saving = CompletableFuture
+                .runAsync(() -> Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
+                    publications.save(draft(asset));
+                    saved.countDown();
+                    await(release);
+                })));
         await(saved);
 
         cleanup.purge();
@@ -444,7 +449,8 @@ class MediaCleanupTest {
         }));
         await(purged);
 
-        CompletableFuture<Publication> saving = CompletableFuture.supplyAsync(() -> publications.save(late));
+        CompletableFuture<Publication> saving = CompletableFuture
+                .supplyAsync(() -> scope.actingAs(Owners.admin(), () -> publications.save(late)));
         assertThrows(TimeoutException.class, () -> saving.get(1, TimeUnit.SECONDS));
         release.countDown();
         purging.get(30, TimeUnit.SECONDS);
@@ -494,7 +500,7 @@ class MediaCleanupTest {
 
     private MediaAsset upload(byte[] content) {
         try {
-            return media.upload(Owners.admin(), new ByteArrayInputStream(content), "cleanup.png").asset();
+            return Rows.across(() -> media.upload(Owners.admin(), new ByteArrayInputStream(content), "cleanup.png")).asset();
         } catch (UncheckedIOException failure) {
             throw new IllegalStateException(failure);
         }
@@ -507,7 +513,7 @@ class MediaCleanupTest {
     }
 
     private MediaAsset reload(MediaAsset asset) {
-        return media.findById(Owners.admin(), asset.id()).orElseThrow();
+        return Rows.across(() -> media.findById(Owners.admin(), asset.id())).orElseThrow();
     }
 
     private boolean exists(MediaAsset asset) {
@@ -520,8 +526,10 @@ class MediaCleanupTest {
 
     private UUID post() {
         String slug = "cleanup-" + UUID.randomUUID().toString().substring(0, 8);
-        series.create(Owners.admin(), slug, "Series", "UTC");
-        return posts.create(Owners.admin(), slug, 1, "p1", "Post", null).id();
+        return Rows.across(() -> {
+            series.create(Owners.admin(), slug, "Series", "UTC");
+            return posts.create(Owners.admin(), slug, 1, "p1", "Post", null).id();
+        });
     }
 
     private Publication draft(MediaAsset asset) {
@@ -530,8 +538,8 @@ class MediaCleanupTest {
 
     private Publication draft(MediaAsset asset, UUID postId) {
         UUID accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@" + accountId,
-                "Account", AccountStatus.ACTIVE, now, now));
+        Rows.across(() -> accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId,
+                "@" + accountId, "Account", AccountStatus.ACTIVE, now, now)));
         List<PublicationItemMedia> attached = asset == null ? List.of()
                 : List.of(new PublicationItemMedia(asset.id(), 0, MediaRole.PRIMARY, null));
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, null, "Text", attached, null);
@@ -544,13 +552,13 @@ class MediaCleanupTest {
     }
 
     private void publication(Publication publication, PublicationStatus status, Instant ended) throws SQLException {
-        Publication stored = publications.save(publication);
+        Publication stored = Rows.across(() -> publications.save(publication));
         update("update publication set status = ?, updated_at = ?, published_at = ? where id = ?", status.name(),
                 ended, status == PublicationStatus.PUBLISHED ? ended : null, stored.id());
     }
 
     private void update(String sql, Object... values) throws SQLException {
-        try (Connection connection = dataSource.getConnection();
+        try (Connection connection = TenantRows.asOwner();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             for (int index = 0; index < values.length; index++) {
                 Object value = values[index];

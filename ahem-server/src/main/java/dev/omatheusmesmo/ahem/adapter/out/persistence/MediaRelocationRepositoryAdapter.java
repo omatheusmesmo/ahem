@@ -10,6 +10,7 @@ import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.MediaRelocationRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 
 @ApplicationScoped
 class MediaRelocationRepositoryAdapter implements MediaRelocationRepository {
@@ -26,6 +27,7 @@ class MediaRelocationRepositoryAdapter implements MediaRelocationRepository {
         this.entityManager = entityManager;
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<StoredFile> findAssetsOutsideOwnerDirectoryAcrossOwners(UUID afterId, int limit) {
@@ -35,6 +37,7 @@ class MediaRelocationRepositoryAdapter implements MediaRelocationRepository {
                 .setMaxResults(limit));
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<StoredFile> findVariantsOutsideOwnerDirectoryAcrossOwners(UUID afterAssetId, String afterVariant,
@@ -47,6 +50,7 @@ class MediaRelocationRepositoryAdapter implements MediaRelocationRepository {
                 .setMaxResults(limit));
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<StoredFile> findBySha256AcrossOwners(String sha256) {
@@ -57,6 +61,7 @@ class MediaRelocationRepositoryAdapter implements MediaRelocationRepository {
                 .toList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public boolean relocateAcrossOwners(StoredFile file, String storagePath) {

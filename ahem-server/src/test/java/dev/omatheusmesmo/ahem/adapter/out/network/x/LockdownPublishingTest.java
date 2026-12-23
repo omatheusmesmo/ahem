@@ -38,6 +38,7 @@ import dev.omatheusmesmo.ahem.application.publishing.PublicationDispatcher;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepExecutor;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -63,6 +64,7 @@ import io.quarkus.test.junit.TestProfile;
  * What a lock down does to publishing, seen from the network: WireMock stands in for X. The database is shared with
  * other test classes, so every test ends by putting the lock down row back to "never locked down".
  */
+@AcrossOwners
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "x-api")

@@ -9,6 +9,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.NetworkErrorText;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.publishing.RetryAfterParser;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
@@ -30,7 +31,7 @@ class XApiResponseHandler {
         String body = readBody(response);
         JqValue root = parseBody(body);
         String type = textAt(root, "type");
-        String detail = firstErrorDetail(root, body);
+        String detail = errorText(root);
 
         if (status == 402 || type != null && type.contains("credits-depleted")) {
             return new StepResult.NeedsAttention(detail != null ? detail : "X API credits depleted");
@@ -58,7 +59,7 @@ class XApiResponseHandler {
         String body = readBody(response);
         JqValue root = parseBody(body);
         String type = textAt(root, "type");
-        String detail = firstErrorDetail(root, body);
+        String detail = errorText(root);
 
         if (status == 402 || type != null && type.contains("credits-depleted")) {
             return new CollectResult.Unavailable(detail != null ? detail : "X API credits depleted");
@@ -126,21 +127,11 @@ class XApiResponseHandler {
         return value.isNull() ? null : value.asText();
     }
 
-    private static String firstErrorDetail(JqValue root, String rawBody) {
-        JqValue detail = root.getField("detail");
-        if (!detail.isNull()) {
-            return detail.asText();
-        }
+    private static String errorText(JqValue root) {
         JqValue errors = root.getField("errors");
-        if (errors.isArray() && !errors.isEmpty()) {
-            JqValue first = errors.getElement(0);
-            if (first.has("detail")) {
-                return first.getField("detail").asText();
-            }
-            if (first.has("message")) {
-                return first.getField("message").asText();
-            }
-        }
-        return rawBody;
+        JqValue first = errors.isArray() && !errors.isEmpty() ? errors.getElement(0) : JqValues.parse("{}");
+        String message = NetworkErrorText.first(root.getField("detail"), first.getField("detail"),
+                first.getField("message"), root.getField("title"));
+        return NetworkErrorText.describe("X API", message, NetworkErrorText.first(first.getField("code")));
     }
 }

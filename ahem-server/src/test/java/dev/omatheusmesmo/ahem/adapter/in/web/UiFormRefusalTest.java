@@ -24,6 +24,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
@@ -40,6 +41,7 @@ import io.quarkus.test.junit.QuarkusTest;
 /**
  * The form refusals on the JVM, with the one that needs the server log.
  */
+@AcrossOwners
 @QuarkusTest
 class UiFormRefusalTest extends UiFormRefusalAssertions {
 

@@ -450,8 +450,8 @@ class PublicMediaResourceTest {
     private Connection database() throws SQLException {
         Map<String, String> datasource = datasource();
         Properties credentials = new Properties();
-        credentials.setProperty("user", datasource.get("quarkus.datasource.username"));
-        credentials.setProperty("password", datasource.get("quarkus.datasource.password"));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(datasource.get("quarkus.datasource.jdbc.url"), credentials);
     }
 

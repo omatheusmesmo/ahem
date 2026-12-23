@@ -13,6 +13,7 @@ import jakarta.transaction.Transactional.TxType;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaUsageRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
@@ -114,6 +115,7 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository, MediaUsageRep
         return toDomain(entity);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public boolean existsByStoragePathAcrossOwners(String storagePath) {
@@ -149,6 +151,7 @@ class MediaAssetRepositoryAdapter implements MediaAssetRepository, MediaUsageRep
         return assets.deleteById(id);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public long storedBytesAcrossOwners() {

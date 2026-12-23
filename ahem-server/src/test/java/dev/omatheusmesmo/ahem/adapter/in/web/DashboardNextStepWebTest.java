@@ -31,13 +31,16 @@ class DashboardNextStepWebTest {
     }
 
     @Test
-    void theDashboardShowsTheNextStepWhileNoAccountIsConnected() {
+    void theDashboardGivesOnlyGettingStartedWhileNoAccountIsConnected() {
         String administrator = dashboard(administratorSession());
         String editor = dashboard(TestUsers.create("editor").signIn());
 
-        assertTrue(administrator.contains("<a href=\"/ui/accounts\">Connect a social account</a>"), administrator);
-        assertTrue(editor.contains("Ask the administrator to connect one."), editor);
-        assertFalse(editor.contains("Connect a social account"), editor);
+        assertTrue(administrator.contains("Getting started"), administrator);
+        assertTrue(administrator.contains("<a href=\"/ui/accounts\">Connect your first account</a>"), administrator);
+        assertFalse(administrator.contains("Next step"), administrator);
+        assertTrue(editor.contains("Connecting an account needs the approver role."), editor);
+        assertFalse(editor.contains("Connect your first account"), editor);
+        assertFalse(editor.contains("Next step"), editor);
         assertFalse(administrator.contains("All connected accounts look healthy."), administrator);
     }
 

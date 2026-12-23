@@ -167,6 +167,9 @@ public class UiSecurityResource {
     public Response signOutSession(@PathParam("id") UUID id, @FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return redirectToLogin();
+        }
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean current = sessions.isCurrent(id, session.sessionId());
         if (!current && !stepUp.isWebStepUpFresh()) {
@@ -208,7 +211,7 @@ public class UiSecurityResource {
     public Response enrollPage(@QueryParam("error") String error) {
         WebSessionInfo session = stepUp.currentSession();
         if (session == null) {
-            return Response.seeOther(URI.create(LOGIN_PAGE)).build();
+            return redirectToLogin();
         }
         Optional<PendingEnrolment> pending = currentPending(session);
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
@@ -228,6 +231,9 @@ public class UiSecurityResource {
     public Response startReplacement(@FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return redirectToLogin();
+        }
         if (!stepUp.isWebStepUpFresh()) {
             return redirectToStepUp(TOTP_PAGE);
         }
@@ -373,6 +379,9 @@ public class UiSecurityResource {
     public Response signOutEverywhere(@FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return redirectToLogin();
+        }
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         users.signOutEverywhere(session.userId(), session.username(), clientAddress);
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
@@ -412,6 +421,10 @@ public class UiSecurityResource {
                 .filter(pending -> pending.userId().equals(session.userId()))
                 .filter(pending -> pending.sessionVersion() == session.sessionVersion())
                 .filter(pending -> pending.expiresAt().isAfter(now));
+    }
+
+    private static Response redirectToLogin() {
+        return Response.seeOther(URI.create(LOGIN_PAGE)).build();
     }
 
     private int maxAgeSeconds() {

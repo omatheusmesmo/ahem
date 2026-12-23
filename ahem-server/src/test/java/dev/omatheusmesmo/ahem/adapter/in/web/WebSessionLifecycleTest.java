@@ -27,6 +27,7 @@ import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.RetentionRepository;
 import dev.omatheusmesmo.ahem.application.port.WebSessionRepository;
 import dev.omatheusmesmo.ahem.application.retention.RetentionRule;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.WebSession;
 import dev.omatheusmesmo.ahem.support.MutableClock;
@@ -39,6 +40,7 @@ import io.restassured.response.Response;
 /**
  * What only shows from inside: when the row is written, which cookies have no row, and what retention removes.
  */
+@AcrossOwners
 @QuarkusTest
 class WebSessionLifecycleTest {
 

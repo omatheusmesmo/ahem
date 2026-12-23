@@ -44,6 +44,7 @@ import dev.omatheusmesmo.ahem.client.IdentityApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @RegisterProvider(value = McpProxyClientFilter.class, priority = Priorities.USER + 100)
+@RegisterProvider(value = McpServerCallLogFilter.class, priority = Priorities.USER + 200)
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
 public interface AhemServerClient extends IdentityApi, CompositionApi {

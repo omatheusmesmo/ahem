@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.postgresql.Driver;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 
@@ -128,8 +129,8 @@ class SeriesAgendaResourceIT {
     private Connection database() throws Exception {
         Map<String, String> props = devServices.devServicesProperties();
         Properties credentials = new Properties();
-        credentials.setProperty("user", props.get("quarkus.datasource.username"));
-        credentials.setProperty("password", props.get("quarkus.datasource.password"));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(props.get("quarkus.datasource.jdbc.url"), credentials);
     }
 

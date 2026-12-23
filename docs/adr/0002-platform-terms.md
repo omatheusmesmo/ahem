@@ -278,6 +278,8 @@ Supporting context only: search results for Instagram Terms of Use confirm zero 
 
 **Added on 2026-12-22.** Google may delete an idle OAuth client: "Google reserves the right to delete unused OAuth clients if the client is inactive for at least 6 months." (https://developers.google.com/identity/protocols/oauth2/policies, checked 2026-12-22, Confirmed). See [ADR 0008](0008-connecting-accounts.md).
 
+**Added on 2026-12-23.** [ADR 0008](0008-connecting-accounts.md) (2026-12-22) also lets a person enter the client id and client secret of their own developer app in the web UI, where they are stored encrypted in the vault. Environment variables keep working. Where this document says that credentials come only from environment variables or external configuration (the "Credentials and apps" item above and the compliance matrix), ADR 0008 applies. They are still never committed to the repository.
+
 ### Proposed Google Cloud / YouTube OAuth consent description (for Matheus to confirm)
 
 > "Ahem is a private, self-hosted publishing tool running under my own Personal Google Cloud project (`youtube.upload`, `youtube.readonly`, optional `yt-analytics.readonly`). It lets me review, approve, upload and schedule my own YouTube Shorts and long-form videos with explicit disclosure flags (`containsSyntheticMedia`, `selfDeclaredMadeForKids`, `hasPaidProductPlacement`), and collect performance metrics for my own channel/videos into my private analytics table. No external users, no multi-tenant hosting, no scraping, and no engagement automation."

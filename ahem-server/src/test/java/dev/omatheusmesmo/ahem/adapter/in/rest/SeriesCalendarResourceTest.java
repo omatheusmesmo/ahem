@@ -21,6 +21,7 @@ import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 
@@ -97,8 +98,8 @@ class SeriesCalendarResourceTest {
     private static Connection database() throws Exception {
         Config config = ConfigProvider.getConfig();
         Properties props = new Properties();
-        props.setProperty("user", config.getValue("quarkus.datasource.username", String.class));
-        props.setProperty("password", config.getValue("quarkus.datasource.password", String.class));
+        props.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        props.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         props.setProperty("PGPASSWORD", props.getProperty("password"));
         return DriverManager.getConnection(config.getValue("quarkus.datasource.jdbc.url", String.class), props);
     }

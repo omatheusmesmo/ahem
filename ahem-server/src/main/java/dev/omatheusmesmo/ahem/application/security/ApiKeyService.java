@@ -16,6 +16,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.ApiKeyRepository;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.DomainException;
@@ -87,6 +88,7 @@ public class ApiKeyService {
      * The valid key that matches the secret and its owner, if any. A revoked, expired or unknown key, and the key
      * of a disabled user, look the same.
      */
+    @AcrossOwners
     @Transactional
     public Optional<AuthenticatedKey> authenticate(String secret) {
         if (!ApiKeySecret.isWellFormed(secret)) {
@@ -122,6 +124,7 @@ public class ApiKeyService {
     /**
      * Reports whether the bootstrap key is still active while other keys exist. Keys are read a page at a time.
      */
+    @AcrossOwners
     @Transactional
     public boolean bootstrapKeyLingers() {
         BootstrapKeyPolicy policy = new BootstrapKeyPolicy(clock.instant());
@@ -159,6 +162,7 @@ public class ApiKeyService {
      * @return true when the key was registered
      * @throws IllegalArgumentException when the secret is too weak to be an API key
      */
+    @AcrossOwners
     @Transactional
     public boolean registerBootstrapKey(String secret) {
         if (!ApiKeySecret.isWellFormed(secret)) {

@@ -7,6 +7,7 @@ import java.util.Properties;
 
 import org.postgresql.Driver;
 
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 
@@ -19,8 +20,8 @@ class CompositionResourceIT extends CompositionResourceTest {
     protected Connection database() throws SQLException {
         Map<String, String> properties = devServices.devServicesProperties();
         Properties credentials = new Properties();
-        credentials.setProperty("user", properties.get("quarkus.datasource.username"));
-        credentials.setProperty("password", properties.get("quarkus.datasource.password"));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(properties.get("quarkus.datasource.jdbc.url"), credentials);
     }
 }

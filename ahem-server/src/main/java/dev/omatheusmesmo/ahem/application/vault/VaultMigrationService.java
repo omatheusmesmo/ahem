@@ -15,6 +15,7 @@ import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 
 /**
  * Resumable, idempotent migration of encrypted credentials and admin TOTP secrets to the active
@@ -50,6 +51,7 @@ public class VaultMigrationService {
         this.keyProvider = keyProvider;
     }
 
+    @AcrossOwners
     public VaultMigration migrate(String sourceProvider) {
         String targetProvider = keyProvider.providerId();
         int targetKeyVersion = keyProvider.activeVersion();

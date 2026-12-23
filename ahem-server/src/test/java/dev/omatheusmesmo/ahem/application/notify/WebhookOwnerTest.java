@@ -18,8 +18,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.TenantSession;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStatusChanged;
 import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
@@ -29,7 +31,8 @@ class WebhookOwnerTest {
     private final SignedWebhook webhook = mock(SignedWebhook.class);
     private final PublicationRepository publications = mock(PublicationRepository.class);
     private final UserSettingsService settings = mock(UserSettingsService.class);
-    private final WebhookNotifier notifier = new WebhookNotifier(webhook, publications, settings);
+    private final WebhookNotifier notifier = new WebhookNotifier(webhook, publications, settings,
+            new OwnerScope(mock(TenantSession.class)));
 
     private UserSettingsService.Webhook own;
 

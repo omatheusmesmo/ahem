@@ -17,6 +17,7 @@ import org.postgresql.Driver;
 
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 
@@ -83,8 +84,8 @@ class UiFormRefusalIT extends UiFormRefusalAssertions {
     private void execute(String sql, Object... values) {
         Map<String, String> properties = devServices.devServicesProperties();
         Properties credentials = new Properties();
-        credentials.setProperty("user", properties.get("quarkus.datasource.username"));
-        credentials.setProperty("password", properties.get("quarkus.datasource.password"));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         try (Connection database = new Driver().connect(properties.get("quarkus.datasource.jdbc.url"), credentials);
                 PreparedStatement statement = database.prepareStatement(sql)) {
             for (int index = 0; index < values.length; index++) {

@@ -22,6 +22,7 @@ import org.postgresql.Driver;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -76,8 +77,8 @@ class MediaCleanupIT {
     private void backdate(UUID id) throws SQLException {
         Map<String, String> properties = devServices.devServicesProperties();
         Properties credentials = new Properties();
-        credentials.setProperty("user", properties.get("quarkus.datasource.username"));
-        credentials.setProperty("password", properties.get("quarkus.datasource.password"));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         try (Connection connection = new Driver()
                 .connect(properties.get("quarkus.datasource.jdbc.url"), credentials);
                 PreparedStatement statement = connection

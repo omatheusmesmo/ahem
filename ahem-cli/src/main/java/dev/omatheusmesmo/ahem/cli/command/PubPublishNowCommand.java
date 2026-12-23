@@ -11,7 +11,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(generateHelp = true, name = "publish-now", description = "Start publishing an approved publication immediately")
+@CommandDefinition(generateHelp = true, name = "publish-now", description = "Publish an approved publication now, once the server's cancel window ends")
 public class PubPublishNowCommand extends AhemCommand {
 
     @Mixin
@@ -31,5 +31,8 @@ public class PubPublishNowCommand extends AhemCommand {
         PublicationResponse publication = session.api().call(session.settings(),
                 (api, auth) -> api.publishNow(auth, publicationId));
         session.output().print(PubCommand.fields(publication, ZoneOffset.UTC, options.table()));
+        System.err.println("Publish now accepted for " + publication.network() + " publication " + publication.id()
+                + ". It is sent when the server's cancel window ends (2 minutes by default)."
+                + " To stop it: ahem pub cancel " + publication.id());
     }
 }

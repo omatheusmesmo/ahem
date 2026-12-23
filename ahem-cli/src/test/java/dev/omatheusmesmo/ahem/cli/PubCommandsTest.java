@@ -483,6 +483,7 @@ class PubCommandsTest {
         assertFalse(single.getErrorOutput().contains(YouTubeNotice.UPLOAD), single::getErrorOutput);
         assertTrue(single.getErrorOutput().contains("..."), single::getErrorOutput);
         assertFalse(single.getErrorOutput().contains("truncates cleanly."), single::getErrorOutput);
+        assertTrue(single.getErrorOutput().contains("Approved linkedin publication " + PUB_ID), single::getErrorOutput);
 
         wiremock.stubFor(get(urlPathEqualTo("/api/v1/series/launch-log"))
                 .willReturn(aResponse().withHeader("Content-Type", "application/json")
@@ -500,6 +501,7 @@ class PubCommandsTest {
 
         assertEquals(0, bulk.exitCode(), bulk::getErrorOutput);
         assertEquals(1, MAPPER.fromJson(bulk.getOutput(), BulkApproved.class).count());
+        assertTrue(bulk.getErrorOutput().contains("Approved 1 publication(s)."), bulk::getErrorOutput);
         var bulkRequests = wiremock.findAll(postRequestedFor(urlPathEqualTo("/api/v1/publications/approve")));
         assertEquals(1, bulkRequests.size());
         BulkApproveRequest bulkBody = MAPPER.fromJson(bulkRequests.getFirst().getBodyAsString(),
@@ -525,6 +527,10 @@ class PubCommandsTest {
             assertEquals(0, ok.exitCode(), ok::getErrorOutput);
             assertEquals(statuses[i], MAPPER.fromJson(ok.getOutput(), Pub.class).status());
             wiremock.verify(1, postRequestedFor(urlPathEqualTo(path)));
+            if ("publish-now".equals(actions[i])) {
+                assertTrue(ok.getErrorOutput().contains("Publish now accepted"), ok::getErrorOutput);
+                assertTrue(ok.getErrorOutput().contains("ahem pub cancel " + PUB_ID), ok::getErrorOutput);
+            }
 
             stubProblem("POST", path, 409, "Conflict");
             LaunchResult fail = launcher.launch("pub", actions[i], "--server", server, "--api-key", "ahm_test",

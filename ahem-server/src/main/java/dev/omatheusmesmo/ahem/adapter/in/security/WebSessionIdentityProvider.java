@@ -9,6 +9,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.application.security.WebSessionService;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.domain.WebSession;
@@ -30,6 +31,8 @@ public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAu
 
     public static final String SESSION_INFO_ATTRIBUTE = "ahem.web-session";
 
+    private final OwnerScope ownerScope;
+
     private final WebSessionCodec codec;
     private final AppUserService users;
     private final WebSecurityConfig config;
@@ -41,7 +44,9 @@ public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAu
             AppUserService users,
             WebSecurityConfig config,
             Clock clock,
-            WebSessionService sessions) {
+            WebSessionService sessions,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.sessions = sessions;
         this.codec = codec;
         this.users = users;
@@ -69,34 +74,37 @@ public class WebSessionIdentityProvider implements IdentityProvider<WebSessionAu
         }
         String clientAddress = ClientAddressResolver
                 .resolve(HttpSecurityUtils.getRoutingContextAttribute(request).request());
-        return context.runBlocking(() -> {
-            Optional<AppUser> userOpt = users.findById(info.userId());
-            if (userOpt.isEmpty()) {
-                return null;
-            }
-            AppUser user = userOpt.get();
-            if (!user.isActive() || user.sessionVersion() != info.sessionVersion()) {
-                return null;
-            }
-            Optional<WebSession> session = sessions.resume(info.sessionId(), user, clientAddress);
-            if (session.isEmpty()) {
-                return null;
-            }
-            WebSessionInfo hydrated = new WebSessionInfo(
-                    info.sessionId(),
-                    user.id(),
-                    user.username(),
-                    user.sessionVersion(),
-                    info.createdAt(),
-                    info.lastActiveAt(),
-                    session.get().stepUpAt(),
-                    user.totpEnabled());
-            QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()
-                    .setPrincipal(new QuarkusPrincipal(user.username()))
-                    .addAttribute(SESSION_INFO_ATTRIBUTE, hydrated);
-            Identities.apply(builder, user, Role.ADMIN.implied());
-            return builder.build();
-        });
+        return context.runBlocking(() -> ownerScope.actingAs(info.userId(),
+                () -> identityOf(info, clientAddress)));
+    }
+
+    private SecurityIdentity identityOf(WebSessionInfo info, String clientAddress) {
+        Optional<AppUser> userOpt = users.findById(info.userId());
+        if (userOpt.isEmpty()) {
+            return null;
+        }
+        AppUser user = userOpt.get();
+        if (!user.isActive() || user.sessionVersion() != info.sessionVersion()) {
+            return null;
+        }
+        Optional<WebSession> session = sessions.resume(info.sessionId(), user, clientAddress);
+        if (session.isEmpty()) {
+            return null;
+        }
+        WebSessionInfo hydrated = new WebSessionInfo(
+                info.sessionId(),
+                user.id(),
+                user.username(),
+                user.sessionVersion(),
+                info.createdAt(),
+                info.lastActiveAt(),
+                session.get().stepUpAt(),
+                user.totpEnabled());
+        QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()
+                .setPrincipal(new QuarkusPrincipal(user.username()))
+                .addAttribute(SESSION_INFO_ATTRIBUTE, hydrated);
+        Identities.apply(builder, user, Role.ADMIN.implied());
+        return builder.build();
     }
 
     private boolean isExpired(WebSessionInfo info, Instant now) {

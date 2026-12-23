@@ -61,4 +61,12 @@ class YouTubeApiResponseHandlerTest {
     void detectsInvalidGrantPayload() {
         assertTrue(handler.isInvalidGrant("{\"error\":\"invalid_grant\",\"error_description\":\"Token expired\"}"));
     }
+
+    @Test
+    void aBodyWithoutAMessageIsNotTheReason() {
+        StepResult result = handler.toStepResult(400, "<html><body>person@example.test</body></html>", null);
+
+        assertEquals("YouTube API rejected the request with HTTP 400",
+                assertInstanceOf(StepResult.Fatal.class, result).reason());
+    }
 }

@@ -37,8 +37,8 @@ public class YouTubeAccountHealthEnricher implements AccountHealthEnricher {
     @Override
     public AccountHealth enrich(AccountHealth health) {
         LocalDate today = YouTubeQuotaClock.quotaDate(clock.instant());
-        int uploadsUsed = quota.usageFor(health.account().id(), today, YouTubeQuotaBucket.UPLOADS);
-        int generalUsed = quota.usageFor(health.account().id(), today, YouTubeQuotaBucket.GENERAL);
+        int uploadsUsed = quota.usageForAcrossOwners(health.account().id(), today, YouTubeQuotaBucket.UPLOADS);
+        int generalUsed = quota.usageForAcrossOwners(health.account().id(), today, YouTubeQuotaBucket.GENERAL);
         int uploadLimit = youtubeConfig.quota().dailyUploadLimit();
         int generalLimit = youtubeConfig.quota().dailyGeneralLimit();
         String hint = "General quota used today (Pacific Time): " + generalUsed + "/" + generalLimit

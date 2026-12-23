@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.domain;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * The base content of a post and the accounts that should receive it.
@@ -30,6 +31,18 @@ public record Composition(UUID postId, String title, String body, boolean aiGene
         if (targets.stream().map(CompositionTarget::accountId).distinct().count() != targets.size()) {
             throw new DomainException("An account can be a target of a composition only once");
         }
+    }
+
+    /** Every media asset the composition names, in the base content or in an override. */
+    public Stream<UUID> mediaIds() {
+        Stream<UUID> overridden = targets.stream()
+                .flatMap(target -> Stream.concat(
+                        target.media() == null ? Stream.empty() : target.media().stream(),
+                        target.items() == null ? Stream.empty()
+                                : target.items().stream()
+                                        .flatMap(item -> item.media().stream())
+                                        .map(PublicationItemMedia::mediaAssetId)));
+        return Stream.concat(media.stream(), overridden);
     }
 
     public Composition atRevision(long newRevision) {

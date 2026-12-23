@@ -32,4 +32,12 @@ public interface RetentionConfig {
     /** How long an invitation stays listed after it expired, whether it was used, revoked or not. */
     @WithDefault("P30D")
     Duration invitations();
+
+    /** How long media stays after the last publication that used it ended. {@code 0} keeps it for good. */
+    @WithDefault("P7D")
+    Duration mediaPublished();
+
+    /** How long media that nothing uses stays after its last upload. {@code 0} keeps it for good. */
+    @WithDefault("P30D")
+    Duration mediaUnused();
 }

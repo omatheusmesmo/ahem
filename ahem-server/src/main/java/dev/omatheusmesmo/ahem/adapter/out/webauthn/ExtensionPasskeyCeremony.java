@@ -1,0 +1,136 @@
+package dev.omatheusmesmo.ahem.adapter.out.webauthn;
+
+import java.util.Base64;
+
+import jakarta.enterprise.context.ApplicationScoped;
+
+import org.jboss.logging.Logger;
+
+import com.webauthn4j.data.PublicKeyCredentialCreationOptions;
+import com.webauthn4j.data.PublicKeyCredentialRequestOptions;
+import com.webauthn4j.data.client.challenge.Challenge;
+import com.webauthn4j.util.exception.WebAuthnException;
+
+import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
+import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
+import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
+import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
+import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
+import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
+import io.hyperfoil.tools.jjq.mapper.JqName;
+import io.quarkus.security.webauthn.WebAuthnLoginResponse;
+import io.quarkus.security.webauthn.WebAuthnRegisterResponse;
+import io.quarkus.security.webauthn.WebAuthnSecurity;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.http.Cookie;
+import io.vertx.ext.web.RoutingContext;
+
+/**
+ * The programmatic API of the Quarkus WebAuthn extension, which keeps the challenge in an encrypted cookie of the
+ * request. The only place of Ahem, with the user provider, that sees its types or a Vert.x one (ADR 0007).
+ */
+@ApplicationScoped
+public class ExtensionPasskeyCeremony implements PasskeyCeremony {
+
+    private static final Logger LOG = Logger.getLogger(ExtensionPasskeyCeremony.class);
+    private static final String CHALLENGE_COOKIE = "_quarkus_webauthn_challenge";
+
+    private final WebAuthnSecurity webAuthn;
+    private final RoutingContext request;
+    private final JqMapper mapper;
+
+    public ExtensionPasskeyCeremony(WebAuthnSecurity webAuthn, RoutingContext request, JqMapper mapper) {
+        this.webAuthn = webAuthn;
+        this.request = request;
+        this.mapper = mapper;
+    }
+
+    @Override
+    public PasskeyOptions registrationOptions(String userName) {
+        PublicKeyCredentialCreationOptions options = webAuthn.getRegisterChallenge(userName, userName, request)
+                .await().indefinitely();
+        return new PasskeyOptions(webAuthn.toJsonString(options), base64Url(options.getChallenge()));
+    }
+
+    @Override
+    public PasskeyOptions assertionOptions(String userName) {
+        PublicKeyCredentialRequestOptions options = webAuthn.getLoginChallenge(userName, request)
+                .await().indefinitely();
+        return new PasskeyOptions(webAuthn.toJsonString(options), base64Url(options.getChallenge()));
+    }
+
+    @Override
+    public void discardChallenge() {
+        request.response().addCookie(Cookie.cookie(CHALLENGE_COOKIE, "").setPath("/").setMaxAge(0));
+    }
+
+    @Override
+    public String challengeOf(String clientDataJson) {
+        try {
+            ClientData clientData = mapper.fromJson(Base64.getUrlDecoder().decode(clientDataJson), ClientData.class);
+            if (clientData == null || clientData.challenge() == null) {
+                throw new DomainException("The passkey answer was refused");
+            }
+            return clientData.challenge();
+        } catch (RuntimeException e) {
+            throw refused(e);
+        }
+    }
+
+    @Override
+    public PasskeyCredential verifyRegistration(String userName, PasskeyRegistrationAnswer answer) {
+        requireChallengeCookie();
+        WebAuthnRegisterResponse response = new WebAuthnRegisterResponse();
+        response.webAuthnId = answer.id();
+        response.webAuthnRawId = answer.rawId();
+        response.webAuthnType = answer.type();
+        response.webAuthnResponseClientDataJSON = answer.clientDataJson();
+        response.webAuthnResponseAttestationObject = answer.attestationObject();
+        return verified(webAuthn.register(userName, response, request)
+                .map(PasskeyRecords::toDomain));
+    }
+
+    @Override
+    public PasskeyCredential verifyAssertion(PasskeyAssertionAnswer answer) {
+        requireChallengeCookie();
+        WebAuthnLoginResponse response = new WebAuthnLoginResponse();
+        response.webAuthnId = answer.id();
+        response.webAuthnRawId = answer.rawId();
+        response.webAuthnType = answer.type();
+        response.webAuthnResponseClientDataJSON = answer.clientDataJson();
+        response.webAuthnResponseAuthenticatorData = answer.authenticatorData();
+        response.webAuthnResponseSignature = answer.signature();
+        response.webAuthnResponseUserHandle = answer.userHandle();
+        return verified(webAuthn.login(response, request)
+                .map(PasskeyRecords::toDomain));
+    }
+
+    private void requireChallengeCookie() {
+        if (request.request().getCookie(CHALLENGE_COOKIE) == null) {
+            throw new DomainException("The passkey answer was refused");
+        }
+    }
+
+    private static PasskeyCredential verified(Uni<PasskeyCredential> verification) {
+        try {
+            return verification.await().indefinitely();
+        } catch (WebAuthnException | IllegalArgumentException e) {
+            throw refused(e);
+        }
+    }
+
+    private static DomainException refused(RuntimeException cause) {
+        LOG.infof("Passkey answer refused: %s: %s", cause.getClass().getSimpleName(), cause.getMessage());
+        return new DomainException("The passkey answer was refused");
+    }
+
+    private static String base64Url(Challenge challenge) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(challenge.getValue());
+    }
+
+    @JqMapped
+    record ClientData(@JqName("challenge") String challenge) {
+    }
+}

@@ -23,6 +23,7 @@ class AccountChangeLog {
     void onChange(@Observes(during = TransactionPhase.AFTER_SUCCESS) AccountChange change) {
         LogFields.event("account." + change.kind().name().toLowerCase(Locale.ROOT))
                 .and(LogField.ACCOUNT_ID, change.accountId())
+                .and(LogField.OWNER_ID, change.ownerId())
                 .and(LogField.NETWORK, change.network())
                 .log(LOG, change.kind() == AccountChange.Kind.NEEDS_REAUTH ? Level.WARN : Level.INFO,
                         "account connection changed");

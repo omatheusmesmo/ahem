@@ -45,26 +45,25 @@ class YouTubeQuotaRepositoryAdapter implements YouTubeQuotaRepository {
     @Override
     @Transactional
     public int usageFor(UUID accountId, LocalDate quotaDate, YouTubeQuotaBucket bucket) {
-        Integer used = entityManager.createQuery("""
-                select q.unitsUsed from YouTubeQuotaUsageEntity q
-                where q.accountId = :accountId
-                  and q.quotaDate = :quotaDate
+        Object units = entityManager.createNativeQuery("""
+                select coalesce(sum(q.units_used), 0)
+                from youtube_quota_usage q
+                where q.account_id in (
+                    select other.id
+                    from social_account own
+                    join social_account other on other.network = own.network
+                        and (other.external_id = own.external_id
+                            or other.external_id like
+                                'gone:' || encode(sha256(convert_to(own.external_id, 'UTF8')), 'hex') || ':%')
+                    where own.id = :accountId
+                )
+                  and q.quota_date = :quotaDate
                   and q.bucket = :bucket
-                """, Integer.class)
+                """)
                 .setParameter("accountId", accountId)
                 .setParameter("quotaDate", quotaDate)
-                .setParameter("bucket", bucket)
-                .getResultStream()
-                .findFirst()
-                .orElse(0);
-        return used == null ? 0 : used;
-    }
-
-    @Override
-    @Transactional
-    public void deleteByAccount(UUID accountId) {
-        entityManager.createQuery("delete from YouTubeQuotaUsageEntity q where q.accountId = :accountId")
-                .setParameter("accountId", accountId)
-                .executeUpdate();
+                .setParameter("bucket", bucket.name())
+                .getSingleResult();
+        return ((Number) units).intValue();
     }
 }

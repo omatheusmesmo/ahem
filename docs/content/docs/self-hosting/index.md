@@ -186,12 +186,13 @@ Step-up is a fresh TOTP verification for sensitive actions in the web UI. A veri
 The web actions that ask for step-up:
 
 - Approve, publish now and retry of a single publication.
+- Schedule and approve, which is what scheduling is for an `approver`.
 - Bulk approval of publications, at any size.
 - Kit import run.
 - Starting an account connection.
 - Disconnecting an account.
 
-The web actions that do not ask: scheduling, editing, unapproving and cancelling a publication. They do not send anything outward.
+The web actions that do not ask: scheduling by an `editor`, moving on the calendar, editing, unapproving and cancelling a publication. They do not send anything outward.
 
 REST and MCP keep their own rules. When a second factor is enrolled, the REST calls that require step-up need a valid code in the `X-Ahem-Totp` header. The bulk approval threshold (`AHEM_SECURITY_STEP_UP_BULK_APPROVE_THRESHOLD`, default `5`) applies to REST only; the web UI asks for bulk approval at any size.
 
@@ -305,6 +306,7 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | --- | --- | --- |
 | `AHEM_APPROVAL_REQUIRED` | `true` | Requires `APPROVED` status before publishing. LinkedIn and Instagram always enforce approval even if set to `false`. |
 | `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often the scheduler claims due publications. |
+| `AHEM_SCHEDULER_PER_OWNER_BATCH_SIZE` | `4` | How many publications of one user a single tick claims. Users take turns, so a backlog of one does not hold up another. |
 | `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](#cancel-window) before a publication that would go out at once. `0` disables it. |
 | `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Fallback per-account daily cap. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative daily cap per X account. |

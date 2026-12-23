@@ -15,6 +15,7 @@ import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.CapturedLog;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
@@ -30,19 +31,22 @@ class AccountLogTest {
         String suffix = UUID.randomUUID().toString();
         CapturedLog log = CapturedLog.open();
         try {
-            SocialAccount account = accounts.upsertConnectedAccount(Network.X,
+            SocialAccount account = accounts.upsertConnectedAccount(Owners.admin(), null, Network.X,
                     new OAuthIdentity("ext-" + suffix, "@handle-" + suffix, "Name " + suffix), tokens("first-" + suffix));
             accounts.storeRefreshedTokens(account.id(), tokens("second-" + suffix));
             accounts.markNeedsReauth(account.id());
             accounts.markNeedsReauth(account.id());
-            accounts.delete(account.id());
+            accounts.delete(Owners.admin(), account.id());
 
             for (String event : List.of("account.connected", "account.refreshed", "account.needs_reauth",
-                    "account.disconnected", "vault.deleted")) {
-                assertEquals(1, log.events(event, "accountId", account.id()).size(), event);
+                    "account.disconnected")) {
+                List<CapturedLog.Line> lines = log.events(event, "accountId", account.id());
+                assertEquals(1, lines.size(), event);
+                assertEquals("X", lines.getFirst().get("network"), event);
+                assertEquals(Owners.admin().toString(), lines.getFirst().get("ownerId"), event);
             }
+            assertEquals(1, log.events("vault.deleted", "accountId", account.id()).size());
             assertEquals(4, log.events("vault.stored", "accountId", account.id()).size());
-            assertEquals("X", log.events("account.refreshed", "accountId", account.id()).getFirst().get("network"));
             assertEquals("WARN", log.events("account.needs_reauth", "accountId", account.id()).getFirst().level());
             assertFalse(log.text().contains(suffix), log.text());
         } finally {

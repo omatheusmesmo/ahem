@@ -23,6 +23,7 @@ public final class LogField {
 
     public static final String PUBLICATION_ID = "publicationId";
     public static final String ACCOUNT_ID = "accountId";
+    public static final String OWNER_ID = "ownerId";
     public static final String NETWORK = "network";
     public static final String STEP = "step";
     public static final String STEP_POSITION = "stepPosition";

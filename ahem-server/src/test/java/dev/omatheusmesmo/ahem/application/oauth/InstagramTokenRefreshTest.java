@@ -29,6 +29,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -74,7 +75,7 @@ class InstagramTokenRefreshTest {
     void cleanAccounts() {
         clock.reset();
         for (UUID id : createdAccounts) {
-            accountService.delete(id);
+            accountService.delete(Owners.admin(), id);
         }
     }
 
@@ -88,7 +89,7 @@ class InstagramTokenRefreshTest {
 
         refreshService.refreshExpiringTokens();
 
-        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(accountId).orElseThrow().status());
+        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
         assertEquals(refreshed, vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
         assertEquals(refreshed, vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
     }
@@ -103,7 +104,7 @@ class InstagramTokenRefreshTest {
 
         refreshService.refreshExpiringTokens();
 
-        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(accountId).orElseThrow().status());
+        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
         assertEquals(original, vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
         assertEquals(original, vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
     }
@@ -118,7 +119,7 @@ class InstagramTokenRefreshTest {
 
     private UUID seedAccount(Instant expiresAt) {
         UUID id = UUID.randomUUID();
-        accountRepository.save(new SocialAccount(id, Network.INSTAGRAM, "ext-" + id, "@ig-" + id, "Instagram",
+        accountRepository.save(new SocialAccount(id, Owners.admin(), Network.INSTAGRAM, "ext-" + id, "@ig-" + id, "Instagram",
                 AccountStatus.ACTIVE, ISSUED, ISSUED));
         Secret token = Secret.of("ig-stored-" + id);
         vault.store(id, CredentialKind.ACCESS_TOKEN, token, expiresAt);

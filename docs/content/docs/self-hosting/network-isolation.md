@@ -44,6 +44,7 @@ These are the connections the server container opens. Everything uses HTTPS on p
 | YouTube enabled | `youtubeanalytics.googleapis.com` | Analytics |
 | YouTube enabled | The host in the upload session URL that Google returns (`www.googleapis.com` or `youtube.googleapis.com`) | Resumable video upload |
 | `AHEM_NOTIFY_WEBHOOK_URL` set | The host and port of that URL | Status notifications |
+| A user sets a webhook (`PUT /api/v1/me/settings`) | The host and port of that URL | Their status notifications |
 | `AHEM_VAULT_PROVIDER=vault-transit` | The host and port of `AHEM_VAULT_TRANSIT_URL` (often port 8200) | [Vault Transit](/docs/self-hosting/vault-transit/) |
 | `AHEM_SECURITY_PROXY_ASSERTION_ENABLED=true` | The host of `AHEM_SECURITY_PROXY_ASSERTION_ISSUER`, or of `AHEM_SECURITY_PROXY_ASSERTION_JWKS_URI` when set | Signing keys of the proxy assertion |
 | Always | Your DNS resolver, port 53 (UDP and TCP) | Name lookups |

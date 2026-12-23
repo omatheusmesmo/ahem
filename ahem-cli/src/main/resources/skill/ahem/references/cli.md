@@ -66,6 +66,8 @@ ahem pub cancel <publication-id>
 ahem pub unapprove <publication-id>
 ```
 
+`ahem pub schedule` only schedules. Its `--approve` option approves too and is for the human: do not use it.
+
 Formats are `X_THREAD`, `LINKEDIN_DOCUMENT`, `LINKEDIN_VIDEO`, `LINKEDIN_POST`, `INSTAGRAM_CAROUSEL`, `INSTAGRAM_REEL`, `INSTAGRAM_IMAGE`, `YOUTUBE_SHORT` and `YOUTUBE_VIDEO`. `--title-file` gives the title that LinkedIn documents and YouTube need. `LINKEDIN_POST` takes a text and no image, one, or 2 to 20 PNG or JPEG images. `--alt-text-file` is for `INSTAGRAM_IMAGE` and `LINKEDIN_POST` only: one file for a single image, or one for each `--media` file of a LinkedIn post, in order. The CLI cannot edit the text of an existing publication: cancel it and create a new one, with the human's agreement. Cancel or unapprove only when the human asks.
 
 ## Calendar, agenda and tasks

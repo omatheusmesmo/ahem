@@ -72,7 +72,7 @@ class ConnectGuidanceWebTest {
 
         assertTrue(panel.contains("href=\"/ui/accounts/connect/INSTAGRAM\""), panel);
         assertFalse(panel.contains("AHEM_"), panel);
-        assertFalse(panel.contains("/oauth/callback/"), panel);
+        assertFalse(panel.contains("network-callback"), panel);
         assertFalse(html.contains(CLIENT_ID), html);
         assertFalse(html.contains(CLIENT_SECRET), html);
     }

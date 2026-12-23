@@ -174,8 +174,8 @@ class AccountResourceTest {
     private static void insertAccount(Connection database, UUID id, String network, String handle, Instant createdAt)
             throws SQLException {
         try (PreparedStatement insert = database.prepareStatement(
-                "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
-                        + " values (?, ?, ?, ?, 'ACTIVE', ?, ?)")) {
+                "insert into social_account (owner_user_id, id, network, external_id, handle, status, created_at, updated_at)"
+                        + " values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, 'ACTIVE', ?, ?)")) {
             Timestamp timestamp = Timestamp.from(createdAt);
             insert.setObject(1, id);
             insert.setString(2, network);
@@ -197,8 +197,8 @@ class AccountResourceTest {
         AesGcmCipher.Sealed sealed = AesGcmCipher.encrypt(key, token.getBytes(StandardCharsets.UTF_8),
                 EncryptedCredentialVault.associatedData(account, kind), new SecureRandom());
         try (PreparedStatement insert = database.prepareStatement(
-                "insert into credential (id, account_id, kind, ciphertext, nonce, key_version, expires_at, created_at, updated_at)"
-                        + " values (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                "insert into credential (owner_user_id, id, account_id, kind, ciphertext, nonce, key_version, expires_at, created_at, updated_at)"
+                        + " values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             Timestamp now = Timestamp.from(Instant.now());
             insert.setObject(1, UUID.randomUUID());
             insert.setObject(2, account);

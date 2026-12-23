@@ -12,7 +12,7 @@ import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "list", description = "List content series")
+@CommandDefinition(generateHelp = true, name = "list", description = "List content series")
 public class SeriesListCommand extends AhemCommand {
 
     @Mixin

@@ -64,14 +64,16 @@ class PublicationLogTest {
 
     private UUID accountId;
     private UUID otherAccountId;
+    private UUID otherOwner;
     private CapturedLog log;
 
     @BeforeEach
     void setUp() {
         fakePublisher.reset();
         clock.fix(T0);
-        accountId = account();
-        otherAccountId = account();
+        otherOwner = user();
+        accountId = account(Owners.admin());
+        otherAccountId = account(otherOwner);
         log = CapturedLog.open();
     }
 
@@ -82,10 +84,12 @@ class PublicationLogTest {
         fakePublisher.reset();
         delete(accountId);
         delete(otherAccountId);
+        QuarkusTransaction.requiringNew().run(() -> entityManager.createNativeQuery("delete from app_user where id = :id")
+                .setParameter("id", otherOwner).executeUpdate());
     }
 
     @Test
-    void everyLineOfAPublicationCanBeFoundByItsIdWhenSeveralRunAtOnce() {
+    void publicationsOfTwoUsersInOneRunKeepTheirOwnFields() {
         UUID first = approved(accountId);
         UUID second = approved(otherAccountId);
 
@@ -107,10 +111,13 @@ class PublicationLogTest {
                 assertEquals(claimed.get("runId"), step.get("runId"));
                 assertEquals((first.equals(publicationId) ? accountId : otherAccountId).toString(),
                         step.get("accountId"));
+                assertEquals(ownerOf(publicationId.equals(first) ? accountId : otherAccountId), step.get("ownerId"));
                 assertNotNull(step.get("durationMs"));
             }
 
             List<Line> statuses = log.events("publication.status", "publicationId", publicationId);
+            assertEquals(Set.of(ownerOf(publicationId.equals(first) ? accountId : otherAccountId)),
+                    statuses.stream().map(line -> line.get("ownerId")).collect(Collectors.toSet()));
             assertEquals(List.of("DRAFT>SCHEDULED", "SCHEDULED>APPROVED", "APPROVED>PUBLISHING", "PUBLISHING>PUBLISHED"),
                     statuses.stream().filter(line -> line.get("fromStatus") != null)
                             .map(line -> line.get("fromStatus") + ">" + line.get("toStatus")).toList());
@@ -187,14 +194,32 @@ class PublicationLogTest {
         return id;
     }
 
-    private static Publication draft(UUID id, UUID account) {
-        return Publication.draft(id, Owners.admin(), null, account, PublicationFormat.X_THREAD, false,
+    private String ownerOf(UUID account) {
+        return (account.equals(otherAccountId) ? otherOwner : Owners.admin()).toString();
+    }
+
+    private Publication draft(UUID id, UUID account) {
+        return Publication.draft(id, UUID.fromString(ownerOf(account)), null, account, PublicationFormat.X_THREAD, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Hello log")), T0);
     }
 
-    private UUID account() {
+    private UUID user() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.X, "ext-" + id, "@log-" + id, "Log", AccountStatus.ACTIVE, T0, T0));
+        QuarkusTransaction.requiringNew().run(() -> entityManager.createNativeQuery("""
+                insert into app_user (id, username, password_hash, totp_enabled, session_version, failed_attempts,
+                    created_at, updated_at, instance_role, role_ceiling, status)
+                values (:id, :username, '!', false, 1, 0, now(), now(), 'USER', 'APPROVER', 'ACTIVE')
+                """)
+                .setParameter("id", id)
+                .setParameter("username", "log-" + id)
+                .executeUpdate());
+        return id;
+    }
+
+    private UUID account(UUID owner) {
+        UUID id = UUID.randomUUID();
+        accounts.save(new SocialAccount(id, owner, Network.X, "ext-" + id, "@log-" + id, "Log",
+                AccountStatus.ACTIVE, T0, T0));
         return id;
     }
 

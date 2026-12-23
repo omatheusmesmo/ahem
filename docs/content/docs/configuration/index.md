@@ -209,9 +209,11 @@ Enable a network only after setting its client id and secret. See [Networks](/do
 | `AHEM_NETWORKS_LINKEDIN_ENABLED` | `false` | Turns LinkedIn on. | Rarely. |
 | `AHEM_NETWORKS_LINKEDIN_CLIENT_ID` | empty | Client id of your LinkedIn app. | Rarely. |
 | `AHEM_NETWORKS_LINKEDIN_CLIENT_SECRET` | empty | Client secret of your LinkedIn app. | Rarely. |
+| `AHEM_NETWORKS_LINKEDIN_SHARED_APP_ENABLED` | `false` | Lets users other than the administrator connect through your LinkedIn app. See [Users and invitations](/docs/self-hosting/users/). | Only if you accept the responsibility for their use of the app. |
 | `AHEM_NETWORKS_INSTAGRAM_ENABLED` | `false` | Turns Instagram on. | Rarely. |
 | `AHEM_NETWORKS_INSTAGRAM_CLIENT_ID` | empty | Client id of your Instagram app. | Rarely. |
 | `AHEM_NETWORKS_INSTAGRAM_CLIENT_SECRET` | empty | Client secret of your Instagram app. | Rarely. |
+| `AHEM_NETWORKS_INSTAGRAM_SHARED_APP_ENABLED` | `false` | Lets users other than the administrator connect through your Instagram app. See [Users and invitations](/docs/self-hosting/users/). | Only if you accept the responsibility for their use of the app. |
 | `AHEM_NETWORKS_YOUTUBE_ENABLED` | `false` | Turns YouTube on. | Rarely. |
 | `AHEM_NETWORKS_YOUTUBE_CLIENT_ID` | empty | Client id of your YouTube app. | Rarely. |
 | `AHEM_NETWORKS_YOUTUBE_CLIENT_SECRET` | empty | Client secret of your YouTube app. | Rarely. |
@@ -288,6 +290,7 @@ See [YouTube](/docs/networks/youtube/).
 | `AHEM_SCHEDULER_MAX_LATENESS` | `2h` | A publication later than this is not sent and needs attention. | To allow a longer outage. |
 | `AHEM_SCHEDULER_MAX_ATTEMPTS` | `5` | Attempts of a step that fails for a passing reason. | Rarely. |
 | `AHEM_SCHEDULER_MAX_WAITS` | `60` | Times a step may wait for a network to finish processing. | Rarely. |
+| `AHEM_SCHEDULER_PER_OWNER_BATCH_SIZE` | `4` | How many publications of one user a single tick claims. | Rarely. |
 | `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](/docs/self-hosting/#cancel-window) before publish now, a retry, or an approval given after the slot or less than this period before it goes out. `0` disables it. | To have more or less time to stop a publication. |
 | `AHEM_PUBLISHING_DAILY_CAP_PER_ACCOUNT` | `10` | Daily cap for a network without its own. | Rarely. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Most posts per X account in 24 hours. | To be more careful, within the platform limits. |
@@ -343,7 +346,7 @@ For [`ahem-mcp`](/docs/mcp/), a separate program.
 | --- | --- | --- | --- |
 | `AHEM_MCP_HTTP_PORT` | `8081` | Port of a binary run without Compose. Compose does not use it. | Rarely. |
 | `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | Where a binary run without Compose finds the server. Compose sets http://ahem:8080. | Rarely. |
-| `AHEM_MCP_ALLOW_APPROVAL` | `false` | Lets an agent approve after your confirmation. | Only if you accept that risk. |
+| `AHEM_MCP_ALLOW_APPROVAL` | `false` | Lets an agent approve after your confirmation, also while scheduling. | Only if you accept that risk. |
 | `AHEM_MCP_PUBLIC_BASE_URL` | empty | Address MCP clients use, behind a proxy. | Rarely. |
 | `AHEM_MCP_IMAGE` | `ghcr.io/omatheusmesmo/ahem-mcp:dev` | Image for Compose. | To pin a version. |
 | `AHEM_MCP_MAX_HEAP` | `64m` | Largest heap. | Rarely. |

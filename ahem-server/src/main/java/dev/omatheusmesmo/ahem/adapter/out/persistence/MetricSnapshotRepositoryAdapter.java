@@ -120,7 +120,9 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
                   and m.publicationId in (
                       select p.id from PublicationEntity p where p.network = :network
                   )
-                order by coalesce(m.reconfirmedAt, m.capturedAt) asc, m.id asc
+                order by row_number() over (
+                             partition by m.ownerUserId order by coalesce(m.reconfirmedAt, m.capturedAt), m.id),
+                         coalesce(m.reconfirmedAt, m.capturedAt), m.id
                 """, MetricSnapshotEntity.class)
                 .setParameter("api", MetricSource.API)
                 .setParameter("cutoff", cutoff)

@@ -286,7 +286,7 @@ class YouTubeMetricsTest {
 
     private UUID seedAccount(String scopes) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.YOUTUBE, "UC_metrics_" + id, "@ytmetrics", "YT Metrics",
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.YOUTUBE, "UC_metrics_" + id, "@ytmetrics", "YT Metrics",
                 AccountStatus.ACTIVE, T0, T0, scopes));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of("yt-metrics-access"), T0.plus(Duration.ofHours(1)));
         vault.store(id, CredentialKind.REFRESH_TOKEN, Secret.of("yt-metrics-refresh"), null);

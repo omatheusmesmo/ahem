@@ -66,7 +66,7 @@ A scheduler run looks for due publications every few seconds and works on the on
 | `publication.step_exception` | `WARN` | A step failed in an unexpected way. Has the `exception`. |
 | `publication.run_failed` | `WARN`, `ERROR` | The run of a publication stopped. Has the `exception`. |
 | `publication.released` | `INFO` | The server is stopping and leaves the publication for the next start. |
-| `circuit_breaker.changed` | `WARN`, `INFO` when it closes | Calls to a network are paused, tried again or back to normal. `network`, `state`. |
+| `circuit_breaker.changed` | `WARN`, `INFO` when it closes | Calls of one user to a network are paused, tried again or back to normal. `ownerId`, `network`, `state`. |
 | `publication.step_started`, `scheduler.poll` | `DEBUG` | A step begins. A run looked for work, `claimed` says how much it found. |
 
 The outcomes of a step:
@@ -91,11 +91,13 @@ A call that gets no answer, because the connection failed or timed out, has no l
 
 ## Accounts, vault and jobs
 
+The lines about a publication step or status, an account or a circuit breaker have `ownerId`: the user the publication or the account belongs to. `userId` is the user who sent the request, so a scheduled run has none.
+
 | Event | Level | Fields |
 | --- | --- | --- |
 | `account.connect_started`, `account.connected`, `account.refreshed`, `account.disconnected` | `INFO` | `network`, and `accountId` once there is one |
 | `account.connect_failed`, `account.refresh_failed`, `account.revoke_failed` | `WARN` | `network`, `accountId`, `reason` |
-| `account.refresh_incomplete` | `WARN` | `network`, `accountId`, `reason`. The scheduled refresh stopped with an error. When the network refused, `account.refresh_failed` comes just before it. |
+| `account.refresh_incomplete` | `WARN` | `network`, `accountId`, `reason`. The scheduled refresh stopped with an error and is tried at the next run, unless the account needs a new connection. When the network refused, `account.refresh_failed` comes just before it. |
 | `account.needs_reauth` | `WARN` | `network`, `accountId`. Connect the account again. |
 | `vault.stored`, `vault.deleted` | `INFO` | `accountId`, `credentialKind` |
 | `vault.read` | `DEBUG` | `accountId`, `credentialKind` |

@@ -13,7 +13,7 @@ import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.skill.SkillInstaller;
 import dev.omatheusmesmo.ahem.cli.skill.SkillTarget;
 
-@CommandDefinition(name = "path", description = "List where the skill is installed")
+@CommandDefinition(generateHelp = true, name = "path", description = "List where the skill is installed")
 public class SkillPathCommand extends AhemCommand {
 
     @Mixin

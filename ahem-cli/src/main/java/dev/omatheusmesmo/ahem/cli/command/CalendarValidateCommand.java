@@ -12,7 +12,7 @@ import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "validate", description = "Validate scheduling rules for a series")
+@CommandDefinition(generateHelp = true, name = "validate", description = "Validate scheduling rules for a series")
 public class CalendarValidateCommand extends AhemCommand {
 
     @Mixin

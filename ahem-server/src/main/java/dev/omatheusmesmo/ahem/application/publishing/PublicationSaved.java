@@ -14,6 +14,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 public record PublicationSaved(
         UUID publicationId,
         UUID accountId,
+        UUID ownerId,
         Network network,
         PublicationStatus from,
         PublicationStatus to,

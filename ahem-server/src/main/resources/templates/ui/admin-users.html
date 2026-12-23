@@ -31,7 +31,7 @@
   <p class="ui-muted">Disabling signs the user out and revokes their API keys, OAuth grants and pending codes for good. Enabling lets them sign in again and brings nothing else back. Their password and second factor do not change.</p>
   <table class="ui-table">
     <thead>
-      <tr><th>Username</th><th>E-mail</th><th>Instance role</th><th>Role</th><th>Status</th><th><span class="visually-hidden">Action</span></th></tr>
+      <tr><th>Username</th><th>E-mail</th><th>Instance role</th><th>Role</th><th>Status</th><th>Media</th><th>Accounts</th><th>Publications today</th><th><span class="visually-hidden">Action</span></th></tr>
     </thead>
     <tbody>
       {#for user in users}
@@ -41,6 +41,9 @@
         <td data-label="Instance role">{user.instanceRole.human}</td>
         <td data-label="Role">{user.roleCeiling.human}</td>
         <td data-label="Status">{#if user.active}<span class="status status-ACTIVE">Active</span>{#else}<span class="status status-DISABLED">Disabled</span>{/if}</td>
+        <td data-label="Media">{user.media}</td>
+        <td data-label="Accounts">{user.accounts}</td>
+        <td data-label="Publications today">{user.publicationsToday}</td>
         <td class="ui-cell-action">
           {#if !user.instanceAdmin}
           <form method="post" action="/ui/admin/users/{user.id}/{#if user.active}disable{#else}enable{/if}" class="inline-form">

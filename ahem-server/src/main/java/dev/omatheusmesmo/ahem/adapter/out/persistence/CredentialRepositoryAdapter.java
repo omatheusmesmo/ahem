@@ -9,6 +9,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.vault.EncryptedCredential;
+import dev.omatheusmesmo.ahem.application.vault.EncryptedCredentialVault;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
@@ -18,8 +19,19 @@ class CredentialRepositoryAdapter implements CredentialRepository {
 
     private final PanacheCredentialRepository credentials;
 
-    CredentialRepositoryAdapter(PanacheCredentialRepository credentials) {
+    private final PanacheSocialAccountRepository accounts;
+
+    CredentialRepositoryAdapter(PanacheCredentialRepository credentials, PanacheSocialAccountRepository accounts) {
         this.credentials = credentials;
+        this.accounts = accounts;
+    }
+
+    @Override
+    @Transactional
+    public Optional<UUID> ownerOfAccount(UUID accountId) {
+        return accounts.findByIdOptional(accountId)
+                .filter(account -> account.disconnectedAt == null)
+                .map(account -> account.ownerUserId);
     }
 
     @Override
@@ -33,6 +45,8 @@ class CredentialRepositoryAdapter implements CredentialRepository {
             entity.kind = credential.kind();
             entity.createdAt = credential.createdAt();
         }
+        entity.ownerUserId = credential.ownerId();
+        entity.aadVersion = credential.aadVersion();
         entity.provider = credential.provider();
         entity.ciphertext = credential.ciphertext();
         entity.nonce = credential.nonce();
@@ -58,14 +72,16 @@ class CredentialRepositoryAdapter implements CredentialRepository {
     @Override
     @Transactional
     public List<EncryptedCredential> findNotEncryptedWith(int keyVersion, int limit) {
-        return credentials.find("keyVersion <> ?1", Sort.ascending("id"), keyVersion).page(Page.ofSize(limit))
+        return credentials.find("keyVersion <> ?1 or aadVersion < ?2", Sort.ascending("id"), keyVersion,
+                EncryptedCredentialVault.AAD_VERSION).page(Page.ofSize(limit))
                 .stream().map(CredentialRepositoryAdapter::toStored).toList();
     }
 
     @Override
     @Transactional
     public List<EncryptedCredential> findNotEncryptedWith(String provider, int keyVersion, int limit) {
-        return credentials.find("provider <> ?1 or keyVersion <> ?2", Sort.ascending("id"), provider, keyVersion)
+        return credentials.find("provider <> ?1 or keyVersion <> ?2 or aadVersion < ?3", Sort.ascending("id"), provider,
+                keyVersion, EncryptedCredentialVault.AAD_VERSION)
                 .page(Page.ofSize(limit))
                 .stream().map(CredentialRepositoryAdapter::toStored).toList();
     }
@@ -78,7 +94,8 @@ class CredentialRepositoryAdapter implements CredentialRepository {
                     .page(Page.ofSize(limit))
                     .stream().map(CredentialRepositoryAdapter::toStored).toList();
         }
-        return credentials.find("provider = ?1 and keyVersion <> ?2", Sort.ascending("id"), provider, excludeKeyVersion)
+        return credentials.find("provider = ?1 and (keyVersion <> ?2 or aadVersion < ?3)", Sort.ascending("id"),
+                provider, excludeKeyVersion, EncryptedCredentialVault.AAD_VERSION)
                 .page(Page.ofSize(limit))
                 .stream().map(CredentialRepositoryAdapter::toStored).toList();
     }
@@ -86,7 +103,8 @@ class CredentialRepositoryAdapter implements CredentialRepository {
     @Override
     @Transactional
     public long countNotEncryptedWith(String provider, int keyVersion) {
-        return credentials.count("provider <> ?1 or keyVersion <> ?2", provider, keyVersion);
+        return credentials.count("provider <> ?1 or keyVersion <> ?2 or aadVersion < ?3", provider, keyVersion,
+                EncryptedCredentialVault.AAD_VERSION);
     }
 
     @Override
@@ -95,11 +113,13 @@ class CredentialRepositoryAdapter implements CredentialRepository {
         if (excludeKeyVersion == null) {
             return credentials.count("provider = ?1", provider);
         }
-        return credentials.count("provider = ?1 and keyVersion <> ?2", provider, excludeKeyVersion);
+        return credentials.count("provider = ?1 and (keyVersion <> ?2 or aadVersion < ?3)", provider,
+                excludeKeyVersion, EncryptedCredentialVault.AAD_VERSION);
     }
 
     private static EncryptedCredential toStored(CredentialEntity entity) {
         return new EncryptedCredential(entity.id, entity.accountId, entity.kind, entity.provider, entity.ciphertext,
-                entity.nonce, entity.keyVersion, entity.expiresAt, entity.createdAt, entity.updatedAt);
+                entity.nonce, entity.keyVersion, entity.expiresAt, entity.createdAt, entity.updatedAt,
+                entity.ownerUserId, entity.aadVersion);
     }
 }

@@ -47,8 +47,8 @@
       <span class="agenda-status">{#if pub.published}{#icon name='check' /} {/if}{pub.statusLabel}</span>
       <span class="agenda-links">
         <a href="/ui/publication?id={pub.id}">Details</a>
-        {#if pub.permalink}
-        <a href="{pub.permalink}" target="_blank" rel="noopener noreferrer">Permalink</a>
+        {#if pub.link}
+        {#postLink url=pub.link network=pub.network /}
         {/if}
       </span>
       {#if !pub.openTasks.isEmpty()}

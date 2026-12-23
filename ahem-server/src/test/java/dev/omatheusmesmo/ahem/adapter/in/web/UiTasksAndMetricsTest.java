@@ -89,13 +89,14 @@ class UiTasksAndMetricsTest {
         Instant day2 = ZonedDateTime.of(2027, 8, 11, 9, 0, 0, 0, sp).toInstant();
 
         Publication pub1 = savePublished(post1.id(), liAccount, PublicationFormat.LINKEDIN_DOCUMENT, day1,
-                "https://linkedin.test/posts/1", now);
+                "https://www.linkedin.com/posts/1", now);
         Publication pub2 = savePublished(post2.id(), liAccount, PublicationFormat.LINKEDIN_VIDEO, day2,
-                "https://linkedin.test/posts/2", now);
+                "https://www.linkedin.com/posts/2", now);
 
-        ManualTask linkedInTask = manualTasks.openLinkedInMetrics(Owners.admin(), pub1.id(), "https://linkedin.test/posts/1");
+        ManualTask linkedInTask = manualTasks.openLinkedInMetrics(Owners.admin(), pub1.id(),
+                "https://www.linkedin.com/posts/1");
         ManualTask completeTask = manualTasks.open(Owners.admin(), pub2.id(), "CHECK_COMMENTS", "Review comments",
-                "Reply to reader questions", "https://linkedin.test/posts/2");
+                "Reply to reader questions", "https://www.linkedin.com/posts/2");
         ManualTask dismissTask = manualTasks.open(Owners.admin(), pub2.id(), "OPTIONAL_TASK", "Optional share",
                 "Share in newsletter", null);
 
@@ -110,7 +111,7 @@ class UiTasksAndMetricsTest {
                 .body(containsString("data-task-day=\"2027-08-10\""))
                 .body(containsString("data-task-day=\"2027-08-11\""))
                 .body(containsString("Enter LinkedIn numbers"))
-                .body(containsString("https://linkedin.test/posts/1"))
+                .body(containsString("https://www.linkedin.com/posts/1"))
                 .body(containsString("Review comments"))
                 .body(containsString("Optional share"))
                 .extract().asString();
@@ -175,8 +176,9 @@ class UiTasksAndMetricsTest {
                 LocalDate.of(2027, 9, 5)));
         Instant slot = ZonedDateTime.of(2027, 9, 5, 11, 30, 0, 0, sp).toInstant();
         Publication pub = savePublished(post.id(), xAccount, PublicationFormat.X_THREAD, slot,
-                "https://x.test/agenda/1", now);
-        manualTasks.open(Owners.admin(), pub.id(), "AGENDA_TASK", "Pin thread", "Pin to profile", "https://x.test/agenda/1");
+                "https://x.com/agenda/status/1", now);
+        manualTasks.open(Owners.admin(), pub.id(), "AGENDA_TASK", "Pin thread", "Pin to profile",
+                "https://x.com/agenda/status/1");
 
         String session = login();
 

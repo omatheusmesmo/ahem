@@ -70,7 +70,15 @@ curl -X POST http://127.0.0.1:8080/api/v1/admin/invitations \
 
 A user signs in from an MCP client or `ahem auth login` and gets an OAuth token with at most their role. With it they can manage their own API keys over `/api/v1/api-keys`. Creating or revoking a key needs a fresh `X-Ahem-Totp` code, and a key never carries more than the credential that creates it. The administrator's keys are managed with an `admin` key, as before.
 
-Every user changes their password with `PUT /api/v1/me/password` (current password, new password and TOTP code) and reads their own profile with `GET /api/v1/me`. The second factor and "sign out everywhere" are under **Security** in the web UI. API keys are created and revoked, and OAuth grants revoked, under **Access**, with a fresh second factor.
+Every user [changes their password](#change-your-password) themselves, and reads their own profile with `GET /api/v1/me`. The second factor and "sign out everywhere" are under **Security** in the web UI. API keys are created and revoked, and OAuth grants revoked, under **Access**, with a fresh second factor.
+
+## Change your password
+
+In the web UI open **Settings** and find **Password**. Verify your second factor when asked, give the current password and the new one twice, and press **Change password**. The new password follows the rules of the server (at least 20 characters by default, `AHEM_SECURITY_PASSWORD_MIN_LENGTH`).
+
+Every web session of yours ends, this one too, so sign in again. API keys and OAuth grants keep working: revoke those you no longer trust under **Access**. After too many wrong current passwords (`AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS`) the change is refused for `AHEM_SECURITY_LOCKOUT_DURATION`. The audit log records `PASSWORD_CHANGED` and `PASSWORD_CHANGE_FAILED`.
+
+With the API, `PUT /api/v1/me/password` takes `currentPassword` and `newPassword`, with a TOTP code in `X-Ahem-Totp`.
 
 ## Disable
 

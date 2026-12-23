@@ -94,6 +94,8 @@ A header cannot carry a ceremony, so REST step-up refuses. Actions behind REST s
 
 Proposal: the password change gets a web page before "passkey only" ships. The others get a page or are documented as needing the setting off.
 
+Correction (#329): the password change already had a web form, on `/ui/settings` (#240), with a web step-up, and so did the user's own settings. Follow-up 6 is met by it.
+
 ### 3. Step-up and sign-in have moved
 
 - A passkey step-up calls `WebSessionService.recordStepUp`, so it is bound to the client address like a code.

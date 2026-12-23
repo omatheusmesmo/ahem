@@ -8,7 +8,9 @@ public interface PublicationClaimRepository {
 
     /**
      * Atomically claims due publications using {@code FOR UPDATE SKIP LOCKED}, returning at most
-     * one publication per account of a network (whoever connected it) up to {@code limit}.
+     * one publication per account of a network (whoever connected it) up to {@code limit}. Users take turns:
+     * everyone with due work gets a slot before anyone gets a second one, the one served longest ago first.
+     * Publications of disabled users wait.
      */
     List<UUID> claimDuePublicationsAcrossOwners(Instant now, boolean includeScheduledWithoutApproval, String workerId,
             Instant leaseUntil, int limit);

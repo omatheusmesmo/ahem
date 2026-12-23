@@ -172,6 +172,20 @@ class ResilienceTest {
     }
 
     @Test
+    void theOpenCircuitOfOneUserDoesNotBlockAnother() {
+        UUID failingUser = UUID.randomUUID();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            resilience.execute(failingUser, Network.X, "create-post", () -> new StepResult.Retryable("429 for them"));
+        }
+        assertEquals(CircuitBreakerState.OPEN, resilience.circuitState(Network.X));
+
+        StepResult other = resilience.execute(UUID.randomUUID(), Network.X, "create-post",
+                () -> StepResult.Done.of("sent"));
+
+        assertTrue(other instanceof StepResult.Done);
+    }
+
+    @Test
     void fatalPolicyFailuresDoNotOpenCircuitBreaker() {
         UUID first = insertApproved(accountId, T0);
         fakePublisher.scriptFor(first).failStepAlways(0, new StepResult.Fatal("Duplicate post"));

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,7 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
@@ -56,6 +58,9 @@ class TokenRefreshTest {
     CredentialVault vault;
 
     private final List<UUID> createdAccounts = new ArrayList<>();
+
+    @Inject
+    EntityManager entityManager;
 
     @BeforeEach
     void resetStubs() {
@@ -140,6 +145,48 @@ class TokenRefreshTest {
                 .statusCode(200)
                 .body("find { it.accountId == '" + accountId + "' }.healthStatus", equalTo("EXPIRING_SOON"))
                 .body("find { it.accountId == '" + accountId + "' }.reauthRequiredBy", notNullValue());
+    }
+
+    @Test
+    void anAccountWhoseKeyCannotBeReadDoesNotStopTheRefreshOfTheOthers() {
+        Instant now = Instant.now();
+        UUID broken = seedAccount(Network.X, now.plus(Duration.ofMinutes(5)), "made-up-refresh-a",
+                now.plus(Duration.ofDays(30)));
+        UUID healthy = seedAccount(Network.X, now.plus(Duration.ofMinutes(5)), "made-up-refresh-b",
+                now.plus(Duration.ofDays(30)));
+        int keyVersion = setKeyVersion(broken, 999);
+        String rotatedAccess = "rotated-access-" + UUID.randomUUID();
+        wiremock.register(post(urlEqualTo("/oauth/token"))
+                .withRequestBody(containing("grant_type=refresh_token"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"access_token\":\"" + rotatedAccess + "\",\"expires_in\":7200}")));
+
+        try {
+            refreshService.refreshExpiringTokens();
+
+            assertEquals(rotatedAccess,
+                    vault.read(healthy, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+            assertEquals(AccountStatus.ACTIVE,
+                    accountRepository.findById(Owners.admin(), broken).orElseThrow().status());
+        } finally {
+            setKeyVersion(broken, keyVersion);
+        }
+    }
+
+    private int setKeyVersion(UUID accountId, int keyVersion) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            Number previous = (Number) entityManager
+                    .createNativeQuery("select min(key_version) from credential where account_id = :id")
+                    .setParameter("id", accountId)
+                    .getSingleResult();
+            entityManager.createNativeQuery("update credential set key_version = :version where account_id = :id")
+                    .setParameter("version", keyVersion)
+                    .setParameter("id", accountId)
+                    .executeUpdate();
+            return previous.intValue();
+        });
     }
 
     private UUID seedAccount(Network network, Instant accessExpiresAt, String refreshToken, Instant refreshExpiresAt) {

@@ -1,10 +1,16 @@
 {#include ui/layout title='Confirm' active=active flash=flash}
-<h1 class="ui-title">Confirm {action}</h1>
-<p>{page.postTitle} · {page.network} · {page.status}</p>
-<p>Scheduled: {page.scheduledAt}</p>
-<p>AI disclosure: {#if page.aiGenerated}yes{#else}no{/if}</p>
+<div class="ui-page-header">
+  <h1 class="ui-title">Confirm {action.words}</h1>
+</div>
+<section class="ui-panel ui-narrow">
+<h2>{page.postTitle}</h2>
+<p class="ui-facts">{#status value=page.status /} <span class="ui-net">{#network value=page.network /} {page.network.human}</span></p>
+<dl class="ui-dl">
+  <div><dt>Scheduled</dt><dd class="ui-when">{page.scheduledAt}</dd></div>
+  <div><dt>AI disclosure</dt><dd>{#if page.aiGenerated}yes{#else}no{/if}</dd></div>
+</dl>
 {#if !stepUpFresh}
-<p class="ui-muted">This action needs your second factor: you will be asked for a fresh code before it runs.</p>
+<p class="ui-note">{#icon name='security' /} This action needs your second factor: you will be asked for a fresh code before it runs.</p>
 {/if}
 {#if calendarBlocked}
 <p class="ui-alert">{calendarMessage}</p>
@@ -14,14 +20,16 @@
 <p>Made for Kids (<code>selfDeclaredMadeForKids</code>): {#if page.madeForKids == null}not set (a reminder task will be created after upload){#else if page.madeForKids}yes{#else}no{/if}</p>
 <label><input type="checkbox" name="madeForKidsAck" value="true" form="confirm-form" required> I have reviewed the Made for Kids setting (<code>selfDeclaredMadeForKids</code>) and will set it in YouTube Studio immediately after upload if not set here.</label>
 {/if}
-<form id="confirm-form" method="post" action="/ui/publication">
+<form id="confirm-form" method="post" action="/ui/publication" class="ui-actions">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <input type="hidden" name="id" value="{page.id}">
   <input type="hidden" name="action" value="{action}">
   {#if calendarBlocked}
   <button type="submit" name="force" value="true">Confirm with calendar override</button>
   {#else}
-  <button type="submit">Confirm</button>
+  <button type="submit"{#if action == 'cancel'} class="ui-button-danger is-solid"{/if}>Confirm</button>
   {/if}
+  <a class="ui-button-quiet" href="/ui/publication?id={page.id}">Back</a>
 </form>
+</section>
 {/include}

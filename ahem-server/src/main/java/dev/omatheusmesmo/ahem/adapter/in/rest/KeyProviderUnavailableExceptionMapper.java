@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -22,9 +23,7 @@ public class KeyProviderUnavailableExceptionMapper extends ExceptionMapperBase<K
 
     @Override
     protected HttpProblem toProblem(KeyProviderUnavailableException exception) {
-        return HttpProblem.builder()
-                .withStatus(503)
-                .withTitle("Service Unavailable")
+        return ProblemType.KEY_PROVIDER_UNAVAILABLE.problem()
                 .withDetail(exception.getMessage())
                 .build();
     }

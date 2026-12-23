@@ -323,7 +323,19 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          docker push "$IMAGE"
+          pushed=false
+          for attempt in 1 2 3 4; do
+            if docker push "$IMAGE"; then
+              pushed=true
+              break
+            fi
+            echo "::warning::Push attempt ${attempt} of $IMAGE failed"
+            sleep $((attempt * 20))
+          done
+          if [ "$pushed" != "true" ]; then
+            echo "::error::Could not push $IMAGE after 4 attempts"
+            exit 1
+          fi
           digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")
           if [ -z "$digest" ]; then
             echo "::error::Could not determine pushed digest for $IMAGE"

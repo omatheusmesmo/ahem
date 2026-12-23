@@ -90,7 +90,7 @@ class ConnectGuidanceWebTest {
     }
 
     static String panel(String html, String network) {
-        Matcher panel = Pattern.compile("<h2>" + network + "</h2>(.*?)</section>", Pattern.DOTALL).matcher(html);
+        Matcher panel = Pattern.compile("id=\"network-" + network + "\"(.*?)</section>", Pattern.DOTALL).matcher(html);
         assertTrue(panel.find(), html);
         return panel.group(1);
     }

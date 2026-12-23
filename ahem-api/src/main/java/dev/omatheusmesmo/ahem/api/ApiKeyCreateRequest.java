@@ -17,8 +17,8 @@ import jakarta.validation.constraints.Size;
  * @param expiresAt optional expiration timestamp; absent means the key does not expire automatically
  */
 public record ApiKeyCreateRequest(
-        @NotBlank @Size(max = 128) String name,
-        @NotEmpty @Size(max = 4) Set<@NotNull @Pattern(regexp = "reader|editor|approver|admin", message = "must be one of reader, editor, approver, admin") String> roles,
+        @NotBlank(message = "is required and must not be blank") @Size(max = 128, message = "must have at most {max} characters") String name,
+        @NotEmpty(message = "must not be empty; give at least one entry") @Size(max = 4, message = "must have at most {max} entries") Set<@NotNull(message = "is required") @Pattern(regexp = "reader|editor|approver|admin", message = "must be one of reader, editor, approver, admin") String> roles,
         Instant expiresAt) {
 
     public ApiKeyCreateRequest(String name, Set<String> roles) {

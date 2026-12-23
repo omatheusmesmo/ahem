@@ -5,9 +5,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Instagram (and any later network that fetches media) needs {@code ahem.public-base-url} to be the
- * https origin of the tunnel. An http base URL is reported, not treated as a failed boot: local
- * sign-in still works, and publishing to that network will not.
+ * Instagram (and any later network that fetches media) needs the public media address
+ * ({@link PublicMediaAddress}) to be an https origin. An http one is reported, not treated as a failed
+ * boot: local sign-in still works, and publishing to that network will not.
  */
 public final class PublicMediaReadiness {
 
@@ -31,8 +31,9 @@ public final class PublicMediaReadiness {
             return Optional.empty();
         }
         return Optional.of("Public media gateway: " + String.join(", ", enabledGatewayNetworks)
-                + " is enabled but ahem.public-base-url is not an https URL (" + displayable(publicBaseUrl)
-                + "). Networks that fetch media need the https origin of the tunnel.");
+                + " is enabled but the public media address (ahem.public-media.base-url, or ahem.public-base-url when"
+                + " that is unset) is not an https URL (" + displayable(publicBaseUrl)
+                + "). Networks that fetch media need an https origin they can reach.");
     }
 
     private static String displayable(String publicBaseUrl) {

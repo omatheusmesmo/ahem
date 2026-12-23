@@ -4,7 +4,6 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -117,7 +116,7 @@ public class LinkedInOAuthProvider implements OAuthProviderPort {
 
     @Override
     public RefreshPolicy refreshPolicy() {
-        return RefreshPolicy.reauthOnly(Duration.ofDays(7));
+        return RefreshPolicy.reauthOnly(config.oauth().warningWindow());
     }
 
     /**

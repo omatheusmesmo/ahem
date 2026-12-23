@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -12,6 +13,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -101,6 +106,37 @@ class AccountsCommandsTest {
         Account account = MAPPER.fromJson(get.getOutput(), Account.class);
         assertEquals(ACCOUNT_ID, account.id());
         assertEquals("owner", account.handle());
+    }
+
+    @Test
+    void connectTokenReadsTheTokenFromAFileAndNeverPrintsIt(QuarkusMainLauncher launcher) throws IOException {
+        Path file = Files.createTempFile("ahem-token", ".txt");
+        Files.writeString(file, "made-up-pasted-token\n");
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/accounts/connect/instagram/token"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(accountJson(ACCOUNT_ID, "instagram", "@owner"))));
+        try {
+            LaunchResult result = launcher.launch("accounts", "connect-token", "--server", server, "--api-key",
+                    "ahm_test", "--totp", "123456", "--token-file", file.toString(), "instagram");
+
+            assertEquals(0, result.exitCode(), result::getErrorOutput);
+            wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/accounts/connect/instagram/token"))
+                    .withHeader("X-Ahem-Totp", equalTo("123456"))
+                    .withRequestBody(equalToJson("{\"token\":\"made-up-pasted-token\"}")));
+            assertFalse(result.getOutput().contains("made-up-pasted-token"), result::getOutput);
+            assertFalse(result.getErrorOutput().contains("made-up-pasted-token"), result::getErrorOutput);
+        } finally {
+            Files.delete(file);
+        }
+    }
+
+    @Test
+    void connectTokenWithoutAReadableFileSendsNothing(QuarkusMainLauncher launcher) {
+        LaunchResult result = launcher.launch("accounts", "connect-token", "--server", server, "--api-key",
+                "ahm_test", "--token-file", "/nonexistent/ahem-token", "instagram");
+
+        assertEquals(2, result.exitCode(), result::getErrorOutput);
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/api/v1/accounts/connect/instagram/token")));
     }
 
     @Test

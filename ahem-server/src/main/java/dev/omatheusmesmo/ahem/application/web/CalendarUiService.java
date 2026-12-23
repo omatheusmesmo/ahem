@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.application.web;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -25,6 +26,8 @@ import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.CalendarService.CalendarView;
 import dev.omatheusmesmo.ahem.application.content.SeriesService;
+import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
+import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
@@ -51,6 +54,7 @@ public class CalendarUiService {
     private final PostRepository posts;
     private final SeriesRepository seriesRepository;
     private final Clock clock;
+    private final AccountService accounts;
 
     CalendarUiService(
             CalendarService calendar,
@@ -58,7 +62,9 @@ public class CalendarUiService {
             PublicationRepository publications,
             PostRepository posts,
             SeriesRepository seriesRepository,
-            Clock clock) {
+            Clock clock,
+            AccountService accounts) {
+        this.accounts = accounts;
         this.clock = clock;
         this.calendar = calendar;
         this.seriesService = seriesService;
@@ -82,6 +88,9 @@ public class CalendarUiService {
         ZoneId zone = series.timezone();
         YearMonth yearMonth = requestedMonth(month, zone);
         CalendarView view = calendar.calendar(ownerId, selected, yearMonth.atDay(1), yearMonth.atEndOfMonth());
+        Map<UUID, Instant> endings = accounts.expiry(ownerId, PageRequest.first(PageRequest.MAX_SIZE)).stream()
+                .filter(health -> !health.renewable() && health.connectionExpiresAt() != null)
+                .collect(Collectors.toMap(health -> health.account().id(), AccountHealth::connectionExpiresAt));
         List<EventRow> events = new ArrayList<>();
         for (Map.Entry<LocalDate, List<UUID>> entry : view.days().entrySet()) {
             LocalDate day = entry.getKey();
@@ -90,7 +99,7 @@ public class CalendarUiService {
                     if (networkFilter != null && publication.network() != networkFilter) {
                         return;
                     }
-                    events.add(toEvent(publication, day, zone));
+                    events.add(toEvent(publication, day, zone, endings.get(publication.accountId())));
                 });
             }
         }
@@ -144,7 +153,7 @@ public class CalendarUiService {
         return network == null ? link : link + "&network=" + network.name();
     }
 
-    private EventRow toEvent(Publication publication, LocalDate day, ZoneId zone) {
+    private EventRow toEvent(Publication publication, LocalDate day, ZoneId zone, Instant connectionEnds) {
         String title = postTitle(publication);
         boolean movable = publication.status() == PublicationStatus.DRAFT
                 || publication.status() == PublicationStatus.SCHEDULED;
@@ -163,7 +172,18 @@ public class CalendarUiService {
                 time,
                 scheduledAt,
                 movable,
-                publication.publishedLink());
+                publication.publishedLink(),
+                pastExpiry(publication, connectionEnds)
+                        ? connectionEnds.atZone(zone).toLocalDate().toString()
+                        : null);
+    }
+
+    private static boolean pastExpiry(Publication publication, Instant connectionEnds) {
+        boolean waiting = publication.status() == PublicationStatus.DRAFT
+                || publication.status() == PublicationStatus.SCHEDULED
+                || publication.status() == PublicationStatus.APPROVED;
+        return waiting && connectionEnds != null && publication.scheduledAt() != null
+                && publication.scheduledAt().isAfter(connectionEnds);
     }
 
     private String postTitle(Publication publication) {
@@ -217,7 +237,8 @@ public class CalendarUiService {
             String time,
             String scheduledAt,
             boolean movable,
-            String link) {
+            String link,
+            String connectionExpires) {
     }
 
     public record FindingRow(String rule, String severity, LocalDate date, String message) {

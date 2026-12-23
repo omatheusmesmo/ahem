@@ -1,6 +1,11 @@
 {#include ui/layout title='Accounts' active=active flash=flash}
 <div class="ui-page-header">
   <h1 class="ui-title">Accounts</h1>
+  {#if continueTo}
+  <div class="ui-actions">
+    <a class="ui-button" href="/ui/accounts/connect/{continueTo}?app=own">Continue to {continueTo.human} authorization</a>
+  </div>
+  {/if}
 </div>
 <div class="network-grid">
 {#for panel in page.panels}
@@ -18,6 +23,14 @@
     </div>
     {/if}
   </header>
+  {#if panel.connectEnabled}
+  <p class="ui-muted">This server has a {panel.network.human} developer app set by environment variables.{#if !panel.instanceApp} Only the administrator connects with it.{/if}</p>
+  {/if}
+  {#if canManage}
+  {#for check in panel.checks}
+  <p class="{#if check.blocking}ui-alert{#else}ui-muted{/if}">{check.problem} {check.fix}</p>
+  {/for}
+  {/if}
   {#if panel.accounts.isEmpty()}
   <p class="ui-muted">No connected accounts.</p>
   {#else}
@@ -31,10 +44,14 @@
       {#status value=account.accountStatus /}
       <dl class="ui-dl">
         <div><dt>Health</dt><dd>{account.healthStatus.human}</dd></div>
-        <div><dt>Access expires</dt><dd class="ui-when">{#if account.accessExpiresAt}{account.accessExpiresAt}{#else}n/a{/if}</dd></div>
-        <div><dt>Refresh</dt><dd class="ui-when">{#if account.refreshExpiresAt}{account.refreshExpiresAt}{#else}n/a{/if}</dd></div>
+        <div><dt>Connection expires</dt><dd class="ui-when">{#if account.expiresAt}{account.expiresAt} UTC{#else}no fixed date{/if}</dd></div>
+        <div><dt>Renewal</dt><dd>{#if account.renewable}Ahem renews it{#else}You have to reconnect{/if}</dd></div>
       </dl>
+      {#if account.attention}
+      <p class="ui-alert" role="status">{#if account.healthStatus == 'EXPIRING_SOON'}This connection expires soon. Reconnect it before then, so that nothing scheduled is lost.{#else}This connection no longer works. Reconnect it.{/if}</p>
+      {/if}
       {#if canManage}
+      <a class="{#if account.attention}ui-button{#else}ui-button-secondary{/if}" href="{#if panel.pasteToken && account.app == 'instance' && !panel.instanceApp}#paste-{panel.network}{#else}/ui/accounts/connect/{panel.network}?app={account.app}{/if}">Reconnect {account.handle}</a>
       <form method="get" action="/ui/accounts/disconnect-confirm" class="inline-form">
         <input type="hidden" name="id" value="{account.id}">
         <button type="submit" class="ui-button-danger">Disconnect…</button>
@@ -45,6 +62,19 @@
   </ul>
   {/if}
   {#if canManage}
+  {#if panel.pasteToken}
+  <details class="network-setup" id="paste-{panel.network}">
+    <summary>Paste a token from the {panel.portal.name}</summary>
+    <p>For your own professional account. In your app, generate a token next to the account and paste it here. This needs no redirect URL and no client secret, and it also reconnects an account. Ahem renews the token.</p>
+    <p>Publishing still needs the public media address: {panel.network.human} downloads each image and video from it.</p>
+    <form method="post" action="/ui/accounts/token">
+      <input type="hidden" name="csrf-token" value="{csrfToken}">
+      <input type="hidden" name="network" value="{panel.network}">
+      <label>Access token <input type="password" name="token" required maxlength="2048" autocomplete="off"></label>
+      <button type="submit">Connect with the token</button>
+    </form>
+  </details>
+  {/if}
   {#if panel.ownClientId}
   <p class="ui-muted">Your developer app: {panel.ownClientId}</p>
   <form method="post" action="/ui/accounts/app/delete" class="inline-form">
@@ -55,6 +85,7 @@
   {#else}
   <p class="ui-muted">To connect with your own developer app, add it below.</p>
   {/if}
+  <p>Create your app in the <a href="{panel.portal.url}" rel="noopener">{panel.portal.name}</a> (<a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.guide}.md" rel="noopener">setup guide</a>), register the redirect URL below, then save its client id and client secret here. No restart is needed.</p>
   <label>Redirect URL to register in your developer app
     <input type="text" readonly value="{panel.callbackUrl}">
   </label>
@@ -69,24 +100,22 @@
     </form>
   </details>
   {/if}
-  {#if !cdi:uiNav.instanceAdmin && !panel.connectEnabled && !panel.ownClientId}
+  {#if !cdi:uiNav.instanceAdmin && !canManage && !panel.connectEnabled && !panel.ownClientId}
   <p class="ui-muted">The administrator has to enable this network.</p>
   {/if}
   {#if panel.setup}
-  <details class="network-setup"{#if panel.accounts.isEmpty()} open{/if}>
-    <summary>Set up {panel.network.human}</summary>
-    <p>To connect {panel.network.human}, set the following and restart the server:</p>
+  <details class="network-setup"{#if panel.accounts.isEmpty() && !panel.ownClientId} open{/if}>
+    <summary>Server settings for {panel.network.human}</summary>
+    <p>These are not set on the server, and a change to them needs a restart:</p>
     <ul class="ui-list">
       {#for name in panel.setup.missing}
       <li><code>{name}</code></li>
       {/for}
-      {#if panel.setup.needsHttps}
-      <li><code>AHEM_PUBLIC_BASE_URL</code> with an https address</li>
-      {/if}
     </ul>
+    <p>They give the server an app of its own. A developer app saved above works without them.</p>
     <p>Callback URL to register at the network:</p>
     <p><code class="network-callback">{panel.setup.callbackUrl}</code></p>
-    <p><a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.setup.guide}.md" rel="noopener">Setup guide for {panel.network.human}</a></p>
+    <p><a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.guide}.md" rel="noopener">Setup guide for {panel.network.human}</a></p>
   </details>
   {/if}
   {#if panel.network == 'YOUTUBE'}

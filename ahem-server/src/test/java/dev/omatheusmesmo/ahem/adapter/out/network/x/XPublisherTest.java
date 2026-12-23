@@ -454,7 +454,7 @@ class XPublisherTest {
         });
     }
 
-    public static final class XPublisherProfile implements QuarkusTestProfile {
+    public static class XPublisherProfile implements QuarkusTestProfile {
 
         @Override
         public Map<String, String> getConfigOverrides() {

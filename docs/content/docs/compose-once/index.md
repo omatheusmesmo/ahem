@@ -8,7 +8,8 @@ media. Each target is one connected account. Applying the composition creates on
 target. It never schedules, approves or publishes anything: you review each draft, then schedule and
 approve it as usual.
 
-You can compose in the web UI or over the REST API. Both use the same rules.
+You can compose in the web UI, with the CLI, over MCP or over the REST API. All use the same rules. Saving, previewing
+and applying need an `editor` key or role.
 
 ## In the web UI
 
@@ -26,6 +27,84 @@ post** on one of its publications. It needs the `editor` role.
   updated, skipped and refused, with a link to each publication. Approval stays on the publication page.
 
 An item list given to an account over the REST API is shown as such and kept until you go back to the base.
+
+## Command line
+
+```bash
+ahem post compose launch/intro \
+  --text-file post.md --media cover.png \
+  --to x --to linkedin --to instagram:ahem \
+  --override x.text="The short version." --dry-run
+
+ahem post compose launch/intro --apply
+ahem post composition get launch/intro
+```
+
+- `--dry-run` only previews. `--apply` saves and creates or updates the drafts. With neither, the
+  composition is saved and previewed.
+- Without any content flag the stored composition is used. With one, it replaces the stored composition,
+  so `--text` or `--text-file` and `--to` are required.
+- `--media` takes an asset id or a file, which is uploaded first, also on a dry run.
+- `--to` is `<network>[:<handle or account id>]`. The account is required when the network has several.
+- `--override <network>.<field>=<value or @file>` takes `title`, `text`, `media` (a comma separated list,
+  empty for none), `format`, `schedule`, `single` and `made-for-kids`. Write `@@` for a value that starts
+  with `@`.
+- `--schedule` proposes a time, in the zone of the series when it has no offset. The publication stays a
+  draft.
+- `--file` takes JSON in the shape `post composition get` prints.
+- `--output table` prints tables instead of JSON. `--only-valid` goes with `--apply`.
+
+The exit code is `0` on success and `5` when an `ERROR` finding blocked it, including on a preview. The
+other codes are those of every command: `2` usage, `3` authentication or permission, `4` unreachable,
+`1` anything else.
+
+## MCP
+
+`preview_composition` and `compose_post` of the MCP server take the post as its UUID or as
+`<series>/<post>`, and optionally the whole composition. Without one they use the stored composition.
+
+- `preview_composition` writes nothing.
+- `compose_post` saves the composition and creates or updates drafts. It cannot approve, schedule or
+  publish, whatever `ahem.mcp.allow-approval` says. When a target has an error, the findings come back as
+  a tool error with structured content and nothing is applied, unless `onlyValid` is set. The composition
+  itself stays saved.
+
+## Content kit
+
+A post of a kit may carry a `composition` in `ahem.json` instead of network folders:
+
+```json
+{
+  "posts": [
+    {
+      "folder": "01-launch",
+      "date": "2027-03-01",
+      "composition": {
+        "textFile": "post.md",
+        "media": ["cover.png"],
+        "targets": [
+          {"network": "linkedin"},
+          {"network": "x", "text": "The short version.", "at": "09:30"},
+          {"network": "instagram", "account": "ahem"}
+        ]
+      }
+    }
+  ]
+}
+```
+
+The base has `title`, `text` or `textFile` and `media`. A target has `network` and optionally `account`,
+`format`, `at`, `single`, `madeForKids`, `title`, `text` or `textFile`, and `media`. Paths are relative to
+the post folder and must stay inside the kit. An absent `media` keeps the base files and `[]` means none.
+
+The import writes drafts, never scheduled publications: the planned date and `at`, or the default time of
+the network, are stored on the draft as its proposed time. When a target has an error, nothing of the kit
+is imported. A dry run reports the same findings without saving a draft: `ahem kit import --dry-run`, `import_kit` with
+`dryRun`, or the preview of the web import page. `import_kit` and the web page read the copy of the kit under the
+server's kits directory and need the instance administrator. `ahem kit import` reads the local folder, with and
+without `--dry-run`: both upload the media the server lacks, which stays there, and both list the folders they
+left out. When an import is refused nothing else is imported. `ahem kit scan` only checks the files. Importing
+again replaces the stored composition and updates the drafts you did not edit.
 
 ## Over the REST API
 

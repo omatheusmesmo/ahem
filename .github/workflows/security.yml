@@ -96,6 +96,8 @@ jobs:
             config --severity CRITICAL,HIGH --exit-code 1 --skip-dirs docs /repo
       - name: Check that the Cloudflare Tunnel compose overlay publishes no host port
         run: bash scripts/check-compose-overlay.sh
+      - name: Check that every setting of the example environment file reaches its container
+        run: bash scripts/check-compose-settings.sh
 
   overlay-isolation:
     name: Cloudflare Tunnel overlay keeps Ahem off the host

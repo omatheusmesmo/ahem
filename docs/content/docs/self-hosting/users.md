@@ -5,14 +5,30 @@ description: Invite people you trust, choose what they may do, and disable them.
 
 One Ahem instance can have several users. There is no public sign-up and Ahem sends no e-mail: an administrator creates an invitation and passes the link along.
 
-**Read this first.** Series, posts, publications, media, tasks and metrics belong to one user, and nobody else can see or change them, the administrator included (through the application; whoever runs the server can read its database and files). **Social accounts have an owner too**: nobody else sees them or publishes to them. Connecting one is still reserved to the administrator, so invited users cannot publish until they can bring their own developer apps, in a later release. Publications they had approved for a shared account are not sent: they move to needs attention.
+**Read this first.** Series, posts, publications, media, tasks and metrics belong to one user, and nobody else can see or change them, the administrator included (through the application; whoever runs the server can read its database and files). **Social accounts have an owner too**: nobody else sees them or publishes to them. Users with the `approver` role connect their own, through a developer app of their own (below). Publications they had approved for a shared account are not sent: they move to needs attention.
 
 The daily publishing limit and the YouTube quota belong to the account at the network, so they are shared by users who connected the same one. The X budget is still one for the instance. A failure message may mention the spend of the whole instance. The instance webhook reports only the administrator's publications.
+
+Disconnecting an account deletes its tokens and the metrics read from the network. Publications that used it stay in your history, without the handle of the account. On LinkedIn they also lose their URN and permalink, as LinkedIn requires. The daily limit and the YouTube quota already used still count if you connect the account again.
+
+## Developer apps
+
+Each user can register their own developer app for a network, on the Accounts page or with the API (`approver` role, and the `X-Ahem-Totp` header):
+
+```bash
+curl -X PUT http://127.0.0.1:8080/api/v1/me/network-apps/x \
+  -H "Authorization: Bearer $AHEM_API_KEY" -H "X-Ahem-Totp: 123456" \
+  -H "Content-Type: application/json" -d '{"clientId":"...","clientSecret":"..."}'
+```
+
+The redirect URL to register at the network is `<AHEM_PUBLIC_BASE_URL>/oauth/callback/<network>`. The secret is stored encrypted and is never shown again. `GET /api/v1/me/network-apps` lists your apps and `DELETE` removes one; disconnect its accounts first. Your own app never asks LinkedIn for the analytics permission. Users other than the administrator must use the web UI on the same host as `AHEM_PUBLIC_BASE_URL`, because finishing a connection needs their session.
+
+The app configured in the environment serves the administrator. `AHEM_NETWORKS_<NETWORK>_SHARED_APP_ENABLED=true` offers it to the other users too. X and YouTube refuse to start with it: every user brings their own app. Think twice before sharing an Instagram app, which is meant for the accounts of its owner. Before anyone else connects through a shared LinkedIn app, change its description in the LinkedIn developer portal so it no longer says it is for personal use. You remain responsible for that app, including the 24 hour incident report of the LinkedIn API Terms (section 7.1.d).
 
 ## Two kinds of role
 
 - The **role** of a user over their own resources: `reader`, `editor` or `approver`. It is a ceiling: no web session, API key or OAuth grant of the user can do more. An `editor` drafts and schedules, only an `approver` approves and publishes.
-- The **instance role**: `USER` or `INSTANCE_ADMIN`. The administrator manages users and the instance (audit log, vault, lock down, account connections) and gets no access to what belongs to other users.
+- The **instance role**: `USER` or `INSTANCE_ADMIN`. The administrator manages users and the instance (audit log, vault, lock down) and gets no access to what belongs to other users.
 
 The account you had before users existed is the administrator, with the `approver` role. There is exactly one administrator.
 

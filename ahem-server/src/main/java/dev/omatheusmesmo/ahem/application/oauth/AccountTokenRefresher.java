@@ -33,12 +33,15 @@ public class AccountTokenRefresher {
     private final AccountService accountService;
     private final CredentialVault vault;
     private final OAuthProviderIndex providers;
+    private final NetworkAppService apps;
 
     public AccountTokenRefresher(
             SocialAccountRepository accounts,
             AccountService accountService,
             CredentialVault vault,
-            OAuthProviderIndex providers) {
+            OAuthProviderIndex providers,
+            NetworkAppService apps) {
+        this.apps = apps;
         this.accounts = accounts;
         this.accountService = accountService;
         this.vault = vault;
@@ -89,7 +92,7 @@ public class AccountTokenRefresher {
         OAuthProviderPort provider = providers.require(account.network());
         OAuthTokens tokens;
         try {
-            tokens = provider.refresh(refreshToken.get().secret());
+            tokens = provider.refresh(apps.requireForAccount(account), refreshToken.get().secret());
         } catch (RuntimeException failure) {
             LOG.warnf("Token refresh failed for account %s on %s (%s); marking NEEDS_REAUTH",
                     accountId, NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());

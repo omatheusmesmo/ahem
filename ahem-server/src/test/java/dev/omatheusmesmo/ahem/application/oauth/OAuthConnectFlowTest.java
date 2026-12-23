@@ -49,6 +49,7 @@ import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
@@ -79,6 +80,9 @@ class OAuthConnectFlowTest {
 
     @Inject
     AccountService accountService;
+
+    @Inject
+    NetworkAppService appService;
 
     private final List<UUID> createdAccounts = new ArrayList<>();
 
@@ -448,10 +452,11 @@ class OAuthConnectFlowTest {
         String externalId = "x-own-" + UUID.randomUUID();
         stubSuccessfulExchange("access-own", "refresh-own", externalId, "@own", "Own");
         TestUser user = TestUsers.create("approver");
+        UUID appId = appService.save(user.id(), Network.X, "own-client-id", Secret.of("made-up-own-secret")).id();
         String state = "user-state-" + UUID.randomUUID();
         pendingRepository.save(new OAuthPending(state, user.id(), Network.X, "verifier-1",
                 URI.create("http://localhost:8080/oauth/callback/x"), Instant.now(),
-                Instant.now().plusSeconds(600)));
+                Instant.now().plusSeconds(600), appId));
 
         given().queryParam("code", "c1").queryParam("state", state).redirects().follow(false)
                 .when().get("/oauth/callback/x")

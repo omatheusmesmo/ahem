@@ -18,7 +18,8 @@ public record OAuthPending(
         String pkceVerifier,
         URI redirectUri,
         Instant createdAt,
-        Instant expiresAt) {
+        Instant expiresAt,
+        UUID networkAppId) {
 
     public OAuthPending {
         Objects.requireNonNull(state, "state");
@@ -28,5 +29,17 @@ public record OAuthPending(
         Objects.requireNonNull(redirectUri, "redirectUri");
         Objects.requireNonNull(createdAt, "createdAt");
         Objects.requireNonNull(expiresAt, "expiresAt");
+    }
+
+    /** A flow that goes through the app of the instance. */
+    public OAuthPending(
+            String state,
+            UUID ownerId,
+            Network network,
+            String pkceVerifier,
+            URI redirectUri,
+            Instant createdAt,
+            Instant expiresAt) {
+        this(state, ownerId, network, pkceVerifier, redirectUri, createdAt, expiresAt, null);
     }
 }

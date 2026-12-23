@@ -14,7 +14,8 @@ public record SocialAccount(
         AccountStatus status,
         Instant createdAt,
         Instant updatedAt,
-        String grantedScopes) {
+        String grantedScopes,
+        UUID networkAppId) {
 
     public SocialAccount {
         Objects.requireNonNull(id, "id");
@@ -37,21 +38,43 @@ public record SocialAccount(
             AccountStatus status,
             Instant createdAt,
             Instant updatedAt) {
-        this(id, ownerId, network, externalId, handle, displayName, status, createdAt, updatedAt, null);
+        this(id, ownerId, network, externalId, handle, displayName, status, createdAt, updatedAt, null, null);
+    }
+
+    public SocialAccount(
+            UUID id,
+            UUID ownerId,
+            Network network,
+            String externalId,
+            String handle,
+            String displayName,
+            AccountStatus status,
+            Instant createdAt,
+            Instant updatedAt,
+            String grantedScopes) {
+        this(id, ownerId, network, externalId, handle, displayName, status, createdAt, updatedAt, grantedScopes,
+                null);
+    }
+
+    /** The account as connected through the app of the user, or through the instance app when null. */
+    public SocialAccount connectedThrough(UUID appId, Instant now) {
+        return new SocialAccount(id, ownerId, network, externalId, handle, displayName, status, createdAt, now,
+                grantedScopes, appId);
     }
 
     public SocialAccount reconnected(String newHandle, String newDisplayName, Instant now) {
         return new SocialAccount(id, ownerId, network, externalId, newHandle, newDisplayName, AccountStatus.ACTIVE, createdAt,
-                now, grantedScopes);
+                now, grantedScopes, networkAppId);
     }
 
     public SocialAccount withStatus(AccountStatus newStatus, Instant now) {
         return new SocialAccount(id, ownerId, network, externalId, handle, displayName, newStatus, createdAt, now,
-                grantedScopes);
+                grantedScopes, networkAppId);
     }
 
     public SocialAccount withGrantedScopes(String newScopes, Instant now) {
-        return new SocialAccount(id, ownerId, network, externalId, handle, displayName, status, createdAt, now, newScopes);
+        return new SocialAccount(id, ownerId, network, externalId, handle, displayName, status, createdAt, now, newScopes,
+                networkAppId);
     }
 
     public boolean hasScope(String scope) {

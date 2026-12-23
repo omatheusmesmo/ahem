@@ -19,7 +19,6 @@ import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
-import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -40,7 +39,6 @@ public class AccountService {
     private final SocialAccountRepository accounts;
     private final CredentialVault vault;
     private final MetricSnapshotRepository metricSnapshots;
-    private final YouTubeQuotaRepository youtubeQuota;
     private final Map<Network, OAuthProviderPort> providers;
     private final List<AccountHealthEnricher> enrichers;
     private final OAuthConfig config;
@@ -50,7 +48,6 @@ public class AccountService {
             SocialAccountRepository accounts,
             CredentialVault vault,
             MetricSnapshotRepository metricSnapshots,
-            YouTubeQuotaRepository youtubeQuota,
             OAuthProviderIndex providers,
             @All List<AccountHealthEnricher> enrichers,
             OAuthConfig config,
@@ -58,7 +55,6 @@ public class AccountService {
         this.accounts = accounts;
         this.vault = vault;
         this.metricSnapshots = metricSnapshots;
-        this.youtubeQuota = youtubeQuota;
         this.providers = providers.all();
         this.enrichers = List.copyOf(enrichers);
         this.config = config;
@@ -66,7 +62,7 @@ public class AccountService {
     }
 
     @Transactional
-    public SocialAccount upsertConnectedAccount(UUID ownerId, Network network, OAuthIdentity identity,
+    public SocialAccount upsertConnectedAccount(UUID ownerId, UUID appId, Network network, OAuthIdentity identity,
             OAuthTokens tokens) {
         Instant now = clock.instant();
         SocialAccount saved = accounts.findByNetworkAndExternalId(ownerId, network, identity.externalId())
@@ -76,7 +72,7 @@ public class AccountService {
                 .orElseGet(() -> new SocialAccount(UUID.randomUUID(), ownerId, network, identity.externalId(),
                         identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now,
                         tokens.grantedScopes()));
-        saved = accounts.save(saved);
+        saved = accounts.save(saved.connectedThrough(appId, now));
         vault.store(saved.id(), CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(saved.id(), CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
@@ -86,6 +82,9 @@ public class AccountService {
 
     @Transactional
     public void storeRefreshedTokens(UUID accountId, OAuthTokens tokens) {
+        if (!accounts.lockConnected(accountId)) {
+            return;
+        }
         vault.store(accountId, CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {
             vault.store(accountId, CredentialKind.REFRESH_TOKEN, tokens.refreshToken(), tokens.refreshTokenExpiresAt());
@@ -122,7 +121,7 @@ public class AccountService {
 
     /**
      * Disconnects an account of this user. The token is not revoked at the network while another user holds the
-     * same account, because a network may end every token of that account and app together.
+     * same account through the same app, because a network may end every token of that account and app together.
      */
     public boolean delete(UUID ownerId, UUID id) {
         Optional<SocialAccount> found = accounts.findById(ownerId, id);
@@ -130,34 +129,37 @@ public class AccountService {
             return false;
         }
         SocialAccount account = found.get();
-        if (!accounts.isConnectedByAnotherOwnerAcrossOwners(ownerId, account.network(), account.externalId())) {
-            revokeTokens(account);
+        boolean revocable = account.networkAppId() != null
+                || !accounts.isSharedThroughInstanceAppAcrossOwners(ownerId, account.network(),
+                        account.externalId());
+        Secret access = vault.read(id, CredentialKind.ACCESS_TOKEN).map(Credential::secret).orElse(null);
+        Secret refresh = vault.read(id, CredentialKind.REFRESH_TOKEN).map(Credential::secret).orElse(null);
+        boolean deleted = purgeAccount(ownerId, id);
+        if (deleted && revocable) {
+            revokeTokens(account, access, refresh);
         }
-        return purgeAccount(ownerId, id);
+        return deleted;
     }
 
-    private void revokeTokens(SocialAccount account) {
+    private void revokeTokens(SocialAccount account, Secret access, Secret refresh) {
         OAuthProviderPort provider = providers.get(account.network());
-        if (provider == null) {
-            return;
-        }
-        Secret access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN).map(Credential::secret).orElse(null);
-        Secret refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN).map(Credential::secret).orElse(null);
-        if (access == null && refresh == null) {
+        if (provider == null || (access == null && refresh == null)) {
             return;
         }
         try {
             provider.revoke(access, refresh);
         } catch (RuntimeException failure) {
-            LOG.warnf("Token revocation failed for account %s on %s (%s); proceeding with local purge",
+            LOG.warnf("Token revocation failed for account %s on %s (%s) after the local purge",
                     account.id(), NetworkClientSettings.slug(account.network()), failure.getClass().getSimpleName());
         }
     }
 
     @Transactional
     boolean purgeAccount(UUID ownerId, UUID id) {
+        if (!accounts.lockConnected(id)) {
+            return false;
+        }
         metricSnapshots.deleteNonManualByAccountAcrossOwners(id);
-        youtubeQuota.deleteByAccount(id);
         vault.delete(id);
         return accounts.deleteById(ownerId, id);
     }

@@ -7,8 +7,15 @@
 <section class="ui-panel network-panel" id="network-{panel.network}" aria-labelledby="name-{panel.network}">
   <header class="ui-panel-header">
     <h2 id="name-{panel.network}">{#network value=panel.network /} {panel.network.human}</h2>
-    {#if cdi:uiNav.instanceAdmin && panel.connectEnabled}
-    <a class="{#if panel.accounts.isEmpty()}ui-button{#else}ui-button-secondary{/if}" href="/ui/accounts/connect/{panel.network}">Connect {panel.network.human}</a>
+    {#if canManage}
+    <div class="ui-actions">
+      {#if panel.ownClientId}
+      <a class="{#if panel.accounts.isEmpty()}ui-button{#else}ui-button-secondary{/if}" href="/ui/accounts/connect/{panel.network}?app=own">Connect {panel.network.human} with your app</a>
+      {/if}
+      {#if panel.instanceApp}
+      <a class="{#if panel.accounts.isEmpty() && !panel.ownClientId}ui-button{#else}ui-button-secondary{/if}" href="/ui/accounts/connect/{panel.network}{#if panel.ownClientId}?app=instance{/if}">Connect {panel.network.human}{#if panel.ownClientId} with the instance app{/if}</a>
+      {/if}
+    </div>
     {/if}
   </header>
   {#if panel.accounts.isEmpty()}
@@ -27,7 +34,7 @@
         <div><dt>Access expires</dt><dd class="ui-when">{#if account.accessExpiresAt}{account.accessExpiresAt}{#else}n/a{/if}</dd></div>
         <div><dt>Refresh</dt><dd class="ui-when">{#if account.refreshExpiresAt}{account.refreshExpiresAt}{#else}n/a{/if}</dd></div>
       </dl>
-      {#if cdi:uiNav.instanceAdmin}
+      {#if canManage}
       <form method="get" action="/ui/accounts/disconnect-confirm" class="inline-form">
         <input type="hidden" name="id" value="{account.id}">
         <button type="submit" class="ui-button-danger">Disconnect…</button>
@@ -37,7 +44,30 @@
     {/for}
   </ul>
   {/if}
-  {#if !cdi:uiNav.instanceAdmin && !panel.connectEnabled}
+  {#if canManage}
+  {#if panel.ownClientId}
+  <p class="ui-muted">Your developer app: {panel.ownClientId}</p>
+  <form method="post" action="/ui/accounts/app/delete" class="inline-form">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <input type="hidden" name="network" value="{panel.network}">
+    <button type="submit" class="ui-button-secondary">Remove your app</button>
+  </form>
+  {#else}
+  <p class="ui-muted">To connect with your own developer app, add it below.</p>
+  {/if}
+  <details class="network-setup">
+    <summary>{#if panel.ownClientId}Change{#else}Add{/if} your developer app</summary>
+    <form method="post" action="/ui/accounts/app">
+      <input type="hidden" name="csrf-token" value="{csrfToken}">
+      <input type="hidden" name="network" value="{panel.network}">
+      <label>Client id <input type="text" name="clientId" required maxlength="512" autocomplete="off"></label>
+      <label>Client secret <input type="password" name="clientSecret" required maxlength="2048" autocomplete="new-password"></label>
+      <p class="ui-muted">The redirect URL to register is {panel.callbackPath} under the public address of this server.</p>
+      <button type="submit">Save</button>
+    </form>
+  </details>
+  {/if}
+  {#if !cdi:uiNav.instanceAdmin && !panel.connectEnabled && !panel.ownClientId}
   <p class="ui-muted">The administrator has to enable this network.</p>
   {/if}
   {#if panel.setup}

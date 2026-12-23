@@ -11,6 +11,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
@@ -31,6 +32,7 @@ public class OAuthService {
     private final OAuthPendingRepository pendingRepository;
     private final AccountService accountService;
     private final AppUserRepository users;
+    private final NetworkAppService apps;
     private final OAuthConfig config;
     private final Clock clock;
     private final SecureRandom random;
@@ -40,21 +42,31 @@ public class OAuthService {
             OAuthPendingRepository pendingRepository,
             AccountService accountService,
             AppUserRepository users,
+            NetworkAppService apps,
             OAuthConfig config,
             Clock clock) {
         this.providers = providers;
         this.pendingRepository = pendingRepository;
         this.accountService = accountService;
         this.users = users;
+        this.apps = apps;
         this.config = config;
         this.clock = clock;
         this.random = new SecureRandom();
     }
 
     public OAuthAuthorization startConnect(UUID ownerId, Network network) {
+        return startConnect(ownerId, network, null);
+    }
+
+    /**
+     * @param source the developer app to use, or null for the app of the user if there is one
+     */
+    public OAuthAuthorization startConnect(UUID ownerId, Network network, AppSource source) {
         Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(network, "network");
-        OAuthProviderPort provider = requireConfiguredProvider(network);
+        AppConnection app = apps.forConnection(ownerId, network, source);
+        OAuthProviderPort provider = providers.require(network);
         Instant now = clock.instant();
         Instant expiresAt = now.plus(config.oauth().pendingTtl());
         String state = Pkce.generateState(random);
@@ -62,8 +74,8 @@ public class OAuthService {
         String challenge = Pkce.codeChallenge(verifier);
         URI redirectUri = URI.create(callbackUrl(network));
         pendingRepository.save(new OAuthPending(state, ownerId, network, verifier, redirectUri, now,
-                expiresAt));
-        URI authorizationUri = provider.authorizationUri(state, challenge, redirectUri);
+                expiresAt, app.appId()));
+        URI authorizationUri = provider.authorizationUri(app.credentials(), state, challenge, redirectUri);
         return new OAuthAuthorization(authorizationUri, expiresAt);
     }
 
@@ -122,10 +134,14 @@ public class OAuthService {
         if (code == null || code.isBlank()) {
             throw new OAuthCallbackException("Missing OAuth authorization code");
         }
-        OAuthProviderPort provider = requireConfiguredProvider(network);
-        OAuthTokens tokens = exchangeCode(provider, network, code, pending);
+        OAuthProviderPort provider = providers.require(network);
+        ResolvedClientCredentials client = apps.credentials(pending.ownerId(), network, pending.networkAppId())
+                .orElseThrow(() -> new OAuthCallbackException(
+                        "The developer app of this connection is not available any more"));
+        OAuthTokens tokens = exchangeCode(provider, client, network, code, pending);
         OAuthIdentity identity = fetchIdentity(provider, network, tokens);
-        return accountService.upsertConnectedAccount(pending.ownerId(), network, identity, tokens);
+        return accountService.upsertConnectedAccount(pending.ownerId(), pending.networkAppId(), network, identity,
+                tokens);
     }
 
     private void requireSameUser(UUID signedInUserId, OAuthPending pending) {
@@ -143,11 +159,12 @@ public class OAuthService {
 
     private OAuthTokens exchangeCode(
             OAuthProviderPort provider,
+            ResolvedClientCredentials client,
             Network network,
             String code,
             OAuthPending pending) {
         try {
-            return provider.exchangeCode(code, pending.pkceVerifier(), pending.redirectUri());
+            return provider.exchangeCode(client, code, pending.pkceVerifier(), pending.redirectUri());
         } catch (OAuthProviderException failure) {
             throw failure;
         } catch (RuntimeException failure) {
@@ -169,11 +186,6 @@ public class OAuthService {
             throw new OAuthProviderException(
                     "OAuth identity lookup failed for " + NetworkClientSettings.slug(network), failure);
         }
-    }
-
-    private OAuthProviderPort requireConfiguredProvider(Network network) {
-        NetworkClientSettings.requireConfigured(config, network);
-        return providers.require(network);
     }
 
     /** The callback address that has to be registered in the developer application of the network. */

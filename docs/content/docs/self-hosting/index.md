@@ -342,6 +342,21 @@ Per-network variables are documented in detail in the individual network guides 
 | `AHEM_NETWORKS_INSTAGRAM_REEL_POLL_INTERVAL` | `1m` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_YOUTUBE_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [YouTube](/docs/networks/youtube/) |
 
+## Token refresh failures
+
+Ahem renews the access tokens of X, YouTube, Instagram and LinkedIn (when LinkedIn issued a refresh token) on its own. An account is marked `NEEDS_REAUTH`, and has to be connected again, only when the network answers that the grant is no longer valid:
+
+| Network | Answer that marks the account |
+| --- | --- |
+| X | HTTP 400 or 401 with `invalid_grant`, or `invalid_request` saying the token was invalid |
+| LinkedIn | HTTP 400 or 401 with `invalid_grant`, or `invalid_request` saying the grant is invalid, expired or revoked |
+| YouTube | HTTP 400 or 401 with `invalid_grant` |
+| Instagram | HTTP 400 or 401 with Graph error code `190` |
+
+A timeout, a connection failure, a 5xx, a 429 or any other answer (a wrong client secret, for example) leaves the account connected and the stored tokens untouched. The delay before the next attempt starts at `AHEM_SCHEDULER_BASE_BACKOFF` (`5s`), doubles up to `AHEM_SCHEDULER_MAX_BACKOFF` (`10m`), and is longer when the network asks for it through `Retry-After` or its rate limit headers. The scheduled refresh runs every `AHEM_OAUTH_REFRESH_EVERY` (`5m`), so in practice that is the shortest interval between scheduled attempts.
+
+After `AHEM_SCHEDULER_MAX_ATTEMPTS` (`5`) failures in a row the account health reads `REFRESH_FAILING` (accounts page, `GET /api/v1/accounts/health`, `ahem accounts health`), and Ahem keeps trying at the delays above until the refresh succeeds, the network refuses the grant or the refresh token expires. The count is kept in memory by each server instance, so a restart starts it again.
+
 ## Backups and restore
 
 Back up three things together:

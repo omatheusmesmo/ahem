@@ -30,6 +30,10 @@
         </dependency>
         <dependency>
             <groupId>dev.omatheusmesmo</groupId>
+            <artifactId>ahem-tracing</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>dev.omatheusmesmo</groupId>
             <artifactId>ahem-password</artifactId>
         </dependency>
         <dependency>

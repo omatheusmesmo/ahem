@@ -8,7 +8,8 @@ import io.restassured.response.Response;
 
 /**
  * What the application listener answers for a path, without the path itself. The problem body echoes the
- * request path in {@code instance}, so the path is replaced by a placeholder before two answers are compared.
+ * request path in {@code instance}, so the path, like the error id, is replaced by a placeholder before two answers are
+ * compared.
  */
 record PathPolicyAnswer(int status, String contentType, String authenticate, String body) {
 
@@ -22,6 +23,7 @@ record PathPolicyAnswer(int status, String contentType, String authenticate, Str
 
     private static PathPolicyAnswer of(Response response, String path) {
         return new PathPolicyAnswer(response.statusCode(), response.contentType(),
-                response.header("WWW-Authenticate"), Problems.withoutErrorId(response.asString()).replace(path, "{path}"));
+                response.header("WWW-Authenticate"),
+                Problems.withoutErrorId(response.asString()).replace(path, "{path}"));
     }
 }

@@ -51,7 +51,7 @@ class AuditLogLineTest {
                 "203.0.113.9");
 
         Map<String, String> fields = handler.lineOf(event.id().toString());
-        assertEquals("eve??forged-" + suffix, fields.get("actor"));
+        assertEquals("eve  forged-" + suffix, fields.get("actor"));
         assertEquals("web", fields.get("actorType"));
         assertEquals("LOGIN_LOCKED", fields.get("action"));
         assertEquals("password", fields.get("target"));

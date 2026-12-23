@@ -20,6 +20,7 @@ import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideosListResponse;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeNetworkConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaBucket;
@@ -82,7 +83,7 @@ public class YouTubeMetricsReconfirmationJob {
     @Scheduled(every = "{ahem.metrics.reconfirmation-interval}", concurrentExecution = ConcurrentExecution.SKIP, skipExecutionIf = Scheduled.ApplicationNotRunning.class)
     @RunOnVirtualThread
     void poll() {
-        reconfirmStaleSnapshots();
+        LogFields.job("metrics-reconfirmation").run(this::reconfirmStaleSnapshots);
     }
 
     public ReconfirmationResult reconfirmStaleSnapshots() {

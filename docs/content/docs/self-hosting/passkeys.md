@@ -1,11 +1,26 @@
 ---
 title: Passkeys
-description: The address passkeys belong to, and the setting that names it.
+description: Register and remove passkeys, and the setting that names the address they belong to.
 ---
 
 # Passkeys
 
-Passkeys are not offered yet: no page registers one or asks for one. The server already stores what a passkey needs, and the setting below decides on which address passkeys will work. The second factor today is [TOTP](/docs/self-hosting/#second-factor-and-step-up).
+You can register and remove passkeys. Nothing asks for one yet: signing in and confirming an action still take a code from your authenticator app or a recovery code, so a passkey does not protect you against phishing until that ships. The second factor today is [TOTP](/docs/self-hosting/#second-factor-and-step-up).
+
+## Add or remove a passkey
+
+Passkeys are on the **Security** page of the web UI.
+
+1. Set the [passkey origin](#the-passkey-origin) and open the web UI at exactly that address.
+2. [Enrol an authenticator app](/docs/self-hosting/#second-factor-and-step-up), if you have not. Its recovery codes are what gets you in without a passkey.
+3. Under **Passkeys**, choose **Add a passkey**. If your last code is older than the step-up window, you are asked for one first.
+4. Give the passkey a name and choose **Create passkey**. Your browser asks for a fingerprint, a face, a PIN or a security key.
+
+The page lists each passkey with its name, host, when it was added and when it was last used. **Remove** deletes it on the server and needs a fresh code too. Delete it from the device or the password manager as well, because Ahem cannot do that for you. You can have 10.
+
+Adding or removing a passkey signs out your other web sessions. Both are written to the audit log (`PASSKEY_REGISTERED`, `PASSKEY_REMOVED`) and are among the [security alerts](/docs/self-hosting/security-alerts/) that are on by default. Nobody else can remove your passkeys, an administrator neither.
+
+The page that creates a passkey is the only one in the web UI that runs a script. It is served by Ahem itself.
 
 ## The passkey origin
 
@@ -31,4 +46,4 @@ The origin is never taken from a request, so a proxy in front of the server does
 
 ## Choose the name before you register
 
-A passkey belongs to the host name. If the host name of the origin changes, the passkeys registered under the old one no longer work.
+A passkey belongs to the host name. If the host name of the origin changes, the passkeys registered under the old one no longer work. The **Security** page marks them, so that you can remove them.

@@ -96,7 +96,7 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
     public boolean save(Passkey passkey) {
         PasskeyCredential credential = passkey.credential();
         return entityManager.createNativeQuery(SAVE)
-                .setParameter("id", UUID.randomUUID())
+                .setParameter("id", passkey.id())
                 .setParameter("userId", credential.userId())
                 .setParameter("credentialId", credential.credentialId())
                 .setParameter("aaguid", credential.aaguid())
@@ -136,6 +136,12 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
 
     @Override
     @Transactional
+    public boolean delete(UUID userId, UUID passkeyId) {
+        return credentials.delete("userId = ?1 and id = ?2", userId, passkeyId) == 1;
+    }
+
+    @Override
+    @Transactional
     public boolean recordUse(UUID userId, String credentialId, long counter, Instant usedAt) {
         return credentials.update("signatureCounter = ?1, lastUsedAt = ?2 where credentialId = ?3 and userId = ?4"
                 + " and (signatureCounter < ?1 or (signatureCounter = 0 and ?1 = 0))", counter, usedAt, credentialId,
@@ -149,7 +155,7 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
                 .filter(name -> !name.isEmpty())
                 .map(PasskeyTransport::valueOf)
                 .collect(Collectors.toSet());
-        return new Passkey(credential, entity.label, entity.relyingPartyId, transports, entity.createdAt,
+        return new Passkey(entity.id, credential, entity.label, entity.relyingPartyId, transports, entity.createdAt,
                 entity.lastUsedAt);
     }
 

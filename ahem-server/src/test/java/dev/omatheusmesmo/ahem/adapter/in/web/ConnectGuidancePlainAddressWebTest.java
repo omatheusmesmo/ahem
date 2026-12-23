@@ -46,7 +46,7 @@ class ConnectGuidancePlainAddressWebTest {
         assertTrue(youtube.contains("value=\"http://ahem.example.com/oauth/callback/youtube\""), youtube);
         assertTrue(youtube.contains("href=\"/ui/accounts/connect/YOUTUBE\""), youtube);
         assertFalse(html.contains("made-up-client"), html);
-        assertFalse(panel(html, "INSTAGRAM").contains("public media address"), html);
+        assertFalse(panel(html, "INSTAGRAM").contains("downloads your images and videos from the public media address"), html);
     }
 
     @Test

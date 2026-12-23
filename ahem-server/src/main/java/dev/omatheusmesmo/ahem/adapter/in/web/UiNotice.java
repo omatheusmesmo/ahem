@@ -50,6 +50,13 @@ enum UiNotice {
     DELETION_STARTED("Deletion started. The user disappears from this list when everything is removed."),
     DELETION_UNCONFIRMED("Tick the box to confirm that everything of this user is deleted."),
     SESSION_SIGNED_OUT("The session was signed out."),
+    PASSKEY_ADDED("Passkey added. Other sessions were signed out."),
+    PASSKEY_REMOVED("Passkey removed. Other sessions were signed out. Delete it from the authenticator too."),
+    PASSKEY_NOT_ADDED("Nothing was added. The answer of the authenticator was not accepted, or it took too long, or"
+            + " the passkey is already registered. Start again."),
+    PASSKEY_NOT_STARTED("Passkeys cannot be added now: they are not set up on this server, you have as many as"
+            + " allowed, or an earlier attempt is still open. In the last case, start again."),
+    PASSKEY_NEEDS_TOTP("Enrol an authenticator app before you add a passkey."),
     METRICS_COLLECTED("Metrics collected."),
     METRICS_SAVED("Manual metrics saved."),
     LINKEDIN_METRICS_SAVED("LinkedIn metrics saved and task closed."),

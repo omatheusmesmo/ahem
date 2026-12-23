@@ -2,14 +2,19 @@ package dev.omatheusmesmo.ahem.application.security;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
 import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
+import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
@@ -19,10 +24,11 @@ import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
 import dev.omatheusmesmo.ahem.domain.PasskeyRegistration;
 import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyTransport;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 
 /**
- * Registers and verifies passkeys, doing what the WebAuthn extension leaves to the application: single use of the
- * challenge, ownership and the counter. No route of a production build reaches it yet.
+ * Registers, lists, removes and verifies passkeys, doing what the WebAuthn extension leaves to the application:
+ * single use of the challenge, ownership and the counter. No route of a production build verifies an assertion yet.
  */
 @ApplicationScoped
 public class PasskeyService {
@@ -33,8 +39,13 @@ public class PasskeyService {
     private final PasskeyRepository passkeys;
     private final Clock clock;
     private final PasskeyOrigin origin;
+    private final AppUserRepository users;
+    private final AuditService audit;
 
-    public PasskeyService(PasskeyCeremony ceremony, PasskeyRepository passkeys, Clock clock, PasskeyOrigin origin) {
+    public PasskeyService(PasskeyCeremony ceremony, PasskeyRepository passkeys, Clock clock, PasskeyOrigin origin,
+            AppUserRepository users, AuditService audit) {
+        this.users = users;
+        this.audit = audit;
         this.ceremony = ceremony;
         this.passkeys = passkeys;
         this.clock = clock;
@@ -43,7 +54,11 @@ public class PasskeyService {
 
     public String registrationOptions(UUID userId) {
         origin.require();
-        return record(ceremony.registrationOptions(userId), userId, PasskeyCeremonyType.REGISTRATION);
+        AppUser user = users.findById(userId).orElseThrow(() -> unknownUser(userId));
+        List<Passkey> registered = passkeys.findByUserId(userId);
+        requireRoom(registered);
+        return record(ceremony.registrationOptions(userId, user.username(), registered), userId,
+                PasskeyCeremonyType.REGISTRATION);
     }
 
     public String assertionOptions(UUID userId) {
@@ -51,21 +66,46 @@ public class PasskeyService {
         return record(ceremony.assertionOptions(userId), userId, PasskeyCeremonyType.ASSERTION);
     }
 
-    public Passkey register(UUID userId, String label, PasskeyRegistrationAnswer answer) {
+    /**
+     * Stores a new passkey. Like a removal, it signs out the other web sessions of the user, so the caller keeps
+     * its own with the returned session version.
+     */
+    public Registered register(UUID userId, String label, PasskeyRegistrationAnswer answer, Requester requester) {
         origin.require();
         String name = Passkey.checkedLabel(label);
         consume(answer.clientDataJson(), userId, PasskeyCeremonyType.REGISTRATION);
         PasskeyRegistration registration = ceremony.verifyRegistration(userId, answer);
-        if (passkeys.findByUserId(userId).size() >= PasskeyRepository.MAX_PER_USER) {
-            throw new DomainException(
-                    "No more than " + PasskeyRepository.MAX_PER_USER + " passkeys can be registered");
-        }
-        Passkey passkey = new Passkey(registration.credential(), name, registration.relyingPartyId(),
-                transports(answer), clock.instant(), null);
-        if (!passkeys.save(passkey)) {
-            throw new DomainException("This passkey is already registered");
-        }
-        return passkey;
+        Passkey passkey = new Passkey(UUID.randomUUID(), registration.credential(), name,
+                registration.relyingPartyId(), transports(answer), clock.instant(), null);
+        return QuarkusTransaction.requiringNew().call(() -> {
+            AppUser user = users.lockForUpdate(userId).orElseThrow(() -> unknownUser(userId));
+            requireRoom(passkeys.findByUserId(userId));
+            if (!passkeys.save(passkey)) {
+                throw new DomainException("This passkey is already registered");
+            }
+            return new Registered(passkey, recordChange(user, "PASSKEY_REGISTERED", passkey.id(), requester));
+        });
+    }
+
+    /**
+     * Removes a passkey of the user and returns the new session version. It needs no ceremony, so it works also
+     * while passkeys are off.
+     *
+     * @throws ResourceNotFoundException when the user has no such passkey, also when it belongs to somebody else
+     */
+    public int remove(UUID userId, UUID passkeyId, Requester requester) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            AppUser user = users.lockForUpdate(userId).orElseThrow(() -> unknownUser(userId));
+            if (!passkeys.delete(userId, passkeyId)) {
+                throw new ResourceNotFoundException("There is no passkey " + passkeyId);
+            }
+            return recordChange(user, "PASSKEY_REMOVED", passkeyId, requester);
+        });
+    }
+
+    /** Oldest first. */
+    public List<Passkey> list(UUID userId) {
+        return passkeys.findByUserId(userId);
     }
 
     public PasskeyCredential verify(UUID userId, PasskeyAssertionAnswer answer) {
@@ -77,6 +117,24 @@ public class PasskeyService {
             throw new DomainException("The passkey answer was refused");
         }
         return credential;
+    }
+
+    private int recordChange(AppUser user, String action, UUID passkeyId, Requester requester) {
+        AppUser updated = users.save(user.withIncrementedSessionVersion(clock.instant()));
+        audit.recordInCurrentTransactionFor(user.id(), requester.actor(), requester.actorType(), action,
+                passkeyId.toString(), "SUCCESS", requester.clientAddress());
+        return updated.sessionVersion();
+    }
+
+    private static void requireRoom(List<Passkey> registered) {
+        if (registered.size() >= PasskeyRepository.MAX_PER_USER) {
+            throw new DomainException(
+                    "No more than " + PasskeyRepository.MAX_PER_USER + " passkeys can be registered");
+        }
+    }
+
+    private static ResourceNotFoundException unknownUser(UUID userId) {
+        return new ResourceNotFoundException("There is no user " + userId);
     }
 
     private static Set<PasskeyTransport> transports(PasskeyRegistrationAnswer answer) {
@@ -99,5 +157,12 @@ public class PasskeyService {
         if (!passkeys.consumeChallenge(ceremony.challengeOf(clientDataJson), userId, type, clock.instant())) {
             throw new DomainException("The passkey answer was refused");
         }
+    }
+
+    /** Who asked for a change, for the audit log. */
+    public record Requester(String actor, String actorType, String clientAddress) {
+    }
+
+    public record Registered(Passkey passkey, int sessionVersion) {
     }
 }

@@ -30,6 +30,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
 import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
 import dev.omatheusmesmo.ahem.application.port.RetentionRepository;
@@ -55,6 +58,8 @@ import io.quarkus.test.junit.QuarkusTest;
 class PasskeyServiceTest {
 
     private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+    private static final PasskeyService.Requester REQUESTER = new PasskeyService.Requester("alice", "web",
+            "192.0.2.1");
 
     @Inject
     PasskeyRepository passkeys;
@@ -70,6 +75,12 @@ class PasskeyServiceTest {
 
     @Inject
     OwnerScope scope;
+
+    @Inject
+    AppUserRepository accounts;
+
+    @Inject
+    AuditService audit;
 
     private final FakeCeremony ceremony = new FakeCeremony();
     private UUID alice;
@@ -103,7 +114,7 @@ class PasskeyServiceTest {
         ceremony.signs(credential, 0);
         as(alice, () -> service.registrationOptions(alice));
         as(alice, () -> service.register(alice, "  Phone  ", new PasskeyRegistrationAnswer("id", "id", "public-key",
-                ceremony.issued, "object", List.of("hybrid", "internal", "made-up"))));
+                ceremony.issued, "object", List.of("hybrid", "internal", "made-up")), REQUESTER));
 
         Passkey stored = as(alice, () -> passkeys.findByUserId(alice)).getFirst();
 
@@ -135,7 +146,7 @@ class PasskeyServiceTest {
     @ValueSource(strings = { "", "   ", "two\nlines",
             "a name that goes on and on until it is longer than sixty four characters" })
     void refusesANameThatCannotBeShown(String label) {
-        assertThrows(DomainException.class, () -> as(alice, () -> service.register(alice, label, null)));
+        assertThrows(DomainException.class, () -> as(alice, () -> service.register(alice, label, null, REQUESTER)));
     }
 
     @Test
@@ -230,12 +241,27 @@ class PasskeyServiceTest {
         IntStream.range(0, PasskeyRepository.MAX_PER_USER).forEach(index -> store(alice));
         ceremony.signs(new PasskeyCredential("one-more-" + UUID.randomUUID(), alice, UUID.randomUUID(), "key", -7, 0),
                 0);
-        as(alice, () -> service.registrationOptions(alice));
-        PasskeyRegistrationAnswer answer = new PasskeyRegistrationAnswer("id", "id", "public-key", ceremony.issued,
+        String challenge = challenge();
+        as(alice, () -> passkeys.recordChallenge(challenge, alice, PasskeyCeremonyType.REGISTRATION,
+                NOW.plusSeconds(60)));
+        PasskeyRegistrationAnswer answer = new PasskeyRegistrationAnswer("id", "id", "public-key", challenge,
                 "object", null);
 
-        assertThrows(DomainException.class, () -> as(alice, () -> service.register(alice, "One more", answer)));
+        assertThrows(DomainException.class, () -> as(alice, () -> service.registrationOptions(alice)));
+        assertThrows(DomainException.class, () -> as(alice, () -> service.register(alice, "One more", answer, REQUESTER)));
         assertEquals(PasskeyRepository.MAX_PER_USER, as(alice, () -> passkeys.findByUserId(alice)).size());
+    }
+
+    @Test
+    void removesOnlyAPasskeyOfTheUserAndEndsTheirOtherSessions() {
+        store(alice);
+        UUID id = as(alice, () -> passkeys.findByUserId(alice)).getFirst().id();
+        int version = as(alice, () -> accounts.findById(alice)).orElseThrow().sessionVersion();
+
+        assertThrows(ResourceNotFoundException.class, () -> as(mallory, () -> service.remove(mallory, id, REQUESTER)));
+        assertEquals(1, as(alice, () -> passkeys.findByUserId(alice)).size());
+        assertEquals(version + 1, as(alice, () -> service(Optional.empty()).remove(alice, id, REQUESTER)));
+        assertTrue(as(alice, () -> passkeys.findByUserId(alice)).isEmpty());
     }
 
     @Test
@@ -244,7 +270,7 @@ class PasskeyServiceTest {
 
         assertThrows(DomainException.class, () -> off.registrationOptions(alice));
         assertThrows(DomainException.class, () -> off.assertionOptions(alice));
-        assertThrows(DomainException.class, () -> off.register(alice, "name", null));
+        assertThrows(DomainException.class, () -> off.register(alice, "name", null, REQUESTER));
         assertThrows(DomainException.class, () -> off.verify(alice, null));
     }
 
@@ -280,7 +306,7 @@ class PasskeyServiceTest {
 
     private PasskeyService service(Optional<String> origin) {
         return new PasskeyService(ceremony, passkeys, Clock.fixed(NOW, ZoneOffset.UTC),
-                new PasskeyOrigin(() -> origin, ConfigProvider.getConfig()));
+                new PasskeyOrigin(() -> origin, ConfigProvider.getConfig()), accounts, audit);
     }
 
     private PasskeyCredential store(UUID owner) {
@@ -291,7 +317,7 @@ class PasskeyServiceTest {
     }
 
     private static Passkey passkey(PasskeyCredential credential) {
-        return new Passkey(credential, "Laptop", "ahem.example.com", Set.of(), NOW, null);
+        return new Passkey(UUID.randomUUID(), credential, "Laptop", "ahem.example.com", Set.of(), NOW, null);
     }
 
     private long ceremoniesOf(UUID user) {
@@ -333,7 +359,7 @@ class PasskeyServiceTest {
         }
 
         @Override
-        public PasskeyOptions registrationOptions(UUID userId) {
+        public PasskeyOptions registrationOptions(UUID userId, String accountName, List<Passkey> registered) {
             return issue();
         }
 

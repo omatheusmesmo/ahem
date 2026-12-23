@@ -30,6 +30,10 @@ public class UiNavModel {
         return identity.hasRole(Roles.INSTANCE_ADMIN);
     }
 
+    public boolean canWrite() {
+        return !identity.isAnonymous() && currentActor.roleNames().contains(Roles.EDITOR);
+    }
+
     public long openTaskCount() {
         return identity.isAnonymous() ? 0 : manualTasks.countOpen(currentActor.userId());
     }

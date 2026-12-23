@@ -4,6 +4,19 @@
 <p class="ui-alert" role="alert">Lock down is on since {lockedSince}: nothing is being published. <a href="/ui/security/lockdown">Review</a></p>
 {/if}
 
+{#if !hasAccounts || firstPost}
+<section class="ui-panel next-step" aria-labelledby="next-step-heading">
+  <h2 id="next-step-heading">Next step</h2>
+  {#if firstPost}
+  <p><a href="/ui/posts/new">Write your first post</a> and send it to your connected accounts.</p>
+  {#else if cdi:uiNav.instanceAdmin}
+  <p><a href="/ui/accounts">Connect a social account</a> to start publishing.</p>
+  {#else}
+  <p>No social account is connected yet. Ask the administrator to connect one.</p>
+  {/if}
+</section>
+{/if}
+
 <section class="ui-panel" aria-labelledby="status-heading">
   <h2 id="status-heading">Publications by status</h2>
   <ul class="status-grid">
@@ -46,7 +59,9 @@
 
 <section class="ui-panel" aria-labelledby="accounts-heading">
   <h2 id="accounts-heading">Accounts needing attention</h2>
-  {#if accounts.isEmpty()}
+  {#if !hasAccounts}
+  <p class="ui-muted">No connected accounts.</p>
+  {#else if accounts.isEmpty()}
   <p class="ui-muted">All connected accounts look healthy.</p>
   {#else}
   <ul class="ui-list">

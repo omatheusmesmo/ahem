@@ -186,7 +186,9 @@ class McpServerTest {
                                 "update_publication",
                                 "schedule_publication",
                                 "apply_calendar",
-                                "cancel_publication")));
+                                "cancel_publication",
+                                "preview_composition",
+                                "compose_post")));
                         assertFalse(names.contains("approve_publication"));
                         assertFalse(names.contains("publish_now"));
                         assertFalse(names.contains("retry_publication"));

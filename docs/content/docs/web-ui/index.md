@@ -26,6 +26,29 @@ Bulk approval, a kit import, and connecting or disconnecting an account ask for 
 The dashboard shows the number of publications in each status, the next scheduled ones (times in UTC),
 accounts that need attention, calendar rule errors, and a warning while a lock down is on.
 
+## Write a new post
+
+An `editor` or higher creates a post with **New post**, in the navigation and on the **Calendar** page.
+The **+** on a calendar day fills in that day. While an account is connected and you have no post, the
+dashboard offers **Write your first post**.
+
+1. Give a title and, if you like, a planned date. The planned date places the post in your calendar plan;
+   it does not publish anything.
+2. Choose the series. For your first post there is none yet, so the form creates one: keep the name
+   **My posts** or type your own, and set its time zone as an IANA name such as `Europe/Lisbon` (the form
+   starts with `America/Sao_Paulo`). Scheduled times of the series are read in that zone. Later, pick an
+   existing series or **New series**.
+3. Choose **Create post**. The [composer](/docs/compose-once/) opens.
+4. Write the text, add media, and tick the accounts. Choose **Create drafts**. Nothing is scheduled yet,
+   even when you filled in **Scheduled time** on an account: the draft only keeps the time.
+5. Open each publication from the result and check it. Under **Reschedule**, enter the date and time and
+   choose **Update schedule**, which turns the draft into a `SCHEDULED` publication.
+6. Under **Actions**, choose `approve` and confirm. The server publishes it at the scheduled time. To send
+   it at once, choose `publish_now` on the draft instead. Both need the `approver` role.
+
+The series of a post appear in the series list of the **Calendar** page. The web UI cannot rename or
+delete a series.
+
 ## Review and approve
 
 1. Open **Publications**. Filter by status, network or series. The list shows 20 rows per page.
@@ -62,9 +85,14 @@ On the publication page, set a date and time under **Reschedule** and choose **U
 also schedules a draft. The time is read in the time zone of the series, or in UTC when there is none,
 and must be in the future.
 
-On the **Calendar** page, choose a series and a month. Each draft or scheduled entry has a **Move** button
-with a new date and time. Moving a draft schedules it. The page also lists the calendar findings for the
-series.
+The **Calendar** page shows one month of a series as a grid, with weeks from Monday to Sunday. Use
+**Previous month**, **Today** and **Next month** to move around, or choose a series, month and network and
+**Apply**. Each publication with a time sits on its day in the time zone of the series, with its network and
+status. Today is marked, and so is a day with a calendar error. On a narrow screen the grid becomes a list
+of the days that have something to show.
+
+On a draft or scheduled entry, open **Move**, set a new date and time and confirm with **Move**. Moving a
+draft schedules it. Below the grid, the page lists the calendar findings for the series.
 
 ## Cancel
 
@@ -107,7 +135,9 @@ For LinkedIn numbers that Ahem cannot read, a task with a form appears on **Task
 ## Accounts and import
 
 **Accounts** shows the connected accounts and when their access expires. Only an instance administrator
-can connect or disconnect one. See [Networks](/docs/networks/) for the setup.
+can connect or disconnect one. For a network that is not ready, the administrator sees which settings are
+missing and the callback URL to register. See [Networks](/docs/networks/) for the setup. While no account
+is connected, the **Dashboard** says so and shows the next step.
 
 **Import** appears when your account may import folders that are on the server. It previews a
 [content kit](/docs/kit-format/) before anything is created.

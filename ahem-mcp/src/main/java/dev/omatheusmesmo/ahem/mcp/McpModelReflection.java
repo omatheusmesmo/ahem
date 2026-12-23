@@ -13,7 +13,19 @@ import dev.omatheusmesmo.ahem.api.CalendarResponse;
 import dev.omatheusmesmo.ahem.api.CalendarRuleResponse;
 import dev.omatheusmesmo.ahem.api.CalendarRulesResponse;
 import dev.omatheusmesmo.ahem.api.CalendarSlotResponse;
+import dev.omatheusmesmo.ahem.api.CompositionApplyRequest;
+import dev.omatheusmesmo.ahem.api.CompositionApplyResponse;
+import dev.omatheusmesmo.ahem.api.CompositionFindingResponse;
+import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
+import dev.omatheusmesmo.ahem.api.CompositionOverride;
+import dev.omatheusmesmo.ahem.api.CompositionPlannedItemResponse;
+import dev.omatheusmesmo.ahem.api.CompositionPlannedResponse;
+import dev.omatheusmesmo.ahem.api.CompositionPreviewResponse;
+import dev.omatheusmesmo.ahem.api.CompositionRequest;
+import dev.omatheusmesmo.ahem.api.CompositionResponse;
+import dev.omatheusmesmo.ahem.api.CompositionTargetRequest;
 import dev.omatheusmesmo.ahem.api.FormatRulesResponse;
+import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -25,6 +37,7 @@ import dev.omatheusmesmo.ahem.api.MeResponse;
 import dev.omatheusmesmo.ahem.api.MediaRulesResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.NetworkRulesResponse;
+import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
 import dev.omatheusmesmo.ahem.api.ProblemViolation;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
@@ -49,12 +62,17 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarEntry;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarFindingSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarValidationResult;
+import dev.omatheusmesmo.ahem.mcp.McpModels.CompositionInput;
+import dev.omatheusmesmo.ahem.mcp.McpModels.CompositionOverrideInput;
+import dev.omatheusmesmo.ahem.mcp.McpModels.CompositionRefusal;
+import dev.omatheusmesmo.ahem.mcp.McpModels.CompositionTargetInput;
 import dev.omatheusmesmo.ahem.mcp.McpModels.ItemInput;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitImportSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitImportedPublication;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitPostPreview;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitProblemSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitPublicationPreview;
+import dev.omatheusmesmo.ahem.mcp.McpModels.KitRefusal;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitScanSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitSkippedPublication;
 import dev.omatheusmesmo.ahem.mcp.McpModels.MediaInput;
@@ -70,6 +88,22 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 @RegisterForReflection(targets = {
         MediaInput.class,
         ItemInput.class,
+        CompositionInput.class,
+        CompositionOverrideInput.class,
+        CompositionRefusal.class,
+        CompositionTargetInput.class,
+        CompositionApplyRequest.class,
+        CompositionApplyResponse.class,
+        CompositionFindingResponse.class,
+        CompositionOutcomeResponse.class,
+        CompositionOverride.class,
+        CompositionPlannedItemResponse.class,
+        CompositionPlannedResponse.class,
+        CompositionPreviewResponse.class,
+        CompositionRequest.class,
+        CompositionResponse.class,
+        CompositionTargetRequest.class,
+        PostResponse.class,
         AccountSummary.class,
         SeriesSummary.class,
         CalendarFindingSummary.class,
@@ -91,6 +125,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         KitImportedPublication.class,
         KitSkippedPublication.class,
         KitImportSummary.class,
+        KitRefusal.class,
+        KitCompositionFindingResponse.class,
         AccountHealthResponse.class,
         AgendaDayResponse.class,
         AgendaPublicationResponse.class,

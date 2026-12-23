@@ -85,7 +85,7 @@ public class AuthLoginCommand extends DefaultAccountCommand {
                         requestedRole);
                 System.err.println("Opening browser to sign in. If it does not open, visit:");
                 System.err.println(authorizationUrl);
-                BrowserLauncher.open(authorizationUrl);
+                Arc.container().instance(BrowserLauncher.class).get().open(authorizationUrl);
                 callback = loopback.await(LOGIN_TIMEOUT_SECONDS);
             }
         }

@@ -17,11 +17,38 @@ Releases follow the Quarkus-style prepare/perform workflow (without JReleaser):
 1. Open and merge a PR updating `release.current-version` and `release.next-version` in `.github/project.yml`.
 2. `.github/workflows/release-prepare.yml` bumps POMs, creates and pushes the annotated `v<version>` tag, triggers `.github/workflows/release-perform.yml` and pushes the branch `chore/release-<version>-next-version`. It never pushes `main`.
 3. Open the pull request of that branch with the command in the workflow run summary and merge it when green. It moves `main` to `next-version`.
-4. `release-perform.yml` calls `.github/workflows/publish-images.yml` (also triggered directly on every push to `main` for the `:dev` tag), builds native CLI archives with SHA-256 checksums, generates the CycloneDX SBOM, attests provenance, and publishes the GitHub Release.
+4. `release-perform.yml` calls `.github/workflows/publish-images.yml` and `.github/workflows/publish-mcp-image.yml` (both also triggered directly on every push to `main` for the `:dev` tag), builds native CLI and MCP archives with SHA-256 checksums, generates the CycloneDX SBOMs, attests provenance, and publishes the GitHub Release.
+
+The release notes are `docs/release-notes/<version>.md`, when the tagged commit has that file, followed by the list of conventional commits. Write it and merge it before step 1. Without it the notes are the commit list alone. The notes of `0.1.0` start with a comment that lists what to confirm before the tag.
 
 The pull request of step 1 must come from a branch of this repository: a run for a pull request from a fork has a read-only token and cannot push the tag.
 
 To try the preparation without publishing, run the `Prepare Release` workflow by hand with the two versions: it pushes and triggers nothing.
+
+### Releasing 0.1.0
+
+The reactor on `main` is at `0.1.0-SNAPSHOT`. The pull request of step 1 sets, in `.github/project.yml`:
+
+```yaml
+release:
+  current-version: 0.1.0
+  next-version: 0.2.0-SNAPSHOT
+```
+
+`current-version` is written without a `v`, and a `-SNAPSHOT` value releases nothing. `next-version` is your choice (`0.1.1-SNAPSHOT` for a patch line); `-SNAPSHOT` is added when it is missing. A dry run of `Prepare Release` takes the same two values as its `release-version` and `next-version` inputs. A manual `Perform Release` takes `tag` (`v0.1.0`) and `dry_run`, which is `true` unless you clear it.
+
+The release commit sets every POM of the reactor, `ahem-vault-transit` included, to `0.1.0`, so these agree:
+
+| Where | What it says |
+|---|---|
+| Git tag and GitHub Release | `v0.1.0`, "Ahem 0.1.0" |
+| `GET /api/v1/info` and the web UI footer | `0.1.0` |
+| `ahem --version` | `0.1.0` |
+| `ahem-mcp`, in the server information of MCP | `0.1.0` |
+| `ghcr.io/omatheusmesmo/ahem` and `ahem-mcp` | tags `0.1.0`, `0.1` and `latest` |
+| Archives | `ahem-cli-0.1.0-linux-<arch>.tar.gz`, `ahem-mcp-0.1.0-linux-<arch>.tar.gz` |
+
+`deploy/compose.yaml`, `deploy/.env.example` and the docs name the `dev` images, because no release exists. After `0.1.0` is published, change those defaults and the sentences that say there is no release.
 
 ### What may be published
 

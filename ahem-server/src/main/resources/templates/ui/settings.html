@@ -1,7 +1,12 @@
 {#include ui/layout title='Settings' active=active flash=flash}
-<h1 class="ui-title">Settings</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Settings</h1>
+</div>
+{#if refusal??}
+<p class="ui-alert" role="alert">{refusal}</p>
+{/if}
 {#if !stepUpFresh}
-<p class="ui-flash" role="status"><a href="{stepUpUrl}">Verify your second factor</a> before changing anything here.</p>
+<p class="ui-note" role="status"><a href="{stepUpUrl}">Verify your second factor</a> before changing anything here.</p>
 {/if}
 <section class="ui-panel">
   <h2>Profile</h2>

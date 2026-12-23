@@ -11,6 +11,7 @@ enum UiNotice {
 
     OAUTH_GRANT_REVOKED("OAuth grant revoked."),
     API_KEY_REVOKED("API key revoked."),
+    API_KEY_LOCKDOWN("Lock down is on: no API key is created until it is lifted."),
     API_KEY_INVALID("Give the key a name, a role you hold and, if you want it to expire, a number of days from 1"
             + " to 9999."),
     ACCOUNT_DISCONNECTED("Account disconnected."),
@@ -28,6 +29,9 @@ enum UiNotice {
     USER_ENABLED("User enabled."),
     LIMITS_SAVED("Limits saved."),
     ROLE_SAVED("Role saved."),
+    X_BUDGET_SAVED("X budget saved."),
+    WEBHOOK_SAVED("Webhook saved."),
+    WEBHOOK_REMOVED("Webhook removed."),
     DELETION_STARTED("Deletion started. The user disappears from this list when everything is removed."),
     DELETION_UNCONFIRMED("Tick the box to confirm that everything of this user is deleted."),
     SESSION_SIGNED_OUT("The session was signed out."),

@@ -30,6 +30,7 @@ import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
 import dev.omatheusmesmo.ahem.application.security.CreatedApiKey;
+import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
@@ -165,8 +166,13 @@ public class UiAccessResource {
             return UiSecurityResource.redirectToStepUp(ACCESS_PAGE);
         }
         Instant expiresAt = days.isEmpty() ? null : clock.instant().plus(Duration.ofDays(Integer.parseInt(days)));
-        CreatedApiKey created = apiKeys.createUnlessLockedDown(currentActor.userId(), name.strip(), EnumSet.of(role),
-                expiresAt);
+        CreatedApiKey created;
+        try {
+            created = apiKeys.createUnlessLockedDown(currentActor.userId(), name.strip(), EnumSet.of(role),
+                    expiresAt);
+        } catch (LockdownActiveException refused) {
+            return UiWebFlash.redirect(ACCESS_PAGE, UiNotice.API_KEY_LOCKDOWN);
+        }
         record("API_KEY_CREATED", created.apiKey().id());
         TemplateInstance rendered = createdTemplate
                 .data("active", "access")

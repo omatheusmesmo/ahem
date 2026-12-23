@@ -48,10 +48,10 @@ class UiSettingsTest {
         page(session).then().body(containsString("Your budget is 7.5 USD."), containsString(HAS_WEBHOOK));
 
         for (String refused : List.of("-1", "1e9", "1000001", "abc")) {
-            post(session, "/ui/settings/budget", Map.of("csrf-token", csrf, "budget", refused), 303);
+            post(session, "/ui/settings/budget", Map.of("csrf-token", csrf, "budget", refused), 422);
         }
-        post(session, "/ui/settings/webhook", Map.of("csrf-token", csrf, "url", "https://127.0.0.1/inside"), 303);
-        post(session, "/ui/settings/webhook", Map.of("csrf-token", csrf, "url", WEBHOOK, "secret", "short"), 303);
+        post(session, "/ui/settings/webhook", Map.of("csrf-token", csrf, "url", "https://127.0.0.1/inside"), 422);
+        post(session, "/ui/settings/webhook", Map.of("csrf-token", csrf, "url", WEBHOOK, "secret", "short"), 422);
         page(session).then().body(containsString("Your budget is 7.5 USD."), containsString(HAS_WEBHOOK));
 
         page(second.signIn()).then().body(containsString("You have not set a budget."), containsString(NO_WEBHOOK));
@@ -70,9 +70,8 @@ class UiSettingsTest {
 
         for (String path : List.of("/ui/settings/budget", "/ui/settings/webhook", "/ui/settings/webhook/remove",
                 "/ui/settings/password", "/ui/access/keys/create", "/ui/access/keys/revoke")) {
-            ExtractableResponse<Response> refused = post(session, path, Map.of("csrf-token", foreign, "budget", "3",
-                    "url", WEBHOOK, "name", "forged", "role", "reader"), 303);
-            assertTrue(refused.header("Location").contains("/ui/error"), path);
+            post(session, path, Map.of("csrf-token", foreign, "budget", "3",
+                    "url", WEBHOOK, "name", "forged", "role", "reader"), 403);
         }
         page(session).then().body(containsString("You have not set a budget."), containsString(NO_WEBHOOK));
         given().cookie(SESSION_COOKIE, session).when().get("/ui/access")
@@ -156,7 +155,7 @@ class UiSettingsTest {
         String replacement = "another-test-only-passphrase-" + UUID.randomUUID();
 
         post(session, "/ui/settings/password", Map.of("csrf-token", csrf, "currentPassword", user.password(),
-                "newPassword", replacement, "confirmPassword", replacement + "x"), 303);
+                "newPassword", replacement, "confirmPassword", replacement + "x"), 422);
         page(session).then().statusCode(200);
 
         ExtractableResponse<Response> changed = post(session, "/ui/settings/password", Map.of("csrf-token", csrf,

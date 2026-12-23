@@ -77,6 +77,20 @@ An error is a `application/problem+json` document (RFC 9457) with `type`, `title
 | `502` | A network refused or failed during the account connection or another call. |
 | `503` | Something the server needs is not available for now. Try again later. |
 
+## Schedule and approve
+
+`POST /api/v1/publications/{id}/schedule` only schedules. A caller with the `approver` role can add
+`"approve": true` to approve in the same request:
+
+```json
+{"scheduledAt": "2027-01-11T12:00:00Z", "approve": true}
+```
+
+It is the same approval as `POST /api/v1/publications/{id}/approve`, with the same audit record. If a
+calendar rule reports an error, the answer is `409` and nothing is scheduled; `"force": true` overrides it,
+and is only accepted together with `approve`. Another role gets `403` and nothing changes. For YouTube,
+approving certifies the upload notice of the YouTube Terms of Service, as the web UI shows it.
+
 To change a publication with `PATCH`, send the version from the `ETag` header back in `If-Match`.
 
 Uploading media and importing kits from another machine are easier with the [CLI](/docs/cli/).

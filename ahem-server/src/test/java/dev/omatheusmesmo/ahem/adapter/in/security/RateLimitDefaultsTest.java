@@ -12,11 +12,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemLog;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import io.quarkus.test.junit.DisabledOnIntegrationTest;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.response.Response;
@@ -109,6 +115,40 @@ class RateLimitDefaultsTest {
             assertNotEquals(TOO_MANY_REQUESTS, metadataRequest(address).statusCode());
         }
         assertProblemRefusal(metadataRequest(address));
+    }
+
+    @Test
+    @DisabledOnIntegrationTest("reads the server log")
+    void theRefusalOfAnAnnotatedLimitIsInTheLogUnderItsErrorId() {
+        List<String> logged = new CopyOnWriteArrayList<>();
+        Handler collector = new Handler() {
+            @Override
+            public void publish(LogRecord entry) {
+                logged.add(entry.getMessage());
+            }
+
+            @Override
+            public void flush() {
+                logged.size();
+            }
+
+            @Override
+            public void close() {
+                logged.clear();
+            }
+        };
+        String address = uniqueIpv4();
+        for (int attempt = 1; attempt <= 30; attempt++) {
+            metadataRequest(address);
+        }
+        Logger.getLogger(ProblemLog.CATEGORY).addHandler(collector);
+        try {
+            String errorId = metadataRequest(address).jsonPath().getString("errorId");
+
+            assertTrue(logged.stream().anyMatch(line -> line.contains("errorId=" + errorId)), logged.toString());
+        } finally {
+            Logger.getLogger(ProblemLog.CATEGORY).removeHandler(collector);
+        }
     }
 
     @Test
@@ -232,5 +272,9 @@ class RateLimitDefaultsTest {
         assertNotNull(refused.header("Retry-After"));
         assertNotNull(refused.jsonPath().getString("detail"));
         assertNotNull(refused.jsonPath().getString("instance"));
+        assertNotNull(refused.jsonPath().getString("errorId"));
+        assertEquals("about:blank", refused.jsonPath().getString("type"));
+        assertEquals("Too Many Requests", refused.jsonPath().getString("title"));
+        assertEquals(TOO_MANY_REQUESTS, refused.jsonPath().getInt("status"));
     }
 }

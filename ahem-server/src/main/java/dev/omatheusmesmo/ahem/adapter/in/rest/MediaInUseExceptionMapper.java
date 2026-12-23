@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.media.MediaInUseException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -18,7 +19,7 @@ public class MediaInUseExceptionMapper extends ExceptionMapperBase<MediaInUseExc
 
     @Override
     protected HttpProblem toProblem(MediaInUseException exception) {
-        return HttpProblem.builder().withStatus(409).withTitle("Conflict")
+        return ProblemType.MEDIA_IN_USE.problem()
                 .withDetail(exception.getMessage()).build();
     }
 }

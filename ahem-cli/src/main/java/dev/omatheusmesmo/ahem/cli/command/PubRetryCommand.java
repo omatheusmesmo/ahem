@@ -11,7 +11,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "retry", description = "Queue a failed publication for another attempt")
+@CommandDefinition(generateHelp = true, name = "retry", description = "Queue a failed publication for another attempt")
 public class PubRetryCommand extends AhemCommand {
 
     @Mixin

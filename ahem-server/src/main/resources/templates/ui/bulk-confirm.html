@@ -1,14 +1,22 @@
 {#include ui/layout title='Bulk approve' active=active flash=flash}
-<h1 class="ui-title">Approve selected publications</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Approve selected publications</h1>
+</div>
+<section class="ui-panel ui-narrow">
 {#if calendarBlocked}
 <p class="ui-alert">{calendarMessage}</p>
 {/if}
 {#if !stepUpFresh}
-<p class="ui-muted">This action needs your second factor: you will be asked for a fresh code before it runs.</p>
+<p class="ui-note">{#icon name='security' /} This action needs your second factor: you will be asked for a fresh code before it runs.</p>
 {/if}
-<ul class="ui-list">
+<ul class="ui-rows">
   {#for row in rows}
-  <li>{row.postTitle} · {row.network} · {row.status} · {row.scheduledAt} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
+  <li>
+    {#network value=row.network /}
+    <span class="ui-row-title"><span class="visually-hidden">{row.network.human} </span>{row.postTitle}</span>
+    <span class="ui-row-meta"><span class="ui-when">{row.scheduledAt}</span> · AI {#if row.aiGenerated}yes{#else}no{/if}</span>
+    {#status value=row.status /}
+  </li>
   {/for}
 </ul>
 {#if cdi:uiNav.approver}
@@ -25,4 +33,5 @@
 {#else}
 <p class="ui-muted">Your role does not allow approving.</p>
 {/if}
+</section>
 {/include}

@@ -14,8 +14,10 @@ import dev.omatheusmesmo.ahem.domain.MediaVariant;
 class MediaVariantRepositoryAdapter implements MediaVariantRepository {
 
     private final PanacheMediaVariantRepository variants;
+    private final MediaReferenceGuard guard;
 
-    MediaVariantRepositoryAdapter(PanacheMediaVariantRepository variants) {
+    MediaVariantRepositoryAdapter(PanacheMediaVariantRepository variants, MediaReferenceGuard guard) {
+        this.guard = guard;
         this.variants = variants;
     }
 
@@ -25,6 +27,7 @@ class MediaVariantRepositoryAdapter implements MediaVariantRepository {
         if (!ownsAsset(ownerId, variant.assetId())) {
             throw new IllegalStateException("Media asset " + variant.assetId() + " belongs to another user");
         }
+        guard.lockAvailable(List.of(variant.assetId()));
         MediaVariantEntityId id = new MediaVariantEntityId(variant.assetId(), variant.name());
         MediaVariantEntity entity = variants.findById(id);
         if (entity == null) {

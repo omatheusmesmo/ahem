@@ -15,12 +15,12 @@ import jakarta.validation.constraints.Size;
  */
 public record PublicationCreateRequest(
         UUID postId,
-        @NotNull UUID accountId,
-        @NotBlank @Size(max = 32) String format,
+        @NotNull(message = "is required") UUID accountId,
+        @NotBlank(message = "is required: one of X_THREAD, LINKEDIN_DOCUMENT, LINKEDIN_VIDEO, LINKEDIN_POST, INSTAGRAM_CAROUSEL, INSTAGRAM_REEL, INSTAGRAM_IMAGE, YOUTUBE_SHORT, YOUTUBE_VIDEO") @Size(max = 32, message = "must have at most {max} characters") String format,
         OffsetDateTime scheduledAt,
         Boolean aiGenerated,
         Boolean madeForKids,
-        @NotEmpty @Size(max = PublicationCreateRequest.MAX_ITEMS) List<@Valid PublicationItemRequest> items) {
+        @NotEmpty(message = "must not be empty; give at least one entry") @Size(max = PublicationCreateRequest.MAX_ITEMS, message = "must have at most {max} entries") List<@Valid PublicationItemRequest> items) {
 
     public static final int MAX_ITEMS = 50;
 

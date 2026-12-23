@@ -12,7 +12,7 @@ import org.aesh.command.option.Option;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "revoke", description = "Sign a web session out")
+@CommandDefinition(generateHelp = true, name = "revoke", description = "Sign a web session out")
 public class SessionsRevokeCommand extends AhemCommand {
 
     @Mixin

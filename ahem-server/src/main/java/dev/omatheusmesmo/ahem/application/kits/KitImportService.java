@@ -26,6 +26,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.TransactionManager;
 import jakarta.transaction.Transactional;
 
+import org.jboss.logging.Logger;
+
 import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
@@ -75,6 +77,8 @@ import dev.omatheusmesmo.ahem.kit.KitSeriesDescriptor;
 
 @ApplicationScoped
 public class KitImportService {
+
+    private static final Logger LOG = Logger.getLogger(KitImportService.class);
 
     private final SeriesRepository seriesRepository;
     private final SeriesService seriesService;
@@ -464,7 +468,8 @@ public class KitImportService {
         try (InputStream content = Files.newInputStream(file)) {
             return media.upload(ownerId, content, ref.fileName(), kitMedia.claim()).asset();
         } catch (IOException failure) {
-            throw new DomainException("Could not read kit media " + ref.relativePath() + ": " + failure.getMessage());
+            LOG.warnf(failure, "Could not read kit media %s", ref.relativePath());
+            throw new DomainException("Could not read kit media " + ref.relativePath());
         }
     }
 
@@ -631,7 +636,8 @@ public class KitImportService {
         try {
             transactionManager.setRollbackOnly();
         } catch (Exception failure) {
-            throw new DomainException("Dry run could not roll back: " + failure.getMessage());
+            LOG.error("Dry run could not roll back", failure);
+            throw new DomainException("Dry run could not roll back");
         }
     }
 

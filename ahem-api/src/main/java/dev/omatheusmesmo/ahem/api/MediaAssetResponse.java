@@ -6,6 +6,8 @@ import java.util.UUID;
 /**
  * Metadata of a stored media asset. Bytes are downloaded separately from
  * {@code GET /api/v1/media/{id}/content}.
+ *
+ * @param purgedAt when the cleanup removed the bytes, {@code null} while they are stored
  */
 public record MediaAssetResponse(
         UUID id,
@@ -16,5 +18,6 @@ public record MediaAssetResponse(
         Integer width,
         Integer height,
         Long durationMs,
-        Instant createdAt) {
+        Instant createdAt,
+        Instant purgedAt) {
 }

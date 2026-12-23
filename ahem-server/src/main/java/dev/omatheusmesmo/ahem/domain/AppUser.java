@@ -42,6 +42,10 @@ public record AppUser(
         totpSecretNonce = totpSecretNonce == null ? null : totpSecretNonce.clone();
     }
 
+    public boolean isBeingDeleted() {
+        return account.status() == UserStatus.DELETING;
+    }
+
     public boolean isActive() {
         return account.status() == UserStatus.ACTIVE;
     }
@@ -80,6 +84,10 @@ public record AppUser(
 
     public AppUser disabled(Instant now) {
         return withIncrementedSessionVersion(now).withAccount(account.disabled(now), now);
+    }
+
+    public AppUser deleting(Instant now) {
+        return withAccount(account.deleting(now), now);
     }
 
     public AppUser enabled(Instant now) {

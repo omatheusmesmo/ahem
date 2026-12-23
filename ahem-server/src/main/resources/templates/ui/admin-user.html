@@ -1,8 +1,15 @@
 {#include ui/layout title='User' active=active flash=flash}
-<h1 class="ui-title">{user.username}</h1>
-<p><a href="/ui/admin/users">All users</a></p>
+<div class="ui-page-header">
+  <div>
+    <p class="ui-back"><a href="/ui/admin/users">All users</a></p>
+    <h1 class="ui-title">{user.username}</h1>
+  </div>
+</div>
+{#if refusal??}
+<p class="ui-alert" role="alert">{refusal}</p>
+{/if}
 {#if !stepUpFresh}
-<p class="ui-flash" role="status"><a href="{stepUpUrl}">Verify your second factor</a> before changing anything here.</p>
+<p class="ui-note" role="status"><a href="{stepUpUrl}">Verify your second factor</a> before changing anything here.</p>
 {/if}
 <section class="ui-panel">
   <h2>Usage against limits</h2>

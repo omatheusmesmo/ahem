@@ -92,7 +92,7 @@ Every user, the administrator included, has three limits. The instance sets the 
 
 | Limit | Variables (default, maximum) | Refused with |
 | --- | --- | --- |
-| Stored media bytes, variants included | `AHEM_LIMITS_MEDIA_BYTES` (`5G`), `AHEM_LIMITS_MAX_MEDIA_BYTES` (`200G`) | `413` on upload and kit import |
+| Stored media bytes, variants included, files removed by the [media cleanup](/docs/self-hosting/#media-cleanup) excluded | `AHEM_LIMITS_MEDIA_BYTES` (`5G`), `AHEM_LIMITS_MAX_MEDIA_BYTES` (`200G`) | `413` on upload and kit import |
 | Connected accounts | `AHEM_LIMITS_ACCOUNTS` (`10`), `AHEM_LIMITS_MAX_ACCOUNTS` (`100`) | `409` on connect. Reconnecting one is always possible |
 | Publications scheduled per UTC day | `AHEM_LIMITS_PUBLICATIONS_PER_DAY` (`50`), `AHEM_LIMITS_MAX_PUBLICATIONS_PER_DAY` (`500`) | `409` on schedule, approve, publish now, retry and kit import |
 
@@ -103,6 +103,18 @@ All media shares one volume with whatever else is on it, so keep the sum of the 
 A limit only refuses new work. Nothing that is stored, connected or scheduled is removed or held back when you lower it. These variables are not passed by the Compose file: add them to the server's environment there if you change them.
 
 `GET /api/v1/admin/users/usage` and the Users page show counts and bytes per user, never content. On the Users page, open a user to set their limits (media in MiB) or change their role. The **Instance** page shows the settings the server runs with. `PUT /api/v1/admin/users/{id}/limits` with a fresh `X-Ahem-Totp` sets `mediaBytes`, `accounts` and `publicationsPerDay` for one user. A value you leave out goes back to the default.
+
+## Delete
+
+Deleting is for good and needs a fresh TOTP code (`DELETE /api/v1/admin/users/{id}`, or **Delete** on the Users page). You cannot delete your own user, so the administrator stays.
+
+At once the user is cut off as by disabling, and their scheduled and approved publications are cancelled. Then, for every connected account, the token is revoked where the network supports it and the credentials, profile and metrics are removed, followed by their series, posts, publications, tasks, developer apps, settings, media directory and finally the user. Audit events stay, with the user id. What was already published stays at the network.
+
+`204` means done. `202` means that something kept it from finishing, such as a publication being sent or an unavailable vault: the server retries every `ahem.users.deletion-retry-every` (1 minute), also after a restart, and repeating the request retries at once.
+
+- A token that the network does not accept for revocation, or that can no longer be decrypted, is removed without being revoked. So is a token whose vault key is still unavailable `ahem.users.deletion-revocation-deadline` (24 hours) after the request. The audit log then has `USER_DELETION_REVOCATION_SKIPPED`: check the connected apps in the account at the network.
+- The token is not revoked while another user holds the same account through the instance app, because that would end their grant too.
+- Back-ups taken before the deletion still hold the data.
 
 ## Upgrading
 

@@ -198,6 +198,7 @@ public class PublicationUiService {
                         null,
                         false,
                         false,
+                        false,
                         false));
     }
 
@@ -220,7 +221,8 @@ public class PublicationUiService {
                 asset.height(),
                 video,
                 image,
-                pdf);
+                pdf,
+                asset.purged());
     }
 
     private static StepRow toStep(PublicationStep step) {
@@ -332,7 +334,8 @@ public class PublicationUiService {
             Integer height,
             boolean video,
             boolean image,
-            boolean pdf) {
+            boolean pdf,
+            boolean removed) {
     }
 
     public record StepRow(String action, String status, int attempts, String lastError) {

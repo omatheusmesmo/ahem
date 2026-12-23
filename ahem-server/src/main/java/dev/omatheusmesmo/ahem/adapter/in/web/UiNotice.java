@@ -24,6 +24,8 @@ enum UiNotice {
             + " stay approved: review the approved ones, using the audit log entries PUBLICATION_APPROVED and"
             + " PUBLICATION_BULK_APPROVED of this user."),
     USER_ENABLED("User enabled."),
+    DELETION_STARTED("Deletion started. The user disappears from this list when everything is removed."),
+    DELETION_UNCONFIRMED("Tick the box to confirm that everything of this user is deleted."),
     SESSION_SIGNED_OUT("The session was signed out."),
     METRICS_COLLECTED("Metrics collected."),
     METRICS_SAVED("Manual metrics saved."),

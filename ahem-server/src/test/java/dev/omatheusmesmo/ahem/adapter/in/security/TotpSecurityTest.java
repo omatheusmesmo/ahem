@@ -303,6 +303,11 @@ class TotpSecurityTest {
     @Order(9)
     void abandonedReplacementKeepsPreviousTotpSecretAcceptedForRestStepUp() {
         ApiKeys.asAdmin()
+                .when().delete("/api/v1/admin/users/" + UUID.randomUUID())
+                .then()
+                .statusCode(403)
+                .body("type", equalTo("urn:ahem:problem:step-up-required"));
+        ApiKeys.asAdmin()
                 .contentType(ContentType.JSON)
                 .body("{\"name\":\"stepup-test\",\"roles\":[\"admin\"]}")
                 .when().post("/api/v1/api-keys")

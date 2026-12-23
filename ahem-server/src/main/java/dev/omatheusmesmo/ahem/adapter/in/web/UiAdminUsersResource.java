@@ -31,6 +31,7 @@ import dev.omatheusmesmo.ahem.application.limits.Usage;
 import dev.omatheusmesmo.ahem.application.security.CreatedInvitation;
 import dev.omatheusmesmo.ahem.application.security.InvitationService;
 import dev.omatheusmesmo.ahem.application.security.UserAdminService;
+import dev.omatheusmesmo.ahem.application.security.UserDeletionService;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Invitation;
@@ -64,6 +65,7 @@ public class UiAdminUsersResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
     private final LimitsService limits;
+    private final UserDeletionService deletions;
 
     @Inject
     UiAdminUsersResource(
@@ -77,7 +79,9 @@ public class UiAdminUsersResource {
             Clock clock,
             UiCsrf csrf,
             RoutingContext routingContext,
-            LimitsService limits) {
+            LimitsService limits,
+            UserDeletionService deletions) {
+        this.deletions = deletions;
         this.limits = limits;
         this.usersTemplate = usersTemplate;
         this.invitedTemplate = invitedTemplate;
@@ -182,6 +186,23 @@ public class UiAdminUsersResource {
                 actor.clientAddress()));
     }
 
+    @POST
+    @Path("/{id}/delete")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response delete(@PathParam("id") UUID id, @FormParam("confirm") String confirm,
+            @FormParam("csrf-token") String token) {
+        csrf.require(routingContext, token);
+        if (!"delete".equals(confirm)) {
+            return UiWebFlash.redirect(PAGE, UiNotice.DELETION_UNCONFIRMED);
+        }
+        return act(token, UiNotice.DELETION_STARTED,
+                actor -> {
+                    users.requestDeletion(id, currentActor.userId(), actor.actor(), actor.actorType(),
+                            actor.clientAddress());
+                    deletions.resume(id);
+                });
+    }
+
     private Response refusedInvite(int status, String email, String role, String field, String message) {
         UiForm form = UiForm.of("", UiForm.pairs("email", email, "role", role), field, message);
         return Response.status(status).type(MediaType.TEXT_HTML).entity(usersPage(0, null, form)).build();
@@ -201,7 +222,7 @@ public class UiAdminUsersResource {
         Usage used = limits.usageOf(user.id());
         return new UserView(user.id(), user.username(), user.account().email(),
                 user.account().instanceRole().name(), user.account().roleCeiling().name().toLowerCase(Locale.ROOT),
-                user.isActive(), user.isInstanceAdmin(),
+                user.isActive(), user.isInstanceAdmin(), user.isBeingDeleted(),
                 mebibytes(used.mediaBytes()) + " of " + mebibytes(allowed.mediaBytes()) + " MiB",
                 used.accounts() + " of " + allowed.accounts(),
                 used.publicationsToday() + " of " + allowed.publicationsPerDay());
@@ -223,7 +244,7 @@ public class UiAdminUsersResource {
 
     @RegisterForReflection
     public record UserView(UUID id, String username, String email, String instanceRole, String roleCeiling,
-            boolean active, boolean instanceAdmin, String media, String accounts, String publicationsToday) {
+            boolean active, boolean instanceAdmin, boolean deleting, String media, String accounts, String publicationsToday) {
     }
 
     @RegisterForReflection

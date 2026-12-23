@@ -37,7 +37,7 @@ release:
 
 `current-version` is written without a `v`, and a `-SNAPSHOT` value releases nothing. `next-version` is your choice (`0.1.1-SNAPSHOT` for a patch line); `-SNAPSHOT` is added when it is missing. A dry run of `Prepare Release` takes the same two values as its `release-version` and `next-version` inputs. A manual `Perform Release` takes `tag` (`v0.1.0`) and `dry_run`, which is `true` unless you clear it.
 
-The release commit sets every POM of the reactor, `ahem-vault-transit` included, to `0.1.0`, so these agree:
+The release commit sets every POM of the reactor to `0.1.0`, so these agree:
 
 | Where | What it says |
 |---|---|

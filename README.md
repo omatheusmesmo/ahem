@@ -11,13 +11,7 @@ Ahem is a self-hosted social publishing service for your own accounts, built for
 
 | Module | What it is |
 | --- | --- |
-| `ahem-api` | Request and response records shared by the server and the CLI. No Quarkus runtime dependency. |
-| `ahem-kit` | Pure Java library for the content kit scanner. No Quarkus. |
-| `ahem-password` | Pure Java password policy and Argon2id PHC hashing, shared by `ahem-server` and `ahem-cli`. No Quarkus. |
-| `ahem-tracing` | Optional OpenTelemetry tracing of `ahem-server` and `ahem-mcp`, off by default. |
-| `ahem-client` | What `ahem-cli` and `ahem-mcp` share: proxy credentials (extra headers, token command, sign-in page detection) and REST interfaces. No Quarkus runtime. |
-| `ahem-vault-spi` | Pluggable `KeyProvider` port and exceptions for the token vault. No Quarkus runtime dependency. |
-| `ahem-vault-transit` | Optional HashiCorp Vault / OpenBao Transit key provider (included only when building with `-Pvault-transit`). |
+| `ahem-core` | What the applications share: request and response records, the kit scanner, the password policy and Argon2id hashing, the client support for servers behind an identity-aware proxy, the `KeyProvider` port and the trace redaction. |
 | `ahem-server` | The Quarkus application: REST, scheduler, web UI and network adapters (`jjq`-based). |
 | `ahem-mcp` | Standalone Quarkus MCP server (Streamable HTTP on `/mcp`) forwarding Bearer API keys to `ahem-server`. |
 | `ahem-cli` | A Quarkus command-mode application. |
@@ -49,7 +43,7 @@ The `unit-tests` job sends the sources and the coverage of the unit and `@Quarku
 ./mvnw quarkus:dev -pl ahem-server -am
 ```
 
-The `-am` flag builds `ahem-api` from the reactor, so nothing needs to be installed first. Then:
+The `-am` flag builds `ahem-core` from the reactor, so nothing needs to be installed first. Then:
 
 ```shell
 curl http://localhost:8080/api/v1/info
@@ -174,7 +168,7 @@ Generic Streamable HTTP MCP client:
 docker compose -f deploy/compose.yaml exec postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   -c "update app_user set totp_enabled = false, totp_secret_enc = null, totp_secret_nonce = null, totp_key_version = null, totp_last_step = null, session_version = session_version + 1 where username = 'admin';"
 ```
-- **Tokens at rest**: the OAuth tokens of the connected accounts and admin TOTP secrets are encrypted through the pluggable `KeyProvider` (`AHEM_VAULT_PROVIDER`, default `config` using AES-256-GCM under `AHEM_VAULT_KEYS_<version>`). To rotate keys, add the next version, set `AHEM_VAULT_ACTIVE_KEY_VERSION`, restart and call `POST /api/v1/admin/vault/rotate`. For optional external key custody with HashiCorp Vault or OpenBao Transit, build with `-Pvault-transit`, set `AHEM_VAULT_PROVIDER=vault-transit` with `AHEM_VAULT_TRANSIT_*`, and migrate existing rows resumable and idempotently with `POST /api/v1/admin/vault/migrate` (see [Vault Transit](docs/content/docs/self-hosting/vault-transit.md)). Back the active key up: without it every account has to be connected again.
+- **Tokens at rest**: the OAuth tokens of the connected accounts and admin TOTP secrets are encrypted through the pluggable `KeyProvider` (`AHEM_VAULT_PROVIDER`, default `config` using AES-256-GCM under `AHEM_VAULT_KEYS_<version>`). To rotate keys, add the next version, set `AHEM_VAULT_ACTIVE_KEY_VERSION`, restart and call `POST /api/v1/admin/vault/rotate`. For optional external key custody with HashiCorp Vault or OpenBao Transit, build with `-Dahem.vault.transit.enabled=true`, set `AHEM_VAULT_PROVIDER=vault-transit` with `AHEM_VAULT_TRANSIT_*`, and migrate existing rows resumable and idempotently with `POST /api/v1/admin/vault/migrate` (see [Vault Transit](docs/content/docs/self-hosting/vault-transit.md)). Back the active key up: without it every account has to be connected again.
 - **Connected accounts**: set `AHEM_PUBLIC_BASE_URL` and per-network client credentials (`AHEM_NETWORKS_<NETWORK>_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET`). Start an authorization flow with `POST /api/v1/accounts/connect/{network}`, inspect accounts and token health with `GET /api/v1/accounts` and `GET /api/v1/accounts/health`, and disconnect with `DELETE /api/v1/accounts/{id}` (Google tokens are revoked on disconnect and stored YouTube data is purged immediately). Reel defaults can be adjusted with `AHEM_NETWORKS_INSTAGRAM_SHARE_TO_FEED` (`true`), `AHEM_NETWORKS_INSTAGRAM_REEL_THUMB_OFFSET_MS` (`0`, used without a cover), and `AHEM_NETWORKS_INSTAGRAM_REEL_POLL_INTERVAL` (`1m`, at most one minute). YouTube defaults can be adjusted with `AHEM_NETWORKS_YOUTUBE_CATEGORY_ID` (`28`), `AHEM_NETWORKS_YOUTUBE_UPLOAD_AHEAD` (`false`), and `AHEM_NETWORKS_YOUTUBE_DAILY_CAP` (`5` uploads/channel/day). Note: Google may curtail or disable a YouTube API project after 90 consecutive days of inactivity.
 - **Media library**: upload files via multipart `POST /api/v1/media` (stored content-addressed under `AHEM_MEDIA_ROOT`, deduplicated by SHA-256 for each user), look up by hash with `GET /api/v1/media?sha256=`, stream bytes (a single satisfiable HTTP `Range` gets a 206, anything else the whole file) from `GET /api/v1/media/{id}/content`, and remove unused assets with `DELETE /api/v1/media/{id}`. Prepare a cached Instagram JPEG with `POST /api/v1/media/{id}/variants/jpeg`; transparent pixels use `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` (default white) and encoding uses `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` (default 0.92). Reel cover JPEGs are prepared automatically.
 - **Public media**: Instagram fetches images and Reel videos from `GET /public/media/{token}/{filename}`. Tokens use `AHEM_PUBLIC_MEDIA_SIGNING_KEY` and work only while the publication is publishing. The configured `AHEM_PUBLIC_MEDIA_TTL` defaults to 15 minutes; Reel video and cover links use a 25-hour lifetime for Meta's processing. See [Public access](docs/content/docs/self-hosting/public-access.md).

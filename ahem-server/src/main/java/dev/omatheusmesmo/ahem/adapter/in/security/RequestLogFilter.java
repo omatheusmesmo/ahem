@@ -56,8 +56,17 @@ public class RequestLogFilter {
         LogFields request = LogFields.of(LogField.REQUEST_ID, requestId);
         request.bind();
         context.response().putHeader(REQUEST_ID_HEADER, requestId);
-        context.addEndHandler(ended -> complete(context, request, startNanos, ended.failed()));
+        LogFields trace = traceOfRequest();
+        context.addEndHandler(ended -> complete(context, request.and(trace), startNanos, ended.failed()));
         context.next();
+    }
+
+    /**
+     * The span of the request, when tracing is on. It is over before the access line is written.
+     */
+    private static LogFields traceOfRequest() {
+        return LogFields.of(LogField.TRACE_ID, LogFields.currentValue(LogField.TRACE_ID).orElse(null))
+                .and(LogField.SPAN_ID, LogFields.currentValue(LogField.SPAN_ID).orElse(null));
     }
 
     private void identify(RoutingContext context) {

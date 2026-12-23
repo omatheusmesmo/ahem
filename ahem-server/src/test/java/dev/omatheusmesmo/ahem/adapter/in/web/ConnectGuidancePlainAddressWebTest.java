@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static dev.omatheusmesmo.ahem.adapter.in.web.ConnectGuidanceWebTest.administratorSession;
 import static dev.omatheusmesmo.ahem.adapter.in.web.ConnectGuidanceWebTest.panel;
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.endsWith;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,6 +26,7 @@ class ConnectGuidancePlainAddressWebTest {
         public Map<String, String> getConfigOverrides() {
             return Map.of(
                     "ahem.public-base-url", "http://ahem.example.com/",
+                    "ahem.public-media.base-url", "https://media.example.com",
                     "ahem.networks.youtube.enabled", "true",
                     "ahem.networks.youtube.client-id", "made-up-client-id",
                     "ahem.networks.youtube.client-secret", "made-up-client-secret");
@@ -38,10 +40,20 @@ class ConnectGuidancePlainAddressWebTest {
                 .then().statusCode(200).extract().asString();
         String youtube = panel(html, "YOUTUBE");
 
-        assertTrue(youtube.contains("<code>AHEM_PUBLIC_BASE_URL</code> with an https address"), youtube);
+        assertTrue(youtube.contains("YouTube accepts only an https callback address"), youtube);
+        assertTrue(youtube.contains("Set AHEM_PUBLIC_BASE_URL to the https address"), youtube);
         assertFalse(youtube.contains("AHEM_NETWORKS_"), youtube);
-        assertTrue(youtube.contains(">http://ahem.example.com/oauth/callback/youtube</code>"), youtube);
+        assertTrue(youtube.contains("value=\"http://ahem.example.com/oauth/callback/youtube\""), youtube);
         assertTrue(youtube.contains("href=\"/ui/accounts/connect/YOUTUBE\""), youtube);
         assertFalse(html.contains("made-up-client"), html);
+        assertFalse(panel(html, "INSTAGRAM").contains("public media address"), html);
+    }
+
+    @Test
+    void aRefusedCallbackAddressStopsBeforeTheNetwork() {
+        given().redirects().follow(false).cookie(TestUsers.SESSION_COOKIE, administratorSession())
+                .when().get("/ui/accounts/connect/YOUTUBE")
+                .then().statusCode(303)
+                .header("Location", endsWith("/ui/accounts?flash=connect-blocked"));
     }
 }

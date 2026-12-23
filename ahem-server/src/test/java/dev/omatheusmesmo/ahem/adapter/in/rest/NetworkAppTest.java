@@ -80,6 +80,34 @@ class NetworkAppTest {
     }
 
     @Test
+    void aValueThatTookMoreThanItselfIntoThePasteIsRefusedAndNeverEchoed() {
+        TestUser user = TestUsers.create("approver");
+        String token = user.authorize("approver").accessToken();
+        String pasted = "Client Secret: made-up-pasted-value";
+
+        withBearer(token).header("X-Ahem-Totp", user.freshCode()).contentType("application/json")
+                .body(Map.of("clientId", "made-up-id", "clientSecret", pasted))
+                .when().put(PATH)
+                .then().statusCode(400)
+                .contentType("application/problem+json")
+                .body(not(containsString("made-up-pasted-value")));
+
+        String session = user.signIn();
+        given().redirects().follow(false).cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", TestUsers.csrfOf(session, "/ui/accounts"))
+                .formParam("network", "X")
+                .formParam("clientId", "made-up-id")
+                .formParam("clientSecret", pasted)
+                .when().post("/ui/accounts/app")
+                .then().statusCode(303)
+                .header("Location", containsString("flash=app-malformed"));
+
+        withBearer(token).when().get("/api/v1/me/network-apps")
+                .then().statusCode(200)
+                .body("$", empty());
+    }
+
+    @Test
     void theAccountsPageSavesAndRemovesTheAppOfTheSignedInUser() {
         TestUser user = TestUsers.create("approver");
         String session = user.signIn();
@@ -92,11 +120,27 @@ class NetworkAppTest {
                 .formParam("clientId", clientId)
                 .formParam("clientSecret", clientSecret)
                 .when().post("/ui/accounts/app")
-                .then().statusCode(303);
+                .then().statusCode(303)
+                .header("Location", containsString("/ui/accounts?saved=X&flash=app-saved"));
+        given().cookie(SESSION_COOKIE, session)
+                .when().get("/ui/accounts?saved=X")
+                .then().statusCode(200)
+                .body(containsString("Continue to X authorization"));
+        given().cookie(SESSION_COOKIE, session)
+                .when().get("/ui/accounts?saved=LINKEDIN")
+                .then().statusCode(200)
+                .body(not(containsString("authorization</a>")));
         given().cookie(SESSION_COOKIE, session)
                 .when().get("/ui/accounts")
                 .then().statusCode(200)
                 .contentType(containsString("text/html"))
+                .body(not(containsString("authorization</a>")))
+                .body(containsString("href=\"https://console.x.com\""))
+                .body(containsString("href=\"https://www.linkedin.com/developers/apps\""))
+                .body(containsString("href=\"https://developers.facebook.com/apps/\""))
+                .body(containsString("href=\"https://console.developers.google.com/auth/clients\""))
+                .body(containsString("/blob/main/docs/content/docs/networks/x.md"))
+                .body(containsString("/oauth/callback/x\""))
                 .body(containsString(clientId))
                 .body(containsString("/ui/accounts/connect/X?app=own"))
                 .body(not(containsString(clientSecret)));

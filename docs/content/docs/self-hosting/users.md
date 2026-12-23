@@ -3,7 +3,7 @@ title: Users and invitations
 description: Invite people you trust, choose what they may do, and disable them.
 ---
 
-One Ahem instance can have several users. There is no public sign-up and Ahem sends no e-mail: an administrator creates an invitation and passes the link along.
+One Ahem instance can have several users. There is no public sign-up and Ahem sends no e-mail: an administrator creates an invitation and passes the link along. [Letting other people use your instance](/docs/self-hosting/other-people/) has the steps and what changes for you, and [Connect your accounts as an invited user](/docs/networks/invited-users/) is the page to send them.
 
 **Read this first.** Series, posts, publications, media, tasks and metrics belong to one user, and nobody else can see or change them, the administrator included (through the application; whoever runs the server can read its database and files). **Social accounts have an owner too**: nobody else sees them or publishes to them. Users with the `approver` role connect their own, through a developer app of their own (below). Publications they had approved for a shared account are not sent: they move to needs attention.
 
@@ -106,7 +106,7 @@ A limit only refuses new work. Nothing that is stored, connected or scheduled is
 
 ## Delete
 
-Deleting is for good and needs a fresh TOTP code (`DELETE /api/v1/admin/users/{id}`, or **Delete** on the Users page). You cannot delete your own user, so the administrator stays.
+Deleting is for good and needs a fresh TOTP code (`DELETE /api/v1/admin/users/{id}`, `ahem admin users delete`, or **Delete** on the Users page). You cannot delete your own user, so the administrator stays.
 
 At once the user is cut off as by disabling, and their scheduled and approved publications are cancelled. Then, for every connected account, the token is revoked where the network supports it and the credentials, profile and metrics are removed, followed by their series, posts, publications, tasks, developer apps, settings, media directory and finally the user. Audit events stay, with the user id. What was already published stays at the network.
 

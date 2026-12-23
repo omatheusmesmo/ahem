@@ -33,6 +33,7 @@ import dev.omatheusmesmo.ahem.api.KitImportSkippedResult;
 import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
 import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
+import dev.omatheusmesmo.ahem.api.MeResponse;
 import dev.omatheusmesmo.ahem.api.MediaRulesResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.NetworkRulesResponse;
@@ -143,6 +144,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         KitImportSkippedResult.class,
         KitScanProblemResponse.class,
         ManualTaskResponse.class,
+        MeResponse.class,
         ProblemResponse.class,
         ProblemViolation.class,
         PublicationCreateRequest.class,

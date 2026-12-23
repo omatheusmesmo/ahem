@@ -47,6 +47,9 @@ public class PubApproveCommand extends AhemCommand {
     @Option(name = "yes", hasValue = false, description = "Skip interactive confirmation prompt")
     boolean yes;
 
+    @Option(name = YouTubeApproval.OPTION, description = YouTubeApproval.DESCRIPTION)
+    String madeForKids;
+
     @Option(name = "totp", description = "Current authenticator code; asked for on a terminal when left out")
     String totp;
 
@@ -69,6 +72,8 @@ public class PubApproveCommand extends AhemCommand {
             throw CliException.usage("Refusing to approve without a TTY; pass --yes to confirm");
         }
 
+        YouTubeApproval youTube = YouTubeApproval.of(madeForKids);
+
         List<UUID> publicationIds = hasIds ? parseIds(ids) : List.of();
         ZoneId zone = hasSeries ? PubCommand.resolveSeriesZone(session, series) : ZoneOffset.UTC;
         OffsetDateTime fromTime = PubCommand.parseFilterTimestamp(from, "--from", zone, false);
@@ -78,6 +83,7 @@ public class PubApproveCommand extends AhemCommand {
                 ? fetchByIds(session, publicationIds)
                 : fetchBySeries(session, series.strip(), fromTime, toTime);
         printSummary(previews, zone);
+        youTube.review(previews, tty);
 
         if (!yes && !confirm(console, previews.size())) {
             Map<String, Object> aborted = new LinkedHashMap<>();
@@ -158,6 +164,7 @@ public class PubApproveCommand extends AhemCommand {
                     + "  " + publication.format()
                     + "  " + PubCommand.formatTableTime(publication.scheduledAt(), zone)
                     + "  " + aiLabel
+                    + YouTubeApproval.label(publication)
                     + "  " + PubCommand.preview(publication));
         }
     }

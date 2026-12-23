@@ -172,6 +172,19 @@ Fields, events and levels are described in [Logs and troubleshooting](/docs/self
 | `QUARKUS_LOG_CATEGORY__AHEM_OUTBOUND__LEVEL` | `INFO` | Level of the line per call to a network. | WARN to keep only refused calls. |
 | `AHEM_LOGGING_REQUEST_ID_HEADER` | `X-Request-Id` | Header with the request id of a trusted proxy. `Cf-Ray` with the tunnel overlay. | To match your proxy. |
 
+## Tracing
+
+OpenTelemetry traces of the server and the MCP server. See [Traces](/docs/self-hosting/logging/#traces) for what is sent.
+
+| Variable | Default | Meaning | When to change |
+| --- | --- | --- | --- |
+| `AHEM_TRACING_ENABLED` | `false` | Traces are made and sent. `true` or `false`, in lower case. | When you run a collector. |
+| `AHEM_TRACING_ENDPOINT` | `http://localhost:4318` | Address of the OTLP collector. | With tracing on. Inside a container `localhost` is the container itself. |
+| `AHEM_TRACING_PROTOCOL` | `http/protobuf` | `http/protobuf` or `grpc`. | Your collector listens only for gRPC, usually on port 4317. |
+| `AHEM_TRACING_SAMPLE_RATIO` | `1.0` | Share of requests and publishing steps that are traced. A caller that sends `traceparent` decides for its own request. | Too much data for your collector. |
+| `AHEM_TRACING_HEADERS` | none | `name=value` pairs, comma separated, sent to the collector. A secret. | Your collector wants a token. |
+| `AHEM_TRACING_HEADERS_FILE` | none | The same, read from a file. | With Docker secrets. |
+
 ## Container and network
 
 Read by Compose.
@@ -290,7 +303,7 @@ See [YouTube](/docs/networks/youtube/).
 | `AHEM_APPROVAL_REQUIRED` | `true` | Nothing is sent without approval. LinkedIn and Instagram always need it. | Keep it on. |
 | `AHEM_SCHEDULER_POLL_INTERVAL` | `5s` | How often due publications are looked for. | Rarely. |
 | `AHEM_SCHEDULER_MAX_LATENESS` | `2h` | A publication later than this is not sent and needs attention. | To allow a longer outage. |
-| `AHEM_SCHEDULER_MAX_ATTEMPTS` | `5` | Attempts of a step that fails for a passing reason. | Rarely. |
+| `AHEM_SCHEDULER_MAX_ATTEMPTS` | `5` | Attempts of a step that fails for a passing reason. Also the failed token refreshes in a row before account health reads `REFRESH_FAILING`. | Rarely. |
 | `AHEM_SCHEDULER_MAX_WAITS` | `60` | Times a step may wait for a network to finish processing. | Rarely. |
 | `AHEM_SCHEDULER_PER_OWNER_BATCH_SIZE` | `4` | How many publications of one user a single tick claims. | Rarely. |
 | `AHEM_PUBLISHING_GRACE_PERIOD` | `PT2M` | [Cancel window](/docs/self-hosting/#cancel-window) before publish now, a retry, or an approval given after the slot or less than this period before it goes out. `0` disables it. | To have more or less time to stop a publication. |
@@ -347,7 +360,8 @@ For [`ahem-mcp`](/docs/mcp/), a separate program.
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |
 | `AHEM_MCP_HTTP_PORT` | `8081` | Port of a binary run without Compose. Compose does not use it. | Rarely. |
-| `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | Where a binary run without Compose finds the server. Compose sets http://ahem:8080. | Rarely. |
+| `AHEM_MCP_SERVER_URL` | `http://localhost:8080` | Address of the server announced to OAuth clients. Compose sets the value of `AHEM_PUBLIC_BASE_URL`. | For OAuth, with a binary. |
+| `AHEM_MCP_API_URL` | `AHEM_MCP_SERVER_URL` | Address a binary run without Compose calls. Compose sets http://ahem:8080. | When it differs from the announced one. |
 | `AHEM_MCP_ALLOW_APPROVAL` | `false` | Lets an agent approve after your confirmation, also while scheduling. | Only if you accept that risk. |
 | `AHEM_MCP_PUBLIC_BASE_URL` | empty | Address MCP clients use, behind a proxy. | Rarely. |
 | `AHEM_MCP_IMAGE` | `ghcr.io/omatheusmesmo/ahem-mcp:dev` | Image for Compose. | To pin a version. |

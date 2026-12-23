@@ -1,0 +1,78 @@
+package dev.omatheusmesmo.ahem.cli.command;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import dev.omatheusmesmo.ahem.api.PublicationResponse;
+import dev.omatheusmesmo.ahem.api.YouTubeNotice;
+import dev.omatheusmesmo.ahem.cli.CliException;
+
+/**
+ * What approving a YouTube publication asks for (ADR 0002): the upload notice on screen and the Made for Kids
+ * value that the caller states. The stated value is only compared with the stored one, never written.
+ */
+final class YouTubeApproval {
+
+    static final String OPTION = "made-for-kids";
+    static final String DESCRIPTION = "Made for Kids value of the YouTube publications: true, false or unset; "
+            + "required to approve them without a terminal";
+
+    private static final String UNSET = "unset";
+    private static final Set<String> VALUES = Set.of("true", "false", UNSET);
+
+    private final String stated;
+
+    private YouTubeApproval(String stated) {
+        this.stated = stated;
+    }
+
+    static YouTubeApproval of(String raw) throws CliException {
+        if (raw == null) {
+            return new YouTubeApproval(null);
+        }
+        String value = raw.strip().toLowerCase(Locale.ROOT);
+        if (!VALUES.contains(value)) {
+            throw CliException.usage("--made-for-kids takes true, false or unset");
+        }
+        return new YouTubeApproval(value);
+    }
+
+    static String label(PublicationResponse publication) {
+        return isYouTube(publication) ? "  made-for-kids=" + value(publication) : "";
+    }
+
+    void review(List<PublicationResponse> previews, boolean terminal) throws CliException {
+        List<PublicationResponse> youTube = previews.stream().filter(YouTubeApproval::isYouTube).toList();
+        if (youTube.isEmpty()) {
+            return;
+        }
+        System.err.println(YouTubeNotice.UPLOAD);
+        if (youTube.stream().anyMatch(publication -> publication.madeForKids() == null)) {
+            System.err.println("Made for Kids (selfDeclaredMadeForKids) is not set where made-for-kids=unset: "
+                    + "set it in YouTube Studio immediately after upload.");
+        }
+        if (stated == null) {
+            if (!terminal) {
+                throw CliException.usage("Refusing to approve a YouTube publication without a TTY; "
+                        + "pass --made-for-kids true, false or unset, as listed for it");
+            }
+            return;
+        }
+        for (PublicationResponse publication : youTube) {
+            if (!stated.equals(value(publication))) {
+                throw CliException.usage("--made-for-kids " + stated + " does not match publication "
+                        + publication.id() + ", which has " + value(publication)
+                        + "; change it in the web UI, or approve publications with different values separately");
+            }
+        }
+    }
+
+    private static boolean isYouTube(PublicationResponse publication) {
+        return "youtube".equalsIgnoreCase(publication.network());
+    }
+
+    private static String value(PublicationResponse publication) {
+        return publication.madeForKids() == null ? UNSET : publication.madeForKids().toString();
+    }
+}

@@ -29,6 +29,11 @@ public record AccountHealth(
         this(account, healthStatus, accessTokenExpiresAt, refreshTokenExpiresAt, reauthRequiredBy, null, null, null);
     }
 
+    public AccountHealth withStatus(AccountHealthStatus status) {
+        return new AccountHealth(account, status, accessTokenExpiresAt, refreshTokenExpiresAt, reauthRequiredBy,
+                publishingQuotaUsed, publishingQuotaLimit, permissionHint);
+    }
+
     public AccountHealth withPublishingQuota(Integer publishingQuotaUsed, Integer publishingQuotaLimit,
             String permissionHint) {
         return new AccountHealth(account, healthStatus, accessTokenExpiresAt, refreshTokenExpiresAt, reauthRequiredBy,

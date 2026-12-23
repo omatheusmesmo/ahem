@@ -19,6 +19,7 @@
   </li>
   {/for}
 </ul>
+{#if cdi:uiNav.approver}
 <form method="post" action="/ui/publications/bulk-approve">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   {#for id in ids}
@@ -29,5 +30,8 @@
   {/if}
   <button type="submit">Approve all</button>
 </form>
+{#else}
+<p class="ui-muted">Your role does not allow approving.</p>
+{/if}
 </section>
 {/include}

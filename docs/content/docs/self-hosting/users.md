@@ -44,7 +44,7 @@ Lowering a role or disabling a user takes effect on the next request. Lowering a
 
 In the web UI open **Users**, enter the e-mail address and the role, and copy the link. It is shown once, works once and expires after seven days (`AHEM_INVITATIONS_TTL`). Set `AHEM_PUBLIC_BASE_URL` first: the link is built from it. A new invitation for the same address revokes the earlier one.
 
-The person opens the link, chooses a user name and a password (at least 20 characters), and enrols an authenticator app. The account exists only after the code is confirmed. Ten recovery codes are shown once.
+The person opens the link, chooses a user name and a password (at least 20 characters), and enrols an authenticator app. The account exists only after the code is confirmed. Ten recovery codes are shown once. After the first sign-in the dashboard shows the next steps (connect an account, create an API key) until an account is connected.
 
 Unless you turned `AHEM_SECURITY_TOTP_REQUIRED` off, you need a second factor before you can invite anyone. If you only used the API so far, sign in to the web UI once and enrol TOTP. Until then the API answers `403` with `urn:ahem:problem:second-factor-required`.
 

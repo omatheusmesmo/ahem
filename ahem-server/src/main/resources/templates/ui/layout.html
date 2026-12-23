@@ -42,6 +42,7 @@
         <a href="/ui/admin/storage"{#if active == 'storage'} class="is-active" aria-current="page"{/if}>{#icon name='storage' /} Storage</a>
         {/if}
       </nav>
+      {#let signedIn=cdi:uiNav.username}{#if signedIn}<span class="ui-user">{signedIn}</span>{/if}{/let}
       <form class="sign-out" method="post" action="/ui/logout">
         <input type="hidden" name="csrf-token" value="{csrfToken}">
         <button type="submit">{#icon name='sign-out' /} Sign out</button>

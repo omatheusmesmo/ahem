@@ -5,6 +5,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Base64;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -60,12 +61,11 @@ public class XOAuthProvider implements OAuthProviderPort {
     @Override
     public OAuthTokens exchangeCode(ResolvedClientCredentials credentials, String code, String pkceVerifier, URI redirectUri) {
         TokenResponse response = api.token(
+                basicAuthorization(credentials),
                 "authorization_code",
                 code,
                 pkceVerifier,
                 redirectUri.toString(),
-                credentials.clientId(),
-                credentials.clientSecret(),
                 null);
         return toTokens(response);
     }
@@ -74,8 +74,7 @@ public class XOAuthProvider implements OAuthProviderPort {
     public OAuthTokens refresh(ResolvedClientCredentials credentials, Secret refreshToken) {
         try {
             TokenResponse response = api.token(
-                    "refresh_token", null, null, null, credentials.clientId(), credentials.clientSecret(),
-                    refreshToken.reveal());
+                    basicAuthorization(credentials), "refresh_token", null, null, null, refreshToken.reveal());
             return toTokens(response);
         } catch (WebApplicationException failure) {
             throw TokenRefreshFailures.classify(network(), failure,
@@ -107,6 +106,11 @@ public class XOAuthProvider implements OAuthProviderPort {
         Instant refreshExpiry = response.refreshTokenExpiresIn() == null ? null
                 : now.plusSeconds(response.refreshTokenExpiresIn());
         return new OAuthTokens(Secret.of(response.accessToken()), accessExpiry, refreshSecret, refreshExpiry);
+    }
+
+    private static String basicAuthorization(ResolvedClientCredentials credentials) {
+        String pair = credentials.clientId() + ":" + credentials.clientSecret();
+        return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String encode(String value) {

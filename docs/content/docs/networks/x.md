@@ -17,7 +17,7 @@ Facts in this guide were verified against the official X documentation on 2026-1
 
 1. Create a developer account, project, and app in the X Developer Console.
 2. Enable **OAuth 2.0** user authentication.
-3. Choose app type **Web App, Automated App or bot** (a confidential client: Ahem sends the Client ID and Client Secret in an `Authorization: Basic` header to the token endpoint, never in the request body). Do not select Native or SPA.
+3. Choose app type **Web App, Automated App or bot** (a confidential client: Ahem sends the Client ID and Client Secret in an `Authorization: Basic` header to the token and revocation endpoints, never in the request body). Do not select Native or SPA.
 4. Set **Callback URL** to:
 
    ```text
@@ -107,7 +107,7 @@ Set `AHEM_NETWORKS_X_MONTHLY_BUDGET` to guard against accidental overspend. Each
 - **Single use case**: X Developer Policy limits you to one use case (up to 3 apps strictly for dev/staging/prod). Never create multiple apps to bypass rate limits or budgets.
 - **No engagement automation**: replies in Ahem are strictly self-authored replies to your own just-published tweet ID within a planned thread.
 - **AI disclosure**: when a publication sets `aiGenerated=true`, Ahem sends `made_with_ai=true` on `POST /2/tweets`. If a post is sponsored, disclose it visibly in the post text.
-- **Content deletion and disconnect**: X Developer Policy requires deleting stored X content within 24 hours of a user deletion/revocation request. Disconnecting an X account (`DELETE /api/v1/accounts/{id}`) immediately deletes stored tokens and account data.
+- **Content deletion and disconnect**: X Developer Policy requires deleting stored X content within 24 hours of a user deletion/revocation request. Disconnecting an X account (`DELETE /api/v1/accounts/{id}`) immediately deletes stored tokens and account data, and revokes both the refresh token and the access token at X (`POST /2/oauth2/revoke`, with the same `Authorization: Basic` header of the app that connected the account). If X cannot be reached or refuses, the account is disconnected all the same and an `account.revoke_failed` log line says so: you can then remove the access on the [connected apps page](https://x.com/settings/connected_apps) of X.
 - **Display**: published items display clickable permalinks (`https://x.com/{handle}/status/{id}`).
 
 ## Common errors and what Ahem shows

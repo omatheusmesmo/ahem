@@ -26,6 +26,11 @@ public interface OAuthProviderPort {
 
     RefreshPolicy refreshPolicy();
 
-    default void revoke(Secret accessToken, Secret refreshToken) {
+    /**
+     * Revokes the tokens at the network, where it supports that. Either token may be null.
+     *
+     * @param client the developer app that issued the tokens, or null when it is not available any more
+     */
+    default void revoke(ResolvedClientCredentials client, Secret accessToken, Secret refreshToken) {
     }
 }

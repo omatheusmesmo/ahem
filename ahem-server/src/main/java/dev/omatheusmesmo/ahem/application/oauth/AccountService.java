@@ -20,6 +20,7 @@ import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.logging.LogField;
 import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.oauth.AccountChange.Kind;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.port.AccountHealthEnricher;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
@@ -55,6 +56,7 @@ public class AccountService {
     private final Clock clock;
     private final RefreshBackoff backoff;
     private final LimitsService limits;
+    private final NetworkAppService apps;
 
     public AccountService(
             SocialAccountRepository accounts,
@@ -66,7 +68,9 @@ public class AccountService {
             Event<AccountChange> changes,
             Clock clock,
             LimitsService limits,
-            RefreshBackoff backoff) {
+            RefreshBackoff backoff,
+            NetworkAppService apps) {
+        this.apps = apps;
         this.limits = limits;
         this.accounts = accounts;
         this.vault = vault;
@@ -161,9 +165,10 @@ public class AccountService {
                         account.externalId());
         Secret access = vault.read(id, CredentialKind.ACCESS_TOKEN).map(Credential::secret).orElse(null);
         Secret refresh = vault.read(id, CredentialKind.REFRESH_TOKEN).map(Credential::secret).orElse(null);
+        ResolvedClientCredentials client = revocable ? appForRevocation(account, true) : null;
         boolean deleted = purgeAccount(account);
         if (deleted && revocable) {
-            revokeTokens(account, access, refresh);
+            revokeTokens(account, client, access, refresh);
         }
         return deleted;
     }
@@ -183,7 +188,8 @@ public class AccountService {
         if (revocable) {
             TokenRead access = readForRevocation(account.id(), CredentialKind.ACCESS_TOKEN, giveUpOnKeys);
             TokenRead refresh = readForRevocation(account.id(), CredentialKind.REFRESH_TOKEN, giveUpOnKeys);
-            boolean sent = revokeTokens(account, access.token(), refresh.token());
+            ResolvedClientCredentials client = appForRevocation(account, giveUpOnKeys);
+            boolean sent = revokeTokens(account, client, access.token(), refresh.token());
             revoked = sent && access.readable() && refresh.readable();
         }
         purgeAccount(account);
@@ -206,13 +212,27 @@ public class AccountService {
         }
     }
 
-    private boolean revokeTokens(SocialAccount account, Secret access, Secret refresh) {
+    private ResolvedClientCredentials appForRevocation(SocialAccount account, boolean giveUpOnKeys) {
+        try {
+            return apps.issuerCredentials(account).orElse(null);
+        } catch (KeyProviderUnavailableException | UnknownVaultKeyException unavailable) {
+            if (!giveUpOnKeys) {
+                throw unavailable;
+            }
+            return null;
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    private boolean revokeTokens(SocialAccount account, ResolvedClientCredentials client, Secret access,
+            Secret refresh) {
         OAuthProviderPort provider = providers.get(account.network());
         if (provider == null || (access == null && refresh == null)) {
             return true;
         }
         try {
-            provider.revoke(access, refresh);
+            provider.revoke(client, access, refresh);
             return true;
         } catch (RuntimeException failure) {
             LogFields.event("account.revoke_failed")

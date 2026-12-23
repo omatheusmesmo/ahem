@@ -11,6 +11,7 @@ enum UiNotice {
 
     OAUTH_GRANT_REVOKED("OAuth grant revoked."),
     API_KEY_REVOKED("API key revoked."),
+    API_KEY_LOCKDOWN("Lock down is on: no API key is created until it is lifted."),
     API_KEY_INVALID("Give the key a name, a role you hold and, if you want it to expire, a number of days from 1"
             + " to 9999."),
     ACCOUNT_DISCONNECTED("Account disconnected."),

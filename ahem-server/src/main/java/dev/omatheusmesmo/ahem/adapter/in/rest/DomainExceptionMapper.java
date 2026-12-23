@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -21,7 +22,7 @@ public class DomainExceptionMapper extends ExceptionMapperBase<DomainException> 
 
     @Override
     protected HttpProblem toProblem(DomainException exception) {
-        return HttpProblem.builder().withStatus(422).withTitle("Unprocessable Content").withDetail(exception.getMessage())
+        return ProblemType.RULE_VIOLATED.problem().withDetail(exception.getMessage())
                 .build();
     }
 }

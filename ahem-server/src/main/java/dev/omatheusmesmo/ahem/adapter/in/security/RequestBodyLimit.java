@@ -36,13 +36,36 @@ final class RequestBodyLimit {
         try {
             length = Long.parseLong(contentLength.strip());
         } catch (NumberFormatException malformed) {
-            return Optional.of(new Refusal(400, "Bad Request",
-                    "The Content-Length header must be a number of bytes. Send the exact size of the body."));
+            return Optional.of(malformedLength());
         }
         if (length > limit) {
             return Optional.of(tooLarge(limit));
         }
         return Optional.empty();
+    }
+
+    /**
+     * The media upload keeps the large limit of the server. Quarkus would refuse a larger one with an empty
+     * body, so it is refused here first.
+     */
+    static Optional<Refusal> checkUpload(String method, String path, String contentLength, long uploadLimit) {
+        if (!POST.equals(method) || !MEDIA_UPLOAD_PATH.equals(path) || contentLength == null) {
+            return Optional.empty();
+        }
+        try {
+            if (Long.parseLong(contentLength.strip()) <= uploadLimit) {
+                return Optional.empty();
+            }
+        } catch (NumberFormatException malformed) {
+            return Optional.of(malformedLength());
+        }
+        return Optional.of(new Refusal(413, "Payload Too Large", "The media upload is larger than the " + uploadLimit
+                + "-byte limit of this server. Send a smaller file."));
+    }
+
+    private static Refusal malformedLength() {
+        return new Refusal(400, "Bad Request",
+                "The Content-Length header must be a number of bytes. Send the exact size of the body.");
     }
 
     private static Refusal tooLarge(long limit) {

@@ -93,7 +93,7 @@ public class UiAccountsResource {
     public TemplateInstance page(@QueryParam("flash") String flash) {
         TemplateInstance rendered = accounts
                 .data("active", "accounts")
-                .data("flash", blankToNull(flash))
+                .data("flash", UiNotice.text(flash))
                 .data("page", views.snapshot(currentActor.userId(), navigation.isInstanceAdmin()))
                 .data("canManage", currentActor.roles().contains(Role.APPROVER));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
@@ -125,7 +125,7 @@ public class UiAccountsResource {
         try {
             authorization = oauth.startConnect(currentActor.userId(), network, source);
         } catch (NetworkNotConfiguredException refused) {
-            return UiWebFlash.redirect("/ui/accounts", refused.getMessage());
+            return UiWebFlash.redirect("/ui/accounts", UiNotice.NO_DEVELOPER_APP);
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED", rawNetwork, "SUCCESS",
@@ -138,9 +138,7 @@ public class UiAccountsResource {
     @Path("disconnect")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response disconnect(@FormParam("id") UUID id, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/accounts/disconnect-confirm?id=" + id);
         }
@@ -150,7 +148,7 @@ public class UiAccountsResource {
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id.toString(),
                 "SUCCESS", actor.clientAddress());
-        return UiWebFlash.redirect("/ui/accounts", "Account disconnected.");
+        return UiWebFlash.redirect("/ui/accounts", UiNotice.ACCOUNT_DISCONNECTED);
     }
 
     @RolesAllowed(Roles.APPROVER)
@@ -168,15 +166,15 @@ public class UiAccountsResource {
         Network network = parseNetwork(rawNetwork);
         if (blankToNull(clientId) == null || blankToNull(clientSecret) == null || clientId.length() > 512
                 || clientSecret.length() > 2048) {
-            return UiWebFlash.redirect("/ui/accounts", "Give both the client id and the client secret.");
+            return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_INCOMPLETE);
         }
         try {
             apps.save(currentActor.userId(), network, clientId, Secret.of(clientSecret));
         } catch (NetworkAppInUseException refused) {
-            return UiWebFlash.redirect("/ui/accounts", refused.getMessage());
+            return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_IN_USE_ON_SAVE);
         }
         recordApp("NETWORK_APP_SAVED", network);
-        return UiWebFlash.redirect("/ui/accounts", "Developer app saved.");
+        return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_SAVED);
     }
 
     @RolesAllowed(Roles.APPROVER)
@@ -196,10 +194,10 @@ public class UiAccountsResource {
                 throw new NotFoundException("There is no developer app for " + network);
             }
         } catch (NetworkAppInUseException refused) {
-            return UiWebFlash.redirect("/ui/accounts", refused.getMessage());
+            return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_IN_USE_ON_DELETE);
         }
         recordApp("NETWORK_APP_DELETED", network);
-        return UiWebFlash.redirect("/ui/accounts", "Developer app removed.");
+        return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_REMOVED);
     }
 
     private void recordApp(String action, Network network) {
@@ -215,6 +213,10 @@ public class UiAccountsResource {
         return "instance".equals(raw) ? AppSource.INSTANCE : null;
     }
 
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
     private static Network parseNetwork(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new NotFoundException("Unknown network");
@@ -224,9 +226,5 @@ public class UiAccountsResource {
         } catch (IllegalArgumentException ignored) {
             throw new NotFoundException("Unknown network: " + raw);
         }
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 }

@@ -1,6 +1,8 @@
 {#include ui/layout title='Recovery codes' active=active flash=flash}
-<h1 class="ui-title">Save your recovery codes</h1>
-<section class="ui-panel">
+<div class="ui-page-header">
+  <h1 class="ui-title">Save your recovery codes</h1>
+</div>
+<section class="ui-panel ui-narrow">
   <p class="ui-alert" role="alert">Store these 10 single-use recovery codes in a safe place now. They are shown only once.</p>
   <ul class="recovery-grid">
     {#for code in recoveryCodes}

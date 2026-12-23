@@ -45,7 +45,7 @@ final class ManualMetricFormParser {
                 && avgWatchVal == null
                 && normalizedNote == null;
         if (allEmpty) {
-            throw new IllegalArgumentException("Enter at least one metric value or a note.");
+            throw new InvalidMetric("impressions", "Enter at least one metric value or a note.");
         }
 
         MetricValues values = new MetricValues(
@@ -70,11 +70,11 @@ final class ManualMetricFormParser {
         try {
             long value = Long.parseLong(trimmed);
             if (value < 0L) {
-                throw new IllegalArgumentException(field + " must be a non-negative integer.");
+                throw new InvalidMetric(field, field + " must be a non-negative integer.");
             }
             return value;
         } catch (NumberFormatException invalid) {
-            throw new IllegalArgumentException(field + " must be a non-negative integer.");
+            throw new InvalidMetric(field, field + " must be a non-negative integer.");
         }
     }
 
@@ -86,11 +86,25 @@ final class ManualMetricFormParser {
         try {
             BigDecimal value = new BigDecimal(trimmed);
             if (value.signum() < 0) {
-                throw new IllegalArgumentException(field + " must not be negative.");
+                throw new InvalidMetric(field, field + " must not be negative.");
             }
             return value;
         } catch (NumberFormatException invalid) {
-            throw new IllegalArgumentException(field + " must be a valid non-negative number.");
+            throw new InvalidMetric(field, field + " must be a valid non-negative number.");
+        }
+    }
+
+    static String fieldOf(RuntimeException refusal) {
+        return refusal instanceof InvalidMetric metric ? metric.field : null;
+    }
+
+    static final class InvalidMetric extends IllegalArgumentException {
+
+        private final String field;
+
+        InvalidMetric(String field, String message) {
+            super(message);
+            this.field = field;
         }
     }
 

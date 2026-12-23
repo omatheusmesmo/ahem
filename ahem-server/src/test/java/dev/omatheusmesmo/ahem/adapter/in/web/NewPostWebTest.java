@@ -77,19 +77,20 @@ class NewPostWebTest {
         String publication = link.group(1);
 
         String draft = editor.get("/ui/publication?id=" + publication);
-        assertTrue(draft.contains("LINKEDIN_POST · DRAFT"), draft);
-        assertTrue(draft.contains("Scheduled: 2031-03-04 09:00 (Europe/Lisbon)"), draft);
+        assertTrue(draft.contains("LinkedIn post"), draft);
+        assertTrue(draft.contains("status-DRAFT\">Draft</span>"), draft);
+        assertTrue(draft.contains("<dt>Scheduled</dt><dd class=\"ui-when\">2031-03-04 09:00 (Europe/Lisbon)</dd>"), draft);
         assertFalse(draft.contains("action=approve\""), draft);
         editor.post("/ui/publication/schedule", Map.of("id", publication, "localDateTime", "2031-03-04T09:00"))
                 .then().statusCode(303);
 
         String scheduled = editor.get("/ui/publication?id=" + publication);
-        assertTrue(scheduled.contains("SCHEDULED"), scheduled);
+        assertTrue(scheduled.contains("status-SCHEDULED\">Scheduled</span>"), scheduled);
         assertTrue(scheduled.contains("action=approve\""), scheduled);
         assertTrue(scheduled.contains("action=publish_now\""), scheduled);
         editor.post("/ui/publication", Map.of("id", publication, "action", "approve")).then().statusCode(303);
         String approved = editor.get("/ui/publication?id=" + publication);
-        assertTrue(approved.contains("APPROVED"), approved);
+        assertTrue(approved.contains("status-APPROVED\">Approved</span>"), approved);
     }
 
     @Test
@@ -174,7 +175,7 @@ class NewPostWebTest {
     void aFormWithoutItsTokenCreatesNothing() {
         Browser editor = Browser.signIn("editor");
 
-        String location = given().redirects().follow(false)
+        given().redirects().follow(false)
                 .cookie(TestUsers.SESSION_COOKIE, editor.session())
                 .formParam("csrf-token", "forged")
                 .formParam("title", "Forged")
@@ -182,9 +183,8 @@ class NewPostWebTest {
                 .formParam("seriesName", "Forged")
                 .formParam("timezone", "UTC")
                 .post("/ui/posts")
-                .then().statusCode(303).extract().header("Location");
+                .then().statusCode(403);
 
-        assertTrue(location.contains("/ui/error"), location);
         assertFalse(editor.get("/ui/posts/new").contains("<select id=\"post-series\""));
     }
 

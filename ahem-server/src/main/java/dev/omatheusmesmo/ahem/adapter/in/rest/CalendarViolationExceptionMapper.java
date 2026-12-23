@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -18,6 +19,6 @@ public class CalendarViolationExceptionMapper extends ExceptionMapperBase<Calend
 
     @Override
     protected HttpProblem toProblem(CalendarViolationException exception) {
-        return HttpProblem.builder().withStatus(409).withTitle("Conflict").withDetail(exception.getMessage()).build();
+        return ProblemType.CALENDAR_RULE_VIOLATED.problem().withDetail(exception.getMessage()).build();
     }
 }

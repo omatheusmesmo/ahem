@@ -49,7 +49,7 @@ These are the connections the server container opens. Everything uses HTTPS on p
 | `AHEM_SECURITY_PROXY_ASSERTION_ENABLED=true` | The host of `AHEM_SECURITY_PROXY_ASSERTION_ISSUER`, or of `AHEM_SECURITY_PROXY_ASSERTION_JWKS_URI` when set | Signing keys of the proxy assertion |
 | Always | Your DNS resolver, port 53 (UDP and TCP) | Name lookups |
 
-The sign-in pages of the networks (`x.com`, `www.linkedin.com`, `www.instagram.com`, `accounts.google.com`) open in your browser, not from the container. Instagram downloading your media is an inbound connection to `AHEM_PUBLIC_BASE_URL`, and the container does not open a connection to that address.
+The sign-in pages of the networks (`x.com`, `www.linkedin.com`, `www.instagram.com`, `accounts.google.com`) open in your browser, not from the container. Instagram downloading your media is an inbound connection to `AHEM_PUBLIC_MEDIA_BASE_URL` (unset, `AHEM_PUBLIC_BASE_URL`), and the container does not open a connection to that address.
 
 With the tunnel overlay, the `cloudflared` container also needs `region1.v2.argotunnel.com` and `region2.v2.argotunnel.com` on port 7844 (TCP and UDP), and `<TEAM_NAME>.cloudflareaccess.com` on port 443 to check Access tokens. Cloudflare's [Tunnel with firewall](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/) page has the full list.
 

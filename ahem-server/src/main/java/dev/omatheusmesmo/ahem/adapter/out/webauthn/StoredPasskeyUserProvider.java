@@ -27,14 +27,14 @@ public class StoredPasskeyUserProvider implements WebAuthnUserProvider {
     @Override
     public Uni<List<WebAuthnCredentialRecord>> findByUsername(String userName) {
         return Uni.createFrom().item(() -> passkeys.findByUserId(UUID.fromString(userName)).stream()
-                .map(PasskeyRecords::toExtension)
+                .map(passkey -> PasskeyRecords.toExtension(passkey.credential()))
                 .toList());
     }
 
     @Override
     public Uni<WebAuthnCredentialRecord> findByCredentialId(String credentialId) {
         return Uni.createFrom().item(() -> passkeys.findByCredentialIdAcrossOwners(credentialId)
-                .map(PasskeyRecords::toExtension)
+                .map(passkey -> PasskeyRecords.toExtension(passkey.credential()))
                 .orElseThrow(() -> new DomainException("The passkey answer was refused")));
     }
 }

@@ -6,10 +6,15 @@ create table passkey_credential (
     public_key text not null,
     algorithm bigint not null,
     signature_counter bigint not null,
+    label varchar(64) not null,
+    relying_party_id varchar(253) not null,
+    transports varchar(64) not null,
     created_at timestamptz not null,
+    last_used_at timestamptz,
     constraint uq_passkey_credential_credential_id unique (credential_id),
     constraint fk_passkey_credential_user foreign key (user_id) references app_user (id) on delete cascade,
-    constraint ck_passkey_credential_counter check (signature_counter >= 0)
+    constraint ck_passkey_credential_counter check (signature_counter >= 0),
+    constraint ck_passkey_credential_label check (label <> '')
 );
 create index ix_passkey_credential_user on passkey_credential (user_id, created_at, id);
 

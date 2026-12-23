@@ -35,6 +35,19 @@ public class PasskeyCredentialEntity extends PanacheEntityBase {
     @Column(name = "signature_counter", nullable = false)
     public long signatureCounter;
 
+    @Column(name = "label", nullable = false, length = 64)
+    public String label;
+
+    @Column(name = "relying_party_id", nullable = false, length = 253)
+    public String relyingPartyId;
+
+    /** The names of {@code PasskeyTransport}, comma separated. */
+    @Column(name = "transports", nullable = false, length = 64)
+    public String transports;
+
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
+
+    @Column(name = "last_used_at")
+    public Instant lastUsedAt;
 }

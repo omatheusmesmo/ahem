@@ -2,18 +2,23 @@ package dev.omatheusmesmo.ahem.application.security;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
 import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
 import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyCeremonyType;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
+import dev.omatheusmesmo.ahem.domain.PasskeyRegistration;
 import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
+import dev.omatheusmesmo.ahem.domain.PasskeyTransport;
 
 /**
  * Registers and verifies passkeys, doing what the WebAuthn extension leaves to the application: single use of the
@@ -42,27 +47,37 @@ public class PasskeyService {
         return record(ceremony.assertionOptions(userId), userId, PasskeyCeremonyType.ASSERTION);
     }
 
-    public PasskeyCredential register(UUID userId, PasskeyRegistrationAnswer answer) {
+    public Passkey register(UUID userId, String label, PasskeyRegistrationAnswer answer) {
+        String name = Passkey.checkedLabel(label);
         consume(answer.clientDataJson(), userId, PasskeyCeremonyType.REGISTRATION);
-        PasskeyCredential credential = ceremony.verifyRegistration(userId, answer);
+        PasskeyRegistration registration = ceremony.verifyRegistration(userId, answer);
         if (passkeys.findByUserId(userId).size() >= PasskeyRepository.MAX_PER_USER) {
             throw new DomainException(
                     "No more than " + PasskeyRepository.MAX_PER_USER + " passkeys can be registered");
         }
-        if (!passkeys.save(credential, clock.instant())) {
+        Passkey passkey = new Passkey(registration.credential(), name, registration.relyingPartyId(),
+                transports(answer), clock.instant(), null);
+        if (!passkeys.save(passkey)) {
             throw new DomainException("This passkey is already registered");
         }
-        return credential;
+        return passkey;
     }
 
     public PasskeyCredential verify(UUID userId, PasskeyAssertionAnswer answer) {
         consume(answer.clientDataJson(), userId, PasskeyCeremonyType.ASSERTION);
         PasskeyCredential credential = ceremony.verifyAssertion(answer);
         if (!credential.userId().equals(userId)
-                || !passkeys.advanceCounter(userId, credential.credentialId(), credential.counter())) {
+                || !passkeys.recordUse(userId, credential.credentialId(), credential.counter(), clock.instant())) {
             throw new DomainException("The passkey answer was refused");
         }
         return credential;
+    }
+
+    private static Set<PasskeyTransport> transports(PasskeyRegistrationAnswer answer) {
+        return answer.transports()
+                .stream()
+                .flatMap(name -> PasskeyTransport.fromWireName(name).stream())
+                .collect(Collectors.toSet());
     }
 
     private String record(PasskeyOptions options, UUID userId, PasskeyCeremonyType type) {

@@ -5,6 +5,7 @@ import java.util.UUID;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
+import dev.omatheusmesmo.ahem.domain.PasskeyRegistration;
 import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
 
 /**
@@ -23,7 +24,7 @@ public interface PasskeyCeremony {
     /** The challenge an answer claims to sign. Nothing is verified yet. */
     String challengeOf(String clientDataJson);
 
-    PasskeyCredential verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer);
+    PasskeyRegistration verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer);
 
     /** Returns the stored credential that signed, with the counter the authenticator presented. */
     PasskeyCredential verifyAssertion(PasskeyAssertionAnswer answer);

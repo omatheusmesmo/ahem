@@ -21,6 +21,7 @@ import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
+import dev.omatheusmesmo.ahem.domain.PasskeyRegistration;
 import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
@@ -86,7 +87,7 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
     }
 
     @Override
-    public PasskeyCredential verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer) {
+    public PasskeyRegistration verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer) {
         requireChallengeCookie();
         WebAuthnRegisterResponse response = new WebAuthnRegisterResponse();
         response.webAuthnId = answer.id();
@@ -95,7 +96,8 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
         response.webAuthnResponseClientDataJSON = answer.clientDataJson();
         response.webAuthnResponseAttestationObject = answer.attestationObject();
         return verified(webAuthn.register(userId.toString(), response, request)
-                .map(PasskeyRecords::toDomain));
+                .map(registered -> new PasskeyRegistration(PasskeyRecords.toDomain(registered),
+                        registered.getClientData().getOrigin().getHost())));
     }
 
     @Override
@@ -119,7 +121,7 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
         }
     }
 
-    private static PasskeyCredential verified(Uni<PasskeyCredential> verification) {
+    private static <T> T verified(Uni<T> verification) {
         try {
             return verification.await().indefinitely();
         } catch (WebAuthnException | IllegalArgumentException e) {

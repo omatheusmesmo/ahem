@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,6 +12,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -22,6 +24,8 @@ import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
 import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
@@ -29,11 +33,14 @@ import dev.omatheusmesmo.ahem.application.port.RetentionRepository;
 import dev.omatheusmesmo.ahem.application.port.UserPurgeRepository;
 import dev.omatheusmesmo.ahem.application.retention.RetentionRule;
 import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyCeremonyType;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
+import dev.omatheusmesmo.ahem.domain.PasskeyRegistration;
 import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
+import dev.omatheusmesmo.ahem.domain.PasskeyTransport;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
@@ -75,10 +82,52 @@ class PasskeyServiceTest {
         service.assertionOptions(alice);
         service.verify(alice, assertion(ceremony.issued));
 
-        assertEquals(2, passkeys.findByUserId(alice).getFirst().counter());
+        assertEquals(2, passkeys.findByUserId(alice).getFirst().credential().counter());
         service.assertionOptions(alice);
         PasskeyAssertionAnswer replayed = assertion(ceremony.issued);
         assertThrows(DomainException.class, () -> service.verify(alice, replayed));
+    }
+
+    @Test
+    void keepsWhatDescribesAPasskey() {
+        PasskeyCredential credential = new PasskeyCredential("credential-" + UUID.randomUUID(), alice,
+                UUID.randomUUID(), "key", -7, 0);
+        ceremony.signs(credential, 0);
+        service.registrationOptions(alice);
+        service.register(alice, "  Phone  ", new PasskeyRegistrationAnswer("id", "id", "public-key",
+                ceremony.issued, "object", List.of("hybrid", "internal", "made-up")));
+
+        Passkey stored = passkeys.findByUserId(alice).getFirst();
+
+        assertEquals("Phone", stored.label());
+        assertEquals("ahem.example.com", stored.relyingPartyId());
+        assertEquals(Set.of(PasskeyTransport.HYBRID, PasskeyTransport.INTERNAL), stored.transports());
+        assertEquals(NOW, stored.createdAt());
+        assertNull(stored.lastUsedAt());
+    }
+
+    @Test
+    void recordsWhenAPasskeyWasLastUsedOnlyForAnAcceptedAssertion() {
+        PasskeyCredential credential = store(alice);
+        ceremony.signs(credential, 1);
+        service.assertionOptions(alice);
+        PasskeyAssertionAnswer stale = assertion(ceremony.issued);
+
+        assertThrows(DomainException.class, () -> service.verify(alice, stale));
+        assertNull(passkeys.findByUserId(alice).getFirst().lastUsedAt());
+
+        ceremony.signs(credential, 2);
+        service.assertionOptions(alice);
+        service.verify(alice, assertion(ceremony.issued));
+
+        assertEquals(NOW, passkeys.findByUserId(alice).getFirst().lastUsedAt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "   ", "two\nlines",
+            "a name that goes on and on until it is longer than sixty four characters" })
+    void refusesANameThatCannotBeShown(String label) {
+        assertThrows(DomainException.class, () -> service.register(alice, label, null));
     }
 
     @Test
@@ -140,8 +189,8 @@ class PasskeyServiceTest {
         PasskeyAssertionAnswer answer = assertion(ceremony.issued);
 
         assertThrows(DomainException.class, () -> service.verify(mallory, answer));
-        assertFalse(passkeys.advanceCounter(mallory, credential.credentialId(), 5));
-        assertEquals(1, passkeys.findByUserId(alice).getFirst().counter());
+        assertFalse(passkeys.recordUse(mallory, credential.credentialId(), 5, NOW));
+        assertEquals(1, passkeys.findByUserId(alice).getFirst().credential().counter());
         assertTrue(passkeys.findByUserId(mallory).isEmpty());
     }
 
@@ -161,9 +210,12 @@ class PasskeyServiceTest {
     void doesNotHandACredentialIdOverToASecondUser() {
         PasskeyCredential credential = store(alice);
 
-        assertFalse(passkeys.save(new PasskeyCredential(credential.credentialId(), mallory, credential.aaguid(),
-                "other", -7, 0), NOW));
-        assertEquals(alice, passkeys.findByCredentialIdAcrossOwners(credential.credentialId()).orElseThrow().userId());
+        assertFalse(passkeys.save(passkey(new PasskeyCredential(credential.credentialId(), mallory,
+                credential.aaguid(), "other", -7, 0))));
+        assertEquals(alice, passkeys.findByCredentialIdAcrossOwners(credential.credentialId())
+                .orElseThrow()
+                .credential()
+                .userId());
     }
 
     @Test
@@ -173,9 +225,9 @@ class PasskeyServiceTest {
                 0);
         service.registrationOptions(alice);
         PasskeyRegistrationAnswer answer = new PasskeyRegistrationAnswer("id", "id", "public-key", ceremony.issued,
-                "object");
+                "object", null);
 
-        assertThrows(DomainException.class, () -> service.register(alice, answer));
+        assertThrows(DomainException.class, () -> service.register(alice, "One more", answer));
         assertEquals(PasskeyRepository.MAX_PER_USER, passkeys.findByUserId(alice).size());
     }
 
@@ -212,8 +264,12 @@ class PasskeyServiceTest {
     private PasskeyCredential store(UUID owner) {
         PasskeyCredential credential = new PasskeyCredential("credential-" + UUID.randomUUID(), owner,
                 UUID.randomUUID(), "key", -7, 1);
-        assertTrue(passkeys.save(credential, NOW));
+        assertTrue(passkeys.save(passkey(credential)));
         return credential;
+    }
+
+    private static Passkey passkey(PasskeyCredential credential) {
+        return new Passkey(credential, "Laptop", "ahem.example.com", Set.of(), NOW, null);
     }
 
     private long ceremoniesOf(UUID user) {
@@ -262,8 +318,8 @@ class PasskeyServiceTest {
         }
 
         @Override
-        public PasskeyCredential verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer) {
-            return signed;
+        public PasskeyRegistration verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer) {
+            return new PasskeyRegistration(signed, "ahem.example.com");
         }
 
         @Override

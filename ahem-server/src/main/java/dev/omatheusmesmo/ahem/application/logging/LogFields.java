@@ -37,6 +37,15 @@ public final class LogFields {
     }
 
     /**
+     * A copy of the fields that are set now, for work that goes on in another thread.
+     */
+    public static LogFields current() {
+        LogFields copy = none();
+        MDC.getMap().forEach(copy::and);
+        return copy;
+    }
+
+    /**
      * The fields of one run of a scheduled job.
      */
     public static LogFields job(String job) {

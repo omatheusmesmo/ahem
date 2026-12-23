@@ -81,6 +81,14 @@ The outcomes of a step:
 
 Lifting a lockdown can move many publications back to `SCHEDULED` in one statement. That has one audit event with the number, and no `publication.status` line for each.
 
+## Calls to the networks
+
+Every answer from a network and from the keys address of an identity-aware proxy is one `outbound.completed` event in the category `ahem.outbound`: `INFO`, or `WARN` for a status of 400 or more. Its fields are `method`, `host`, `path`, `status`, `durationMs`, and where the answer has them `rateLimit` (the rate limit headers) and `providerRequestId` (the id to give to the support of the network). It also has the fields of the step or the request that made the call.
+
+`path` is a template such as `/2/users/{userId}/tweets`. It is `{url}` when the network gave the whole address, because such an address can be a secret in itself. Calls to a notify webhook have no such line, since the address often is the secret: only a failed delivery is logged, with its status and without the address.
+
+A call that gets no answer, because the connection failed or timed out, has no line of its own. The `reason` of the `publication.step` event says so.
+
 ## Accounts, vault and jobs
 
 The lines about a publication step or status, an account or a circuit breaker have `ownerId`: the user the publication or the account belongs to. `userId` is the user who sent the request, so a scheduled run has none.
@@ -100,6 +108,37 @@ The lines about a publication step or status, an account or a circuit breaker ha
 | `metrics.retry` | `WARN` | `publicationId`, `checkpointHours`, `attempt`, `nextAttemptAt`, `reason` |
 
 Every scheduled job sets `job` and `runId` on its lines: `publishing`, `token-refresh`, `metrics`, `metrics-reconfirmation`, `retention` and `storage-watch`.
+
+## Follow one publication
+
+You need the id of the publication. It is in the address of its page in the web UI, and `ahem` and the REST API show it. Then ask for its lines, here with `jq`:
+
+```bash
+docker compose -f deploy/compose.yaml logs --no-log-prefix ahem \
+  | jq -Rr 'fromjson? | select(.mdc.publicationId == "5297bd65-a249-4f62-8961-85757dfb78da")
+      | [.timestamp, .level, .mdc.event, .mdc.step, .mdc.outcome // .mdc.toStatus // .mdc.status, .mdc.reason]
+      | @tsv'
+```
+
+Read the answer from the top:
+
+1. `publication.status` with `toStatus` `APPROVED`: somebody approved it. The `requestId` leads to the request and its `userId`. Without this line it was not approved.
+2. `publication.claimed`: the scheduler took it. If the scheduled time has passed and this line is missing, look for a [lock down](/docs/self-hosting/compromised/), and set `QUARKUS_LOG_CATEGORY__DEV_OMATHEUSMESMO_AHEM__LEVEL=DEBUG` to see `scheduler.poll`.
+3. `outbound.completed`: what the network answered, with the status and the rate limits.
+4. `publication.step`: how each step ended. `RETRYABLE` has a `reason` and a `nextAttemptAt`. Nothing happens before that time.
+5. `publication.status` with `PUBLISHED`, `FAILED` or `NEEDS_ATTENTION`: the end, with the `reason`.
+
+A `reason` that comes from a network is cut: addresses, long codes and anything that looks like a response body are left out, so it can read `[body left out]`. The full text is on the page of the publication. The `status` of the last `outbound.completed` says the rest.
+
+If that is not enough, search for the `runId` of the failed step. It also finds the lines that are not about one publication, such as `account.refresh_failed` or `vault.unavailable`.
+
+| What you see | Usual cause |
+| --- | --- |
+| `RETRYABLE` with status 429 in `outbound.completed` | The rate limit of the network. Ahem waits as long as the network asks. |
+| `account.needs_reauth` | The network no longer accepts the tokens. Connect the account again. |
+| `circuit_breaker.changed` with `OPEN` | Many calls to that network failed. Ahem pauses and tries again. |
+| `vault.decrypt_failed` | The vault key of that version was changed or removed. |
+| Nothing after `publication.claimed` | The server stopped in the middle. The next start continues at the same step. |
 
 ## What is never logged
 

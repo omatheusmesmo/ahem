@@ -246,6 +246,16 @@ public record Publication(
                 now, compositionRevision, customized);
     }
 
+    /** The stored permalink when it is safe to hand out, otherwise null. */
+    public String postLink() {
+        return PostLink.safe(network, permalink);
+    }
+
+    /** {@link #postLink()} of a publication that is published, otherwise null. */
+    public String publishedLink() {
+        return status == PublicationStatus.PUBLISHED ? postLink() : null;
+    }
+
     public Publication published(String networkId, String link, Instant now) {
         Publication moved = transitionTo(PublicationStatus.PUBLISHED, now);
         return new Publication(id, ownerId, postId, accountId, network, format, moved.status, scheduledAt, approvedAt,

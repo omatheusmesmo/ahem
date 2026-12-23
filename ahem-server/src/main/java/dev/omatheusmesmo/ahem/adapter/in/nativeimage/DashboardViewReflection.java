@@ -7,6 +7,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         DashboardService.DashboardView.class,
         DashboardService.StatusCount.class,
         DashboardService.ScheduledRow.class,
+        DashboardService.PublishedRow.class,
         DashboardService.AccountRow.class,
         DashboardService.CalendarErrorRow.class
 })

@@ -1870,6 +1870,12 @@ select:not([multiple], [size]) {
   text-decoration-color: currentColor;
 }
 
+.cal-event > a.ui-post-link {
+  font-weight: inherit;
+  color: var(--color-link);
+  text-decoration-color: currentColor;
+}
+
 .cal-event.is-DRAFT {
   background: none;
   outline: 1px dashed var(--color-control);

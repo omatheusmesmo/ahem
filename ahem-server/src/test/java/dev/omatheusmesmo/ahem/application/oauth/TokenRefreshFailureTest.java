@@ -47,6 +47,9 @@ import io.quarkus.test.junit.TestProfile;
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "x-api")
+@ConnectWireMock(restClient = "linkedin-oauth")
+@ConnectWireMock(restClient = "instagram-graph")
+@ConnectWireMock(restClient = "google-oauth")
 @TestProfile(TokenRefreshFailureTest.RefreshFailureProfile.class)
 class TokenRefreshFailureTest {
 

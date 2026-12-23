@@ -146,7 +146,8 @@ See [Public access](/docs/self-hosting/public-access/).
 
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |
-| `AHEM_PUBLIC_BASE_URL` | `http://localhost:8080` | Address networks use to reach Ahem. Instagram needs https. | When you connect a network from outside this machine. |
+| `AHEM_PUBLIC_BASE_URL` | `http://localhost:8080` | Address you open Ahem at. OAuth callbacks and invitation links are built from it. Only your browser follows them. | When you open Ahem at another address. |
+| `AHEM_PUBLIC_MEDIA_BASE_URL` | `AHEM_PUBLIC_BASE_URL` | Address Instagram downloads media from. Must be a public https origin. | When only the media is published on the internet. |
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY` | required | Signs the short lived media links. | Replacing it breaks links that are still valid. |
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY_FILE` | empty | File with that key. | With Docker secrets. |
 | `AHEM_PUBLIC_MEDIA_TTL` | `PT15M` | How long a media link works. | Rarely. |

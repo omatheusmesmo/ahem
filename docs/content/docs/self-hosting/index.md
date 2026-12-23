@@ -97,6 +97,19 @@ While `AHEM_ADMIN_PASSWORD_HASH` is empty, nobody can sign in to `/ui/`.
 
 > Back up `AHEM_VAULT_KEYS_1` (and any newer vault key version) outside the host. Account OAuth tokens are encrypted at rest with AES-256-GCM using these keys. Losing the active key means reconnecting every social account.
 
+## Which address each network needs
+
+Ahem has two addresses. `AHEM_PUBLIC_BASE_URL` is where you open it: the network sends your browser back there after you authorize, and the network's servers do not call it. `AHEM_PUBLIC_MEDIA_BASE_URL` is where Instagram downloads your images and videos from; unset, it is the same address.
+
+| Network | Callback address | Public media address |
+| --- | --- | --- |
+| X | `https`, or `http` on the same machine at `127.0.0.1` | Not needed |
+| LinkedIn | `https` | Not needed |
+| YouTube | `https` with a host name, or `http` on the same machine | Not needed |
+| Instagram (login flow) | `https` | Public `https`, reachable from the internet |
+
+A private network name such as a Tailscale HTTPS name (`https://<machine>.<tailnet>.ts.net`) was accepted by LinkedIn in a test on 2026-12-22 ([ADR 0008](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0008-connecting-accounts.md)). For X and YouTube it is not tested: Google's written rules allow it, and the X pages neither allow nor forbid it. So a private network is confirmed to be enough only for LinkedIn so far.
+
 ## Step 3: Start the stack
 
 Edit `deploy/.env` with at least these required values:
@@ -235,7 +248,8 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_SECURITY_LOCKOUT_BASE_DELAY` | `PT0S` | Pause after every failed sign-in or step-up, the same for every kind of failure, capped at 5 seconds. |
 | `AHEM_VAULT_KEYS_1`, `_2`, `_3` | empty | 32-byte base64 AES-256-GCM keys by version. Never reuse a version number. |
 | `AHEM_VAULT_ACTIVE_KEY_VERSION` | `1` | Vault key version used for new writes. |
-| `AHEM_PUBLIC_BASE_URL` | `http://localhost:8080` | Public origin for `{AHEM_PUBLIC_BASE_URL}/oauth/callback/{network}` and `/public/media/...`. Must be `https` for Instagram. |
+| `AHEM_PUBLIC_BASE_URL` | `http://localhost:8080` | Address you open Ahem at, for `{AHEM_PUBLIC_BASE_URL}/oauth/callback/{network}` and invitation links. |
+| `AHEM_PUBLIC_MEDIA_BASE_URL` | `AHEM_PUBLIC_BASE_URL` | Public `https` origin of `/public/media/...`, for Instagram. |
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY` | required | HMAC-SHA256 key signing temporary public media URLs. |
 | `AHEM_REQUEST_MAX_BODY_SIZE` | `1M` | Largest request body on every route except `POST /api/v1/media`. Larger bodies, and chunked bodies without a `Content-Length`, get `413 Payload Too Large`. |
 | `AHEM_PUBLIC_MEDIA_TTL` | `PT15M` | ISO-8601 lifetime for signed public media URLs. Reel video and cover links use 25 hours while publishing. |

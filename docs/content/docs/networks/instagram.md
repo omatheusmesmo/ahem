@@ -11,7 +11,8 @@ Facts in this guide were verified against the official Meta / Instagram document
 
 - A **professional** Instagram account (**Business** or **Creator**). Personal Instagram accounts cannot publish through the API and are rejected by Ahem at connect time.
 - A Meta developer account.
-- A **public HTTPS** origin exposing `/oauth/callback/` and `/public/media/`, configured as `AHEM_PUBLIC_BASE_URL`. See [Public access](/docs/self-hosting/public-access/).
+- An **HTTPS** callback address for `/oauth/callback/`, configured as `AHEM_PUBLIC_BASE_URL`. Only your browser follows it.
+- A **public HTTPS** origin exposing `/public/media/`, which Meta downloads from, configured as `AHEM_PUBLIC_MEDIA_BASE_URL` (unset, it is `AHEM_PUBLIC_BASE_URL`). See [Public access](/docs/self-hosting/public-access/).
 
 No Facebook Page and no Meta Business portfolio are required with Instagram Login.
 
@@ -55,7 +56,7 @@ The form checks only that each value has no spaces or special characters inside.
 
 The variables give the server a default app, used by the instance administrator (other users save their own app, unless `AHEM_NETWORKS_INSTAGRAM_SHARED_APP_ENABLED` is on). A change needs a restart, and the Accounts page says when a network is set up this way. An app saved in the web UI takes precedence for its owner.
 
-`AHEM_PUBLIC_BASE_URL` stays a variable in both cases.
+`AHEM_PUBLIC_BASE_URL` and `AHEM_PUBLIC_MEDIA_BASE_URL` stay variables in both cases.
 
 ```dotenv
 AHEM_PUBLIC_BASE_URL=https://ahem.example.com
@@ -84,7 +85,7 @@ Meta's servers fetch `image_url`, `video_url`, and `cover_url` over public HTTPS
 - Tokens only work while the publication is in `PUBLISHING` state and still references the asset.
 - Default token TTL is `PT15M` (`AHEM_PUBLIC_MEDIA_TTL`). Reel video and cover links use a **25-hour** lifetime to span Meta's 24-hour container window while remaining unreachable once the publication leaves `PUBLISHING`.
 - Responses set `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`.
-- If `AHEM_NETWORKS_INSTAGRAM_ENABLED=true` and `AHEM_PUBLIC_BASE_URL` is not `https`, Ahem logs a warning and reports it on the `Public media gateway` readiness check (readiness stays up so you can fix the URL).
+- If `AHEM_NETWORKS_INSTAGRAM_ENABLED=true` and the public media address is not `https`, Ahem logs a warning and reports it on the `Public media gateway` readiness check (readiness stays up so you can fix the URL).
 - Images for Instagram must be JPEG. Ahem converts PNG images, slides and Reel covers to JPEG when it publishes them; `POST /api/v1/media/{id}/variants/jpeg` prepares a variant in advance.
 
 See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx configuration.

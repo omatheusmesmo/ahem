@@ -13,7 +13,7 @@ Facts in this guide were verified against the official Google and YouTube docume
 
 - A Google Account that owns (or manages) your YouTube channel.
 - A Google Cloud project (strictly **one** API project per API client per YouTube Developer Policies Sec III.D.1).
-- A public HTTPS callback origin configured as `AHEM_PUBLIC_BASE_URL`.
+- A callback address configured as `AHEM_PUBLIC_BASE_URL`: `https` with a host name, or `http` on the same machine. Only your browser follows it; whether Google accepts a private network name is not tested in the console.
 
 ## Create the Google Cloud project and OAuth client
 

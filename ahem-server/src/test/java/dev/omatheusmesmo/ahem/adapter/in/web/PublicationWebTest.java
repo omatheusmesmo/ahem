@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -16,6 +17,8 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
 
@@ -52,6 +55,8 @@ import io.restassured.response.Response;
 class PublicationWebTest {
 
     private static final String SESSION_COOKIE = "ahem-session";
+    private static final Pattern DOWNLOAD_PDF = Pattern.compile("<a href=\"([^\"]+)\">Download PDF</a>");
+
     @Inject
     SocialAccountRepository accounts;
 
@@ -142,13 +147,21 @@ class PublicationWebTest {
                 .body(containsString(xText))
                 .body(containsString("X length: 100"));
 
-        given().cookie(SESSION_COOKIE, session)
+        String documentPage = given().cookie(SESSION_COOKIE, session)
                 .queryParam("id", liPub.id())
                 .when().get("/ui/publication")
                 .then()
                 .statusCode(200)
                 .body(containsString("Doc title for LinkedIn"))
-                .body(containsString("application/pdf"));
+                .body(containsString("application/pdf"))
+                .extract().asString();
+        Matcher download = DOWNLOAD_PDF.matcher(documentPage);
+        assertTrue(download.find(), documentPage);
+        given().cookie(SESSION_COOKIE, session)
+                .when().get(download.group(1))
+                .then()
+                .statusCode(200)
+                .contentType("application/pdf");
     }
 
     @Test

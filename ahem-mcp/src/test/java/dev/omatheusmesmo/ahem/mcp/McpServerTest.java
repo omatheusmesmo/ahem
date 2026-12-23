@@ -160,8 +160,9 @@ class McpServerTest {
     void publicationToolsReturnTheLinkToThePublishedPost() {
         String link = "https://x.com/ahem/status/1";
         String publication = """
-                {"id":"%s","network":"x","format":"X_THREAD","status":"PUBLISHED","externalId":"1","permalink":"%s","aiGenerated":false,"version":1,"items":[],"steps":[],"allowedActions":[]}
-                """.formatted(PUB_ID, link);
+                {"id":"%s","accountId":"11111111-1111-1111-1111-111111111111","network":"x","format":"X_THREAD","status":"PUBLISHED","externalId":"1","permalink":"%s","aiGenerated":false,"version":1,"items":[],"steps":[],"allowedActions":[]}
+                """
+                .formatted(PUB_ID, link);
         wiremock.register(get(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
                 .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(publication)));
         wiremock.register(get(urlPathEqualTo("/api/v1/publications"))

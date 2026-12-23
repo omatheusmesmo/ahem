@@ -1,9 +1,11 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.Properties;
+
+import org.postgresql.Driver;
 
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
@@ -16,7 +18,9 @@ class PublishedLinkWebIT extends PublishedLinkWebTest {
     @Override
     Connection database() throws SQLException {
         Map<String, String> properties = devServices.devServicesProperties();
-        return DriverManager.getConnection(properties.get("quarkus.datasource.jdbc.url"),
-                properties.get("quarkus.datasource.username"), properties.get("quarkus.datasource.password"));
+        Properties credentials = new Properties();
+        credentials.setProperty("user", properties.get("quarkus.datasource.username"));
+        credentials.setProperty("password", properties.get("quarkus.datasource.password"));
+        return new Driver().connect(properties.get("quarkus.datasource.jdbc.url"), credentials);
     }
 }

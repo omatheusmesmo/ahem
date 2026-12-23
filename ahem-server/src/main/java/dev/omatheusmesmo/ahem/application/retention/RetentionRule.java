@@ -15,7 +15,8 @@ public enum RetentionRule {
     LAPSED_GRANTS("oauth_grant lapsed"),
     UNUSED_CLIENTS("oauth_client without grant"),
     INVITATIONS("user_invitation expired"),
-    WEB_SESSIONS("web_session expired or revoked");
+    WEB_SESSIONS("web_session expired or revoked"),
+    PASSKEY_CEREMONIES("passkey_ceremony expired");
 
     private final String label;
 

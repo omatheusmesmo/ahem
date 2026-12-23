@@ -12,7 +12,7 @@ import java.util.UUID;
  */
 public record PasskeyCredential(
         String credentialId,
-        String userName,
+        UUID userId,
         UUID aaguid,
         String publicKey,
         long algorithm,

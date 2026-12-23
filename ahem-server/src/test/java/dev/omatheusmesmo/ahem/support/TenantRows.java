@@ -175,6 +175,17 @@ public record TenantRows(UUID user, UUID account, UUID series, UUID post, UUID p
                         values (gen_random_uuid(), '%s', '!', now())
                         """.formatted(user),
                 """
+                        insert into passkey_credential (id, user_id, credential_id, aaguid, public_key, algorithm,
+                            signature_counter, label, relying_party_id, transports, created_at)
+                        values (gen_random_uuid(), '%s', '%1$s', gen_random_uuid(), 'made-up', -7, 0, 'rls',
+                            'localhost', '', now())
+                        """.formatted(user),
+                """
+                        insert into passkey_ceremony (id, user_id, ceremony_type, challenge_hash, expires_at)
+                        values (gen_random_uuid(), '%s', 'ASSERTION', replace('%1$s', '-', ''),
+                            now() + interval '1 hour')
+                        """.formatted(user),
+                """
                         insert into user_invitation (id, email, role_ceiling, token_hash, created_by, created_at,
                             expires_at)
                         values (gen_random_uuid(), '%1$s@example.invalid', 'READER', replace('%1$s', '-', ''),

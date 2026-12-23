@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
+import java.util.List;
+
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -13,9 +15,11 @@ import jakarta.ws.rs.core.MediaType;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.security.PasskeyService;
+import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
+import dev.omatheusmesmo.ahem.domain.PasskeyTransport;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.hyperfoil.tools.jjq.mapper.JqName;
@@ -47,32 +51,29 @@ public class TestPasskeyResource {
     @POST
     @Path("/registration/options")
     public String registrationOptions() {
-        return passkeys.registrationOptions(userName());
+        return passkeys.registrationOptions(actor.userId());
     }
 
     @POST
     @Path("/registration")
-    public PasskeyResponse register(@Valid @NotNull RegistrationRequest request) {
-        return PasskeyResponse.of(passkeys.register(userName(), new PasskeyRegistrationAnswer(request.id(),
-                request.rawId(), request.type(), request.clientDataJson(), request.attestationObject())));
+    public RegisteredResponse register(@Valid @NotNull RegistrationRequest request) {
+        return RegisteredResponse.of(passkeys.register(actor.userId(), request.label(),
+                new PasskeyRegistrationAnswer(request.id(), request.rawId(), request.type(), request.clientDataJson(),
+                        request.attestationObject(), request.transports())));
     }
 
     @POST
     @Path("/assertion/options")
     public String assertionOptions() {
-        return passkeys.assertionOptions(userName());
+        return passkeys.assertionOptions(actor.userId());
     }
 
     @POST
     @Path("/assertion")
     public PasskeyResponse verify(@Valid @NotNull AssertionRequest request) {
-        return PasskeyResponse.of(passkeys.verify(userName(), new PasskeyAssertionAnswer(request.id(),
+        return PasskeyResponse.of(passkeys.verify(actor.userId(), new PasskeyAssertionAnswer(request.id(),
                 request.rawId(), request.type(), request.clientDataJson(), request.authenticatorData(),
                 request.signature(), request.userHandle())));
-    }
-
-    private String userName() {
-        return actor.userId().toString();
     }
 
     @JqMapped
@@ -81,7 +82,9 @@ public class TestPasskeyResource {
             @JqName("rawId") @NotBlank @Size(max = SHORT) String rawId,
             @JqName("type") @NotBlank @Size(max = SHORT) String type,
             @JqName("clientDataJSON") @NotBlank @Size(max = LONG) String clientDataJson,
-            @JqName("attestationObject") @NotBlank @Size(max = LONG) String attestationObject) {
+            @JqName("attestationObject") @NotBlank @Size(max = LONG) String attestationObject,
+            @JqName("transports") @Size(max = 16) List<@NotBlank @Size(max = 32) String> transports,
+            @JqName("label") @NotBlank @Size(max = SHORT) String label) {
     }
 
     @JqMapped
@@ -93,6 +96,20 @@ public class TestPasskeyResource {
             @JqName("authenticatorData") @NotBlank @Size(max = LONG) String authenticatorData,
             @JqName("signature") @NotBlank @Size(max = SHORT) String signature,
             @JqName("userHandle") @Size(max = SHORT) String userHandle) {
+    }
+
+    @JqMapped
+    public record RegisteredResponse(
+            @JqName("credentialId") String credentialId,
+            @JqName("label") String label,
+            @JqName("relyingPartyId") String relyingPartyId,
+            @JqName("transports") List<String> transports) {
+
+        static RegisteredResponse of(Passkey passkey) {
+            return new RegisteredResponse(passkey.credential().credentialId(), passkey.label(),
+                    passkey.relyingPartyId(),
+                    passkey.transports().stream().sorted().map(PasskeyTransport::wireName).toList());
+        }
     }
 
     @JqMapped

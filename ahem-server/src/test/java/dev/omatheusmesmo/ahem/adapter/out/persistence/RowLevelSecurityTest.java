@@ -113,6 +113,7 @@ class RowLevelSecurityTest {
         assertEquals(List.of(), readAsAdministrator("publication"));
         assertEquals(List.of(), readAsAdministrator("social_account"));
         assertEquals(List.of(), readAsAdministrator("media_asset"));
+        assertEquals(List.of(), readAsAdministrator("passkey_credential"));
     }
 
     @Test

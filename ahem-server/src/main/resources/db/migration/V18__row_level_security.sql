@@ -68,6 +68,16 @@ alter table media_file_deletion force row level security;
 create policy tenant_isolation on media_file_deletion
     using (owner_user_id = (select ahem_current_user_id()) or (select ahem_across_owners()));
 
+/* Passkeys sign their owner in: nothing an instance administrator does acts on the passkeys of another user. */
+alter table passkey_credential enable row level security;
+alter table passkey_credential force row level security;
+create policy tenant_isolation on passkey_credential
+    using (user_id = (select ahem_current_user_id()) or (select ahem_across_owners()));
+alter table passkey_ceremony enable row level security;
+alter table passkey_ceremony force row level security;
+create policy tenant_isolation on passkey_ceremony
+    using (user_id = (select ahem_current_user_id()) or (select ahem_across_owners()));
+
 /* Rows that belong to a user through their parent. The policy of the parent applies inside the subquery. */
 alter table post enable row level security;
 alter table post force row level security;

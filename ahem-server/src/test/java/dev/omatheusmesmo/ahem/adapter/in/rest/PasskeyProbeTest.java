@@ -1,12 +1,15 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,7 @@ import dev.omatheusmesmo.ahem.domain.Roles;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
+import io.restassured.RestAssured;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
 
@@ -58,9 +62,27 @@ class PasskeyProbeTest {
     }
 
     @Test
+    void keepsTheNameTheHostAndTheKnownTransports() {
+        Ceremony ceremony = options("registration");
+
+        answer("registration", ceremony.cookie(), attestation(ceremony)).then().statusCode(200)
+                .body("label", equalTo("Test key"))
+                .body("relyingPartyId", equalTo("localhost"))
+                .body("transports", contains("hybrid", "internal"));
+    }
+
+    @Test
     void refusesARegistrationFromAnotherOrigin() {
         Ceremony ceremony = options("registration");
         browser.setOrigin(Origin.create("http://localhost:9999"));
+
+        answer("registration", ceremony.cookie(), attestation(ceremony)).then().statusCode(422);
+    }
+
+    @Test
+    void doesNotTakeTheOriginFromTheRequest() {
+        Ceremony ceremony = options("registration");
+        browser.setOrigin(Origin.create("http://localhost:" + RestAssured.port));
 
         answer("registration", ceremony.cookie(), attestation(ceremony)).then().statusCode(422);
     }
@@ -211,6 +233,8 @@ class PasskeyProbeTest {
         Map<String, Object> body = envelope(credential.getRawId(), credential.getType(),
                 credential.getResponse().getClientDataJSON());
         body.put("attestationObject", encode(credential.getResponse().getAttestationObject()));
+        body.put("transports", List.of("internal", "hybrid", "made-up"));
+        body.put("label", "Test key");
         return body;
     }
 

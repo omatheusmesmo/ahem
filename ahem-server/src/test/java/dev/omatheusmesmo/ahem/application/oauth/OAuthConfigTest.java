@@ -30,7 +30,7 @@ class OAuthConfigTest {
                 Network.X);
         assertEquals("https://ahem.example.com", config.publicBaseUrl());
         assertEquals("x-client", resolved.clientId());
-        assertEquals("x-secret", resolved.clientSecret());
+        assertEquals("x-secret", resolved.clientSecret().reveal());
     }
 
     @Test

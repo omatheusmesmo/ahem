@@ -113,7 +113,7 @@ class VaultMigrationUnitTest {
         assertEquals(0, after.reencrypt(null));
         assertEquals("vault-transit", rows.findSecret(owner, app.id()).orElseThrow().provider());
         assertEquals("made-up-secret",
-                after.credentials(owner, Network.X, app.id()).orElseThrow().clientSecret());
+                after.credentials(owner, Network.X, app.id()).orElseThrow().clientSecret().reveal());
     }
 
     private static final class MemoryNetworkApps implements NetworkAppRepository {

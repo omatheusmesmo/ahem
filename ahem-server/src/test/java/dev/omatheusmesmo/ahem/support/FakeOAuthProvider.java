@@ -58,7 +58,7 @@ public class FakeOAuthProvider implements OAuthProviderPort {
     @Override
     public OAuthTokens exchangeCode(ResolvedClientCredentials credentials, String code, String pkceVerifier, URI redirectUri) {
         FakeTokenResponse response = client.exchangeCode("authorization_code", code, pkceVerifier,
-                redirectUri.toString(), credentials.clientId(), credentials.clientSecret());
+                redirectUri.toString(), credentials.clientId(), credentials.clientSecret().reveal());
         return toTokens(response);
     }
 
@@ -66,7 +66,7 @@ public class FakeOAuthProvider implements OAuthProviderPort {
     public OAuthTokens refresh(ResolvedClientCredentials credentials, Secret refreshToken) {
         try {
             FakeTokenResponse response = client.refreshToken("refresh_token", refreshToken.reveal(),
-                    credentials.clientId(), credentials.clientSecret());
+                    credentials.clientId(), credentials.clientSecret().reveal());
             return toTokens(response);
         } catch (WebApplicationException failure) {
             throw TokenRefreshFailures.classify(network(), failure, TokenRefreshFailures::isInvalidGrant, clock);

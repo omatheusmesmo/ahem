@@ -4,9 +4,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,6 +21,8 @@ import java.util.UUID;
 
 import jakarta.inject.Inject;
 
+import org.eclipse.microprofile.health.HealthCheck;
+import org.eclipse.microprofile.health.HealthCheckResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +31,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
 
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -36,13 +41,16 @@ import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.smallrye.health.api.HealthGroup;
 
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
@@ -75,6 +83,10 @@ class TokenRefreshFailureTest {
     @Inject
     MutableClock clock;
 
+    @Inject
+    @HealthGroup("accounts")
+    HealthCheck healthGroup;
+
     private final List<UUID> createdAccounts = new ArrayList<>();
 
     @BeforeEach
@@ -88,7 +100,7 @@ class TokenRefreshFailureTest {
     @AfterEach
     void cleanAccounts() {
         for (UUID id : createdAccounts) {
-            accountService.delete(id);
+            accountService.delete(Owners.admin(), id);
         }
         clock.reset();
     }
@@ -158,6 +170,8 @@ class TokenRefreshFailureTest {
 
         assertHealth(accountId, "REFRESH_FAILING");
         assertStatus(accountId, AccountStatus.ACTIVE);
+        HealthCheckResponse group = healthGroup.call();
+        assertTrue(((Number) group.getData().orElseThrow().get("refreshFailingCount")).intValue() >= 1);
 
         wiremock.resetMappings();
         wiremock.register(any(anyUrl()).willReturn(json(200,
@@ -171,17 +185,58 @@ class TokenRefreshFailureTest {
 
     @Test
     void scheduledRefreshWaitsForRetryAfter() {
-        seed(Network.X);
+        UUID accountId = seed(Network.X);
         wiremock.register(any(anyUrl()).willReturn(aResponse().withStatus(429).withHeader("Retry-After", "1800")));
 
         refreshService.refreshExpiringTokens();
         clock.advance(Duration.ofMinutes(10));
         refreshService.refreshExpiringTokens();
-        wiremock.verifyThat(1, anyRequestedFor(anyUrl()));
+        wiremock.verifyThat(1, refreshOf(accountId));
 
         clock.advance(Duration.ofMinutes(21));
         refreshService.refreshExpiringTokens();
-        wiremock.verifyThat(2, anyRequestedFor(anyUrl()));
+        wiremock.verifyThat(2, refreshOf(accountId));
+    }
+
+    @Test
+    void passingFailureIsLoggedOnceWithItsFieldsAndWithoutTokens() {
+        UUID accountId = seed(Network.X);
+        wiremock.register(any(anyUrl()).willReturn(aResponse().withStatus(503)));
+        CapturedLog log = CapturedLog.open();
+        try {
+            assertThrows(TokenRefreshDeferredException.class,
+                    () -> refresher.refresh(accountId, access(accountId)));
+
+            List<CapturedLog.Line> failed = log.events("account.refresh_failed", "accountId", accountId);
+            assertEquals(1, failed.size());
+            assertEquals(Owners.admin().toString(), failed.getFirst().get("ownerId"));
+            assertEquals("X", failed.getFirst().get("network"));
+            assertNotNull(failed.getFirst().get("nextAttemptAt"));
+            assertTrue(log.events("account.needs_reauth", "accountId", accountId).isEmpty());
+            assertFalse(log.text().contains("refresh-" + accountId), log.text());
+        } finally {
+            log.close();
+        }
+    }
+
+    @Test
+    void refusalIsLoggedOnceAndAsksForANewConnection() {
+        UUID accountId = seed(Network.X);
+        wiremock.register(any(anyUrl()).willReturn(json(400, refusal(Network.X))));
+        CapturedLog log = CapturedLog.open();
+        try {
+            assertThrows(TokenRefusedException.class, () -> refresher.refresh(accountId, access(accountId)));
+
+            assertEquals(1, log.events("account.refresh_failed", "accountId", accountId).size());
+            assertEquals(1, log.events("account.needs_reauth", "accountId", accountId).size());
+            assertFalse(log.text().contains("refresh-" + accountId), log.text());
+        } finally {
+            log.close();
+        }
+    }
+
+    private static RequestPatternBuilder refreshOf(UUID accountId) {
+        return anyRequestedFor(anyUrl()).withRequestBody(containing("refresh-" + accountId));
     }
 
     private void assertDeferred(Network network, ResponseDefinitionBuilder response) {
@@ -212,8 +267,9 @@ class TokenRefreshFailureTest {
 
     private UUID seed(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, network, "ext-" + id, "@handle-" + id, "Test", AccountStatus.ACTIVE, T0,
-                T0));
+        accounts.save(
+                new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@handle-" + id, "Test", AccountStatus.ACTIVE, T0,
+                        T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of("access-" + id), T0.plus(Duration.ofMinutes(5)));
         vault.store(id, CredentialKind.REFRESH_TOKEN, Secret.of("refresh-" + id), T0.plus(Duration.ofDays(30)));
         createdAccounts.add(id);
@@ -225,7 +281,7 @@ class TokenRefreshFailureTest {
     }
 
     private void assertStatus(UUID accountId, AccountStatus expected) {
-        assertEquals(expected, accounts.findById(accountId).orElseThrow().status());
+        assertEquals(expected, accounts.findByIdAcrossOwners(accountId).orElseThrow().status());
     }
 
     private void assertHealth(UUID accountId, String expected) {

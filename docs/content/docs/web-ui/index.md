@@ -26,6 +26,29 @@ Bulk approval, a kit import, and connecting or disconnecting an account ask for 
 The dashboard shows the number of publications in each status, the next scheduled ones (times in UTC),
 accounts that need attention, calendar rule errors, and a warning while a lock down is on.
 
+## Write a new post
+
+An `editor` or higher creates a post with **New post**, in the navigation and on the **Calendar** page.
+The **+** on a calendar day fills in that day. While an account is connected and you have no post, the
+dashboard offers **Write your first post**.
+
+1. Give a title and, if you like, a planned date. The planned date places the post in your calendar plan;
+   it does not publish anything.
+2. Choose the series. For your first post there is none yet, so the form creates one: keep the name
+   **My posts** or type your own, and set its time zone as an IANA name such as `Europe/Lisbon` (the form
+   starts with `America/Sao_Paulo`). Scheduled times of the series are read in that zone. Later, pick an
+   existing series or **New series**.
+3. Choose **Create post**. The [composer](/docs/compose-once/) opens.
+4. Write the text, add media, and tick the accounts. Choose **Create drafts**. Nothing is scheduled yet,
+   even when you filled in **Scheduled time** on an account: the draft only keeps the time.
+5. Open each publication from the result and check it. Under **Reschedule**, enter the date and time and
+   choose **Update schedule**, which turns the draft into a `SCHEDULED` publication.
+6. Under **Actions**, choose `approve` and confirm. The server publishes it at the scheduled time. To send
+   it at once, choose `publish_now` on the draft instead. Both need the `approver` role.
+
+The series of a post appear in the series list of the **Calendar** page. The web UI cannot rename or
+delete a series.
+
 ## Review and approve
 
 1. Open **Publications**. Filter by status, network or series. The list shows 20 rows per page.

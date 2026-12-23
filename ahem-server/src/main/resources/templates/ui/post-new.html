@@ -1,0 +1,45 @@
+{#include ui/layout title='New post' active=active flash=flash}
+<h1 class="ui-title">New post</h1>
+<p class="ui-muted">A post belongs to a series. After saving, you write the text, add media and choose the accounts.</p>
+
+{#if page.problems.size > 0}
+<div class="ui-alert" role="alert" id="post-errors" tabindex="-1" autofocus>
+  <p>Check the following:</p>
+  <ul class="ui-list">
+    {#for problem in page.problems}
+    <li><a href="#{problem.anchor}">{problem.message}</a></li>
+    {/for}
+  </ul>
+</div>
+{/if}
+
+<form method="post" action="/ui/posts" class="post-form">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  <label for="post-title">Title</label>
+  <input id="post-title" name="title" value="{page.form.title}" required maxlength="255" {#if page.titleInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
+  <label for="post-date">Planned date (optional)</label>
+  <input type="date" id="post-date" name="plannedDate" value="{page.form.plannedDate}" {#if page.dateInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
+  {#if page.seriesOptions.isEmpty()}
+  <input type="hidden" name="series" value="">
+  {#else}
+  <label for="post-series">Series</label>
+  <select id="post-series" name="series" {#if page.seriesInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
+    {#for s in page.seriesOptions}
+    <option value="{s.slug}" {#if s.slug == page.form.series}selected{/if}>{s.title}</option>
+    {/for}
+    <option value="" {#if page.form.series == ''}selected{/if}>New series</option>
+  </select>
+  {/if}
+  <fieldset class="post-series">
+    <legend>New series</legend>
+    {#if !page.seriesOptions.isEmpty()}
+    <p class="ui-muted">Used only when Series is set to New series.</p>
+    {/if}
+    <label for="series-name">Series name</label>
+    <input id="series-name" name="seriesName" value="{page.form.seriesName}" maxlength="255" {#if page.nameInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
+    <label for="series-zone">Time zone of the series (IANA name, for example Europe/Lisbon)</label>
+    <input id="series-zone" name="timezone" value="{page.form.timezone}" maxlength="64" {#if page.zoneInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
+  </fieldset>
+  <button type="submit">Create post</button>
+</form>
+{/include}

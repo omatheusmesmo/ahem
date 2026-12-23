@@ -25,6 +25,11 @@ public record WebSessionInfo(
         return new WebSessionInfo(sessionId, userId, username, sessionVersion, createdAt, now, now, enrolled);
     }
 
+    public WebSessionInfo withSessionVersion(int nextSessionVersion) {
+        return new WebSessionInfo(sessionId, userId, username, nextSessionVersion, createdAt, lastActiveAt,
+                lastTotpVerifiedAt, totpEnrolled);
+    }
+
     public WebSessionInfo withTotpReplaced(int nextSessionVersion, Instant now) {
         return new WebSessionInfo(sessionId, userId, username, nextSessionVersion, createdAt, now, now, true);
     }

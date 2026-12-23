@@ -35,6 +35,7 @@
 200	GET	/ui/assets/ahem-logo-dark.svg
 200	GET	/ui/assets/icons.svg
 200	GET	/ui/assets/fonts.css
+200	GET	/ui/assets/passkey-register.js
 404	GET	/ui/assets/no-such-file.css
 # permit /_static/*: the font stylesheets and font files that fonts.css leads the sign-in page to.
 200	GET	/_static/at/fontsource-variable/fraunces/${fraunces.version}/wght.css
@@ -91,6 +92,9 @@
 302	GET	/ui/security
 302	GET	/ui/security/totp
 302	GET	/ui/security/step-up
+302	POST-FORM	/ui/security/passkeys/register
+302	POST-FORM	/ui/security/passkeys
+302	POST-FORM	/ui/security/passkeys/00000000-0000-0000-0000-000000000000/remove
 302	GET	/ui/error
 302	POST-FORM	/ui/logout
 302	GET	/ui/no-such-page

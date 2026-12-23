@@ -111,6 +111,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem admin users list` | Users of the instance (`--page`, `--size`) |
 | `ahem admin users disable` | Disable a user (`--totp`) |
 | `ahem admin users enable` | Enable a user again (`--totp`) |
+| `ahem admin users delete` | Delete a user and everything they own (`--yes`, `--totp`) |
 | `ahem admin invitations create` | Invite a person (`--email`, `--role`, `--totp`) |
 | `ahem admin invitations list` | Invitations and their state (`--page`, `--size`) |
 | `ahem admin invitations revoke` | Revoke a pending invitation (`--totp`) |

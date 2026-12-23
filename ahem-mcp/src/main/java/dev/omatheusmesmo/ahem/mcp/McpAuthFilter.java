@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.mcp;
 
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -7,6 +8,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.MDC;
 
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.ext.web.RoutingContext;
@@ -82,7 +84,7 @@ public class McpAuthFilter {
 
     String problemJson(String instance) {
         String errorId = UUID.randomUUID().toString();
-        LOG.infof("errorId=%s status=401 path=\"%s\"", errorId, CONTROL_CHARACTERS.matcher(instance).replaceAll("?"));
+        log(errorId, instance);
         return json.writeValueAsString(json.createObjectNode()
                 .put("type", "about:blank")
                 .put("title", "Unauthorized")
@@ -90,5 +92,23 @@ public class McpAuthFilter {
                 .put("detail", "A valid Bearer ahm_... API key or aht_... OAuth token is required")
                 .put("instance", instance)
                 .put("errorId", errorId));
+    }
+
+    /**
+     * The same event as in the log of the server. The fields are removed afterwards, because this can run where no
+     * request context keeps them apart.
+     */
+    private static void log(String errorId, String path) {
+        Map<String, String> fields = Map.of(
+                "event", "request.problem",
+                "requestId", errorId,
+                "status", "401",
+                "path", CONTROL_CHARACTERS.matcher(path).replaceAll("?"));
+        fields.forEach(MDC::put);
+        try {
+            LOG.info("request problem");
+        } finally {
+            fields.keySet().forEach(MDC::remove);
+        }
     }
 }

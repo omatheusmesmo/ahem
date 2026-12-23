@@ -16,12 +16,11 @@ public record ProblemDocument(String type, String title, int status, String deta
     public static final URI ABOUT_BLANK = URI.create("about:blank");
 
     /**
-     * Gives the failure an error id and logs it under that id.
+     * Logs the failure and gives the document the id of the request, under which it was logged.
      */
     public static ProblemDocument logged(URI type, String title, int status, String detail, String path,
             Throwable cause) {
-        String errorId = ProblemLog.newErrorId();
-        ProblemLog.write(errorId, status, type.toString(), path, detail, cause);
+        String errorId = ProblemLog.write(status, type.toString(), path, detail == null ? title : detail, null, cause);
         return new ProblemDocument(type.toString(), title, status, detail, path, errorId);
     }
 

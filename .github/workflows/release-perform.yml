@@ -6,8 +6,9 @@ run-name: Perform ${{ github.event.inputs.tag || github.ref_name }} Release
 # Calls publish-images.yml and publish-mcp-image.yml to build, smoke test and publish the multi-arch
 # native server and MCP images, builds native CLI and MCP binaries (linux/amd64 and linux/arm64) with
 # SHA-256 checksums,
-# generates a CycloneDX SBOM, builds release notes from conventional commits, attests
-# provenance, and publishes the GitHub Release when dry_run is false.
+# generates a CycloneDX SBOM, builds release notes from docs/release-notes/<version>.md (when the tag
+# holds one) followed by the conventional commits, attests provenance, and publishes the GitHub Release
+# when dry_run is false.
 
 on:
   push:
@@ -177,7 +178,12 @@ jobs:
               else:
                   groups["other"].append(f"- {subject.strip()} (`{sha}`)")
 
-          lines = [f"## Ahem {version}", ""]
+          written_path = f"docs/release-notes/{version}.md"
+          if os.path.isfile(written_path):
+              with open(written_path, "r", encoding="utf-8") as fh:
+                  lines = [fh.read().rstrip(), "", "## Changes", ""]
+          else:
+              lines = [f"## Ahem {version}", ""]
           if prev_tag:
               lines.append(f"Changes since `{prev_tag}`:")
           else:

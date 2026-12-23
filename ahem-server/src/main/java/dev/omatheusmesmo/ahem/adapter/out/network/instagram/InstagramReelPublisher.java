@@ -17,13 +17,13 @@ import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
-import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaDetailsResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.RecentMedia;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.RecentMediaResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramReelStepAction.Kind;
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.application.media.MediaVariantService;
 import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConfig;
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;

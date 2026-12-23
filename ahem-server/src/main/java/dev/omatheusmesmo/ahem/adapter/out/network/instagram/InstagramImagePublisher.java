@@ -14,10 +14,10 @@ import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
-import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramImageStepAction.Kind;
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConfig;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
 import dev.omatheusmesmo.ahem.application.publishing.StepContext;
@@ -150,8 +150,8 @@ public class InstagramImagePublisher implements PublisherPort {
         if (result instanceof StepResult.Fatal fatal) {
             String explanation = failure.userMessage() == null || failure.userMessage().isBlank()
                     || failure.userMessage().equals(failure.errorMessage())
-                    ? ""
-                    : " " + LogText.truncate(failure.userMessage(), MAX_NETWORK_TEXT);
+                            ? ""
+                            : " " + LogText.truncate(failure.userMessage(), MAX_NETWORK_TEXT);
             return new StepResult.Fatal("Instagram refused the image post: " + fatal.reason() + "." + explanation
                     + " Check the image, caption and alt text, then create a new publication");
         }

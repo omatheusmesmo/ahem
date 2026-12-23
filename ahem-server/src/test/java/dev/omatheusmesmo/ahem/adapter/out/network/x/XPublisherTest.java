@@ -137,7 +137,7 @@ class XPublisherTest {
                         .withHeader("Content-Type", "application/json")
                         .withHeader("x-rate-limit-remaining", "0")
                         .withHeader("x-rate-limit-reset", "1766000000")
-                        .withBody("{\"title\":\"Too Many Requests\"}")));
+                        .withBody("{\"title\":\"Too Many Requests\",\"account\":\"person@example.test\"}")));
 
         CapturedLog log = CapturedLog.open();
         try {
@@ -159,7 +159,7 @@ class XPublisherTest {
         assertEquals(step.get("runId"), refused.get("runId"));
         assertFalse(calls.stream().filter(line -> line.get("path").startsWith("/2/media")).toList().isEmpty());
         assertFalse(log.text().contains(ACCESS));
-        assertFalse(log.text().contains("Too Many Requests"));
+        assertFalse(log.text().contains("person@example.test"));
     }
 
     @Test

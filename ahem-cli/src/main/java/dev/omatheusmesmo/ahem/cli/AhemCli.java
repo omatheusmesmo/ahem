@@ -5,10 +5,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import org.aesh.AeshRuntimeRunner;
 import org.aesh.AeshRuntimeRunner.AnsiMode;
 import org.aesh.AeshRuntimeRunner.UsageErrorMode;
+import org.aesh.command.ArgumentsSection;
 import org.aesh.command.impl.registry.AeshCommandRegistryBuilder;
 import org.aesh.command.invocation.CommandInvocation;
 import org.aesh.command.registry.CommandRegistry;
@@ -37,6 +39,7 @@ import dev.omatheusmesmo.ahem.cli.command.SkillCommand;
 import dev.omatheusmesmo.ahem.cli.command.TasksCommand;
 import dev.omatheusmesmo.ahem.cli.command.VersionCommand;
 import dev.omatheusmesmo.ahem.cli.command.WhoamiCommand;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.runtime.QuarkusApplication;
 import io.quarkus.runtime.annotations.QuarkusMain;
 
@@ -45,18 +48,40 @@ public class AhemCli implements QuarkusApplication {
 
     private final SettingsStore store;
 
-    public AhemCli(SettingsStore store) {
+    private final JqMapper mapper;
+
+    public AhemCli(SettingsStore store, JqMapper mapper) {
         this.store = store;
+        this.mapper = mapper;
     }
 
     @Override
-    public int run(String... args) throws IOException {
+    public int run(String... args) {
+        return CliFailures.guard(() -> dispatch(args), failure -> {
+            boolean verbose = Arrays.asList(args).contains("--verbose") || Arrays.asList(args).contains("-v");
+            return CliFailures.report(new CliOutput(mapper, false, false), failure, verbose,
+                    UnaryOperator.identity());
+        });
+    }
+
+    private int dispatch(String[] args) throws IOException {
         if (args.length == 0 && System.console() != null && System.console().isTerminal()) {
             return interactive();
         }
         AnsiMode ansi = Arrays.asList(args).contains("--no-color") ? AnsiMode.OFF : AnsiMode.AUTO;
-        return AeshRuntimeRunner.builder().command(AhemRootCommand.class).args(args).ansiMode(ansi)
+        return AeshRuntimeRunner.builder().command(AhemRootCommand.class).args(versionOptionAsCommand(args))
+                .ansiMode(ansi).argumentsSectionDefault(ArgumentsSection.LAST)
                 .usageErrorMode(UsageErrorMode.HINT_ONLY).execute().getExitCode();
+    }
+
+    /** {@code ahem --version} runs {@code ahem version}, so both print the same document. */
+    private static String[] versionOptionAsCommand(String[] args) {
+        if (args.length == 0 || !args[0].equals("--version")) {
+            return args;
+        }
+        String[] command = args.clone();
+        command[0] = "version";
+        return command;
     }
 
     private int interactive() throws IOException {

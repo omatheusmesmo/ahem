@@ -18,6 +18,7 @@ import dev.omatheusmesmo.ahem.application.port.InvitationRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthAuthorizationCodeRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthTokenRepository;
+import dev.omatheusmesmo.ahem.application.port.UserPurgeRepository;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Role;
 
@@ -37,13 +38,15 @@ public class UserAdminService {
     private final OAuthTokenRepository tokens;
     private final OAuthAuthorizationCodeRepository codes;
     private final InvitationRepository invitations;
+    private final UserPurgeRepository purge;
     private final LockdownService lockdown;
     private final AuditService audit;
     private final Clock clock;
 
     public UserAdminService(AppUserRepository users, ApiKeyRepository apiKeys, OAuthGrantRepository grants,
             OAuthTokenRepository tokens, OAuthAuthorizationCodeRepository codes, InvitationRepository invitations,
-            LockdownService lockdown, AuditService audit, Clock clock) {
+            UserPurgeRepository purge, LockdownService lockdown, AuditService audit, Clock clock) {
+        this.purge = purge;
         this.users = users;
         this.apiKeys = apiKeys;
         this.grants = grants;
@@ -110,16 +113,48 @@ public class UserAdminService {
         }
         Instant now = clock.instant();
         AppUser saved = users.save(user.disabled(now));
+        String revoked = revokeEverything(id, now);
+        audit.recordInCurrentTransaction(actor, actorType, "USER_DISABLED", id + " (" + revoked + ")", "SUCCESS",
+                clientAddress);
+        return saved;
+    }
+
+    /**
+     * Marks the user for deletion, cuts them off like {@link #disable} does and cancels what they had queued.
+     * {@link UserDeletionService} removes what they own. Asking again for a user already being deleted changes
+     * nothing.
+     */
+    @Transactional
+    public void requestDeletion(UUID id, UUID actingUserId, String actor, String actorType, String clientAddress) {
+        List<AppUser> activeAdmins = users.lockActiveInstanceAdmins();
+        AppUser user = users.lockForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no user " + id));
+        if (id.equals(actingUserId)) {
+            throw new UserDeletionRefusedException("You cannot delete your own user");
+        }
+        if (user.isInstanceAdmin() && activeAdmins.stream().allMatch(admin -> admin.id().equals(id))) {
+            throw new LastInstanceAdminException();
+        }
+        if (user.isBeingDeleted()) {
+            return;
+        }
+        Instant now = clock.instant();
+        users.save(user.deleting(now));
+        String revoked = revokeEverything(id, now);
+        int cancelled = purge.cancelQueuedPublications(id, now);
+        purge.dropPendingAuthorizations(id);
+        audit.recordInCurrentTransaction(actor, actorType, "USER_DELETION_REQUESTED",
+                id + " (publications cancelled: " + cancelled + ", " + revoked + ")", "SUCCESS", clientAddress);
+    }
+
+    private String revokeEverything(UUID id, Instant now) {
         int codesConsumed = codes.consumeAllForOwner(id, now);
         int tokensRevoked = tokens.revokeAllForOwner(id, now);
         int grantsRevoked = grants.revokeAllForOwner(id, now, REVOCATION_REASON);
         int keysRevoked = apiKeys.revokeAllForOwner(id, now);
         int invitationsRevoked = invitations.revokePendingCreatedBy(id, now);
-        audit.recordInCurrentTransaction(actor, actorType, "USER_DISABLED",
-                id + " (API keys revoked: " + keysRevoked + ", OAuth grants: " + grantsRevoked + ", tokens: "
-                        + tokensRevoked + ", codes: " + codesConsumed + ", invitations: " + invitationsRevoked + ")",
-                "SUCCESS", clientAddress);
-        return saved;
+        return "API keys revoked: " + keysRevoked + ", OAuth grants: " + grantsRevoked + ", tokens: " + tokensRevoked
+                + ", codes: " + codesConsumed + ", invitations: " + invitationsRevoked;
     }
 
     /**
@@ -129,7 +164,11 @@ public class UserAdminService {
      */
     @Transactional
     public AppUser enable(UUID id, String actor, String actorType, String clientAddress) {
-        AppUser user = get(id);
+        AppUser user = users.lockForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no user " + id));
+        if (user.isBeingDeleted()) {
+            throw new UserDeletionRefusedException("This user is being deleted and cannot be enabled again");
+        }
         if (user.isActive()) {
             return user;
         }

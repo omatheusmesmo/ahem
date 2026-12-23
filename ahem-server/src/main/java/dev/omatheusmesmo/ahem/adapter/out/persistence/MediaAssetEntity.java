@@ -65,4 +65,10 @@ public class MediaAssetEntity extends PanacheEntityBase {
 
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
+
+    @Column(name = "last_uploaded_at", nullable = false)
+    public Instant lastUploadedAt;
+
+    @Column(name = "purged_at")
+    public Instant purgedAt;
 }

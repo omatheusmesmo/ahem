@@ -22,7 +22,7 @@ public record ComposePage(String postId, String postTitle, String seriesSlug, St
 
     @RegisterForReflection
     public record Media(String id, String name, String contentType, boolean image, boolean video, String url,
-            String altText, boolean focusUp, boolean focusDown) {
+            String altText, boolean focusUp, boolean focusDown, boolean removed) {
     }
 
     @RegisterForReflection
@@ -33,7 +33,8 @@ public record ComposePage(String postId, String postTitle, String seriesSlug, St
     public record Card(String id, String handle, String network, String status, boolean selected, boolean custom,
             boolean ownMedia, boolean keepItems, boolean x, boolean youTube, boolean single, String madeForKids,
             List<Choice> formats, String scheduledAt, String title, String text, MediaList media,
-            List<Finding> findings, Plan plan) {
+            List<Finding> findings, Plan plan, boolean formatInvalid, boolean timeInvalid, boolean titleInvalid,
+            boolean textInvalid) {
     }
 
     @RegisterForReflection

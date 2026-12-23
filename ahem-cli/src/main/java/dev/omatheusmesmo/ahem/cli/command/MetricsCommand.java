@@ -10,7 +10,7 @@ import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 
-@CommandDefinition(name = "metrics", description = "Inspect, collect, export and record publication metrics", groupCommands = {
+@CommandDefinition(generateHelp = true, name = "metrics", description = "Inspect, collect, export and record publication metrics", groupCommands = {
         MetricsShowCommand.class, MetricsCsvCommand.class, MetricsCollectCommand.class, MetricsSetCommand.class })
 public class MetricsCommand extends GroupCommand {
 

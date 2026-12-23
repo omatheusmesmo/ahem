@@ -12,19 +12,36 @@ What you can do depends on your role. Each role includes the ones before it:
 | `editor` | Also compose, edit, schedule, move and cancel, take an approval back, and work on tasks and metrics. |
 | `approver` | Also approve, publish now and retry. |
 
+Your work is at the top of the navigation: **New post**, **Dashboard**, **Calendar**, **Publications**,
+**Tasks**, **Agenda** and **Metrics**. **Settings** and **Server** come below it. On a narrow screen,
+**Menu** opens the same list. The UI follows the light or dark setting of your system.
+
+The API and the CLI write a status as `NEEDS_ATTENTION`; the UI shows the same status as **Needs attention**.
 For what each status means, see [Publication states](/docs/publication-states/).
 
 ## Second factor for outward actions
 
-**Approve**, **publish now** and **retry** can put something on a network. If your account uses an
+**Approve**, **Schedule and approve**, **publish now** and **retry** can put something on a network. If your account uses an
 authenticator app, the UI asks for a fresh code when your last check is older than 15 minutes (the
-default). After the code you return to the confirmation page and confirm there.
+default). After the code you return to the confirmation page and confirm there. After **Schedule and
+approve** you return to the publication page, with the time you typed, and press the button again.
 Bulk approval, a kit import, and connecting or disconnecting an account ask for it too.
 
 ## Dashboard
 
-The dashboard shows the number of publications in each status, the next scheduled ones (times in UTC),
+The dashboard shows how many publications are at each step from draft to published, and apart from them the
+ones that failed, need attention or were cancelled. Below come the next scheduled ones (times in UTC),
 accounts that need attention, calendar rule errors, and a warning while a lock down is on.
+
+## Links to published posts
+
+A published publication has a **View on <network>** link in the publications list, the calendar, the
+agenda, the dashboard (under **Recently published**) and on its page. It opens the post on the network in
+a new tab.
+
+Ahem only links an `https` address on the network's own host: `x.com`, `www.linkedin.com`,
+`instagram.com` or `youtube.com` (with or without `www.`, and `youtu.be`). Any other stored value is left
+out of every page, the API, the CLI, the MCP server, the agenda Markdown and the notification webhook.
 
 ## Write a new post
 
@@ -37,14 +54,14 @@ dashboard offers **Write your first post**.
 2. Choose the series. For your first post there is none yet, so the form creates one: keep the name
    **My posts** or type your own, and set its time zone as an IANA name such as `Europe/Lisbon` (the form
    starts with `America/Sao_Paulo`). Scheduled times of the series are read in that zone. Later, pick an
-   existing series or **New series**.
+   existing series, or **New series** to see the same fields again.
 3. Choose **Create post**. The [composer](/docs/compose-once/) opens.
 4. Write the text, add media, and tick the accounts. Choose **Create drafts**. Nothing is scheduled yet,
    even when you filled in **Scheduled time** on an account: the draft only keeps the time.
-5. Open each publication from the result and check it. Under **Reschedule**, enter the date and time and
-   choose **Update schedule**, which turns the draft into a `SCHEDULED` publication.
-6. Under **Actions**, choose `approve` and confirm. The server publishes it at the scheduled time. To send
-   it at once, choose `publish_now` on the draft instead. Both need the `approver` role.
+5. Open each publication from the result and check it. Under **Reschedule**, enter the date and time. An
+   `approver` chooses **Schedule and approve**, and the server publishes it at that time. An `editor`
+   chooses **Update schedule**, and the publication waits for an approver.
+6. To send it at once, an `approver` chooses **Publish now** on the draft instead.
 
 The series of a post appear in the series list of the **Calendar** page. The web UI cannot rename or
 delete a series.
@@ -54,9 +71,9 @@ delete a series.
 1. Open **Publications**. Filter by status, network or series. The list shows 20 rows per page.
 2. Open a publication. Read the text and look at the images, video or PDF. The page also shows the
    scheduled time, the AI disclosure, the steps already run and, after a problem, the reason.
-3. Under **Actions**, choose `approve` and confirm.
+3. Under **Actions**, choose **Approve** and confirm.
 
-Approval needs a `SCHEDULED` publication, so set a time first. For YouTube, the confirmation (also for publish now) shows
+Approval needs a **Scheduled** publication, so set a time first. For YouTube, the confirmation (also for publish now) shows
 the Made for Kids setting and asks you to tick that you reviewed it.
 
 To approve several at once, tick them in the list and choose **Approve selected**. Check the next page,
@@ -70,11 +87,11 @@ check.
 
 ## Edit
 
-**Edit text and AI flag** is available while the publication is `DRAFT` or `SCHEDULED`. You can change the
+**Edit text and AI flag** is available while the publication is **Draft** or **Scheduled**. You can change the
 titles and texts, the alt text where the format supports it, the AI-generated flag and, on YouTube, the
 Made for Kids setting.
 
-To change an approved publication, choose `unapprove` first. It goes back to `SCHEDULED`. Change it and
+To change an approved publication, choose **Unapprove** first. It goes back to **Scheduled**. Change it and
 approve it again.
 
 A publication that you edit or schedule by hand is no longer updated by [Compose once](/docs/compose-once/).
@@ -82,7 +99,10 @@ A publication that you edit or schedule by hand is no longer updated by [Compose
 ## Schedule and move
 
 On the publication page, set a date and time under **Reschedule** and choose **Update schedule**. This
-also schedules a draft. The time is read in the time zone of the series, or in UTC when there is none,
+also schedules a draft. For an `approver` the button reads **Schedule and approve** and the publication
+goes straight to **Approved**: the content next to the form is what you approve. The same calendar rules as
+for **Approve** apply, with the same override, and for YouTube the same notice is shown. If somebody
+changed the publication after you opened the page, nothing is saved. The time is read in the time zone of the series, or in UTC when there is none,
 and must be in the future.
 
 The **Calendar** page shows one month of a series as a grid, with weeks from Monday to Sunday. Use
@@ -92,18 +112,18 @@ status. Today is marked, and so is a day with a calendar error. On a narrow scre
 of the days that have something to show.
 
 On a draft or scheduled entry, open **Move**, set a new date and time and confirm with **Move**. Moving a
-draft schedules it. Below the grid, the page lists the calendar findings for the series.
+draft schedules it. **Move** never approves, also for an approver. Below the grid, the page lists the calendar findings for the series.
 
 ## Cancel
 
-Choose `cancel` and confirm. You can cancel a `DRAFT`, `SCHEDULED` or `APPROVED` publication. A
-cancelled publication cannot be brought back. To stop one that is approved but keep it, use `unapprove`.
+Choose **Cancel** and confirm. You can cancel a draft, scheduled or approved publication. A
+cancelled publication cannot be brought back. To stop one that is approved but keep it, use **Unapprove**.
 
 ## Publish now and retry
 
-- `publish_now` approves the publication and makes it due at once. It works from `DRAFT`, `SCHEDULED`
-  and `APPROVED`.
-- `retry` is for `FAILED` and `NEEDS_ATTENTION`. Read the reason and check the account on the network
+- **Publish now** approves the publication and makes it due at once. It works from **Draft**,
+  **Scheduled** and **Approved**.
+- **Retry** is for **Failed** and **Needs attention**. Read the reason and check the account on the network
   first, so that you do not post the same thing twice.
 
 ## Compose once
@@ -127,7 +147,7 @@ Choose a series on the **Metrics** page. It compares groups of publications per 
 LinkedIn format, network or format, and lists the numbers for each publication.
 
 - **Collect now** asks the network for the numbers again.
-- **Edit manual** stores numbers that you type in.
+- **Edit manual** opens a form and stores numbers that you type in.
 - **Download CSV** saves the numbers of the series.
 
 For LinkedIn numbers that Ahem cannot read, a task with a form appears on **Tasks**.

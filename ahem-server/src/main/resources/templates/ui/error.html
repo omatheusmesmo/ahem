@@ -1,4 +1,4 @@
-{#include ui/layout title='Error' active=''}
-<p class="ui-alert" role="alert">{message}</p>
-<p><a href="/ui/dashboard">Return to dashboard</a></p>
+{#include ui/auth title=page.title}
+<h1 class="ui-title">{page.title}</h1>
+{#include ui/error-body page=page /}
 {/include}

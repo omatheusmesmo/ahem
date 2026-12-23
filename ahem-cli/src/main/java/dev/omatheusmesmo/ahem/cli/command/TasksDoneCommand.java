@@ -10,7 +10,7 @@ import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "done", description = "Mark a manual task as done")
+@CommandDefinition(generateHelp = true, name = "done", description = "Mark a manual task as done")
 public class TasksDoneCommand extends AhemCommand {
 
     @Mixin

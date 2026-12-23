@@ -277,7 +277,7 @@ Cloudflare Access can also read a service token from one header (`read_service_t
 
 ### When the proxy refuses
 
-The clients never follow a redirect from the API, so the API key is not sent to another origin. When the answer is a redirect, an HTML page where data was expected, or a 401 or 403 that does not come from Ahem, they say that a proxy answered and what to configure. The page itself is not printed. `ahem ... --verbose` prints each request line, the names of the secret headers and the response status, with every value shown as `****`.
+The clients never follow a redirect from the API, so the API key is not sent to another origin. When the answer is a redirect, an HTML page where data was expected, or a 401 or 403 that does not come from Ahem, they say that a proxy answered and what to configure. The page itself is not printed. `ahem ... --verbose` prints each request line, the names of the secret headers and the response status, with every value shown as `****`, and, for a failure the CLI did not expect, its stack trace.
 
 Keep [Access managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/) off for the Ahem application: Ahem runs its own OAuth server.
 

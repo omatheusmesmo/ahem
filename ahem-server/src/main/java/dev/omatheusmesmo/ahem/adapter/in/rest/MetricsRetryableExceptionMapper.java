@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsRetryableException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -18,9 +19,7 @@ public class MetricsRetryableExceptionMapper extends ExceptionMapperBase<Metrics
 
     @Override
     protected HttpProblem toProblem(MetricsRetryableException exception) {
-        HttpProblem.Builder builder = HttpProblem.builder()
-                .withStatus(503)
-                .withTitle("Service Unavailable")
+        HttpProblem.Builder builder = ProblemType.METRICS_UNAVAILABLE.problem()
                 .withDetail(exception.getMessage());
         if (exception.retryAfter() != null && !exception.retryAfter().isNegative()
                 && !exception.retryAfter().isZero()) {

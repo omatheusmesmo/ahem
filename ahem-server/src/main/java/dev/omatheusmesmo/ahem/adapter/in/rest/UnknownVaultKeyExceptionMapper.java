@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.vault.UnknownVaultKeyException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -22,7 +23,7 @@ public class UnknownVaultKeyExceptionMapper extends ExceptionMapperBase<UnknownV
 
     @Override
     protected HttpProblem toProblem(UnknownVaultKeyException exception) {
-        return HttpProblem.builder().withStatus(409).withTitle("Conflict").withDetail(exception.getMessage())
+        return ProblemType.VAULT_KEY_MISSING.problem().withDetail(exception.getMessage())
                 .build();
     }
 }

@@ -4,7 +4,7 @@ import java.util.Set;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
-import io.hyperfoil.tools.jjq.mapper.JqMapped;
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.security.credential.TokenCredential;
 import io.quarkus.security.identity.IdentityProviderManager;
@@ -32,6 +32,8 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
     static final String CREDENTIAL_TYPE = "api-key";
     private static final String BEARER = "Bearer ";
     private static final String PROBLEM_JSON = "application/problem+json";
+    private static final String UNAUTHENTICATED = "This path needs a valid API key or OAuth access token, sent as an"
+            + " Authorization Bearer header.";
 
     private final JqMapper json;
 
@@ -63,7 +65,8 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
      */
     @Override
     public Uni<Boolean> sendChallenge(RoutingContext context) {
-        Problem problem = new Problem("about:blank", 401, "Unauthorized", context.normalizedPath());
+        ProblemDocument problem = ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, "Unauthorized", 401,
+                UNAUTHENTICATED, context.normalizedPath(), null);
         context.response().setStatusCode(401).putHeader("WWW-Authenticate", "Bearer")
                 .putHeader("Content-Type", PROBLEM_JSON);
         context.response().end(json.toJson(problem));
@@ -79,9 +82,5 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
     public Uni<HttpCredentialTransport> getCredentialTransport(RoutingContext context) {
         return Uni.createFrom()
                 .item(new HttpCredentialTransport(HttpCredentialTransport.Type.AUTHORIZATION, "bearer", SCHEME));
-    }
-
-    @JqMapped
-    record Problem(String type, int status, String title, String instance) {
     }
 }

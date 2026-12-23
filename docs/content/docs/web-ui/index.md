@@ -16,7 +16,8 @@ Your work is at the top of the navigation: **New post**, **Dashboard**, **Calend
 **Tasks**, **Agenda** and **Metrics**. **Settings** and **Server** come below it. On a narrow screen,
 **Menu** opens the same list. The UI follows the light or dark setting of your system.
 
-**Settings** also [changes your password](/docs/self-hosting/users/#change-your-password).
+**Settings** also [changes your password](/docs/self-hosting/users/#change-your-password). **Security** holds your
+authenticator app, your sessions and your [passkeys](/docs/self-hosting/passkeys/#add-or-remove-a-passkey).
 
 The API and the CLI write a status as `NEEDS_ATTENTION`; the UI shows the same status as **Needs attention**.
 For what each status means, see [Publication states](/docs/publication-states/).

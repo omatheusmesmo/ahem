@@ -31,6 +31,7 @@ The state is stored in the database and survives a restart. Readiness stays `UP`
 
 - Read the [audit log](/docs/self-hosting/security-alerts/) for actions you did not take.
 - Revoke the API keys you do not recognise on the **Access** page.
+- Remove the [passkeys](/docs/self-hosting/passkeys/#add-or-remove-a-passkey) you do not recognise on the **Security** page. A lock down keeps them.
 - [Change your password](/docs/self-hosting/users/#change-your-password) and enrol your authenticator again if either may be known to someone else. Editing `AHEM_ADMIN_PASSWORD_HASH` changes nothing after the first start. Replace the client secrets of the networks and reconnect the accounts if the server itself may have been reached.
 - Look through the publications that are approved for a later time. A lock down does not take their approval back.
 

@@ -351,10 +351,8 @@ server_stats=$(find_first_file 'ahem-server/target/*-native-image-source-jar/*-b
 cli_stats=$(find_first_file 'ahem-cli/target/*-native-image-source-jar/*-build-output-stats.json')
 mcp_stats=$(find_first_file 'ahem-mcp/target/*-native-image-source-jar/*-build-output-stats.json')
 
-api_jar=$(find_module_jar "ahem-api")
-kit_jar=$(find_module_jar "ahem-kit")
-api_jar_size=$(format_bytes "$(file_size_bytes "$api_jar")")
-kit_jar_size=$(format_bytes "$(file_size_bytes "$kit_jar")")
+core_jar=$(find_module_jar "ahem-core")
+core_jar_size=$(format_bytes "$(file_size_bytes "$core_jar")")
 
 if [ -n "$server_bin" ] && [ -f "ahem-server/src/main/docker/Dockerfile.native-micro" ] && [ "$image" = "ahem:footprint" ]; then
   docker build -q -f ahem-server/src/main/docker/Dockerfile.native-micro -t "$image" ahem-server >/dev/null
@@ -733,12 +731,11 @@ ${jvm_section}
 | Native code area (compiled code, from build stats) | ${mcp_code_area} |
 | Native image heap (objects created at build time, from build stats) | ${mcp_image_heap} |
 
-#### Library modules (shared JARs compiled into server, CLI and MCP, no standalone binary)
+#### Library module (shared JAR compiled into server, CLI and MCP, no standalone binary)
 
 | Module | Artifact | Size |
 | --- | --- | --- |
-| \`ahem-api\` | \`$([ -n "$api_jar" ] && basename "$api_jar" || echo "n/a")\` | ${api_jar_size} |
-| \`ahem-kit\` | \`$([ -n "$kit_jar" ] && basename "$kit_jar" || echo "n/a")\` | ${kit_jar_size} |
+| \`ahem-core\` | \`$([ -n "$core_jar" ] && basename "$core_jar" || echo "n/a")\` | ${core_jar_size} |
 
 \`GET /api/v1/info\` answered: \`$info\`
 

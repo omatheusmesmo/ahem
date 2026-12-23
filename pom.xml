@@ -19,12 +19,7 @@
     </licenses>
 
     <modules>
-        <module>ahem-api</module>
-        <module>ahem-kit</module>
-        <module>ahem-password</module>
-        <module>ahem-client</module>
-        <module>ahem-tracing</module>
-        <module>ahem-vault-spi</module>
+        <module>ahem-core</module>
         <module>ahem-server</module>
         <module>ahem-cli</module>
         <module>ahem-mcp</module>
@@ -95,37 +90,7 @@
             </dependency>
             <dependency>
                 <groupId>dev.omatheusmesmo</groupId>
-                <artifactId>ahem-api</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>dev.omatheusmesmo</groupId>
-                <artifactId>ahem-kit</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>dev.omatheusmesmo</groupId>
-                <artifactId>ahem-password</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>dev.omatheusmesmo</groupId>
-                <artifactId>ahem-client</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>dev.omatheusmesmo</groupId>
-                <artifactId>ahem-tracing</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>dev.omatheusmesmo</groupId>
-                <artifactId>ahem-vault-spi</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>dev.omatheusmesmo</groupId>
-                <artifactId>ahem-vault-transit</artifactId>
+                <artifactId>ahem-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -265,9 +230,6 @@
         <profile>
             <!-- Coverage of the unit and Quarkus tests, only for the unit-tests job of CI. -->
             <id>coverage</id>
-            <modules>
-                <module>ahem-vault-transit</module>
-            </modules>
             <properties>
                 <sonar.coverage.jacoco.aggregateXmlReportPaths>ahem-*/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.aggregateXmlReportPaths>
             </properties>
@@ -387,12 +349,6 @@
                     </plugin>
                 </plugins>
             </build>
-        </profile>
-        <profile>
-            <id>vault-transit</id>
-            <modules>
-                <module>ahem-vault-transit</module>
-            </modules>
         </profile>
     </profiles>
 </project>

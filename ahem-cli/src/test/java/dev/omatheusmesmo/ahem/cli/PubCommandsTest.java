@@ -94,6 +94,23 @@ class PubCommandsTest {
                 + "\"steps\":[],\"allowedActions\":[\"approve\"]}";
     }
 
+    @Test
+    void listShowsThePostLinkInItsTable(QuarkusMainLauncher launcher) {
+        String link = "https://www.linkedin.com/feed/update/urn:li:share:1";
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/publications"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"items\":[" + pubJson(PUB_ID, "PUBLISHED", false, 2, "Hello")
+                                .replace("\"permalink\":null", "\"permalink\":\"" + link + "\"")
+                                + "],\"nextCursor\":null}")));
+
+        LaunchResult table = launcher.launch("pub", "list", "--server", server, "--api-key", "ahm_test",
+                "--output", "table");
+
+        assertEquals(0, table.exitCode(), table::getErrorOutput);
+        assertTrue(table.getOutput().contains("permalink"), table::getOutput);
+        assertTrue(table.getOutput().contains(link), table::getOutput);
+    }
+
     private static String seriesJson(String slug, String timezone) {
         return "{\"id\":\"ffffffff-ffff-ffff-ffff-ffffffffffff\",\"slug\":\"" + slug
                 + "\",\"title\":\"Launch\",\"timezone\":\"" + timezone + "\"}";

@@ -31,6 +31,7 @@ import dev.omatheusmesmo.ahem.support.CollectorStubResource.Collector;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.TracingProfile;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
@@ -74,8 +75,8 @@ class PublishingTracingTest {
         resilience.resetAllCircuitBreakers();
         fakePublisher.reset();
         clock.fix(T0);
-        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@trace-" + accountId,
-                "Tracing Account", AccountStatus.ACTIVE, T0, T0));
+        Rows.across(() -> accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId,
+                "@trace-" + accountId, "Tracing Account", AccountStatus.ACTIVE, T0, T0)));
     }
 
     @AfterEach
@@ -83,12 +84,12 @@ class PublishingTracingTest {
         resilience.resetAllCircuitBreakers();
         fakePublisher.reset();
         clock.reset();
-        QuarkusTransaction.requiringNew().run(() -> {
+        Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
             entityManager.createNativeQuery("delete from publication where account_id = :accountId")
                     .setParameter("accountId", accountId).executeUpdate();
             entityManager.createNativeQuery("delete from social_account where id = :accountId")
                     .setParameter("accountId", accountId).executeUpdate();
-        });
+        }));
     }
 
     @Test
@@ -114,11 +115,12 @@ class PublishingTracingTest {
 
     private UUID insertApproved() {
         UUID publicationId = UUID.randomUUID();
-        publications.save(Publication.draft(publicationId, Owners.admin(), null, accountId, PublicationFormat.X_THREAD,
-                false, List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Body")), T0)
+        Rows.across(() -> publications.save(Publication
+                .draft(publicationId, Owners.admin(), null, accountId, PublicationFormat.X_THREAD,
+                        false, List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Body")), T0)
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)
-                .transitionTo(PublicationStatus.APPROVED, T0));
+                .transitionTo(PublicationStatus.APPROVED, T0)));
         return publicationId;
     }
 }

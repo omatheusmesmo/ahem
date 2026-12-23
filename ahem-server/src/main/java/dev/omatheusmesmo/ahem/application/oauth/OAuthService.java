@@ -82,7 +82,7 @@ public class OAuthService {
         String state = Pkce.generateState(random);
         String verifier = Pkce.generateVerifier(random);
         String challenge = Pkce.codeChallenge(verifier);
-        URI redirectUri = redirectUri(network);
+        URI redirectUri = URI.create(callbackUrl(network));
         pendingRepository.save(new OAuthPending(state, ownerId, network, verifier, redirectUri, now,
                 expiresAt, app.appId()));
         URI authorizationUri = provider.authorizationUri(app.credentials(), state, challenge, redirectUri);
@@ -198,8 +198,9 @@ public class OAuthService {
         }
     }
 
-    private URI redirectUri(Network network) {
-        return URI.create(NetworkClientSettings.callbackUrl(config, network));
+    /** The callback address that has to be registered in the developer application of the network. */
+    public String callbackUrl(Network network) {
+        return NetworkClientSettings.callbackUrl(config, network);
     }
 
     private static String sanitize(String value) {

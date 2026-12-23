@@ -1,10 +1,12 @@
 package dev.omatheusmesmo.ahem.domain;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -161,11 +163,46 @@ public record Publication(
                     .transitionTo(PublicationStatus.APPROVED, now);
             case SCHEDULED -> scheduledFor(now, now).transitionTo(PublicationStatus.APPROVED, now);
             case APPROVED -> new Publication(id, ownerId, postId, accountId, network, format, PublicationStatus.APPROVED, now,
-                    approvedAt != null ? approvedAt : now, publishedAt, externalId, permalink, failureReason,
+                    now, publishedAt, externalId, permalink, failureReason,
                     aiGenerated, madeForKids, estimatedCostUsd, items, version, createdAt, now, compositionRevision,
                     customized);
             default -> throw new IllegalStatusTransitionException(status, PublicationStatus.APPROVED);
         };
+    }
+
+    /**
+     * Whether the approval in force sends the publication without leaving a cancel window of its own: publish now,
+     * retry, an approval after the slot, and one given less than the grace period before it. Publishing now counts
+     * as approving again. With no grace period only an approval at or after the slot counts.
+     */
+    public boolean approvedImmediately(Duration gracePeriod) {
+        return approvedAt != null && scheduledAt != null
+                && (!approvedAt.isBefore(scheduledAt) || approvedAt.plus(gracePeriod).isAfter(scheduledAt));
+    }
+
+    /**
+     * The end of the cancel window of an approved publication, before which it must not be sent. Empty when no
+     * window applies.
+     */
+    public Optional<Instant> heldUntil(Duration gracePeriod) {
+        if (status != PublicationStatus.APPROVED || gracePeriod.isZero() || !approvedImmediately(gracePeriod)) {
+            return Optional.empty();
+        }
+        return Optional.of(approvedAt.plus(gracePeriod));
+    }
+
+    /**
+     * Whether taking the approval back now would not stop the publication: where no approval is required, a scheduled
+     * publication goes out at its slot, so unapproving one that is due, or still inside its cancel window, would end
+     * the window instead.
+     */
+    public boolean unapprovalWouldSend(boolean approvalRequired, Duration gracePeriod, Instant now) {
+        boolean sentWithoutApproval = !approvalRequired && network != Network.LINKEDIN && network != Network.INSTAGRAM;
+        if (!sentWithoutApproval || gracePeriod.isZero() || status != PublicationStatus.APPROVED
+                || scheduledAt == null) {
+            return false;
+        }
+        return !scheduledAt.isAfter(now) || heldUntil(gracePeriod).filter(now::isBefore).isPresent();
     }
 
     /**

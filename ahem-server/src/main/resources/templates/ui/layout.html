@@ -22,6 +22,9 @@
   </header>
   <div class="ui-body">
     <nav class="ui-nav" aria-label="Main">
+      {#if cdi:uiNav.canWrite}
+      <a href="/ui/posts/new" class="ui-nav-action{#if active == 'new-post'} is-active{/if}">New post</a>
+      {/if}
       <a href="/ui/dashboard" class="{#if active == 'dashboard'}is-active{/if}">Dashboard</a>
       <a href="/ui/calendar" class="{#if active == 'calendar'}is-active{/if}">Calendar</a>
       <a href="/ui/publications" class="{#if active == 'publications'}is-active{/if}">Publications</a>

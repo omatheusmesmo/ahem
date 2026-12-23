@@ -61,6 +61,9 @@ public class UiDashboardResource {
                 .data("accounts", view.attention())
                 .data("calendarErrors", view.calendarErrors())
                 .data("noAccounts", limits.usageOf(currentActor.userId()).accounts() == 0)
+                .data("hasAccounts", view.hasAccounts())
+                .data("firstPost", view.hasAccounts() && !view.hasPosts()
+                        && currentActor.roleNames().contains(Roles.EDITOR))
                 .data("lockedDown", state.active())
                 .data("lockedSince", state.active() ? state.enteredAt().toString() : "");
         return UiTemplateSupport.withCsrf(page, routingContext, csrf);

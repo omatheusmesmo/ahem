@@ -26,12 +26,14 @@ import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
+import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
 import dev.omatheusmesmo.ahem.application.security.LockdownActiveException;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.DetailPage;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.Role;
@@ -187,12 +189,18 @@ public class UiPublicationResource {
             String target = id == null ? null : id.toString();
             switch (action) {
                 case "approve" -> {
-                    publications.approve(currentActor.userId(), id, forced);
+                    boolean due = publications
+                            .approvedImmediately(publications.approve(currentActor.userId(), id, forced).publication());
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
                             actor.clientAddress());
+                    if (due) {
+                        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE", target, "SUCCESS",
+                                actor.clientAddress());
+                    }
                 }
-                case "unapprove" -> publications.unapprove(currentActor.userId(), id);
-                case "cancel" -> publications.cancel(currentActor.userId(), id);
+                case "unapprove", "cancel" -> {
+                    return stop(id, action);
+                }
                 case "retry" -> {
                     publications.retry(currentActor.userId(), id);
                     audit.record(actor.actor(), actor.actorType(), "PUBLICATION_RETRIED", target, "SUCCESS",
@@ -220,6 +228,19 @@ public class UiPublicationResource {
             }
             return UiWebFlash.redirect("/ui/publication?id=" + id, violation.getMessage());
         }
+    }
+
+    private Response stop(UUID id, String action) {
+        try {
+            if ("cancel".equals(action)) {
+                publications.cancel(currentActor.userId(), id);
+            } else {
+                publications.unapprove(currentActor.userId(), id);
+            }
+        } catch (ConcurrentUpdateException | DomainException refused) {
+            return UiWebFlash.redirect("/ui/publication?id=" + id, refused.getMessage());
+        }
+        return UiWebFlash.redirect("/ui/publication?id=" + id, "Action completed: " + action);
     }
 
     @RolesAllowed(Roles.EDITOR)

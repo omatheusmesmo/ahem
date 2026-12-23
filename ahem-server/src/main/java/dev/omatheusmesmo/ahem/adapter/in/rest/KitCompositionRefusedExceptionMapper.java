@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
 import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 import dev.omatheusmesmo.ahem.application.kits.KitCompositionRefusedException;
@@ -22,7 +23,7 @@ public class KitCompositionRefusedExceptionMapper extends ExceptionMapperBase<Ki
 
     @Override
     protected HttpProblem toProblem(KitCompositionRefusedException exception) {
-        return HttpProblem.builder().withStatus(422).withTitle("Unprocessable Content")
+        return ProblemType.COMPOSITION_REFUSED.problem()
                 .withDetail(exception.getMessage())
                 .with("findings", exception.findings())
                 .with("refused", exception.refused())

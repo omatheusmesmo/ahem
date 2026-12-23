@@ -13,6 +13,7 @@ import jakarta.transaction.Transactional;
 import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.port.MediaPurgeRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 
 /**
  * Candidates are locked first and checked again by a second statement, whose snapshot sees every reference that was
@@ -88,6 +89,7 @@ class MediaPurgeRepositoryAdapter implements MediaPurgeRepository {
                 .getSingleResult());
     }
 
+    @AcrossOwners
     @Override
     @Transactional(TxType.MANDATORY)
     public Purged purge(Instant publishedCutoff, Instant unusedCutoff, Instant now, int limit) {
@@ -156,6 +158,7 @@ class MediaPurgeRepositoryAdapter implements MediaPurgeRepository {
                 .executeUpdate();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<QueuedFile> queuedAfter(String path, int limit) {
@@ -171,6 +174,7 @@ class MediaPurgeRepositoryAdapter implements MediaPurgeRepository {
                 .toList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional(TxType.MANDATORY)
     public void removeFromQueue(String storagePath) {

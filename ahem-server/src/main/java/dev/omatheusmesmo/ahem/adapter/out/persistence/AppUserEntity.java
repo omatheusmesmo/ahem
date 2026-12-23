@@ -48,6 +48,9 @@ public class AppUserEntity extends PanacheEntityBase {
     @Column(name = "totp_last_step")
     public Long totpLastStep;
 
+    @Column(name = "passkey_only", nullable = false)
+    public boolean passkeyOnly;
+
     @Column(name = "session_version", nullable = false)
     public int sessionVersion;
 

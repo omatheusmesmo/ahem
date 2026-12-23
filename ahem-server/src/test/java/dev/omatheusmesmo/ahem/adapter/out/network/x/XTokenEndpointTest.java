@@ -29,6 +29,7 @@ import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedCl
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
@@ -37,6 +38,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -72,6 +74,9 @@ class XTokenEndpointTest {
     @Inject
     Clock clock;
 
+    @Inject
+    OwnerScope ownerScope;
+
     @BeforeEach
     void stubTokenEndpoint() {
         wiremock.resetMappings();
@@ -88,7 +93,7 @@ class XTokenEndpointTest {
         SocialAccount account = connect(null);
         CapturedLog log = CapturedLog.open();
         try {
-            assertTrue(accountService.delete(Owners.admin(), account.id()));
+            assertTrue(disconnect(account));
 
             assertNoCredentialsIn(log);
             assertNoTokensIn(log);
@@ -105,15 +110,18 @@ class XTokenEndpointTest {
     void theAppThatConnectedTheAccountRevokesItsTokens() {
         stubRevoke(200);
         String clientId = "own-client-" + UUID.randomUUID();
-        NetworkApp app = networkApps.save(Owners.admin(), Network.X, clientId, Secret.of("own-secret"));
+        NetworkApp app = Rows.across(
+                () -> networkApps.save(Owners.admin(), Network.X, clientId, Secret.of("own-secret")));
         SocialAccount account = connect(app.id());
         try {
-            assertTrue(accountService.delete(Owners.admin(), account.id()));
+            assertTrue(disconnect(account));
 
             assertRevoked(basic(clientId, "own-secret"), "refresh-" + account.externalId());
             assertRevoked(basic(clientId, "own-secret"), "access-" + account.externalId());
         } finally {
-            networkApps.delete(Owners.admin(), Network.X);
+            Rows.across(() -> {
+                networkApps.delete(Owners.admin(), Network.X);
+            });
         }
     }
 
@@ -123,7 +131,7 @@ class XTokenEndpointTest {
         SocialAccount account = connect(null);
         CapturedLog log = CapturedLog.open();
         try {
-            assertTrue(accountService.delete(Owners.admin(), account.id()));
+            assertTrue(disconnect(account));
 
             assertTrue(log.text().contains("tokens not revoked at the network"), log.text());
             assertNoCredentialsIn(log);
@@ -166,10 +174,14 @@ class XTokenEndpointTest {
 
     private SocialAccount connect(UUID appId) {
         String external = "revoke-" + UUID.randomUUID();
-        return accountService.upsertConnectedAccount(Owners.admin(), appId, Network.X,
+        return Rows.across(() -> accountService.upsertConnectedAccount(Owners.admin(), appId, Network.X,
                 new OAuthIdentity(external, "@" + external, "Revoke"),
                 new OAuthTokens(Secret.of("access-" + external), clock.instant().plusSeconds(7200),
-                        Secret.of("refresh-" + external), null));
+                        Secret.of("refresh-" + external), null)));
+    }
+
+    private boolean disconnect(SocialAccount account) {
+        return ownerScope.actingAs(Owners.admin(), () -> accountService.delete(Owners.admin(), account.id()));
     }
 
     private void stubRevoke(int status) {
@@ -185,9 +197,9 @@ class XTokenEndpointTest {
     }
 
     private void assertPurged(SocialAccount account) {
-        assertTrue(accountService.findById(Owners.admin(), account.id()).isEmpty());
-        assertTrue(vault.read(account.id(), CredentialKind.ACCESS_TOKEN).isEmpty());
-        assertTrue(vault.read(account.id(), CredentialKind.REFRESH_TOKEN).isEmpty());
+        assertTrue(Rows.across(() -> accountService.findById(Owners.admin(), account.id())).isEmpty());
+        assertTrue(Rows.across(() -> vault.read(account.id(), CredentialKind.ACCESS_TOKEN)).isEmpty());
+        assertTrue(Rows.across(() -> vault.read(account.id(), CredentialKind.REFRESH_TOKEN)).isEmpty());
     }
 
     private static void assertNoTokensIn(CapturedLog log) {

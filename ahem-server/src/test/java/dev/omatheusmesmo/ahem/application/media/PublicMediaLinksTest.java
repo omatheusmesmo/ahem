@@ -30,15 +30,20 @@ import org.postgresql.Driver;
 
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks.IssuedPublicLink;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.PublicationMediaSeeds;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
 class PublicMediaLinksTest {
+
+    @Inject
+    OwnerScope ownerScope;
 
     @Inject
     PublicMediaLinks links;
@@ -90,14 +95,16 @@ class PublicMediaLinksTest {
         try (Connection db = database()) {
             PublicationMediaSeeds.insert(db, accountId, publicationId, UUID.randomUUID(), assetId, "PUBLISHING");
             Instant before = clock.instant();
-            IssuedPublicLink issued = links.issue(Owners.admin(), assetId, publicationId, null);
+            IssuedPublicLink issued = ownerScope.actingAs(Owners.admin(),
+                    () -> links.issue(Owners.admin(), assetId, publicationId, null));
             Instant after = clock.instant();
             assertFalse(issued.expiresAt().isBefore(before.plus(Duration.ofMinutes(15))));
             assertFalse(issued.expiresAt().isAfter(after.plus(Duration.ofMinutes(15))));
             assertTrue(issued.url().getPath().startsWith("/public/media/"));
             assertTrue(issued.url().getPath().endsWith("/slide.png"));
 
-            IssuedPublicLink shorter = links.issue(Owners.admin(), assetId, publicationId, Duration.ofMinutes(2));
+            IssuedPublicLink shorter = ownerScope.actingAs(Owners.admin(),
+                    () -> links.issue(Owners.admin(), assetId, publicationId, Duration.ofMinutes(2)));
             assertFalse(shorter.expiresAt().isBefore(before.plus(Duration.ofMinutes(2))));
             assertFalse(shorter.expiresAt().isAfter(after.plus(Duration.ofMinutes(2)).plusSeconds(1)));
 
@@ -118,9 +125,8 @@ class PublicMediaLinksTest {
 
     private static Connection database() throws SQLException {
         Properties credentials = new Properties();
-        credentials.setProperty("user", ConfigProvider.getConfig().getValue("quarkus.datasource.username", String.class));
-        credentials.setProperty("password",
-                ConfigProvider.getConfig().getValue("quarkus.datasource.password", String.class));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(ConfigProvider.getConfig().getValue("quarkus.datasource.jdbc.url", String.class),
                 credentials);
     }

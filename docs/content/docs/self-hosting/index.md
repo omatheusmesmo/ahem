@@ -179,9 +179,21 @@ Finally, clear `AHEM_BOOTSTRAP_API_KEY=` in `deploy/.env`. Until you do, the ser
 
 Ahem separates authentication mechanisms by path:
 
-- `/oauth/callback/*`, `/public/media/*`, and the `/ui/login` page are reachable without credentials. Health (`/q/health/*`) is not on the public port at all: it is served on the management interface, which is never published.
-- `/api/*` and `/q/openapi` accept only an API key (`Authorization: Bearer ahm_...`). The server has no `/mcp`: that path belongs to the separate [MCP server](#run-the-mcp-server), which takes the same keys.
-- `/ui/*` accepts only the form session cookie (`ahem-session`).
+- These paths, and no others, are reachable without credentials:
+
+  | Paths | What they are |
+  |---|---|
+  | `/oauth/callback/*` | Where a social network sends the browser back after you authorize |
+  | `/public/media/*` | Signed, expiring media links that Instagram downloads |
+  | `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/token`, `/oauth/revoke` | Metadata and endpoints of the built-in OAuth server, for CLI and MCP clients |
+  | `/ui/login`, `/ui/login.html`, `/ui/login/totp`, `/ui/j_security_check`, `/ui/session-expired` | Sign-in |
+  | `/ui/invitation`, `/ui/invitation/confirm` | Accepting an [invitation](/docs/self-hosting/users/) |
+  | `/ui/assets/*`, `/_static/*` | Style sheets, fonts, images and scripts of those pages |
+
+  Anonymous requests are still rate limited on the sensitive ones: see [Rate limits](/docs/self-hosting/public-access/#rate-limits).
+- `/api/*` and `/q/openapi` accept only a bearer token: an API key (`Authorization: Bearer ahm_...`) or an access token of the built-in OAuth server. The server has no `/mcp`: that path belongs to the separate [MCP server](#run-the-mcp-server), which takes the same credentials.
+- `/ui/*` and the OAuth consent page `/oauth/authorize` accept only the form session cookie (`ahem-session`).
+- Health (`/q/health/*`) is not on the public port at all: it is served on the management interface, which is never published.
 - Everything else is denied by default.
 
 Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/callback/` through your reverse proxy or tunnel. See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx examples.
@@ -192,9 +204,9 @@ The web UI at `/ui/` requires a TOTP second factor (`AHEM_SECURITY_TOTP_REQUIRED
 
 Codes use SHA-256, so the authenticator app has to support it. An app that ignores the setting shows codes that Ahem refuses while you enrol, and the second factor is not activated: the page answers "That code did not match". Use an app that supports SHA-256, remove older Ahem entries from it and scan the current QR code again. When typing the key by hand, choose SHA-256, 6 digits and 30 seconds. The QR code is valid for 10 minutes; after that the page shows a new one, and an entry scanned from the old one no longer works. A second factor enrolled in a version that used SHA-1 stops working after the upgrade: sign in with a recovery code and replace the authenticator in `/ui/security` (which asks for another recovery code), or reset it in the database as the [README](https://github.com/omatheusmesmo/ahem#readme) describes.
 
-A TOTP code can be phished in real time by a fake sign-in page. [Passkeys](/docs/self-hosting/passkeys/) can be registered, but signing in does not ask for one yet; [ADR 0007](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0007-passkeys-webauthn.md) records the decision on how they are added, and [ADR 0009](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0009-passkeys-recheck-and-plan.md) holds the implementation plan.
+A TOTP code can be phished in real time by a fake sign-in page. A [passkey](/docs/self-hosting/passkeys/) cannot, and signing in and step-up in the web UI accept one in place of a code; with [passkey only](/docs/self-hosting/passkeys/#passkey-only) on, an account accepts no authenticator code at all; [ADR 0007](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0007-passkeys-webauthn.md) records the decision.
 
-Step-up is a fresh TOTP verification for sensitive actions in the web UI. A verification stays fresh for `AHEM_SECURITY_STEP_UP_MAX_AGE` (ISO-8601, default `PT15M`). When an action needs a fresh verification and there is none, the browser goes to `/ui/security/step-up` and, after a valid code, returns to the confirmation page of that action (for a kit import, to the import form, where the import is started again; for an account connection, to the connect request itself). One verification covers every action inside the window. A user without a second factor enrolled is not asked.
+Step-up is a fresh TOTP verification for sensitive actions in the web UI. A verification stays fresh for `AHEM_SECURITY_STEP_UP_MAX_AGE` (ISO-8601, default `PT15M`). When an action needs a fresh verification and there is none, the browser goes to `/ui/security/step-up` and, after a valid code or [passkey](/docs/self-hosting/passkeys/#confirm-an-action-with-a-passkey), returns to the confirmation page of that action (for a kit import, to the import form, where the import is started again; for an account connection, to the connect request itself). One verification covers every action inside the window. A user without a second factor enrolled is not asked.
 
 The web actions that ask for step-up:
 
@@ -207,7 +219,7 @@ The web actions that ask for step-up:
 
 The web actions that do not ask: scheduling by an `editor`, moving on the calendar, editing, unapproving and cancelling a publication. They do not send anything outward.
 
-REST and MCP keep their own rules. When a second factor is enrolled, the REST calls that require step-up need a valid code in the `X-Ahem-Totp` header. The bulk approval threshold (`AHEM_SECURITY_STEP_UP_BULK_APPROVE_THRESHOLD`, default `5`) applies to REST only; the web UI asks for bulk approval at any size.
+REST and MCP keep their own rules. When a second factor is enrolled, the REST calls that require step-up need a valid code in the `X-Ahem-Totp` header, and they are refused while [passkey only](/docs/self-hosting/passkeys/#passkey-only) is on. The bulk approval threshold (`AHEM_SECURITY_STEP_UP_BULK_APPROVE_THRESHOLD`, default `5`) applies to REST only; the web UI asks for bulk approval at any size.
 
 ## Web sessions
 
@@ -305,7 +317,7 @@ A bare number is read as seconds: write `P7D`, not `7`.
 
 ### Login lockout
 
-Password failures of a user with TOTP are throttled per username and client address. After `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` failures from one address, that address is refused for that username for `AHEM_SECURITY_LOCKOUT_DURATION`. The correct password from another address still reaches the second factor, so an anonymous client cannot hold the owner's login closed. Second-factor failures (the login code and web step-up) and password failures of a user without TOTP lock the account for `AHEM_SECURITY_LOCKOUT_DURATION`. REST step-up failures (`X-Ahem-Totp`) are counted per API key or OAuth grant and refuse only that credential, so a locked web login never blocks an API key. Responses never reveal whether a username exists or is throttled, and every failed sign-in pauses for the same `AHEM_SECURITY_LOCKOUT_BASE_DELAY`.
+Password failures of a user with TOTP are throttled per username and client address. After `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` failures from one address, that address is refused for that username for `AHEM_SECURITY_LOCKOUT_DURATION`. The correct password from another address still reaches the second factor, so an anonymous client cannot hold the owner's login closed. Second-factor failures (the login code or passkey, and web step-up) and password failures of a user without TOTP lock the account for `AHEM_SECURITY_LOCKOUT_DURATION`. REST step-up failures (`X-Ahem-Totp`) are counted per API key or OAuth grant and refuse only that credential, so a locked web login never blocks an API key. Responses never reveal whether a username exists or is throttled, and every failed sign-in pauses for the same `AHEM_SECURITY_LOCKOUT_BASE_DELAY`.
 
 The client address is the connection peer. When a trusted reverse proxy or tunnel is configured for proxy forwarding, it is the address that proxy appends to `X-Forwarded-For`, never a value the client supplied. Read [Public access](/docs/self-hosting/public-access/) before you enable forwarding. Throttle state is kept in memory, is bounded, and resets when the server restarts.
 

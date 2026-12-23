@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.port.StepTracing;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.PreparedRun;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.StepCommitOutcome;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
@@ -39,6 +40,8 @@ public class PublicationStepExecutor {
 
     private static final Logger LOG = Logger.getLogger(PublicationStepExecutor.class);
 
+    private final OwnerScope ownerScope;
+
     private final PublicationStepTransactions transactions;
     private final PublisherRegistry publishers;
     private final NetworkResilience resilience;
@@ -49,7 +52,9 @@ public class PublicationStepExecutor {
 
     PublicationStepExecutor(PublicationStepTransactions transactions, PublisherRegistry publishers,
             NetworkResilience resilience, Event<PublicationStatusChanged> statusChangedEvent,
-            ManualTasks manualTasks, Clock clock, StepTracing tracing) {
+            ManualTasks manualTasks, Clock clock, StepTracing tracing,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.transactions = transactions;
         this.publishers = publishers;
         this.resilience = resilience;
@@ -64,6 +69,13 @@ public class PublicationStepExecutor {
     }
 
     public void execute(UUID publicationId, String workerId, BooleanSupplier shuttingDown) {
+        transactions.ownerOf(publicationId).ifPresent(owner -> ownerScope.actingAs(owner, () -> {
+            run(publicationId, workerId, shuttingDown);
+            return null;
+        }));
+    }
+
+    private void run(UUID publicationId, String workerId, BooleanSupplier shuttingDown) {
         PreparedRun prepared = transactions.prepare(publicationId, workerId);
         fireAll(prepared.transitions());
 

@@ -187,4 +187,14 @@ class InstagramGraphApiResponseHandlerTest {
         }
         return new WebApplicationException(builder.build());
     }
+
+    @Test
+    void aBodyWithoutAMessageIsNotTheReason() {
+        Response response = Response.status(400).entity("<html><body>person@example.test</body></html>").build();
+
+        StepResult result = handler.toStepResult(new WebApplicationException(response));
+
+        assertEquals("Instagram Graph API returned HTTP 400",
+                assertInstanceOf(StepResult.Fatal.class, result).reason());
+    }
 }

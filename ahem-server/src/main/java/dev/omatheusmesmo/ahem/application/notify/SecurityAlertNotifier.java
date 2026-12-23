@@ -27,6 +27,7 @@ import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.security.FailureWindowLimiter;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 import dev.omatheusmesmo.ahem.domain.Post;
@@ -62,8 +63,8 @@ public class SecurityAlertNotifier {
     private static final Set<String> KNOWN_NAMES = Set.of(ACCOUNT_LOCKED, REPEATED_FAILURES, NEW_ADDRESS,
             RECOVERY_CODE_USED, SIGN_IN_SUCCESS, PROXY_MISMATCH, "LOGIN_FAILED", "LOGIN_TOTP_FAILED", "LOGOUT", "RATE_LIMITED",
             "STEP_UP_VERIFIED", "STEP_UP_FAILED", "TOTP_ENROLMENT_STARTED", "TOTP_ENROLMENT_FAILED", "TOTP_ENROLLED",
-            "TOTP_REPLACED", "PASSKEY_REGISTERED", "PASSKEY_REMOVED", "SIGN_OUT_EVERYWHERE", "API_KEY_CREATED",
-            "API_KEY_REVOKED", "OAUTH_APPROVER_GRANTED",
+            "TOTP_REPLACED", "PASSKEY_REGISTERED", "PASSKEY_REMOVED", "PASSKEY_ONLY_ENABLED", "PASSKEY_ONLY_DISABLED",
+            "SIGN_OUT_EVERYWHERE", "API_KEY_CREATED", "API_KEY_REVOKED", "OAUTH_APPROVER_GRANTED",
             "ACCOUNT_CONNECT_STARTED", "ACCOUNT_CONNECTED", "ACCOUNT_DISCONNECTED", "VAULT_ROTATED", "VAULT_MIGRATED",
             "PUBLICATION_APPROVED", "PUBLICATION_BULK_APPROVED", "PUBLICATION_PUBLISH_NOW", "PUBLICATION_RETRIED",
             "RETENTION_PURGE", "LOCKDOWN_ENTERED", "LOCKDOWN_LIFTED", "USER_ROLE_CHANGED", "USER_DISABLED", "USER_ENABLED",
@@ -79,6 +80,8 @@ public class SecurityAlertNotifier {
     private static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(2);
     private static final Logger LOG = Logger.getLogger(SecurityAlertNotifier.class);
 
+    private final OwnerScope ownerScope;
+
     private final NotifyConfig config;
     private final SignedWebhook webhook;
     private final AuditEventRepository events;
@@ -90,7 +93,9 @@ public class SecurityAlertNotifier {
     private final AtomicLong dropped = new AtomicLong();
 
     public SecurityAlertNotifier(NotifyConfig config, SignedWebhook webhook, AuditEventRepository events,
-            AppUserRepository users, PublicationRepository publications, PostRepository posts, Clock clock) {
+            AppUserRepository users, PublicationRepository publications, PostRepository posts, Clock clock,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         validate(config.alerts());
         this.config = config;
         this.webhook = webhook;
@@ -197,8 +202,8 @@ public class SecurityAlertNotifier {
             return false;
         }
         Instant since = event.at().minus(config.alerts().newAddressLookback());
-        return events.hasSuccessfulAuthentication(event.actorUserId(), event.clientAddress(), since, event.at(),
-                event.id());
+        return ownerScope.actingAs(event.actorUserId(), () -> events.hasSuccessfulAuthentication(event.actorUserId(),
+                event.clientAddress(), since, event.at(), event.id()));
     }
 
     private SecurityAlertPayload payload(String alert, AuditEvent event) {
@@ -268,7 +273,8 @@ public class SecurityAlertNotifier {
             return false;
         }
         try {
-            return users.findById(userId).filter(AppUser::isInstanceAdmin).isPresent();
+            return ownerScope.actingAs(userId,
+                    () -> users.findById(userId).filter(AppUser::isInstanceAdmin).isPresent());
         } catch (RuntimeException unreadable) {
             warnUnreadable("the content of its owner", event, unreadable);
             return false;
@@ -280,7 +286,8 @@ public class SecurityAlertNotifier {
             return null;
         }
         try {
-            return posts.findById(publication.ownerId(), publication.postId()).map(Post::title).orElse(null);
+            return ownerScope.actingAs(publication.ownerId(),
+                    () -> posts.findById(publication.ownerId(), publication.postId()).map(Post::title).orElse(null));
         } catch (RuntimeException unreadable) {
             warnUnreadable("the title", event, unreadable);
             return null;
@@ -297,7 +304,8 @@ public class SecurityAlertNotifier {
             return null;
         }
         try {
-            return users.findById(event.actorUserId()).map(AppUser::username).orElse(null);
+            return ownerScope.actingAs(event.actorUserId(),
+                    () -> users.findById(event.actorUserId()).map(AppUser::username).orElse(null));
         } catch (RuntimeException unreadable) {
             LOG.warnf("Security alert for audit event %s is sent without the owner of the actor: %s", event.id(),
                     unreadable.getClass().getSimpleName());

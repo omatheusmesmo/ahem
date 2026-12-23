@@ -3,7 +3,7 @@ title: Web UI
 description: Review, approve, schedule and follow your publications in the browser.
 ---
 
-The web UI is at `/ui/` on your server. Sign in with your username, password and second factor.
+The web UI is at `/ui/` on your server. Sign in with your username, password and second factor: a code from your authenticator app, a recovery code or a [passkey](/docs/self-hosting/passkeys/#sign-in-with-a-passkey).
 What you can do depends on your role. Each role includes the ones before it:
 
 | Role | Can |
@@ -25,8 +25,8 @@ For what each status means, see [Publication states](/docs/publication-states/).
 ## Second factor for outward actions
 
 **Approve**, **Schedule and approve**, **publish now** and **retry** can put something on a network. If your account uses an
-authenticator app, the UI asks for a fresh code when your last check is older than 15 minutes (the
-default). After the code you return to the confirmation page and confirm there. After **Schedule and
+authenticator app, the UI asks for a fresh code or passkey when your last check is older than 15 minutes (the
+default). After that you return to the confirmation page and confirm there. After **Schedule and
 approve** you return to the publication page, with the time you typed, and press the button again.
 Bulk approval, a kit import, and connecting or disconnecting an account ask for it too.
 

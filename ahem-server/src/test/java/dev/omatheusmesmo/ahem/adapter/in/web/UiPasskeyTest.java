@@ -138,7 +138,7 @@ class UiPasskeyTest {
     }
 
     @Test
-    void onlyTheCeremonyPageMayRunAScript() {
+    void onlyThePagesOfACeremonyMayRunAScript() {
         String session = TestUsers.create("approver").signIn();
         String csrf = TestUsers.csrfOf(session, PAGE);
 
@@ -150,7 +150,7 @@ class UiPasskeyTest {
         assertTrue(ceremony.header("Cache-Control").contains("no-store"));
         assertTrue(ceremony.asString().contains("<script src=\"/ui/assets/passkey-register.js\" defer></script>"));
 
-        for (String path : List.of(PAGE, PAGE + "/step-up", "/ui/dashboard", "/ui/settings", "/ui/login",
+        for (String path : List.of(PAGE, "/ui/dashboard", "/ui/settings", "/ui/login",
                 START + "/", "/ui/security/passkeys/no-such-page")) {
             ExtractableResponse<Response> other = given().redirects().follow(false)
                     .cookie(SESSION_COOKIE, session)
@@ -162,7 +162,16 @@ class UiPasskeyTest {
         }
         assertTrue(PasskeyWebSupport.post(session, FINISH, Map.of("csrf-token", csrf))
                 .then().extract().header(CSP).contains("script-src 'none'"));
+        for (String path : List.of(PAGE + "/step-up", "/ui/login/totp")) {
+            ExtractableResponse<Response> page = given().redirects().follow(false)
+                    .cookie(SESSION_COOKIE, session)
+                    .when().get(path)
+                    .then().extract();
+            assertEquals(1, page.headers().getValues(CSP).size(), path);
+            assertTrue(page.header(CSP).contains("script-src 'self';"), path);
+        }
         given().when().get("/ui/assets/passkey-register.js").then().statusCode(200);
+        given().when().get("/ui/assets/passkey-assert.js").then().statusCode(200);
     }
 
     @Test

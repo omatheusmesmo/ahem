@@ -1,12 +1,25 @@
 {#include ui/auth title='Two-factor verification'}
 <h1 class="ui-title">Two-factor verification</h1>
+{#if passkeyOnly}
+<p class="tagline">Passkey only is on for this account: use your passkey, or a single-use recovery code. Codes from an authenticator app are not accepted.</p>
+{#else}
 <p class="tagline">Enter the 6-digit code from your authenticator app, or a single-use recovery code.</p>
+{/if}
 {#if showError}
 <p class="ui-alert" role="alert">The verification code was not accepted.</p>
 {/if}
+{#if showPasskeyError}
+<p class="ui-alert" role="alert">The passkey was not accepted. Try again, or enter {#if passkeyOnly}a recovery code{#else}a code{/if}.</p>
+{/if}
+{#if passkeyAvailable}
+<form method="post" action="/ui/login/totp">
+  <input type="hidden" name="passkey" value="start">
+  <button type="submit">Use a passkey</button>
+</form>
+{/if}
 <form method="post" action="/ui/login/totp">
   <label>
-    <span>Authenticator or recovery code</span>
+    <span>{#if passkeyOnly}Recovery code{#else}Authenticator or recovery code{/if}</span>
     <input name="code" autocomplete="one-time-code" inputmode="text" required {#if showError}aria-invalid="true" autofocus{/if}>
   </label>
   <button type="submit">Verify</button>

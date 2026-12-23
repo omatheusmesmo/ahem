@@ -34,6 +34,7 @@ import dev.omatheusmesmo.ahem.application.media.StorageService;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MultipartBodies;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusMock;
@@ -214,7 +215,7 @@ class MediaDiskReserveTest {
     }
 
     private long warningsSince(Instant since) {
-        return audit.list(PageRequest.first(PageRequest.MAX_SIZE)).stream()
+        return Rows.across(() -> audit.list(PageRequest.first(PageRequest.MAX_SIZE))).stream()
                 .filter(event -> StorageService.LOW.equals(event.action()) && !event.at().isBefore(since))
                 .count();
     }

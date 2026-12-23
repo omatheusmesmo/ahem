@@ -46,6 +46,15 @@ public interface AppUserRepository {
 
     boolean isEmpty();
 
+    /** Whether the user turned passkey only on, so that no TOTP code of theirs is accepted. */
+    boolean isPasskeyOnly(UUID id);
+
+    /**
+     * Turns passkey only on or off. {@link #save} never writes it, so a save of a user read earlier cannot turn it
+     * off. Only the user themselves asks for this.
+     */
+    void setPasskeyOnly(UUID id, boolean passkeyOnly);
+
     /**
      * Ends every web session of every user, atomically in the database.
      */

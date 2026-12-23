@@ -22,6 +22,7 @@ import org.jboss.logging.Logger;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStatusChanged;
 import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 
@@ -42,12 +43,16 @@ public class WebhookNotifier {
 
     private final ThreadPoolExecutor userDeliveries = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(USER_QUEUE_CAPACITY), Thread.ofVirtual().name("ahem-webhook-", 0).factory());
+    private final OwnerScope ownerScope;
+
     private final SignedWebhook webhook;
     private final PublicationRepository publications;
     private final UserSettingsService settings;
 
     public WebhookNotifier(SignedWebhook webhook, PublicationRepository publications,
-            UserSettingsService settings) {
+            UserSettingsService settings,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.webhook = webhook;
         this.publications = publications;
         this.settings = settings;
@@ -63,29 +68,36 @@ public class WebhookNotifier {
                 return;
             }
             Publication publication = found.get();
-            Optional<UserSettingsService.Webhook> own = settings.webhook(publication.ownerId());
-            if (own.isEmpty() && !usesInstanceWebhook(publication.ownerId())) {
-                return;
-            }
-            String network = publication.network().name();
-            WebhookPayload payload = new WebhookPayload(
-                    EVENT_NAME,
-                    text(event.to(), network),
-                    event.publicationId().toString(),
-                    event.to().name(),
-                    event.from() != null ? event.from().name() : null,
-                    network,
-                    publication.postLink(),
-                    truncate(publication.failureReason()),
-                    event.at());
-            if (own.isPresent()) {
-                enqueue(own.get(), payload);
-            } else {
-                webhook.send(EVENT_NAME, payload);
-            }
+            ownerScope.actingAs(publication.ownerId(), () -> {
+                notifyOfStatus(event, publication);
+                return null;
+            });
         } catch (RuntimeException failure) {
             LOG.warnf("Webhook delivery failed for publication %s: %s", event.publicationId(),
                     failure.getClass().getSimpleName());
+        }
+    }
+
+    private void notifyOfStatus(PublicationStatusChanged event, Publication publication) {
+        Optional<UserSettingsService.Webhook> own = settings.webhook(publication.ownerId());
+        if (own.isEmpty() && !usesInstanceWebhook(publication.ownerId())) {
+            return;
+        }
+        String network = publication.network().name();
+        WebhookPayload payload = new WebhookPayload(
+                EVENT_NAME,
+                text(event.to(), network),
+                event.publicationId().toString(),
+                event.to().name(),
+                event.from() != null ? event.from().name() : null,
+                network,
+                publication.postLink(),
+                truncate(publication.failureReason()),
+                event.at());
+        if (own.isPresent()) {
+            enqueue(own.get(), payload);
+        } else {
+            webhook.send(EVENT_NAME, payload);
         }
     }
 
@@ -95,6 +107,10 @@ public class WebhookNotifier {
      * @return false when there is no webhook for this user
      */
     public boolean notifyOwner(UUID ownerId, String eventType, Object payload) {
+        return ownerScope.actingAs(ownerId, () -> send(ownerId, eventType, payload));
+    }
+
+    private boolean send(UUID ownerId, String eventType, Object payload) {
         Optional<UserSettingsService.Webhook> own = settings.webhook(ownerId);
         if (own.isPresent()) {
             webhook.send(own.get().url(), own.get().secret(), eventType, payload);

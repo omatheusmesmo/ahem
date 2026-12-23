@@ -45,7 +45,7 @@ class AppUserProxyBindingTest {
         AppUserService service = new AppUserService(users, mock(RecoveryCodeRepository.class),
                 mock(PasswordHasher.class), mock(KeyProvider.class), mock(KeyProviderLookup.class), config, audit,
                 mock(FailureWindowLimiter.class), bound -> Optional.of("owner@example.com"), mock(PasswordPolicy.class),
-                Clock.systemUTC());
+                mock(PasskeyService.class), Clock.systemUTC());
 
         Optional<AppUser> verified = service.verifySecondFactor(user.id(), "000000", "203.0.113.7",
                 Optional.of(new ProxyIdentity(Optional.of("other@example.com"), Optional.empty())));
@@ -86,6 +86,7 @@ class AppUserProxyBindingTest {
         when(config.lockout()).thenReturn(mock(WebSecurityConfig.Lockout.class));
         return new AppUserService(users, mock(RecoveryCodeRepository.class), mock(PasswordHasher.class),
                 mock(KeyProvider.class), mock(KeyProviderLookup.class), config, audit,
-                mock(FailureWindowLimiter.class), binding, mock(PasswordPolicy.class), Clock.systemUTC());
+                mock(FailureWindowLimiter.class), binding, mock(PasswordPolicy.class), mock(PasskeyService.class),
+                Clock.systemUTC());
     }
 }

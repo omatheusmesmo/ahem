@@ -26,6 +26,7 @@ import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.Test;
 import org.postgresql.Driver;
 
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
@@ -36,6 +37,9 @@ import io.quarkus.test.junit.QuarkusTest;
  */
 @QuarkusTest
 class MediaOwnerDirectoryMigrationDatabaseTest {
+
+    @Inject
+    OwnerScope ownerScope;
 
     @Inject
     MediaOwnerDirectoryMigration migration;
@@ -51,8 +55,8 @@ class MediaOwnerDirectoryMigrationDatabaseTest {
         int width = ThreadLocalRandom.current().nextInt(1080, 1300);
         UUID jpeg = upload(MediaFixtures.jpeg(width, 1080), "a.jpg");
         UUID png = upload(MediaFixtures.transparentPng(width, 1081), "a.png");
-        variants.prepareInstagramJpeg(Owners.admin(), jpeg).orElseThrow();
-        variants.prepareInstagramJpeg(Owners.admin(), png).orElseThrow();
+        ownerScope.actingAs(Owners.admin(), () -> variants.prepareInstagramJpeg(Owners.admin(), jpeg).orElseThrow());
+        ownerScope.actingAs(Owners.admin(), () -> variants.prepareInstagramJpeg(Owners.admin(), png).orElseThrow());
         List<String> ownerPaths = paths(jpeg, png);
         assertEquals(4, ownerPaths.size());
         Path root = SecurityTestResource.mediaRoot();
@@ -73,11 +77,12 @@ class MediaOwnerDirectoryMigrationDatabaseTest {
             assertTrue(Files.isRegularFile(root.resolve(path)));
             assertFalse(Files.exists(root.resolve(path.substring(prefix.length()))));
         }
-        assertTrue(media.resolveContent(Owners.admin(), jpeg).isPresent());
+        assertTrue(ownerScope.actingAs(Owners.admin(), () -> media.resolveContent(Owners.admin(), jpeg)).isPresent());
     }
 
     private UUID upload(byte[] bytes, String name) {
-        return media.upload(Owners.admin(), new ByteArrayInputStream(bytes), name).asset().id();
+        return ownerScope.actingAs(Owners.admin(),
+                () -> media.upload(Owners.admin(), new ByteArrayInputStream(bytes), name)).asset().id();
     }
 
     private static List<String> paths(UUID first, UUID second) throws SQLException {

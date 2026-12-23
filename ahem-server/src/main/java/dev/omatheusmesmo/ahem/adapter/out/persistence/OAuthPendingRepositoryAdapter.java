@@ -8,6 +8,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.oauth.OAuthPending;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 
 @ApplicationScoped
 class OAuthPendingRepositoryAdapter implements OAuthPendingRepository {
@@ -33,12 +34,14 @@ class OAuthPendingRepositoryAdapter implements OAuthPendingRepository {
         pending.persist(entity);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public Optional<OAuthPending> find(String state) {
         return pending.findByIdOptional(state).map(OAuthPendingRepositoryAdapter::toDomain);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public Optional<OAuthPending> consume(String state) {

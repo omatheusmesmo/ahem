@@ -35,7 +35,7 @@ ln -s usr/lib64 "$root/lib64"
 
 libraries=(libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libresolv.so.2 libz.so.1
     libgcc_s.so.1 libnss_files.so.2 libnss_dns.so.2)
-if [ "$awt" = "--awt" ]; then
+if [[ "$awt" = "--awt" ]]; then
     libraries+=(libfreetype.so.6 libfontconfig.so.1)
 fi
 
@@ -46,7 +46,7 @@ for library in "${libraries[@]}"; do
 done
 for file in "$app"/*; do
     # The X11 toolkit needs libraries that a headless server never loads and no image of Ahem has had.
-    if [ "$(basename "$file")" != "libawt_xawt.so" ]; then
+    if [[ "$(basename "$file")" != "libawt_xawt.so" ]]; then
         targets+=("$file")
     fi
 done
@@ -71,7 +71,7 @@ for target in "${targets[@]}"; do
     done < <(awk '$3 ~ /^\// { print $3 } $1 ~ /^\// { print $1 }' <<<"$dependencies")
 done
 
-if [ "$awt" = "--awt" ]; then
+if [[ "$awt" = "--awt" ]]; then
     for directory in /etc/fonts /usr/share/fonts /usr/share/fontconfig /usr/lib/fontconfig; do
         copy_tree "$directory"
     done

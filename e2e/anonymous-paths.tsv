@@ -36,6 +36,7 @@
 200	GET	/ui/assets/icons.svg
 200	GET	/ui/assets/fonts.css
 200	GET	/ui/assets/passkey-register.js
+200	GET	/ui/assets/passkey-assert.js
 404	GET	/ui/assets/no-such-file.css
 # permit /_static/*: the font stylesheets and font files that fonts.css leads the sign-in page to.
 200	GET	/_static/at/fontsource-variable/fraunces/${fraunces.version}/wght.css

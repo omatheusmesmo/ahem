@@ -25,16 +25,19 @@ import dev.omatheusmesmo.ahem.application.port.PasswordHasher;
 import dev.omatheusmesmo.ahem.application.port.ProxyIdentityBinding;
 import dev.omatheusmesmo.ahem.application.port.RecoveryCodeRepository;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyIdentity;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.application.vault.ConfigKeyProvider;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.RecoveryCode;
 import dev.omatheusmesmo.ahem.domain.UserAccount;
 import dev.omatheusmesmo.ahem.password.PasswordPolicy;
 import dev.omatheusmesmo.ahem.password.PasswordRejectedException;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 
 @ApplicationScoped
 public class AppUserService {
@@ -58,6 +61,7 @@ public class AppUserService {
     private final Clock clock;
     private final SecureRandom random;
     private final PasswordPolicy passwordPolicy;
+    private final PasskeyService passkeys;
     private volatile String dummyPasswordHash;
 
     public AppUserService(
@@ -71,7 +75,9 @@ public class AppUserService {
             FailureWindowLimiter throttle,
             ProxyIdentityBinding proxyBinding,
             PasswordPolicy passwordPolicy,
+            PasskeyService passkeys,
             Clock clock) {
+        this.passkeys = passkeys;
         this.passwordPolicy = passwordPolicy;
         this.users = users;
         this.recoveryCodes = recoveryCodes;
@@ -91,6 +97,7 @@ public class AppUserService {
      * deployment without a configured password gets one whose password matches nothing. A configured hash is
      * adopted only while the administrator has no password; the configuration is ignored after that.
      */
+    @AcrossOwners
     @Transactional
     public void ensureBootstrapAdmin(String username, String passwordHash, String email) {
         String configuredHash = passwordHash == null || passwordHash.isBlank() ? null : passwordHash.strip();
@@ -132,6 +139,7 @@ public class AppUserService {
         return users.findBootstrapAdmin();
     }
 
+    @AcrossOwners
     @Transactional
     public PasswordResult verifyPassword(String username, char[] password, String clientAddress,
             Optional<ProxyIdentity> proxy) {
@@ -343,6 +351,7 @@ public class AppUserService {
         return List.copyOf(plaintextCodes);
     }
 
+    @AcrossOwners
     @Transactional
     public Optional<AppUser> verifySecondFactor(UUID userId, String submittedCode, String clientAddress,
             Optional<ProxyIdentity> proxy) {
@@ -361,18 +370,12 @@ public class AppUserService {
                     clientAddress);
             return Optional.empty();
         }
-        byte[] secret = decryptTotpSecret(user);
-        try {
-            OptionalLong matchedStep = TotpCodec.verify(secret, submittedCode, now, user.totpLastStep());
-            if (matchedStep.isPresent()) {
-                AppUser updated = users.save(user.withLoginSucceeded(matchedStep.getAsLong(), now));
-                audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("totp", proxy),
-                        "SUCCESS",
-                        clientAddress);
-                return Optional.of(updated);
-            }
-        } finally {
-            Arrays.fill(secret, (byte) 0);
+        OptionalLong matchedStep = matchSignInCode(user, submittedCode, now);
+        if (matchedStep.isPresent()) {
+            AppUser updated = users.save(user.withLoginSucceeded(matchedStep.getAsLong(), now));
+            audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("totp", proxy),
+                    "SUCCESS", clientAddress);
+            return Optional.of(updated);
         }
 
         if (consumeRecoveryCode(user, submittedCode, now)) {
@@ -385,6 +388,89 @@ public class AppUserService {
 
         recordFailure(user, now, "LOGIN_TOTP_FAILED", signInTarget("totp", proxy), clientAddress);
         return Optional.empty();
+    }
+
+    /**
+     * The passkey alternative to {@link #verifySecondFactor}, after the password step and with the same checks.
+     * An empty answer counts as a wrong one. The assertion is verified between the two transactions, so that a
+     * refused one cannot roll back the failure that is recorded for it.
+     */
+    @AcrossOwners
+    public Optional<AppUser> verifyPasskeySecondFactor(UUID userId, Optional<PasskeyAssertionAnswer> answer,
+            String clientAddress, Optional<ProxyIdentity> proxy) {
+        boolean admitted = QuarkusTransaction.requiringNew()
+                .call(() -> mayPresentPasskey(userId, clientAddress, proxy));
+        if (!admitted) {
+            return Optional.empty();
+        }
+        boolean accepted = isAccepted(userId, answer);
+        return QuarkusTransaction.requiringNew().call(() -> users.findById(userId).flatMap(user -> {
+            Instant now = clock.instant();
+            if (!accepted) {
+                recordFailure(user, now, "LOGIN_TOTP_FAILED", signInTarget("passkey", proxy), clientAddress);
+                return Optional.empty();
+            }
+            AppUser updated = users.save(user.withLoginSucceeded(null, now));
+            audit.recordFor(updated.id(), updated.username(), "web", "LOGIN_SUCCESS", signInTarget("passkey", proxy),
+                    "SUCCESS", clientAddress);
+            return Optional.of(updated);
+        }));
+    }
+
+    private boolean mayPresentPasskey(UUID userId, String clientAddress, Optional<ProxyIdentity> proxy) {
+        Optional<AppUser> found = users.findById(userId);
+        if (found.isEmpty() || refusedByProxyBinding(found.get(), "passkey", clientAddress, proxy)) {
+            return false;
+        }
+        AppUser user = found.get();
+        Instant now = clock.instant();
+        if (!user.isActive() || !user.totpEnabled() || user.isLocked(now)) {
+            audit.recordFor(user.id(), user.username(), "web",
+                    user.isLocked(now) ? "LOGIN_LOCKED" : "LOGIN_TOTP_FAILED", signInTarget("passkey", proxy),
+                    "DENIED", clientAddress);
+            return false;
+        }
+        return true;
+    }
+
+    /** The passkey alternative to {@link #verifyWebStepUpCode}. The REST step-up takes a code only. */
+    public boolean verifyWebPasskeyStepUp(UUID userId, Optional<PasskeyAssertionAnswer> answer, String actor,
+            String clientAddress) {
+        boolean admitted = QuarkusTransaction.requiringNew().call(() -> {
+            boolean eligible = users.findById(userId)
+                    .filter(user -> user.totpEnabled() && !user.isLocked(clock.instant()))
+                    .isPresent();
+            if (!eligible) {
+                audit.record(actor, "web", "STEP_UP_FAILED", "passkey", "DENIED", clientAddress);
+            }
+            return eligible;
+        });
+        if (!admitted) {
+            return false;
+        }
+        boolean accepted = isAccepted(userId, answer);
+        return QuarkusTransaction.requiringNew().call(() -> users.findById(userId).map(user -> {
+            Instant now = clock.instant();
+            if (!accepted) {
+                recordFailure(user, now, "STEP_UP_FAILED", "passkey", clientAddress);
+                return false;
+            }
+            users.save(user.withLoginSucceeded(null, now));
+            audit.record(actor, "web", "STEP_UP_VERIFIED", "passkey", "SUCCESS", clientAddress);
+            return true;
+        }).orElse(false));
+    }
+
+    private boolean isAccepted(UUID userId, Optional<PasskeyAssertionAnswer> answer) {
+        if (answer.isEmpty()) {
+            return false;
+        }
+        try {
+            passkeys.verify(userId, answer.get());
+            return true;
+        } catch (DomainException refused) {
+            return false;
+        }
     }
 
     @Transactional
@@ -409,16 +495,11 @@ public class AppUserService {
             audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "DENIED", clientAddress);
             return false;
         }
-        byte[] secret = decryptTotpSecret(user);
-        try {
-            OptionalLong matchedStep = TotpCodec.verify(secret, code, now, user.totpLastStep());
-            if (matchedStep.isPresent()) {
-                users.save(user.withTotpLastStep(matchedStep.getAsLong(), now));
-                audit.record(actor, actorType, "STEP_UP_VERIFIED", "totp", "SUCCESS", clientAddress);
-                return true;
-            }
-        } finally {
-            Arrays.fill(secret, (byte) 0);
+        OptionalLong matchedStep = matchSignInCode(user, code, now);
+        if (matchedStep.isPresent()) {
+            users.save(user.withTotpLastStep(matchedStep.getAsLong(), now));
+            audit.record(actor, actorType, "STEP_UP_VERIFIED", "totp", "SUCCESS", clientAddress);
+            return true;
         }
         if (allowRecoveryCode && consumeRecoveryCode(user, code, now)) {
             users.save(user.withLoginSucceeded(null, now));
@@ -456,7 +537,7 @@ public class AppUserService {
         }
         AppUser user = found.get();
         Instant now = clock.instant();
-        if (!user.totpEnabled() || user.totpSecretEnc() == null) {
+        if (!user.totpEnabled() || user.totpSecretEnc() == null || users.isPasskeyOnly(userId)) {
             audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "DENIED", clientAddress);
             return false;
         }
@@ -478,6 +559,17 @@ public class AppUserService {
         audit.record(actor, actorType, "STEP_UP_FAILED", "totp", "FAILURE", clientAddress);
         pauseAfterFailure();
         return false;
+    }
+
+    /** Whether no TOTP code of this user is accepted any more, at sign-in or step-up. */
+    @Transactional
+    public boolean isPasskeyOnly(UUID userId) {
+        return users.isPasskeyOnly(userId);
+    }
+
+    /** Empty while passkey only is on: the secret stays stored and is not even read. */
+    private OptionalLong matchSignInCode(AppUser user, String code, Instant now) {
+        return users.isPasskeyOnly(user.id()) ? OptionalLong.empty() : matchTotp(user, code, now);
     }
 
     private OptionalLong matchTotp(AppUser user, String code, Instant now) {

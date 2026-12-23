@@ -17,6 +17,7 @@ import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.FormParam;
@@ -48,6 +49,7 @@ import dev.omatheusmesmo.ahem.application.security.PasskeyOrigin;
 import dev.omatheusmesmo.ahem.application.security.PasskeyService;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.application.security.WebSessionService;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.PasskeyTransport;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
@@ -74,6 +76,7 @@ public class UiSecurityResource {
     private final Template totpEnrollTemplate;
     private final Template totpRecoveryTemplate;
     private final Template stepUpTemplate;
+    private final Template stepUpPasskeyTemplate;
     private final AppUserService users;
     private final WebSessionCodec codec;
     private final WebSecurityConfig config;
@@ -95,6 +98,7 @@ public class UiSecurityResource {
             @Location("ui/totp-enroll.html") Template totpEnrollTemplate,
             @Location("ui/totp-recovery-codes.html") Template totpRecoveryTemplate,
             @Location("ui/step-up.html") Template stepUpTemplate,
+            @Location("ui/step-up-passkey.html") Template stepUpPasskeyTemplate,
             AppUserService users,
             WebSessionCodec codec,
             WebSecurityConfig config,
@@ -116,6 +120,7 @@ public class UiSecurityResource {
         this.totpEnrollTemplate = totpEnrollTemplate;
         this.totpRecoveryTemplate = totpRecoveryTemplate;
         this.stepUpTemplate = stepUpTemplate;
+        this.stepUpPasskeyTemplate = stepUpPasskeyTemplate;
         this.users = users;
         this.codec = codec;
         this.config = config;
@@ -144,6 +149,9 @@ public class UiSecurityResource {
                 .data("lockedDown", lockdown.current().active())
                 .data("passkeys", session == null ? List.of() : passkeyRows(session.userId()))
                 .data("passkeyOrigin", passkeyOrigin.configured().orElse(null))
+                .data("passkeyOnly", session != null && passkeys.isPasskeyOnly(session.userId()))
+                .data("passkeyUsable", session != null && passkeys.isAvailableTo(session.userId()))
+                .data("recoveryCodesLeft", session == null ? 0 : passkeys.unusedRecoveryCodes(session.userId()))
                 .data("sessions", rows)
                 .data("hasNewer", page > 0)
                 .data("newerPage", page > 0 ? page - 1 : 0)
@@ -159,6 +167,9 @@ public class UiSecurityResource {
     public Response signOutSession(@PathParam("id") UUID id, @FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return redirectToLogin();
+        }
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean current = sessions.isCurrent(id, session.sessionId());
         if (!current && !stepUp.isWebStepUpFresh()) {
@@ -200,7 +211,7 @@ public class UiSecurityResource {
     public Response enrollPage(@QueryParam("error") String error) {
         WebSessionInfo session = stepUp.currentSession();
         if (session == null) {
-            return Response.seeOther(URI.create(LOGIN_PAGE)).build();
+            return redirectToLogin();
         }
         Optional<PendingEnrolment> pending = currentPending(session);
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
@@ -220,6 +231,9 @@ public class UiSecurityResource {
     public Response startReplacement(@FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return redirectToLogin();
+        }
         if (!stepUp.isWebStepUpFresh()) {
             return redirectToStepUp(TOTP_PAGE);
         }
@@ -293,10 +307,15 @@ public class UiSecurityResource {
     public TemplateInstance stepUpPage(
             @QueryParam("returnTo") String returnTo,
             @QueryParam("error") String error) {
+        WebSessionInfo session = stepUp.currentSession();
+        boolean passkeyRefused = PasskeyAssertionForm.ERROR.equals(error);
         TemplateInstance rendered = stepUpTemplate
                 .data("active", "security")
                 .data("flash", null)
-                .data("showError", error != null)
+                .data("showError", error != null && !passkeyRefused)
+                .data("showPasskeyError", passkeyRefused)
+                .data("passkeyAvailable", session != null && passkeys.isAvailableTo(session.userId()))
+                .data("passkeyOnly", session != null && passkeys.isPasskeyOnly(session.userId()))
                 .data("returnTo", safeLocalPath(returnTo));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
@@ -307,15 +326,20 @@ public class UiSecurityResource {
     public Response verifyStepUp(
             @FormParam("code") String code,
             @FormParam("returnTo") String returnTo,
-            @FormParam("csrf-token") String csrfToken) {
+            @FormParam("csrf-token") String csrfToken,
+            @BeanParam PasskeyAssertionForm passkey) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
         String safeTarget = safeLocalPath(returnTo);
+        if (passkey.isStart()) {
+            return passkeyStepUpPage(session, safeTarget);
+        }
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
-        boolean verified = users.verifyWebStepUpCode(session.userId(), code, session.username(), clientAddress);
+        boolean verified = passkey.isAnswer()
+                ? users.verifyWebPasskeyStepUp(session.userId(), passkey.answer(), session.username(), clientAddress)
+                : users.verifyWebStepUpCode(session.userId(), code, session.username(), clientAddress);
         if (!verified) {
-            return Response.seeOther(URI.create("/ui/security/step-up?error=1&returnTo="
-                    + URLEncoder.encode(safeTarget, StandardCharsets.UTF_8))).build();
+            return stepUpRefused(passkey.isAnswer() ? PasskeyAssertionForm.ERROR : "1", safeTarget);
         }
         sessions.recordStepUp(session.sessionId(), clientAddress);
         Instant now = clock.instant();
@@ -327,12 +351,37 @@ public class UiSecurityResource {
                 .build();
     }
 
+    private static Response stepUpRefused(String error, String safeTarget) {
+        return Response.seeOther(URI.create(STEP_UP_PATH + "?error=" + error + "&returnTo="
+                + URLEncoder.encode(safeTarget, StandardCharsets.UTF_8))).build();
+    }
+
+    private Response passkeyStepUpPage(WebSessionInfo session, String safeTarget) {
+        String options;
+        try {
+            options = passkeys.assertionOptions(session.userId());
+        } catch (DomainException refused) {
+            return stepUpRefused(PasskeyAssertionForm.ERROR, safeTarget);
+        }
+        TemplateInstance page = stepUpPasskeyTemplate
+                .data("active", "security")
+                .data("flash", null)
+                .data("options", options)
+                .data("passkeyOrigin", passkeyOrigin.configured().orElseThrow())
+                .data("returnTo", safeTarget)
+                .data("codeUrl", stepUpUrl(safeTarget));
+        return Response.ok(UiTemplateSupport.withCsrf(page, routingContext, csrf)).build();
+    }
+
     @POST
     @Path("/sign-out-everywhere")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response signOutEverywhere(@FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return redirectToLogin();
+        }
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         users.signOutEverywhere(session.userId(), session.username(), clientAddress);
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
@@ -372,6 +421,10 @@ public class UiSecurityResource {
                 .filter(pending -> pending.userId().equals(session.userId()))
                 .filter(pending -> pending.sessionVersion() == session.sessionVersion())
                 .filter(pending -> pending.expiresAt().isAfter(now));
+    }
+
+    private static Response redirectToLogin() {
+        return Response.seeOther(URI.create(LOGIN_PAGE)).build();
     }
 
     private int maxAgeSeconds() {

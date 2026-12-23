@@ -57,6 +57,14 @@ enum UiNotice {
     PASSKEY_NOT_STARTED("Passkeys cannot be added now: they are not set up on this server, you have as many as"
             + " allowed, or an earlier attempt is still open. In the last case, start again."),
     PASSKEY_NEEDS_TOTP("Enrol an authenticator app before you add a passkey."),
+    PASSKEY_ONLY_ON("Passkey only is on. Codes from your authenticator app are no longer accepted. Other sessions"
+            + " were signed out."),
+    PASSKEY_ONLY_OFF("Passkey only is off. Codes from your authenticator app are accepted again. Other sessions were"
+            + " signed out."),
+    PASSKEY_ONLY_REFUSED("Passkey only was not turned on. It needs a passkey that works on this address and at least"
+            + " one unused recovery code."),
+    PASSKEY_LAST_KEPT("Nothing was removed. This is your last passkey that works on this address: turn passkey only"
+            + " off first, or add another passkey."),
     METRICS_COLLECTED("Metrics collected."),
     METRICS_SAVED("Manual metrics saved."),
     LINKEDIN_METRICS_SAVED("LinkedIn metrics saved and task closed."),

@@ -6,9 +6,8 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,8 +15,8 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
-
-import javax.sql.DataSource;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import jakarta.inject.Inject;
 
@@ -29,6 +28,7 @@ import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -44,14 +44,18 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.TenantRows;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
 
+@AcrossOwners
 @QuarkusTest
 class PublicationWebTest {
 
     private static final String SESSION_COOKIE = "ahem-session";
+    private static final Pattern DOWNLOAD_PDF = Pattern.compile("<a href=\"([^\"]+)\">Download PDF</a>");
+
     @Inject
     SocialAccountRepository accounts;
 
@@ -66,9 +70,6 @@ class PublicationWebTest {
 
     @Inject
     PublicationService publicationService;
-
-    @Inject
-    DataSource dataSource;
 
     @Test
     void listSupportsFilterAndPaging() {
@@ -99,12 +100,7 @@ class PublicationWebTest {
                 LocalDate.now().plusDays(2)));
         UUID pdfId = uploadPdf();
         Publication publication = publications.save(linkedInDocument(post.id(), account, pdfId, now));
-        try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection
-                        .prepareStatement("update media_asset set purged_at = now() where id = ?")) {
-            statement.setObject(1, pdfId);
-            statement.executeUpdate();
-        }
+        TenantRows.execute("update media_asset set purged_at = now() where id = '" + pdfId + "'");
 
         given().cookie(SESSION_COOKIE, login())
                 .queryParam("id", publication.id())
@@ -142,13 +138,21 @@ class PublicationWebTest {
                 .body(containsString(xText))
                 .body(containsString("X length: 100"));
 
-        given().cookie(SESSION_COOKIE, session)
+        String documentPage = given().cookie(SESSION_COOKIE, session)
                 .queryParam("id", liPub.id())
                 .when().get("/ui/publication")
                 .then()
                 .statusCode(200)
                 .body(containsString("Doc title for LinkedIn"))
-                .body(containsString("application/pdf"));
+                .body(containsString("application/pdf"))
+                .extract().asString();
+        Matcher download = DOWNLOAD_PDF.matcher(documentPage);
+        assertTrue(download.find(), documentPage);
+        given().cookie(SESSION_COOKIE, session)
+                .when().get(download.group(1))
+                .then()
+                .statusCode(200)
+                .contentType("application/pdf");
     }
 
     @Test

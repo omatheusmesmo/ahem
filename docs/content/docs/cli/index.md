@@ -88,7 +88,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem pub unapprove` | Back to scheduled |
 | `ahem pub cancel` | Cancel |
 | `ahem pub retry` | Queue a failed publication again |
-| `ahem pub publish-now` | Publish an approved publication now |
+| `ahem pub publish-now` | Publish an approved publication now, once the [cancel window](/docs/self-hosting/#cancel-window) ends |
 | `ahem calendar show` | Calendar of a series (`--from`, `--to`) |
 | `ahem calendar validate` | Rule findings of a series |
 | `ahem calendar apply-default-slots` | Default times for unscheduled drafts (`--start`) |
@@ -149,6 +149,10 @@ A key or a sign-in never does more than the role of the [user](/docs/self-hostin
 `ahem pub schedule` only schedules, whatever the role of the key. `--approve` also approves, needs the
 `approver` role, and, like `ahem pub approve`, asks for confirmation on a terminal and needs `--yes`
 without one.
+
+`ahem pub approve` and `ahem pub publish-now` take only publication ids: the server works on the current
+version of each one and refuses, with a conflict, a change that raced with another. After the output they
+write one line on stderr that says what happened and how to stop it, so stdout stays machine readable.
 
 ## YouTube publications
 

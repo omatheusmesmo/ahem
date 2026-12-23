@@ -17,6 +17,7 @@ import dev.omatheusmesmo.ahem.application.media.MediaOwnerDirectoryMigration;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.UserPurgeRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 /**
@@ -30,6 +31,8 @@ public class UserDeletionService {
     private static final Logger LOG = Logger.getLogger(UserDeletionService.class);
     private static final int BATCH = 50;
 
+    private final OwnerScope ownerScope;
+
     private final UserPurgeRepository purge;
     private final AccountService accounts;
     private final MediaStore media;
@@ -39,7 +42,9 @@ public class UserDeletionService {
     private final Clock clock;
 
     public UserDeletionService(UserPurgeRepository purge, AccountService accounts, MediaStore media,
-            MediaOwnerDirectoryMigration mediaMigration, AuditService audit, UsersConfig config, Clock clock) {
+            MediaOwnerDirectoryMigration mediaMigration, AuditService audit, UsersConfig config, Clock clock,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.config = config;
         this.purge = purge;
         this.accounts = accounts;
@@ -55,6 +60,10 @@ public class UserDeletionService {
 
     /** Returns whether the user is gone. A {@code false} means that a later run has to finish. */
     public boolean resume(UUID userId) {
+        return ownerScope.actingAs(userId, () -> remove(userId));
+    }
+
+    private boolean remove(UUID userId) {
         Optional<Instant> requested = purge.deletionRequestedAt(userId);
         if (requested.isEmpty() || !mediaMigration.isFinished()
                 || purge.hasPublicationInFlight(userId, clock.instant())) {

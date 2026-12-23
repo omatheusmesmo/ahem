@@ -336,6 +336,16 @@ class OAuthAuthorizationServerServiceTest {
     private AppUserRepository ownerRepository() {
         return new AppUserRepository() {
             @Override
+            public boolean isPasskeyOnly(UUID id) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void setPasskeyOnly(UUID id, boolean passkeyOnly) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
             public Optional<AppUser> findById(UUID id) {
                 return OWNER.equals(id) ? Optional.of(owner) : Optional.empty();
             }

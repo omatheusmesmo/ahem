@@ -40,6 +40,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationDispatcher;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
@@ -65,6 +66,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 
+@AcrossOwners
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "x-api")
@@ -137,7 +139,7 @@ class XPublisherTest {
                         .withHeader("Content-Type", "application/json")
                         .withHeader("x-rate-limit-remaining", "0")
                         .withHeader("x-rate-limit-reset", "1766000000")
-                        .withBody("{\"title\":\"Too Many Requests\"}")));
+                        .withBody("{\"title\":\"Too Many Requests\",\"account\":\"person@example.test\"}")));
 
         CapturedLog log = CapturedLog.open();
         try {
@@ -159,7 +161,7 @@ class XPublisherTest {
         assertEquals(step.get("runId"), refused.get("runId"));
         assertFalse(calls.stream().filter(line -> line.get("path").startsWith("/2/media")).toList().isEmpty());
         assertFalse(log.text().contains(ACCESS));
-        assertFalse(log.text().contains("Too Many Requests"));
+        assertFalse(log.text().contains("person@example.test"));
     }
 
     @Test

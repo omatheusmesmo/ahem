@@ -160,6 +160,18 @@ See [Public access](/docs/self-hosting/public-access/).
 | `QUARKUS_MANAGEMENT_HOST` | `127.0.0.1` | Address of the health endpoints inside the container. | So another container can probe them. |
 | `QUARKUS_MANAGEMENT_PORT` | `9000` | Port of the health endpoints. | Rarely. |
 
+## Logs
+
+Fields, events and levels are described in [Logs and troubleshooting](/docs/self-hosting/logging/).
+
+| Variable | Default | Meaning | When to change |
+| --- | --- | --- | --- |
+| `QUARKUS_LOG_CONSOLE_JSON_ENABLED` | `true` | JSON, one event per line. | `false` to read the log in a terminal. |
+| `QUARKUS_LOG_CATEGORY__DEV_OMATHEUSMESMO_AHEM__LEVEL` | `INFO` | Level of Ahem's own code. | DEBUG while you investigate a problem. |
+| `QUARKUS_LOG_CATEGORY__AHEM_ACCESS__LEVEL` | `INFO` | Level of the line per HTTP request. | WARN to keep only server failures. |
+| `QUARKUS_LOG_CATEGORY__AHEM_OUTBOUND__LEVEL` | `INFO` | Level of the line per call to a network. | WARN to keep only refused calls. |
+| `AHEM_LOGGING_REQUEST_ID_HEADER` | `X-Request-Id` | Header with the request id of a trusted proxy. `Cf-Ray` with the tunnel overlay. | To match your proxy. |
+
 ## Container and network
 
 Read by Compose.

@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
+import static dev.omatheusmesmo.ahem.support.ProblemBodies.withoutRequestId;
 import static dev.omatheusmesmo.ahem.support.SecurityTestResource.OWNER_DB_PASSWORD;
 import static dev.omatheusmesmo.ahem.support.SecurityTestResource.OWNER_DB_USER;
 import static dev.omatheusmesmo.ahem.support.TestUsers.SESSION_COOKIE;
@@ -493,7 +494,8 @@ class OwnerScopingTest {
         Response unknown = request.apply(missing);
         assertEquals(404, unknown.statusCode(), unknown.asString());
         assertEquals(404, foreign.statusCode(), foreign.asString());
-        assertEquals(unknown.asString().replace(missing, "ID"), foreign.asString().replace(other, "ID"));
+        assertEquals(withoutRequestId(unknown.asString().replace(missing, "ID")),
+                withoutRequestId(foreign.asString().replace(other, "ID")));
     }
 
     private static RequestSpecification asA() {

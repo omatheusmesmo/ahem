@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
+import static dev.omatheusmesmo.ahem.support.ProblemBodies.withoutRequestId;
 import static dev.omatheusmesmo.ahem.support.TestUsers.SESSION_COOKIE;
 import static dev.omatheusmesmo.ahem.support.TestUsers.withBearer;
 import static io.restassured.RestAssured.given;
@@ -140,7 +141,8 @@ class MultiUserTest {
         UUID missing = UUID.randomUUID();
         String foreign = deleteKey(bearer, intruder.freshCode(), adminKey.id());
         String absent = deleteKey(bearer, intruder.freshCode(), missing);
-        assertEquals(absent.replace(missing.toString(), "ID"), foreign.replace(adminKey.id().toString(), "ID"));
+        assertEquals(withoutRequestId(absent.replace(missing.toString(), "ID")),
+                withoutRequestId(foreign.replace(adminKey.id().toString(), "ID")));
         ApiKeys.withKey(adminKey.secret()).when().get("/api/v1/info").then().statusCode(200);
     }
 
@@ -203,7 +205,7 @@ class MultiUserTest {
         assertEquals(unknown.statusCode(), disabled.statusCode());
         assertEquals(unknown.header("Location"), disabled.header("Location"));
         assertEquals(unknown.header("Location"), wrong.header("Location"));
-        assertEquals(unknown.asString(), disabled.asString());
+        assertEquals(withoutRequestId(unknown.asString()), withoutRequestId(disabled.asString()));
 
         ApiKeys.asAdmin().when().post("/api/v1/admin/users/" + user.id() + "/enable")
                 .then().statusCode(200).body("status", equalTo("ACTIVE"));

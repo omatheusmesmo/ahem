@@ -20,11 +20,13 @@ Every error of the REST API is an `application/problem+json` document (RFC 9457)
 
 ## Find the failure in the log
 
-Each error has its own `errorId`, and the server writes one log line with it, under the category `dev.omatheusmesmo.ahem.problem`. A client error is logged at `INFO`, a server error at `ERROR` with the stack trace.
+The `errorId` is the id of the request, the same as in the `X-Request-Id` response header. In the log it is the field `requestId`. The server writes one `request.problem` line that says why the request failed, and the other lines of the request have the id too. A client error is logged at `INFO`, a 500 at `ERROR` and the other server errors at `WARN`, both with the stack trace when there is one.
 
 ```sh
 docker compose logs ahem | grep 9b1d0c6e-0000-4000-8000-000000000000
 ```
+
+It is usually a UUID, but behind a trusted proxy it is the id the proxy gave the request, such as `Cf-Ray` of Cloudflare. Treat it as text. [Logs and troubleshooting](/docs/self-hosting/logging/) has the details.
 
 A record that belongs to another user answers exactly like one that does not exist.
 

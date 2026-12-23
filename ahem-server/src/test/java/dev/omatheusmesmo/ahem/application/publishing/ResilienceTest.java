@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URL;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefusedException;
 import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
@@ -43,6 +46,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.FakePublisher.RecordedCall;
 import dev.omatheusmesmo.ahem.support.MutableClock;
@@ -174,8 +178,15 @@ class ResilienceTest {
     @Test
     void theOpenCircuitOfOneUserDoesNotBlockAnother() {
         UUID failingUser = UUID.randomUUID();
-        for (int attempt = 0; attempt < 2; attempt++) {
-            resilience.execute(failingUser, Network.X, "create-post", () -> new StepResult.Retryable("429 for them"));
+        CapturedLog log = CapturedLog.open();
+        try {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                resilience.execute(failingUser, Network.X, "create-post",
+                        () -> new StepResult.Retryable("429 for them"));
+            }
+            assertEquals("X", log.events("circuit_breaker.changed", "ownerId", failingUser).getFirst().get("network"));
+        } finally {
+            log.close();
         }
         assertEquals(CircuitBreakerState.OPEN, resilience.circuitState(Network.X));
 
@@ -183,6 +194,20 @@ class ResilienceTest {
                 () -> StepResult.Done.of("sent"));
 
         assertTrue(other instanceof StepResult.Done);
+    }
+
+    @Test
+    void refusedTokensDoNotOpenTheCircuitBreaker() {
+        UUID owner = UUID.randomUUID();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThrows(TokenRefusedException.class, () -> resilience.execute(owner, Network.X, "create-post",
+                    () -> {
+                        throw new TokenRefusedException("refused");
+                    }));
+        }
+
+        assertEquals(CircuitBreakerState.CLOSED, resilience.circuitState(Network.X));
     }
 
     @Test
@@ -206,9 +231,9 @@ class ResilienceTest {
         AtomicReference<String> capturedPosition = new AtomicReference<>();
 
         fakePublisher.scriptFor(pubId).intercept(1, context -> {
-            capturedPubId.set((String) MDC.get(PublicationStepExecutor.MDC_PUBLICATION_ID));
-            capturedNetwork.set((String) MDC.get(PublicationStepExecutor.MDC_NETWORK));
-            capturedPosition.set((String) MDC.get(PublicationStepExecutor.MDC_STEP_POSITION));
+            capturedPubId.set((String) MDC.get(LogField.PUBLICATION_ID));
+            capturedNetwork.set((String) MDC.get(LogField.NETWORK));
+            capturedPosition.set((String) MDC.get(LogField.STEP_POSITION));
             return StepResult.Done.of("step-1");
         });
 
@@ -217,9 +242,9 @@ class ResilienceTest {
         assertEquals(pubId.toString(), capturedPubId.get());
         assertEquals("X", capturedNetwork.get());
         assertEquals("1", capturedPosition.get());
-        assertNull(MDC.get(PublicationStepExecutor.MDC_PUBLICATION_ID));
-        assertNull(MDC.get(PublicationStepExecutor.MDC_NETWORK));
-        assertNull(MDC.get(PublicationStepExecutor.MDC_STEP_POSITION));
+        assertNull(MDC.get(LogField.PUBLICATION_ID));
+        assertNull(MDC.get(LogField.NETWORK));
+        assertNull(MDC.get(LogField.STEP_POSITION));
     }
 
     @Test

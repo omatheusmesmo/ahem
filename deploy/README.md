@@ -19,7 +19,21 @@ Releases follow the Quarkus-style prepare/perform workflow (without JReleaser):
 3. Open the pull request of that branch with the command in the workflow run summary and merge it when green. It moves `main` to `next-version`.
 4. `release-perform.yml` calls `.github/workflows/publish-images.yml` (also triggered directly on every push to `main` for the `:dev` tag), builds native CLI archives with SHA-256 checksums, generates the CycloneDX SBOM, attests provenance, and publishes the GitHub Release.
 
+The pull request of step 1 must come from a branch of this repository: a run for a pull request from a fork has a read-only token and cannot push the tag.
+
 To try the preparation without publishing, run the `Prepare Release` workflow by hand with the two versions: it pushes and triggers nothing.
+
+### Protection of `main`
+
+`.github/rulesets/main.json` is the rule of `main`: a pull request, the `verify` and `native` checks, no force push, no deletion and no bypass actor. Nothing applies the file automatically. A repository administrator replaces the live ruleset with it:
+
+```shell
+id=$(gh api repos/omatheusmesmo/ahem/rulesets --jq '.[] | select(.name | startswith("main:")) | .id')
+gh api -X PUT "repos/omatheusmesmo/ahem/rulesets/$id" --input .github/rulesets/main.json
+gh api repos/omatheusmesmo/ahem/rules/branches/main --jq '[.[].type]'
+```
+
+When a broken check blocks its own fix, an administrator sets the ruleset to "Disabled" under Settings, Rules, merges the fix and sets it back to "Active".
 
 To build from source instead (never run a native build on the Orange Pi itself):
 

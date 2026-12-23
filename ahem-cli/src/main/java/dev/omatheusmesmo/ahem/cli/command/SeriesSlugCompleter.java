@@ -35,7 +35,7 @@ public class SeriesSlugCompleter implements OptionCompleter<CompleterInvocation>
         try {
             SettingsResolver resolver = Arc.container().instance(SettingsResolver.class).get();
             ApiGateway gateway = Arc.container().instance(ApiGateway.class).get();
-            Settings settings = resolver.resolve(null, null);
+            Settings settings = resolver.resolve(null, null, null);
             return gateway.call(settings, (api, auth) -> api.series(auth, 0, 100)).stream()
                     .map(SeriesResponse::slug)
                     .toList();

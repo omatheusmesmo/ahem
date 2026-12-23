@@ -14,6 +14,7 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
+import dev.omatheusmesmo.ahem.api.YouTubeNotice;
 import dev.omatheusmesmo.ahem.application.content.AllowedActions;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService.PublicationDetail;
@@ -316,6 +317,10 @@ public class PublicationUiService {
             boolean mediaAltTextSupported,
             String cancelWindow,
             UUID postId) {
+
+        public String youTubeUploadNotice() {
+            return YouTubeNotice.UPLOAD;
+        }
     }
 
     public record ItemRow(

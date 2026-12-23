@@ -258,8 +258,9 @@ services:
 
   # The MCP server for agents. It starts only with the "mcp" profile:
   #   docker compose -f deploy/compose.yaml --profile mcp up -d
-  # It holds no key: each MCP client sends its own API key, which is forwarded to Ahem. It publishes no
-  # port; add deploy/compose.mcp-port.yaml to publish it on the loopback address of the host.
+  # It holds no key: each MCP client sends its own API key or OAuth token, which is forwarded to Ahem. It
+  # publishes no port; add deploy/compose.mcp-port.yaml to publish it on the loopback address of the host.
+  # It calls Ahem by its service name, and announces AHEM_PUBLIC_BASE_URL as the place to sign in with OAuth.
   ahem-mcp:
     image: ${AHEM_MCP_IMAGE:-ghcr.io/omatheusmesmo/ahem-mcp:dev}
     profiles: ["mcp"]
@@ -267,7 +268,8 @@ services:
     command: ["-Xmx${AHEM_MCP_MAX_HEAP:-64m}"]
     logging: *logging
     environment:
-      AHEM_MCP_SERVER_URL: http://ahem:8080
+      AHEM_MCP_SERVER_URL: ${AHEM_PUBLIC_BASE_URL:-http://localhost:8080}
+      AHEM_MCP_API_URL: http://ahem:8080
       AHEM_MCP_ALLOW_APPROVAL: ${AHEM_MCP_ALLOW_APPROVAL:-false}
       AHEM_MCP_PUBLIC_BASE_URL:
     networks:

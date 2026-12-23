@@ -7,6 +7,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.NetworkErrorText;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.publishing.RetryAfterParser;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
@@ -33,7 +34,7 @@ class LinkedInApiResponseHandler {
         int status = response.getStatus();
         String body = readBody(response);
         JqValue root = parseBody(body);
-        String message = firstMessage(root, body);
+        String message = errorText(root);
 
         if (status == 401) {
             return new StepResult.NeedsAttention(
@@ -59,7 +60,7 @@ class LinkedInApiResponseHandler {
         int status = response.getStatus();
         String body = readBody(response);
         JqValue root = parseBody(body);
-        String message = firstMessage(root, body);
+        String message = errorText(root);
 
         if (status == 403) {
             String suffix = message != null && !message.isBlank() ? ": " + message : "";
@@ -112,15 +113,9 @@ class LinkedInApiResponseHandler {
         }
     }
 
-    private static String firstMessage(JqValue root, String rawBody) {
-        JqValue message = root.getField("message");
-        if (!message.isNull()) {
-            return message.asText();
-        }
-        JqValue errorDetail = root.getField("errorDetail");
-        if (!errorDetail.isNull()) {
-            return errorDetail.asText();
-        }
-        return rawBody;
+    private static String errorText(JqValue root) {
+        String message = NetworkErrorText.first(root.getField("message"), root.getField("errorDetail"));
+        String code = NetworkErrorText.first(root.getField("code"), root.getField("serviceErrorCode"));
+        return NetworkErrorText.describe("LinkedIn API", message, code);
     }
 }

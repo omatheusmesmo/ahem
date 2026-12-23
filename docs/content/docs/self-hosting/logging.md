@@ -135,7 +135,7 @@ Read the answer from the top:
 4. `publication.step`: how each step ended. `RETRYABLE` has a `reason` and a `nextAttemptAt`. Nothing happens before that time.
 5. `publication.status` with `PUBLISHED`, `FAILED` or `NEEDS_ATTENTION`: the end, with the `reason`.
 
-A `reason` that comes from a network is cut: addresses, long codes and anything that looks like a response body are left out, so it can read `[body left out]`. The full text is on the page of the publication. The `status` of the last `outbound.completed` says the rest.
+A `reason` that comes from a network is cut: addresses, long codes and anything that looks like a response body are left out, so it can read `[body left out]`. The page of the publication has a longer text: the error message and code of the network, at most 1000 characters, with tokens and long codes masked. The body of the answer is not kept as a reason. The `status` of the last `outbound.completed` says the rest.
 
 If that is not enough, search for the `runId` of the failed step. It also finds the lines that are not about one publication, such as `account.refresh_failed` or `vault.unavailable`.
 

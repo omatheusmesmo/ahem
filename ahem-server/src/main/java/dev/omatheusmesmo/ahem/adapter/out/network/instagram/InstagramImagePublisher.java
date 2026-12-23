@@ -17,6 +17,7 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramImageStepAction.Kind;
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConfig;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
 import dev.omatheusmesmo.ahem.application.publishing.StepContext;
@@ -39,6 +40,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 public class InstagramImagePublisher implements PublisherPort {
 
     private static final String CONTAINER_STATUS_FIELDS = "status_code,status";
+    private static final int MAX_NETWORK_TEXT = 500;
     private static final String AI_LABEL_TASK_KIND = "INSTAGRAM_AI_LABEL";
     private static final String AI_LABEL_FALLBACK_STATE = "AI_LABEL_UNSUPPORTED";
     private static final int MAX_CONTAINER_REBUILDS = 2;
@@ -147,8 +149,9 @@ public class InstagramImagePublisher implements PublisherPort {
         StepResult result = errors.toStepResult(failure);
         if (result instanceof StepResult.Fatal fatal) {
             String explanation = failure.userMessage() == null || failure.userMessage().isBlank()
-                    ? ""
-                    : " " + InstagramGraphApiResponseHandler.sanitize(failure.userMessage());
+                    || failure.userMessage().equals(failure.errorMessage())
+                            ? ""
+                            : " " + LogText.truncate(failure.userMessage(), MAX_NETWORK_TEXT);
             return new StepResult.Fatal("Instagram refused the image post: " + fatal.reason() + "." + explanation
                     + " Check the image, caption and alt text, then create a new publication");
         }
@@ -265,7 +268,7 @@ public class InstagramImagePublisher implements PublisherPort {
     private static String containerFailure(String status) {
         String reason = status == null || status.isBlank()
                 ? "Instagram gave no reason"
-                : InstagramGraphApiResponseHandler.sanitize(status);
+                : LogText.truncate(status, MAX_NETWORK_TEXT);
         return "Instagram could not process the image: " + reason
                 + ". Upload a JPEG or PNG between 4:5 and 1.91:1, at least 320 pixels wide and at most 8 MiB, "
                 + "then create a new publication";

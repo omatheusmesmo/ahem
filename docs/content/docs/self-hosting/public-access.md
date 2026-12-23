@@ -14,7 +14,7 @@ The server itself stays on loopback (`AHEM_HTTP_BIND=127.0.0.1`). A reverse prox
 
 `/api` and `/ui` stay private, and so does the separate MCP server (`/mcp`). Do not put the whole origin on the internet.
 
-`AHEM_PUBLIC_BASE_URL` is the https origin of that tunnel, with no trailing path unless Ahem is mounted there. Instagram is enabled with `AHEM_NETWORKS_INSTAGRAM_ENABLED=true`. If that flag is on and the base URL is not https, the process logs a warning and the readiness check `Public media gateway` repeats it. Readiness stays up so you can still sign in and fix the URL.
+`AHEM_PUBLIC_MEDIA_BASE_URL` is the https origin of that tunnel, with no trailing path unless Ahem is mounted there. It defaults to `AHEM_PUBLIC_BASE_URL`, the address you open Ahem at, so set only the latter when both are the same. When you open Ahem on a private network name, keep it in `AHEM_PUBLIC_BASE_URL` and put the tunnel in `AHEM_PUBLIC_MEDIA_BASE_URL`: the tunnel then only has to publish `/public/media/`. Instagram is enabled with `AHEM_NETWORKS_INSTAGRAM_ENABLED=true`. If that flag is on and the media address is not https, the process logs a warning and the readiness check `Public media gateway` repeats it. Readiness stays up so you can still sign in and fix the URL.
 
 Generate the signing key once and keep it with the other secrets:
 
@@ -39,7 +39,7 @@ ingress:
   - service: http_status:404
 ```
 
-Then set `AHEM_PUBLIC_BASE_URL=https://ahem.example.com`.
+Then set `AHEM_PUBLIC_BASE_URL=https://ahem.example.com`, or `AHEM_PUBLIC_MEDIA_BASE_URL=https://ahem.example.com` when you open Ahem at another address.
 
 Cloudflare appends the visitor address to `X-Forwarded-For`, after any value the visitor supplied, and tells the origin the scheme with `X-Forwarded-Proto`. Ahem ignores both headers unless proxy forwarding is enabled. To use the appended address for rate limits, audit rows and the public media access log, and to have cookies carry the `Secure` flag, set in `deploy/.env`:
 

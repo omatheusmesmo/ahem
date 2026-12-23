@@ -19,11 +19,16 @@ import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionFailure;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthCallbackException;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import io.quarkiverse.bucket4j.runtime.RateLimited;
+import io.quarkus.qute.Location;
+import io.quarkus.qute.Template;
 import io.vertx.ext.web.RoutingContext;
 
 @Path("/oauth/callback")
@@ -36,9 +41,11 @@ public class OAuthCallbackResource {
     private final RoutingContext routingContext;
 
     private final CurrentActor currentActor;
+    private final Template failed;
 
     public OAuthCallbackResource(OAuthService oauthService, AuditService audit, RoutingContext routingContext,
-            CurrentActor currentActor) {
+            CurrentActor currentActor, @Location("ui/connection-failed.html") Template failed) {
+        this.failed = failed;
         this.currentActor = currentActor;
         this.oauthService = oauthService;
         this.audit = audit;
@@ -67,10 +74,28 @@ public class OAuthCallbackResource {
             account = oauthService.completeCallback(signedInUserId, network, code, state, error, errorDescription);
         } catch (LimitExceededException refused) {
             return toAccounts(refused.getMessage());
+        } catch (OAuthCallbackException refused) {
+            return failurePage(network, refused.failure(), Response.Status.BAD_REQUEST, refused);
+        } catch (OAuthProviderException refused) {
+            return failurePage(network, refused.failure(), Response.Status.BAD_GATEWAY, refused);
         }
         audit.record("oauth-callback", "web", "ACCOUNT_CONNECTED", account.id().toString(), "SUCCESS", clientAddress);
         String flash = "Connected " + account.handle() + " on " + NetworkClientSettings.slug(account.network());
         return toAccounts(flash);
+    }
+
+    /**
+     * A browser gets the cause and the fix; every other client keeps the problem document of the exception
+     * mappers.
+     */
+    private Response failurePage(Network network, ConnectionFailure failure, Response.Status status,
+            RuntimeException refused) {
+        String accept = routingContext.request().getHeader("Accept");
+        if (accept == null || !accept.contains(MediaType.TEXT_HTML)) {
+            throw refused;
+        }
+        ConnectionFailurePage page = ConnectionFailurePage.of(failure, network, oauthService.callbackUrl(network));
+        return Response.status(status).entity(failed.data("page", page).render()).build();
     }
 
     private static Response toAccounts(String flash) {

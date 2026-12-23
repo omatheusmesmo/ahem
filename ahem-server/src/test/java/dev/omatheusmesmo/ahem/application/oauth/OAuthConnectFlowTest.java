@@ -342,6 +342,26 @@ class OAuthConnectFlowTest {
     }
 
     @Test
+    void aTokenErrorIsExplainedToTheBrowserWithoutRepeatingTheAnswer() {
+        wiremock.register(post(urlEqualTo("/oauth/token"))
+                .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":\"invalid_client\",\"error_description\":\"made-up-answer\"}")));
+        String authUrl = ApiKeys.asAdmin()
+                .when().post("/api/v1/accounts/connect/x")
+                .then().statusCode(200)
+                .extract().path("authorizationUrl");
+
+        given().accept("text/html")
+                .queryParam("code", "code-1")
+                .queryParam("state", parseQuery(URI.create(authUrl)).get("state"))
+                .when().get("/oauth/callback/x")
+                .then().statusCode(502)
+                .body(containsString("did not accept the client id and client secret"))
+                .body(not(containsString("made-up-answer")))
+                .body(not(containsString("fake-x-client-secret")));
+    }
+
+    @Test
     void reconnectingExistingAccountUpdatesItWithoutCreatingADuplicate() {
         String externalId = "x-dup-" + UUID.randomUUID();
         stubSuccessfulExchange("access-first", "refresh-first", externalId, "@before", "Before");

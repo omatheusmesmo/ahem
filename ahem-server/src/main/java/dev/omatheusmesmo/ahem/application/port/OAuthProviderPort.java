@@ -33,4 +33,19 @@ public interface OAuthProviderPort {
      */
     default void revoke(ResolvedClientCredentials client, Secret accessToken, Secret refreshToken) {
     }
+
+    /** Whether a token the owner generated at the network and pasted into Ahem connects an account. */
+    default boolean acceptsPastedToken() {
+        return false;
+    }
+
+    /** What to store for a pasted token, for a provider that {@link #acceptsPastedToken() accepts} one. */
+    default OAuthTokens pastedTokens(Secret token) {
+        throw new UnsupportedOperationException("No pasted token for " + network());
+    }
+
+    /** Whether {@link #refresh} needs the developer app that issued the token; when not, it receives null. */
+    default boolean refreshNeedsClient() {
+        return true;
+    }
 }

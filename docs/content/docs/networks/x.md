@@ -5,43 +5,76 @@ description: Developer app setup, OAuth 2.0 PKCE, pricing guardrails, and compli
 
 Ahem connects to X with OAuth 2.0 Authorization Code flow with PKCE and publishes approved original posts and self-authored threads using the official X API v2 Posts and Media endpoints.
 
-Facts in this guide were verified against the official X documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
+The reference sections were verified against the official X documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
-## What you need
+The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. The portal changes often: if a label differs, follow the official page.
 
-- An X account and an X Developer account with a project and app.
-- Pay-per-use credits loaded in the X Developer Console.
-- A public HTTPS (or reachable) callback origin configured as `AHEM_PUBLIC_BASE_URL`.
+## Before you start
+
+- An X account.
+- Credits in the X Developer Console: X bills each request, so you buy them before Ahem can publish ([X API pricing](https://docs.x.com/x-api/getting-started/pricing), checked 2026-12-23).
+- The `approver` role in Ahem and an authenticator app: saving an app and connecting need a fresh second factor.
+- A callback address, `AHEM_PUBLIC_BASE_URL`, set by whoever runs the server. X documents `https` in production and `http://127.0.0.1` (not `localhost`) for development ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23). Only your browser follows it. Whether X accepts a private network name is not tested.
 
 ## Create the app step by step
 
-1. Create a developer account, project, and app in the X Developer Console.
-2. Enable **OAuth 2.0** user authentication.
-3. Choose app type **Web App, Automated App or bot** (a confidential client: Ahem sends the Client ID and Client Secret in an `Authorization: Basic` header to the token and revocation endpoints, never in the request body). Do not select Native or SPA.
-4. Set **Callback URL** to:
+First copy the **Redirect URL to register in your developer app** from the X panel of the **Accounts** page. It ends in `/oauth/callback/x`.
 
-   ```text
-   {AHEM_PUBLIC_BASE_URL}/oauth/callback/x
-   ```
+1. Open the Developer Console at [console.x.com](https://console.x.com) and sign in with your X account. Accept the Developer Agreement and Policy if asked ([Getting access](https://docs.x.com/x-api/getting-started/getting-access), checked 2026-12-23).
+2. Create an app (**Create App** or **New App**) and give it a name, a description and a use case ([Developer apps](https://docs.x.com/fundamentals/developer-apps), [Getting access](https://docs.x.com/x-api/getting-started/getting-access), checked 2026-12-23). Write a use case that is true for you: the suggestion is under [What works without review](#what-works-without-review).
+3. Set up OAuth 2.0 with the app type **Web App** or **Automated App / Bot**. Both are confidential clients and get a client secret. Ahem sends the Client ID and Client Secret in an `Authorization: Basic` header to the token and revocation endpoints, never in the request body. Do not choose **Native App** or **Single Page App** ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23).
+4. Add the redirect URL to the callback URLs of the app. It has to match exactly, trailing slash included, and an app holds at most 10 ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23). If the form also asks for a website address, give your project or personal site.
+5. Copy the **Client ID** and **Client Secret**. The console shows credentials once ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23). Never commit them.
+6. Buy credits and set a **Spending limit**. Requests are blocked when it is reached, until the next billing cycle. Auto-recharge is optional, with a **Recharge amount** and a **Trigger threshold** ([X API pricing](https://docs.x.com/x-api/getting-started/pricing), checked 2026-12-23).
 
-   X validates the callback URL by exact match. A trailing slash, scheme mismatch, or port mismatch fails authorization.
-5. Set **Website URL** (required by the form) to your project or personal site.
-6. Save the **Client ID** and **Client Secret** in `deploy/.env` (never commit them).
-7. Buy pay-per-use credits and set a spending limit in the Developer Console.
+Do not configure OAuth 1.0a. X documents it as disabled for new apps and scheduled to retire on 2027-03-31 ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23).
 
-Do not configure OAuth 1.0a. It is disabled for new apps and scheduled to retire on 2027-03-31.
+## Give Ahem the credentials
 
-## Scopes
+The **X** panel of the **Accounts** page needs the `approver` role.
 
-Ahem requests these OAuth 2.0 scopes during authorization (`XOAuthProvider`):
+1. In the panel, open **Add your developer app**, fill **Client id** and **Client secret**, then **Save**. If your last second factor check is older than 15 minutes, Ahem shows **Confirm your identity** first: enter a **Verification code or recovery code**, **Confirm**, then enter the two values again, because the form is not kept.
+2. Ahem answers **Developer app saved.** The secret is stored encrypted and never shown again. No restart is needed.
 
-- `tweet.read`
-- `tweet.write`
-- `users.read`
-- `media` (replaces the deprecated alias `media.write`; existing `media.write` tokens continue to work)
-- `offline.access` (required so X issues a refresh token)
+The form checks only that each value has no spaces or special characters inside. X checks the values themselves when you authorize. The same is available over the API with `PUT /api/v1/me/network-apps/x`.
 
-## Environment variables
+## Authorize
+
+1. Press **Continue to X authorization** at the top of the page (or **Connect X with your app** in the panel later).
+2. Sign in to X with the account you want to publish with and approve the permissions.
+3. X sends your browser back and the account appears in the panel, with **Connection expires** and **Renewal**.
+
+Open Ahem at the same address as the redirect URL: the sign-in cookie of another address does not come back with you.
+
+## How long the connection lasts
+
+The connection has no fixed date while Ahem keeps renewing it: see [When a connection ends](/docs/networks/#when-a-connection-ends). X documents that a refresh token lasts about 6 months and is used once ([source](https://docs.x.com/fundamentals/authentication/oauth-2-0/oauth-1-0a-token-exchange), checked 2026-12-22).
+
+- Authorization codes expire after **30 seconds**; Ahem exchanges the code immediately inside `/oauth/callback/x`.
+- Access tokens last **2 hours**.
+- Because Ahem requests `offline.access`, X issues a refresh token so Ahem refreshes automatically before expiry (within `ahem.oauth.refresh-window`, default `PT30M`).
+- Ahem persists whatever refresh token X returns on refresh, so rotation is handled safely.
+- X refresh tokens are single use. Ahem refreshes one account at a time, also with more than one server instance, so a publication and the scheduled refresh that run together do not ask you to reconnect.
+
+## If connecting fails
+
+Before it sends you to X, the Accounts page checks the address of the server and lists what to change in the panel; [Checks before connecting](/docs/networks/#checks-before-connecting) has the rules. If X sends you back without a connection, Ahem shows **X was not connected** with the cause:
+
+| What Ahem says | What to do |
+| --- | --- |
+| The request was declined at X, or the sign-in was cancelled. | Connect again and approve every permission. |
+| X refused the callback address. It may differ from the one registered in your developer app, or the authorization code expired. | Register exactly the address the page shows, then connect again. |
+| Your developer app is not allowed to do this: its type or its products do not match. | In the X Developer Console, set the app type to Web App, Automated App or Bot, turn on OAuth 2.0 with read and write access, and register the redirect URL. |
+| X did not accept the client id and client secret. | Copy both again from the Developer Console, save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
+| The authorization code expired or was already used. | Connect again and do not reload the page that comes back from X. |
+| X could not finish the request right now. | Wait a few minutes and connect again. |
+| The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
+
+Errors that appear later, while publishing (credits, limits, an expired token), are in [Common errors and what Ahem shows](#common-errors-and-what-ahem-shows).
+
+## Server app from environment variables
+
+The variables give the server a default app, used by the instance administrator (other users save their own app). A change needs a restart, and the Accounts page says when a network is set up this way. An app saved in the web UI takes precedence for its owner.
 
 ```dotenv
 AHEM_NETWORKS_X_ENABLED=true
@@ -59,6 +92,16 @@ Optional pricing, budget, and daily cap overrides, set in `deploy/.env`:
 | `AHEM_NETWORKS_X_MONTHLY_BUDGET` | unset | Optional monthly UTC cap (USD). Blocks new X publishes when projected spend exceeds this limit. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X` | `30` | Conservative per-account daily post cap enforced locally by Ahem. |
 
+## Scopes
+
+Ahem requests these OAuth 2.0 scopes during authorization (`XOAuthProvider`):
+
+- `tweet.read`
+- `tweet.write`
+- `users.read`
+- `media` (replaces the deprecated alias `media.write`; existing `media.write` tokens continue to work)
+- `offline.access` (required so X issues a refresh token)
+
 ## What works without review
 
 Under X's Pay-Per-Use access, no separate enterprise review is required to connect your own account with OAuth 2.0 PKCE once the app is created, provided your written use-case description is accurate and you do not deviate materially from it.
@@ -66,14 +109,6 @@ Under X's Pay-Per-Use access, no separate enterprise review is required to conne
 Suggested use-case description (from ADR 0002):
 
 > Ahem is a private, self-hosted publishing tool operated exclusively by me for my own X account(s). It stores my pre-written original posts, threads, and local images/videos, lets me review and explicitly approve every post before scheduling, publishes only my approved threads via the official v2 Posts and Media endpoints (`tweet.write`, `media`), and reads performance metrics for my own posts (`tweet.read`, `users.read`) into my private analytics table. It has no multi-user onboarding, no scraping, and no automated likes, follows, reposts, replies to third parties, or direct messages.
-
-## Token lifetime and re-authorization
-
-- Authorization codes expire after **30 seconds**; Ahem exchanges the code immediately inside `/oauth/callback/x`.
-- Access tokens last **2 hours**.
-- Because Ahem requests `offline.access`, X issues a refresh token so Ahem refreshes automatically before expiry (within `ahem.oauth.refresh-window`, default `PT30M`).
-- Ahem persists whatever refresh token X returns on refresh, so rotation is handled safely.
-- X refresh tokens are single use. Ahem refreshes one account at a time, also with more than one server instance, so a publication and the scheduled refresh that run together do not ask you to reconnect.
 
 ## Limits, pricing, and daily caps
 

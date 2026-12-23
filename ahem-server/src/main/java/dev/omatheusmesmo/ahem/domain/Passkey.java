@@ -2,16 +2,19 @@ package dev.omatheusmesmo.ahem.domain;
 
 import java.time.Instant;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * A registered passkey as Ahem keeps it.
  *
+ * @param id names the passkey in Ahem, unlike the credential id of the authenticator
  * @param label the name its owner gave it
  * @param relyingPartyId the host name it was registered on: it works on no other
  * @param transports as the browser reported them, possibly none
  * @param lastUsedAt the last accepted assertion, null before the first one
  */
 public record Passkey(
+        UUID id,
         PasskeyCredential credential,
         String label,
         String relyingPartyId,

@@ -1,0 +1,27 @@
+{#include ui/layout title='Add a passkey' active=active flash=flash}
+<div class="ui-page-header">
+  <h1 class="ui-title">Add a passkey</h1>
+</div>
+<section class="ui-panel ui-narrow">
+  <p>Give the passkey a name you will recognise, such as the device that holds it. Your browser then asks for your fingerprint, face, PIN or security key.</p>
+  <p class="ui-muted">Passkeys work only when this page is open at <code>{passkeyOrigin}</code>.</p>
+  <p class="ui-alert" role="alert" id="passkey-status" hidden></p>
+  <noscript><p class="ui-alert">Adding a passkey needs JavaScript.</p></noscript>
+  <form method="post" action="/ui/security/passkeys" id="passkey-form" data-options="{options}">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <input type="hidden" name="id">
+    <input type="hidden" name="rawId">
+    <input type="hidden" name="type">
+    <input type="hidden" name="clientDataJSON">
+    <input type="hidden" name="attestationObject">
+    <input type="hidden" name="transports">
+    <label>
+      <span>Name</span>
+      <input name="label" required maxlength="{maxLabelLength}" pattern=".*\S.*" autocomplete="off">
+    </label>
+    <button type="submit" disabled>Create passkey</button>
+  </form>
+  <p><a href="/ui/security">Cancel</a></p>
+</section>
+<script src="/ui/assets/passkey-register.js" defer></script>
+{/include}

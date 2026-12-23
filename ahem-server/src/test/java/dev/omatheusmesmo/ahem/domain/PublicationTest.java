@@ -235,4 +235,17 @@ class PublicationTest {
                 draft.format(), status,
                 SLOT, null, null, null, null, null, false, null, draft.items(), 0L, CREATED, CREATED);
     }
+
+    @Test
+    void retryDoesNotApproveAPublicationThatNeverFailed() {
+        Instant now = Instant.parse("2027-01-01T00:00:00Z");
+        Publication scheduled = Publication
+                .draft(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), PublicationFormat.X_THREAD, false,
+                        List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Text")), now)
+                .scheduledFor(now.plusSeconds(3600), now)
+                .transitionTo(PublicationStatus.SCHEDULED, now);
+
+        assertThrows(IllegalStatusTransitionException.class, () -> scheduled.retry(now));
+    }
+
 }

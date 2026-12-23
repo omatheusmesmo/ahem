@@ -118,7 +118,7 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files=$(git diff --name-only "$BASE" "$GITHUB_SHA")
+          files=$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA")
           if echo "$files" | grep -qE '^(docs/|ahem-cli/src/main/resources/skill/|deploy/\.env\.example$|\.github/workflows/ci\.yml$)'; then
             echo "docs=true" >> "$GITHUB_OUTPUT"
           else

@@ -57,6 +57,41 @@ When the network sends you back without a connection (declined consent, callback
 
 While no account is connected, the dashboard points to the Accounts page.
 
+## When a connection ends
+
+A connection lasts as long as the network lets its tokens live. Where the network gives a way to renew them, Ahem renews them on its own and you do nothing. Where it does not, you have to reconnect the account before the date.
+
+| Network | How long it lasts | Who renews it |
+| --- | --- | --- |
+| X | No fixed date while Ahem keeps renewing | Ahem, with the refresh token X issues for `offline.access` |
+| LinkedIn | 60 days | You: a self-serve app gets no refresh token |
+| Instagram | About 60 days from the last renewal | Ahem, once the token is 24 hours old and close to its end |
+| YouTube | No fixed date while Ahem keeps renewing | Ahem, unless Google ends the refresh token (see the [YouTube guide](/docs/networks/youtube/)) |
+
+The guide of each network has the details. An account that should renew itself and has no refresh token is treated as one you have to reconnect.
+
+For each account, the Accounts page shows **Connection expires** (a date, or "no fixed date") and **Renewal** ("Ahem renews it" or "You have to reconnect"), with a **Reconnect** button that authorizes again through the same developer app and keeps the account, its publications and its schedule. Authorizing as a different account on the network adds that account, it does not replace the first.
+
+When the end of a connection that only you can renew is closer than `AHEM_OAUTH_WARNING_WINDOW` (7 days by default):
+
+- the Accounts page says that the connection expires soon;
+- the calendar marks every publication scheduled after that date, with a link to reconnect;
+- your webhook, or the webhook of the instance for the instance administrator, receives the event `account.connection_expiring` once for each end date. A delivery that fails is tried again at the next run.
+
+```json
+{
+  "event": "account.connection_expiring",
+  "text": "Ahem: the connection of @you on linkedin expires on 2027-02-20. Reconnect it on the Accounts page.",
+  "accountId": "0c1f6f0e-5a8a-4a57-9a3b-6f6f6c0d2b11",
+  "network": "LINKEDIN",
+  "handle": "@you",
+  "expiresAt": "2027-02-20T10:00:00Z",
+  "occurredAt": "2027-02-13T10:05:00Z"
+}
+```
+
+A connection the network ended ahead of its date (a revoked permission, for example) gets no warning in advance: the account asks for a new connection when Ahem finds out.
+
 ## Connecting an account
 
 With an app saved for the network, or a server app configured, use **Connect** on `/ui/accounts`, or start the OAuth flow with an API key of the `approver` role:

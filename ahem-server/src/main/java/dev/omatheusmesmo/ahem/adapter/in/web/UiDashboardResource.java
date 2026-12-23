@@ -58,6 +58,7 @@ public class UiDashboardResource {
                 .data("flash", flash == null || flash.isBlank() ? null : flash)
                 .data("statusCounts", view.counts())
                 .data("upcoming", view.upcoming())
+                .data("published", view.published())
                 .data("accounts", view.attention())
                 .data("calendarErrors", view.calendarErrors())
                 .data("noAccounts", limits.usageOf(currentActor.userId()).accounts() == 0)

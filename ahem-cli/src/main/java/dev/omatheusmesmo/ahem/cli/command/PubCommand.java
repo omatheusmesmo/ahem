@@ -138,6 +138,7 @@ public class PubCommand extends GroupCommand {
         out.put("status", publication.status());
         out.put("scheduledAt", formatTime(publication.scheduledAt(), zone, table));
         out.put("aiGenerated", table ? (publication.aiGenerated() ? "yes" : "no") : publication.aiGenerated());
+        out.put("permalink", table && publication.permalink() == null ? "-" : publication.permalink());
         return out;
     }
 

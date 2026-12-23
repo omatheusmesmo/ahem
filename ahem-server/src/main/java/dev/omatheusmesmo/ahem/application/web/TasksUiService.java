@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.domain.ManualTask;
 import dev.omatheusmesmo.ahem.domain.ManualTaskStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
+import dev.omatheusmesmo.ahem.domain.PostLink;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.Series;
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -118,13 +119,11 @@ public class TasksUiService {
     }
 
     private static String resolvePermalink(ManualTask task, Publication pub) {
-        if (task.link() != null && !task.link().isBlank()) {
-            return task.link().strip();
+        if (pub == null) {
+            return null;
         }
-        if (pub != null && pub.permalink() != null && !pub.permalink().isBlank()) {
-            return pub.permalink().strip();
-        }
-        return null;
+        String link = PostLink.safe(pub.network(), task.link());
+        return link != null ? link : pub.postLink();
     }
 
     private static String networkLabel(Network network) {

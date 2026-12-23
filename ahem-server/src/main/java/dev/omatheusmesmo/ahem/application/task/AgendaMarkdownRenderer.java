@@ -4,6 +4,8 @@ import dev.omatheusmesmo.ahem.application.task.AgendaService.AgendaDay;
 import dev.omatheusmesmo.ahem.application.task.AgendaService.AgendaPublication;
 import dev.omatheusmesmo.ahem.application.task.AgendaService.AgendaView;
 import dev.omatheusmesmo.ahem.domain.ManualTask;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.PostLink;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 
@@ -29,7 +31,7 @@ public final class AgendaMarkdownRenderer {
             for (AgendaPublication entry : day.publications()) {
                 appendPublication(out, entry, lang);
                 for (ManualTask task : entry.openTasks()) {
-                    appendTask(out, task);
+                    appendTask(out, task, entry.publication().network());
                 }
             }
         }
@@ -47,19 +49,20 @@ public final class AgendaMarkdownRenderer {
             out.append(" | ").append(singleLine(entry.postTitle()));
         }
         out.append(" | ").append(lang.statusLabel(pub.status()));
-        if (published && pub.permalink() != null && !pub.permalink().isBlank()) {
-            out.append(" | ").append(singleLine(pub.permalink()));
+        if (published && pub.postLink() != null) {
+            out.append(" | ").append(singleLine(pub.postLink()));
         }
         out.append('\n');
     }
 
-    private static void appendTask(StringBuilder out, ManualTask task) {
+    private static void appendTask(StringBuilder out, ManualTask task, Network network) {
         out.append("  - [ ] ").append(singleLine(task.title()));
         if (task.instructions() != null && !task.instructions().isBlank()) {
             out.append(": ").append(singleLine(task.instructions()));
         }
-        if (task.link() != null && !task.link().isBlank()) {
-            out.append(" (").append(singleLine(task.link())).append(')');
+        String link = PostLink.safe(network, task.link());
+        if (link != null) {
+            out.append(" (").append(singleLine(link)).append(')');
         }
         out.append('\n');
     }

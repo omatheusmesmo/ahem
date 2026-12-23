@@ -63,7 +63,7 @@ The CLI prints `title`, `detail`, each violation as `field: message` and the `er
 | `urn:ahem:problem:resource-not-found` | 404 | Resource not found | There is no such record for you. | Check the id or slug. |
 | `urn:ahem:problem:rule-violated` | 422 | Business rule violated | The request breaks a rule that `detail` states. | Change the request. |
 | `urn:ahem:problem:second-factor-required` | 403 | Second factor required | The action needs an enrolled second factor. | Enrol one in the web UI under Security. |
-| `urn:ahem:problem:step-up-required` | 403 | Step-up authentication required | The action needs a fresh code from the second factor. | Send it in the `X-Ahem-Totp` header. |
+| `urn:ahem:problem:step-up-required` | 403 | Step-up authentication required | The action needs a fresh code from the second factor. | Send it in the `X-Ahem-Totp` header. With [passkey only](/docs/self-hosting/passkeys/#passkey-only) on, do it in the web UI. |
 | `urn:ahem:problem:unsupported-media-file` | 415 | Unsupported media file | The uploaded file is not of an accepted format. | Upload a file of an accepted format. |
 | `urn:ahem:problem:vault-key-missing` | 409 | Vault key missing | A stored credential needs a key version that is not configured. | Configure that version again, then rotate. |
 

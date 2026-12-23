@@ -344,9 +344,10 @@ See [Security alerts and audit log](/docs/self-hosting/security-alerts/).
 
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |
-| `AHEM_NOTIFY_WEBHOOK_URL` | empty | Address told about published, failed and needs attention. | To be notified. |
+| `AHEM_NOTIFY_WEBHOOK_URL` | empty | Address told about published, failed and needs attention, and about [connections that end soon](/docs/networks/#when-a-connection-ends). | To be notified. |
 | `AHEM_NOTIFY_WEBHOOK_SECRET` | empty | Signs the webhook requests. | With a webhook. |
 | `AHEM_NOTIFY_WEBHOOK_TIMEOUT` | `PT5S` | Time limit of one delivery. | Rarely. |
+| `AHEM_OAUTH_WARNING_WINDOW` | `P7D` | How long before a connection ends that only you can renew Ahem starts to warn. | To be warned earlier or later. |
 | `AHEM_NOTIFY_ALERTS_ENABLED` | `true` | Also send security alerts to the webhook. | Rarely. |
 | `AHEM_NOTIFY_ALERTS_ACTIONS` | see the example file | Audit actions that raise an alert. | To get fewer or more alerts. |
 | `AHEM_NOTIFY_ALERTS_QUEUE_CAPACITY` | `100` | Alerts waiting to be sent. | Rarely. |

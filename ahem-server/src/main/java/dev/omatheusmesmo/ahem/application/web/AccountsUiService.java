@@ -14,6 +14,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
+import dev.omatheusmesmo.ahem.application.oauth.AccountHealthStatus;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.oauth.ConnectionCheck;
 import dev.omatheusmesmo.ahem.application.oauth.ConnectionChecks;
@@ -23,6 +24,7 @@ import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 @ApplicationScoped
 public class AccountsUiService {
@@ -47,7 +49,7 @@ public class AccountsUiService {
 
     @Transactional
     public Page snapshot(UUID ownerId, boolean administrator) {
-        List<AccountHealth> health = accounts.health(ownerId, PageRequest.first(100));
+        List<AccountHealth> health = accounts.expiry(ownerId, PageRequest.first(100));
         Map<Network, List<AccountCard>> byNetwork = new EnumMap<>(Network.class);
         for (Network network : Network.values()) {
             byNetwork.put(network, new ArrayList<>());
@@ -85,19 +87,18 @@ public class AccountsUiService {
     }
 
     private static AccountCard toCard(AccountHealth health) {
+        SocialAccount account = health.account();
+        Instant expiresAt = health.connectionExpiresAt();
         return new AccountCard(
-                health.account().id(),
-                health.account().handle(),
-                health.account().displayName(),
-                health.account().status().name(),
+                account.id(),
+                account.handle(),
+                account.displayName(),
+                account.status().name(),
                 health.healthStatus().name(),
-                format(health.accessTokenExpiresAt()),
-                format(health.refreshTokenExpiresAt()),
-                format(health.reauthRequiredBy()));
-    }
-
-    private static String format(Instant instant) {
-        return instant == null ? "" : WHEN.format(instant);
+                expiresAt == null ? "" : WHEN.format(expiresAt),
+                health.renewable(),
+                health.healthStatus() != AccountHealthStatus.HEALTHY,
+                account.networkAppId() == null ? "instance" : "own");
     }
 
     public record Page(List<NetworkPanel> panels) {
@@ -136,14 +137,19 @@ public class AccountsUiService {
     public record Setup(List<String> missing, String callbackUrl) {
     }
 
+    /**
+     * @param attention whether the connection has ended or ends soon and only the user can renew it
+     * @param app which developer app a reconnect uses, the one that connected the account
+     */
     public record AccountCard(
             UUID id,
             String handle,
             String displayName,
             String accountStatus,
             String healthStatus,
-            String accessExpiresAt,
-            String refreshExpiresAt,
-            String reauthBy) {
+            String expiresAt,
+            boolean renewable,
+            boolean attention,
+            String app) {
     }
 }

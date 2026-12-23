@@ -77,13 +77,33 @@ An error is a `application/problem+json` document (RFC 9457) with `type`, `title
 | `502` | A network refused or failed during the account connection or another call. |
 | `503` | Something the server needs is not available for now. Try again later. |
 
+## Approving what you saw
+
+Approval is bound to the `version` of the publication that the person was shown, so that a change made in
+between is never approved unseen.
+
+| Request | Where the version goes |
+| --- | --- |
+| `POST /api/v1/publications/{id}/approve` | `?version=3` |
+| `POST /api/v1/publications/{id}/publish-now` | `?version=3` |
+| `POST /api/v1/publications/{id}/schedule` with `"approve": true` | `"version": 3` in the body |
+| `POST /api/v1/publications/approve` | `"reviewed": [{"id": "...", "version": 3}]` in the body |
+
+The version is required: without it the answer is `400`. When it is not the current one, the answer is `409`
+with the type `urn:ahem:problem:concurrent-update` and nothing changes: read the publication again, show it
+again and ask again. A bulk approval, by `ids` or by `series`, approves only publications that are in
+`reviewed` at their current version, and approves none of them when one is not.
+
+`POST /api/v1/publications/{id}/retry` takes no version: it is only accepted for a publication that is
+`FAILED` or `NEEDS_ATTENTION`, whose content cannot be edited.
+
 ## Schedule and approve
 
 `POST /api/v1/publications/{id}/schedule` only schedules. A caller with the `approver` role can add
 `"approve": true` to approve in the same request:
 
 ```json
-{"scheduledAt": "2027-01-11T12:00:00Z", "approve": true}
+{"scheduledAt": "2027-01-11T12:00:00Z", "approve": true, "version": 3}
 ```
 
 It is the same approval as `POST /api/v1/publications/{id}/approve`, with the same audit record. If a

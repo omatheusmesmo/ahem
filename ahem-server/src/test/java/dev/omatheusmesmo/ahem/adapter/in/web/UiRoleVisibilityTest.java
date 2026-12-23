@@ -35,6 +35,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
@@ -69,22 +70,7 @@ class UiRoleVisibilityTest {
         Instant now = Instant.now();
         String slug = "roles-" + UUID.randomUUID().toString().substring(0, 8);
         Instant slot = Instant.parse("2028-03-10T12:00:00Z");
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), user.id(), Network.X, "ext-" + slug,
-                "@" + slug, "Roles", AccountStatus.ACTIVE, now, now)).id();
-        Series series = seriesRepository.save(new Series(UUID.randomUUID(), user.id(), slug, "Roles series",
-                ZoneOffset.UTC));
-        Post post = posts.save(user.id(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Roles post",
-                LocalDate.of(2028, 3, 10)));
-        Publication scheduled = publications.save(draft(user.id(), post.id(), account, now)
-                .scheduledFor(slot, now)
-                .transitionTo(PublicationStatus.SCHEDULED, now));
-        Publication published = publications.save(draft(user.id(), post.id(), account, now)
-                .scheduledFor(slot, now)
-                .transitionTo(PublicationStatus.SCHEDULED, now)
-                .transitionTo(PublicationStatus.APPROVED, now)
-                .transitionTo(PublicationStatus.PUBLISHING, now)
-                .published("ext-" + UUID.randomUUID(), "https://x.test/roles", now));
-        manualTasks.open(user.id(), published.id(), "CHECK_COMMENTS", "Review comments", "Reply", null);
+        Publication scheduled = Rows.across(() -> seed(user, slug, slot, now));
         List<String> pages = List.of("/ui/dashboard", "/ui/tasks?series=" + slug,
                 "/ui/calendar?series=" + slug + "&month=2028-03", "/ui/metrics?series=" + slug, "/ui/publications",
                 "/ui/publication?id=" + scheduled.id(), "/ui/publication/confirm?id=" + scheduled.id()
@@ -119,6 +105,26 @@ class UiRoleVisibilityTest {
         given().cookie(SESSION_COOKIE, session).when().get("/ui/dashboard")
                 .then().body(containsString("<span class=\"ui-user\">" + user.username() + "</span>"),
                         not(containsString("href=\"/ui/import\"")), not(containsString("Getting started")));
+    }
+
+    private Publication seed(TestUser user, String slug, Instant slot, Instant now) {
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), user.id(), Network.X, "ext-" + slug,
+                "@" + slug, "Roles", AccountStatus.ACTIVE, now, now)).id();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), user.id(), slug, "Roles series",
+                ZoneOffset.UTC));
+        Post post = posts.save(user.id(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Roles post",
+                LocalDate.of(2028, 3, 10)));
+        Publication scheduled = publications.save(draft(user.id(), post.id(), account, now)
+                .scheduledFor(slot, now)
+                .transitionTo(PublicationStatus.SCHEDULED, now));
+        Publication published = publications.save(draft(user.id(), post.id(), account, now)
+                .scheduledFor(slot, now)
+                .transitionTo(PublicationStatus.SCHEDULED, now)
+                .transitionTo(PublicationStatus.APPROVED, now)
+                .transitionTo(PublicationStatus.PUBLISHING, now)
+                .published("ext-" + UUID.randomUUID(), "https://x.test/roles", now));
+        manualTasks.open(user.id(), published.id(), "CHECK_COMMENTS", "Review comments", "Reply", null);
+        return scheduled;
     }
 
     private static Publication draft(UUID owner, UUID postId, UUID accountId, Instant now) {

@@ -9,13 +9,19 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Predicate;
 
+import jakarta.enterprise.context.ApplicationScoped;
+
+import io.quarkus.arc.Unremovable;
+
 /**
  * Opens a URL in the system browser, best effort: every caller also prints the URL. The opener is one of a fixed
  * list of absolute system paths and is never looked up through {@code PATH}, so a directory that someone else can
  * write to cannot supply the program that runs. Only {@code http} and {@code https} URLs with a host are handed
  * over, because the URL comes from the server and an opener would start whatever handles any other scheme.
  */
-public final class BrowserLauncher {
+@ApplicationScoped
+@Unremovable
+public class BrowserLauncher {
 
     private static final List<String> LINUX_OPENERS = List.of("/usr/bin/xdg-open", "/bin/xdg-open",
             "/usr/local/bin/xdg-open");
@@ -23,10 +29,7 @@ public final class BrowserLauncher {
     private static final List<String> WINDOWS_OPENERS = List.of("C:\\Windows\\System32\\rundll32.exe");
     private static final String WINDOWS_URL_HANDLER = "url.dll,FileProtocolHandler";
 
-    private BrowserLauncher() {
-    }
-
-    public static boolean open(String url) {
+    public boolean open(String url) {
         Optional<List<String>> command = command(url, System.getProperty("os.name", ""), Files::isExecutable);
         if (command.isEmpty()) {
             return false;

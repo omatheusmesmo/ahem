@@ -137,6 +137,8 @@ Supporting context only: search summary for `site:help.x.com` automation, manipu
 10. **Enforcement**:
     - API Terms Sec 7 & Termination + User Agreement: LinkedIn can throttle, suspend or revoke app access and Member accounts immediately upon violation; Sec 7.1.d requires developers to report any security incident affecting LinkedIn data within **24 hours** to `security@linkedin.com`.
 
+**Added on 2026-12-22.** LinkedIn API Terms of Use section 2.2 says "do not require your Users to obtain their own Access Credentials to use your Application" (https://www.linkedin.com/legal/l/api-terms-of-use, last revised 2022-12-13, checked 2026-12-22, Confirmed). This ADR did not record the clause. It supports the shared instance app for invited users ([ADR 0005](0005-multi-user-isolation.md)). How it applies to self-hosted operators who each register an app is not stated anywhere (Unconfirmed). The question it raises for the rule that every user brings their own developer app: does it forbid asking an invited user to register a LinkedIn app? The decisions of this ADR and of ADR 0005 stand until the live tests of ADR 0008 or a later ADR change them. See [ADR 0008](0008-connecting-accounts.md).
+
 ### Proposed LinkedIn Developer Portal use-case description (for Matheus to confirm)
 
 > App A (Posting - required): "Ahem is a private, self-hosted personal publishing workspace for my own LinkedIn account (`w_member_social`, `openid`, `profile`). I author my own PDF document posts and native videos locally, explicitly review and approve every post and schedule slot in the UI, and Ahem submits only my approved posts via the official versioned Posts, Documents and Videos APIs. No automated engagement, scraping, third-party onboarding, or unattended bot posting is performed."
@@ -258,6 +260,8 @@ Supporting context only: search results for Instagram Terms of Use confirm zero 
      - Every YouTube logo/icon shown in the UI **must be clickable and link back** to YouTube content (e.g. uploaded video/channel) or a YouTube component of Ahem.
 10. **Enforcement**:
     - YouTube API ToS & Developer Policies: Google can throttle, disable quota (`quotaExceeded` / 90-day inactivity revocation), suspend API credentials, or terminate Google/YouTube accounts for ToS/policy/User Data Policy violations.
+
+**Added on 2026-12-22.** Google may delete an idle OAuth client: "Google reserves the right to delete unused OAuth clients if the client is inactive for at least 6 months." (https://developers.google.com/identity/protocols/oauth2/policies, checked 2026-12-22, Confirmed). See [ADR 0008](0008-connecting-accounts.md).
 
 ### Proposed Google Cloud / YouTube OAuth consent description (for Matheus to confirm)
 

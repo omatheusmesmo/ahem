@@ -12,7 +12,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
-import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -89,8 +88,7 @@ public class TokenRefreshService {
         if (provider == null) {
             return;
         }
-        Optional<ResolvedClientCredentials> client = apps.forAccount(account);
-        if (client.isEmpty()) {
+        if (provider.refreshNeedsClient() && apps.forAccount(account).isEmpty()) {
             return;
         }
         Optional<Credential> access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN);

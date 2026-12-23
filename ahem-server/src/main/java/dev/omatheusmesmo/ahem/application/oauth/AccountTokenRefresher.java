@@ -93,7 +93,8 @@ public class AccountTokenRefresher {
         OAuthProviderPort provider = providers.require(account.network());
         OAuthTokens tokens;
         try {
-            tokens = provider.refresh(apps.requireForAccount(account), refreshToken.get().secret());
+            tokens = provider.refresh(provider.refreshNeedsClient() ? apps.requireForAccount(account) : null,
+                    refreshToken.get().secret());
         } catch (KeyProviderUnavailableException unavailable) {
             throw unavailable;
         } catch (RuntimeException failure) {

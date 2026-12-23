@@ -22,21 +22,26 @@ import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.NetworkAppRequest;
+import dev.omatheusmesmo.ahem.api.PastedTokenRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.oauth.AppSource;
 import dev.omatheusmesmo.ahem.application.oauth.ConnectionChecks;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionFailure;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppInUseException;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkNotConfiguredException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthAuthorization;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
+import dev.omatheusmesmo.ahem.application.oauth.PastedTokenRefusedException;
+import dev.omatheusmesmo.ahem.application.oauth.PastedTokenService;
 import dev.omatheusmesmo.ahem.application.web.AccountsUiService;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import dev.omatheusmesmo.ahem.domain.Secret;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
@@ -63,6 +68,7 @@ public class UiAccountsResource {
     private final CurrentActor currentActor;
     private final NetworkAppService apps;
     private final ConnectionChecks checks;
+    private final PastedTokenService pastedTokens;
 
     @Inject
     UiAccountsResource(
@@ -79,7 +85,9 @@ public class UiAccountsResource {
             CurrentActor currentActor,
             NetworkAppService apps,
             UiNavModel navigation,
-            ConnectionChecks checks) {
+            ConnectionChecks checks,
+            PastedTokenService pastedTokens) {
+        this.pastedTokens = pastedTokens;
         this.checks = checks;
         this.apps = apps;
         this.navigation = navigation;
@@ -145,6 +153,35 @@ public class UiAccountsResource {
         audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECT_STARTED", rawNetwork, "SUCCESS",
                 actor.clientAddress());
         return Response.seeOther(authorization.authorizationUrl()).build();
+    }
+
+    @RolesAllowed(Roles.APPROVER)
+    @POST
+    @Path("token")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response connectWithToken(@FormParam("network") String rawNetwork, @FormParam("token") String pasted,
+            @FormParam("csrf-token") String token) {
+        csrf.require(routingContext, token);
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/accounts");
+        }
+        Network network = parseNetwork(rawNetwork);
+        if (blankToNull(pasted) == null || pasted.length() > PastedTokenRequest.MAX_LENGTH
+                || !ONE_VALUE.matcher(pasted).matches()) {
+            return UiWebFlash.redirect("/ui/accounts", UiNotice.TOKEN_MALFORMED);
+        }
+        SocialAccount account;
+        try {
+            account = pastedTokens.connect(currentActor.userId(), network, Secret.of(pasted.strip()));
+        } catch (PastedTokenRefusedException refused) {
+            return UiWebFlash.redirect("/ui/accounts", refused.failure() == ConnectionFailure.PERSONAL_ACCOUNT
+                    ? UiNotice.TOKEN_PERSONAL
+                    : UiNotice.TOKEN_REFUSED);
+        }
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECTED", account.id().toString(), "SUCCESS",
+                actor.clientAddress());
+        return UiWebFlash.redirect("/ui/accounts", UiNotice.TOKEN_CONNECTED);
     }
 
     @RolesAllowed(Roles.APPROVER)

@@ -44,6 +44,7 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
 
     private static final String AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize";
     private static final String IDENTITY_FIELDS = "user_id,username,account_type";
+    private static final Duration RENEWAL_WINDOW = Duration.ofDays(7);
 
     private final InstagramOAuthApiClient oauthApi;
     private final InstagramGraphOAuthClient graphOAuth;
@@ -121,7 +122,27 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
 
     @Override
     public RefreshPolicy refreshPolicy() {
-        return RefreshPolicy.refreshable(Duration.ofDays(7), config.oauth().warningWindow(), Duration.ofHours(24));
+        return RefreshPolicy.refreshable(RENEWAL_WINDOW, config.oauth().warningWindow(), Duration.ofHours(24));
+    }
+
+    @Override
+    public boolean acceptsPastedToken() {
+        return true;
+    }
+
+    /**
+     * Instagram does not say when a pasted token ends. Ahem assumes one renewal window from now, so the scheduled
+     * refresh renews it as soon as it is old enough, and the answer gives the real date.
+     */
+    @Override
+    public OAuthTokens pastedTokens(Secret token) {
+        Instant expiry = clock.instant().plus(RENEWAL_WINDOW);
+        return new OAuthTokens(token, expiry, token, expiry);
+    }
+
+    @Override
+    public boolean refreshNeedsClient() {
+        return false;
     }
 
     private OAuthTokens toLongLivedTokens(LongLivedTokenResponse response) {

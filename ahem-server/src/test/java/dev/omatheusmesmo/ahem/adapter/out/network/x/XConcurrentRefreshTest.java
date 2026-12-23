@@ -6,6 +6,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Duration;
@@ -42,6 +43,7 @@ import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
@@ -141,8 +143,15 @@ class XConcurrentRefreshTest {
         wiremock.register(post(urlEqualTo(TOKEN_PATH))
                 .willReturn(aResponse().withStatus(400).withFixedDelay(500)));
 
-        assertThrows(ExecutionException.class, () -> together(this::publish, this::publish));
+        CapturedLog log = CapturedLog.open();
+        try {
+            assertThrows(ExecutionException.class, () -> together(this::publish, this::publish));
 
+            assertEquals(1, log.events("account.refresh_failed", "accountId", accountId).size());
+            assertFalse(log.text().contains(oldRefresh), log.text());
+        } finally {
+            log.close();
+        }
         assertOneRefresh();
         assertStatus(AccountStatus.NEEDS_REAUTH);
     }

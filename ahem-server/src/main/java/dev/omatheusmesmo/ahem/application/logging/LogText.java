@@ -10,6 +10,12 @@ public final class LogText {
 
     private static final String MASK = "[redacted]";
 
+    private static final int MAX_FREE_TEXT = 300;
+    private static final int MAX_FREE_TEXT_INPUT = 4000;
+    private static final Pattern BODY = Pattern.compile("[{<].*", Pattern.DOTALL);
+    private static final Pattern URL = Pattern.compile("(?i)(https?://[^/\\s\"'?#]++)[^\\s\"']++");
+    private static final Pattern OPAQUE = Pattern.compile("[A-Za-z0-9_+/=-]{40,}+");
+
     private static final List<Redaction> REDACTIONS = List.of(
             new Redaction("(?i)(/public/media/)[^/?\\s\"]++", "$1" + MASK),
             new Redaction("\\b(ah(?:m|t|r|mi|code)_)[A-Za-z0-9_-]{8,}+", "$1" + MASK),
@@ -44,6 +50,21 @@ public final class LogText {
             safe = redaction.pattern().matcher(safe).replaceAll(redaction.replacement());
         }
         return safe;
+    }
+
+    /**
+     * For text that Ahem did not write, such as the reason a network gave. Keeps the sentence and leaves out what it
+     * can carry along: a response body, the path of an address and long opaque values. Returns {@code null} for
+     * {@code null}.
+     */
+    public static String freeText(String value) {
+        if (value == null) {
+            return null;
+        }
+        String safe = BODY.matcher(truncate(value, MAX_FREE_TEXT_INPUT)).replaceFirst("[body left out]");
+        safe = URL.matcher(safe).replaceAll("$1/" + MASK);
+        safe = OPAQUE.matcher(redact(safe)).replaceAll(MASK);
+        return truncate(safe, MAX_FREE_TEXT);
     }
 
     public static String truncate(String value, int maxLength) {

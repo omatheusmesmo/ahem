@@ -47,7 +47,7 @@ public class KeyProviderRegistry implements KeyProviderLookup {
         KeyProvider selected = byId.get(requested);
         if (selected == null) {
             String hint = "vault-transit".equals(requested)
-                    ? " Build ahem-server with -Pvault-transit to include the Vault Transit provider."
+                    ? " Build ahem-server with -Dahem.vault.transit.enabled=true to include the Vault Transit provider."
                     : " Installed providers: " + String.join(", ", byId.keySet()) + ".";
             throw new IllegalStateException("Unknown vault key provider '" + requested + "' (ahem.vault.provider)."
                     + hint);

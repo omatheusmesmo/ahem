@@ -28,11 +28,14 @@ import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.port.RegisteredKeyProvider;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
+import io.quarkus.arc.properties.IfBuildProperty;
 
 /**
  * Remote {@link KeyProvider} backed by the HashiCorp Vault / OpenBao Transit secrets engine HTTP
- * API. Key material never leaves Vault.
+ * API. Key material never leaves Vault. Compiled out unless {@code ahem.vault.transit.enabled=true} is set at
+ * build time.
  */
+@IfBuildProperty(name = "ahem.vault.transit.enabled", stringValue = "true")
 @ApplicationScoped
 @RegisteredKeyProvider
 public class VaultTransitKeyProvider implements KeyProvider {

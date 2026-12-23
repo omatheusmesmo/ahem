@@ -1,25 +1,30 @@
 package dev.omatheusmesmo.ahem.application.vault;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import jakarta.inject.Inject;
 
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.adapter.out.vault.transit.VaultTransitConfig;
+import dev.omatheusmesmo.ahem.adapter.out.vault.transit.VaultTransitKeyProvider;
+import io.quarkus.test.junit.QuarkusTest;
+
 /**
- * Ensures the optional {@code ahem-vault-transit} module is absent from the default build and
- * present only when {@code -Pvault-transit} is active.
+ * Ensures the Vault Transit key provider is installed only in a build with
+ * {@code ahem.vault.transit.enabled=true}.
  */
+@QuarkusTest
 class VaultKeyProviderIsolationTest {
 
-    private static final String VAULT_TRANSIT_CLASS = "dev.omatheusmesmo.ahem.adapter.out.vault.transit.VaultTransitKeyProvider";
+    @Inject
+    KeyProviderRegistry registry;
+
+    @Inject
+    VaultTransitConfig config;
 
     @Test
-    void vaultTransitModuleMatchesBuildProfile() throws Exception {
-        boolean transitEnabled = Boolean.getBoolean("ahem.vault.transit.enabled");
-        if (transitEnabled) {
-            assertNotNull(Class.forName(VAULT_TRANSIT_CLASS));
-        } else {
-            assertThrows(ClassNotFoundException.class, () -> Class.forName(VAULT_TRANSIT_CLASS));
-        }
+    void vaultTransitProviderMatchesTheBuildSwitch() {
+        assertEquals(config.enabled(), registry.find(VaultTransitKeyProvider.PROVIDER_ID).isPresent());
     }
 }

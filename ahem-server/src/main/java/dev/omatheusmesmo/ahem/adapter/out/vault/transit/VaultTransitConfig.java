@@ -9,6 +9,12 @@ import io.smallrye.config.WithDefault;
 public interface VaultTransitConfig {
 
     /**
+     * Whether the provider is part of this build. Read at build time: changing it at run time has no effect.
+     */
+    @WithDefault("false")
+    boolean enabled();
+
+    /**
      * Base URL of the HashiCorp Vault or OpenBao server (for example {@code https://vault.internal:8200}).
      */
     Optional<String> url();

@@ -138,16 +138,17 @@ class VaultTransitKeyProviderTest {
     }
 
     private static VaultTransitConfig staticTokenConfig(String token, boolean derived) {
-        return new TestConfig(Optional.of("http://vault.test:8200"), "transit", "ahem", Optional.empty(),
+        return new TestConfig(true, Optional.of("http://vault.test:8200"), "transit", "ahem", Optional.empty(),
                 Optional.of(token), "approle", Optional.empty(), Optional.empty(), derived);
     }
 
     private static VaultTransitConfig appRoleConfig(String roleId, String secretId) {
-        return new TestConfig(Optional.of("http://vault.test:8200"), "transit", "ahem", Optional.empty(),
+        return new TestConfig(true, Optional.of("http://vault.test:8200"), "transit", "ahem", Optional.empty(),
                 Optional.empty(), "approle", Optional.of(roleId), Optional.of(secretId), false);
     }
 
     private record TestConfig(
+            boolean enabled,
             Optional<String> url,
             String mount,
             String keyName,

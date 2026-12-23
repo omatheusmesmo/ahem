@@ -32,6 +32,10 @@ ahem auth check
 
 `ahem config set` accepts `server`, `output` (`json` or `table`), `pretty`, `no-color` and `default-series`. A server behind an identity-aware proxy needs extra headers: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).
 
+## Help
+
+`ahem --help` lists the commands. `--help` or `-h` after a group or a command (`ahem pub --help`, `ahem pub create --help`) prints its description, options and arguments, and exits 0. `ahem --version` prints the same as `ahem version`.
+
 ## Output and exit codes
 
 The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable, 5 a composition blocked by an `ERROR` finding.

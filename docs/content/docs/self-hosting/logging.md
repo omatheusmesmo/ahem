@@ -83,9 +83,9 @@ Lifting a lockdown can move many publications back to `SCHEDULED` in one stateme
 
 ## Calls to the networks
 
-Every answer from a network, from your notify webhook and from the keys address of an identity-aware proxy is one `outbound.completed` event in the category `ahem.outbound`: `INFO`, or `WARN` for a status of 400 or more. Its fields are `method`, `host`, `path`, `status`, `durationMs`, and where the answer has them `rateLimit` (the rate limit headers) and `providerRequestId` (the id to give to the support of the network). It also has the fields of the step or the request that made the call.
+Every answer from a network and from the keys address of an identity-aware proxy is one `outbound.completed` event in the category `ahem.outbound`: `INFO`, or `WARN` for a status of 400 or more. Its fields are `method`, `host`, `path`, `status`, `durationMs`, and where the answer has them `rateLimit` (the rate limit headers) and `providerRequestId` (the id to give to the support of the network). It also has the fields of the step or the request that made the call.
 
-`path` is a template such as `/2/users/{userId}/tweets`. It is `{url}` when the network or you gave the whole address, because such an address can be a secret in itself.
+`path` is a template such as `/2/users/{userId}/tweets`. It is `{url}` when the network gave the whole address, because such an address can be a secret in itself. Calls to a notify webhook have no such line, since the address often is the secret: only a failed delivery is logged, with its status and without the address.
 
 A call that gets no answer, because the connection failed or timed out, has no line of its own. The `reason` of the `publication.step` event says so.
 

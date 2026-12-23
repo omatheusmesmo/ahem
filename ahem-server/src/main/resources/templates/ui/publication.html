@@ -6,9 +6,9 @@
     <p class="ui-facts">
       {#status value=page.status /}
       <span class="ui-net">{#network value=page.network /} {page.format.human}</span>
-      {#if page.permalink}<a href="{page.permalink}">Permalink</a>{/if}
     </p>
   </div>
+  {#if page.link}{#postLink url=page.link network=page.network cssClass='ui-button-secondary' /}{/if}
 </div>
 {#if form.failed}
 <p class="ui-alert" role="alert">{form.message}</p>

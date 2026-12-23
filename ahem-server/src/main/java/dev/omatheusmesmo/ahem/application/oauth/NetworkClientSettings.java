@@ -23,6 +23,15 @@ public final class NetworkClientSettings {
         return network.name().toLowerCase(Locale.ROOT);
     }
 
+    /** The redirect URL that a developer app has to register for this network. */
+    public static String callbackUrl(OAuthConfig config, Network network) {
+        String base = config.publicBaseUrl().strip();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + "/oauth/callback/" + slug(network);
+    }
+
     public static boolean isEnabled(OAuthConfig config, Network network) {
         return findConfig(config, network).map(NetworkClientConfig::enabled).orElse(false);
     }

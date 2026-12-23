@@ -15,6 +15,8 @@ Disconnecting an account deletes its tokens and the metrics read from the networ
 
 `PUT /api/v1/me/settings` (`approver`, with `X-Ahem-Totp`) replaces your settings: `xMonthlyBudgetUsd`, `webhookUrl` and `webhookSecret`. A value you leave out is removed. `GET` shows the budget and whether a webhook is set, never its address. Without a budget of your own, the instance one (`AHEM_NETWORKS_X_MONTHLY_BUDGET`) applies to your spend alone. Your webhook reports your publications and must be a public `https` address, except the administrator's. The instance webhook keeps the security alerts, and the administrator's publications while they set none of their own.
 
+The **Settings** page of the web UI does the same one value at a time, shows your usage against your limits and changes your password. Changing anything there needs a fresh second factor.
+
 ## Developer apps
 
 Each user can register their own developer app for a network, on the Accounts page or with the API (`approver` role, and the `X-Ahem-Totp` header):
@@ -68,7 +70,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/admin/invitations \
 
 A user signs in from an MCP client or `ahem auth login` and gets an OAuth token with at most their role. With it they can manage their own API keys over `/api/v1/api-keys`. Creating or revoking a key needs a fresh `X-Ahem-Totp` code, and a key never carries more than the credential that creates it. The administrator's keys are managed with an `admin` key, as before.
 
-Every user changes their password with `PUT /api/v1/me/password` (current password, new password and TOTP code) and reads their own profile with `GET /api/v1/me`. The second factor and "sign out everywhere" are under **Security** in the web UI.
+Every user changes their password with `PUT /api/v1/me/password` (current password, new password and TOTP code) and reads their own profile with `GET /api/v1/me`. The second factor and "sign out everywhere" are under **Security** in the web UI. API keys are created and revoked, and OAuth grants revoked, under **Access**, with a fresh second factor.
 
 ## Disable
 

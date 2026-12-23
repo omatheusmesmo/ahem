@@ -214,11 +214,7 @@ public class OAuthService {
 
     /** The callback address that has to be registered in the developer application of the network. */
     public String callbackUrl(Network network) {
-        String base = config.publicBaseUrl().strip();
-        while (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        return base + "/oauth/callback/" + NetworkClientSettings.slug(network);
+        return NetworkClientSettings.callbackUrl(config, network);
     }
 
     private static String sanitize(String value) {

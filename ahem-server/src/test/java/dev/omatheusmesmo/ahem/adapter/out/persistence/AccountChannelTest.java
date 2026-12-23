@@ -23,6 +23,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -40,6 +41,7 @@ import io.quarkus.test.junit.QuarkusTest;
  * Two users who connected the same account of a network hold two rows. What protects the account at the network
  * counts both, and disconnecting touches only one.
  */
+@AcrossOwners
 @QuarkusTest
 class AccountChannelTest {
 
@@ -72,12 +74,12 @@ class AccountChannelTest {
         quota.recordUsage(first.id(), day, YouTubeQuotaBucket.UPLOADS, 2, Instant.now());
         quota.recordUsage(second.id(), day, YouTubeQuotaBucket.UPLOADS, 1, Instant.now());
 
-        assertEquals(3, quota.usageFor(first.id(), day, YouTubeQuotaBucket.UPLOADS));
-        assertEquals(3, quota.usageFor(second.id(), day, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(3, quota.usageForAcrossOwners(first.id(), day, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(3, quota.usageForAcrossOwners(second.id(), day, YouTubeQuotaBucket.UPLOADS));
 
         assertTrue(accountService.delete(other, second.id()));
         assertTrue(accounts.findById(Owners.admin(), first.id()).isPresent());
-        assertEquals(2, quota.usageFor(first.id(), day, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(2, quota.usageForAcrossOwners(first.id(), day, YouTubeQuotaBucket.UPLOADS));
     }
 
     @Test
@@ -122,7 +124,7 @@ class AccountChannelTest {
 
         assertTrue(accountService.delete(owner, account.id()));
 
-        assertEquals(4, quota.usageFor(connect(owner, channel).id(), day, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(4, quota.usageForAcrossOwners(connect(owner, channel).id(), day, YouTubeQuotaBucket.UPLOADS));
     }
 
     @Test

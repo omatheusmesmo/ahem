@@ -122,8 +122,8 @@ class VaultMigrationTest {
     private Connection database() throws SQLException {
         Map<String, String> datasource = datasource();
         Properties credentials = new Properties();
-        credentials.setProperty("user", datasource.get(USERNAME));
-        credentials.setProperty("password", datasource.get(PASSWORD));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(datasource.get(URL), credentials);
     }
 

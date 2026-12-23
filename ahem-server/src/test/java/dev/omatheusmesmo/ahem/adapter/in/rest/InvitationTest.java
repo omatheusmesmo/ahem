@@ -231,8 +231,8 @@ class InvitationTest {
 
     protected Connection database() throws SQLException {
         Properties credentials = new Properties();
-        credentials.setProperty("user", config("quarkus.datasource.username"));
-        credentials.setProperty("password", config("quarkus.datasource.password"));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(config("quarkus.datasource.jdbc.url"), credentials);
     }
 

@@ -8,6 +8,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.MediaVariant;
 
 @ApplicationScoped
@@ -62,6 +63,7 @@ class MediaVariantRepositoryAdapter implements MediaVariantRepository {
                 .toList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public boolean existsByStoragePathAcrossOwners(String storagePath) {

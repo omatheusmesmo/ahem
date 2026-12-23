@@ -39,6 +39,8 @@ import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.MetricsPort.CollectResult;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
@@ -64,6 +66,7 @@ import io.quarkus.test.junit.TestProfile;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 
+@AcrossOwners
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "instagram-graph")
@@ -92,6 +95,9 @@ class InstagramMetricsTest {
 
     @Inject
     CredentialVault vault;
+
+    @Inject
+    OwnerScope scope;
 
     @Inject
     MutableClock clock;
@@ -207,7 +213,8 @@ class InstagramMetricsTest {
                 .willReturn(aResponse().withStatus(401).withFixedDelay(2000)));
 
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<CollectResult> collected = executor.submit(() -> instagramMetrics.collect(carousel));
+            Future<CollectResult> collected = executor
+                    .submit(() -> scope.actingAs(Owners.admin(), () -> instagramMetrics.collect(carousel)));
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (wiremock.find(getRequestedFor(urlPathEqualTo(VERSION + "/ig-replaced/insights"))).isEmpty()) {
                 assertTrue(System.nanoTime() < deadline);

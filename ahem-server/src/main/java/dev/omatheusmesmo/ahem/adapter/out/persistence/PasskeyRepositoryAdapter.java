@@ -17,6 +17,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyCeremonyType;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
@@ -30,11 +31,18 @@ import dev.omatheusmesmo.ahem.domain.PasskeyTransport;
 class PasskeyRepositoryAdapter implements PasskeyRepository {
 
     private static final String RECORD_CHALLENGE = """
-            insert into passkey_ceremony as known (id, user_id, ceremony_type, challenge_hash, expires_at)
+            insert into passkey_ceremony (id, user_id, ceremony_type, challenge_hash, expires_at)
             values (:id, :userId, :type, :challengeHash, :expiresAt)
-            on conflict (challenge_hash) do update set expires_at = greatest(known.expires_at, excluded.expires_at)
-            where known.user_id = excluded.user_id and known.ceremony_type = excluded.ceremony_type
-              and known.used_at is null
+            on conflict (challenge_hash) do nothing
+            """;
+
+    /*
+     * Not one upsert: under row level security, a conflict with the row of another user would fail the statement
+     * instead of changing nothing.
+     */
+    private static final String EXTEND_CHALLENGE = """
+            update passkey_ceremony set expires_at = greatest(expires_at, :expiresAt)
+            where challenge_hash = :challengeHash and user_id = :userId and ceremony_type = :type and used_at is null
             """;
 
     private static final String SAVE = """
@@ -60,11 +68,18 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
     @Override
     @Transactional
     public boolean recordChallenge(String challenge, UUID userId, PasskeyCeremonyType type, Instant expiresAt) {
-        return entityManager.createNativeQuery(RECORD_CHALLENGE)
+        String challengeHash = hash(challenge);
+        int recorded = entityManager.createNativeQuery(RECORD_CHALLENGE)
                 .setParameter("id", UUID.randomUUID())
                 .setParameter("userId", userId)
                 .setParameter("type", type.name())
-                .setParameter("challengeHash", hash(challenge))
+                .setParameter("challengeHash", challengeHash)
+                .setParameter("expiresAt", expiresAt)
+                .executeUpdate();
+        return recorded == 1 || entityManager.createNativeQuery(EXTEND_CHALLENGE)
+                .setParameter("userId", userId)
+                .setParameter("type", type.name())
+                .setParameter("challengeHash", challengeHash)
                 .setParameter("expiresAt", expiresAt)
                 .executeUpdate() == 1;
     }
@@ -100,6 +115,7 @@ class PasskeyRepositoryAdapter implements PasskeyRepository {
     }
 
     @Override
+    @AcrossOwners
     @Transactional
     public Optional<Passkey> findByCredentialIdAcrossOwners(String credentialId) {
         return credentials.find("credentialId", credentialId)

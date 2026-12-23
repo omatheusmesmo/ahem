@@ -24,6 +24,8 @@ import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.TenantSession;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
 
 class SecurityAlertQueueTest {
@@ -52,7 +54,7 @@ class SecurityAlertQueueTest {
         }).when(webhook).send(eq(SecurityAlertNotifier.EVENT_NAME), any());
         SecurityAlertNotifier notifier = new SecurityAlertNotifier(config, webhook, mock(AuditEventRepository.class),
                 mock(AppUserRepository.class), mock(PublicationRepository.class), mock(PostRepository.class),
-                Clock.systemUTC());
+                Clock.systemUTC(), new OwnerScope(mock(TenantSession.class)));
 
         try {
             AuditEvent inFlight = event();

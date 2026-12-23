@@ -10,6 +10,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
 import dev.omatheusmesmo.ahem.domain.MetricSource;
 import dev.omatheusmesmo.ahem.domain.MetricValues;
@@ -82,6 +83,7 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
                 .toList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public int deleteNonManualByAccountAcrossOwners(UUID accountId) {
@@ -97,6 +99,7 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
                 .executeUpdate();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public int deleteNonManualByPublicationAcrossOwners(UUID publicationId) {
@@ -110,6 +113,7 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
                 .executeUpdate();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<MetricSnapshot> findStaleApiSnapshotsByNetworkAcrossOwners(Network network, Instant cutoff, int limit) {
@@ -133,6 +137,7 @@ class MetricSnapshotRepositoryAdapter implements MetricSnapshotRepository {
                 .toList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public int markReconfirmedAcrossOwners(Collection<UUID> snapshotIds, Instant reconfirmedAt) {

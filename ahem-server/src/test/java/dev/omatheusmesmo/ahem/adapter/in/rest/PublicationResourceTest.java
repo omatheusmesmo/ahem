@@ -28,6 +28,7 @@ import org.postgresql.Driver;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -581,8 +582,8 @@ class PublicationResourceTest {
     private Connection database() throws Exception {
         Map<String, String> props = datasource();
         Properties credentials = new Properties();
-        credentials.setProperty("user", props.get("quarkus.datasource.username"));
-        credentials.setProperty("password", props.get("quarkus.datasource.password"));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(props.get("quarkus.datasource.jdbc.url"), credentials);
     }
 

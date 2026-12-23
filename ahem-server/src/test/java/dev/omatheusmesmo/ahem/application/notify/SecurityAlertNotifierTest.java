@@ -51,6 +51,7 @@ import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.oauth.PkceVerifier;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
@@ -67,6 +68,7 @@ import dev.omatheusmesmo.ahem.support.AuditLogCleanup;
 import dev.omatheusmesmo.ahem.support.InjectWebhookServer;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
@@ -90,6 +92,9 @@ class SecurityAlertNotifierTest {
 
     @InjectWebhookServer
     WireMockServer webhookServer;
+
+    @Inject
+    OwnerScope ownerScope;
 
     @Inject
     AuditService audit;
@@ -175,7 +180,7 @@ class SecurityAlertNotifierTest {
     @Test
     void anAlertNamesTheOwnerOfTheKeyThatActed() {
         nextWindow();
-        AppUser owner = users.bootstrapAdmin().orElseThrow();
+        AppUser owner = ownerScope.acrossOwners(() -> users.bootstrapAdmin().orElseThrow());
         String lookalike = "api-key:twin-" + UUID.randomUUID();
 
         AuditEvent event = audit.recordFor(owner.id(), lookalike, "api-key", "API_KEY_CREATED", "key-id", "SUCCESS",
@@ -232,7 +237,7 @@ class SecurityAlertNotifierTest {
     @Test
     void stepUpAlertsOnlyForAnAddressTheUserDidNotAuthenticateFrom() {
         nextWindow();
-        AppUser owner = users.bootstrapAdmin().orElseThrow();
+        AppUser owner = Rows.across(() -> users.bootstrapAdmin()).orElseThrow();
         String address = "198.51.100." + SLOT.get();
         audit.recordFor(owner.id(), owner.username(), "web", "LOGIN_FAILED", "password", "FAILURE", address);
         await("STEP_UP_NEW_ADDRESS", stepUp(owner, address));
@@ -299,9 +304,9 @@ class SecurityAlertNotifierTest {
         String slug = "alert-kit-" + UUID.randomUUID().toString().substring(0, 8);
         String handle = "@" + slug;
         String text = "kit-body-" + UUID.randomUUID();
-        accounts.save(
+        Rows.across(() -> accounts.save(
                 new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, slug, handle, "Kit", AccountStatus.ACTIVE, now,
-                        now));
+                        now)));
         Path kit = Path.of(ConfigProvider.getConfig().getValue("ahem.kits.root", String.class)).resolve(slug);
         Path thread = Files.createDirectories(kit.resolve("post-01-launch").resolve("1-x-thread"));
         Files.writeString(kit.resolve("ahem.json"), """
@@ -454,6 +459,10 @@ class SecurityAlertNotifierTest {
     }
 
     private UUID publication(UUID owner, String title, String text, Instant slot) {
+        return Rows.across(() -> storePublication(owner, title, text, slot));
+    }
+
+    private UUID storePublication(UUID owner, String title, String text, Instant slot) {
         Instant now = Instant.now();
         UUID id = UUID.randomUUID();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), owner, "alerts-" + id, "Alerts",

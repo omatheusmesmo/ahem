@@ -9,4 +9,7 @@ import java.util.UUID;
 public interface ActingUser {
 
     Optional<UUID> userId();
+
+    /** Whether the credential of the request may administer the instance. */
+    boolean isInstanceAdmin();
 }

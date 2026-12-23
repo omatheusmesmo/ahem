@@ -33,6 +33,7 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeOAuthProvider;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -266,8 +267,8 @@ class XAndYouTubeMetricsIT {
     private Connection database() throws Exception {
         Map<String, String> properties = devServices.devServicesProperties();
         Properties credentials = new Properties();
-        credentials.setProperty("user", properties.get("quarkus.datasource.username"));
-        credentials.setProperty("password", properties.get("quarkus.datasource.password"));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(properties.get("quarkus.datasource.jdbc.url"), credentials);
     }
 

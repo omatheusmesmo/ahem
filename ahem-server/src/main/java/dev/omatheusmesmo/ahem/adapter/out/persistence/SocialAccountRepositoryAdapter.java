@@ -16,6 +16,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
@@ -64,6 +65,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
                 .map(SocialAccountRepositoryAdapter::toDomain);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public Optional<SocialAccount> findByIdForUpdateAcrossOwners(UUID id) {
@@ -163,6 +165,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
         }
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public Optional<SocialAccount> findByIdAcrossOwners(UUID id) {
@@ -171,6 +174,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
                 .map(SocialAccountRepositoryAdapter::toDomain);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<SocialAccount> listAcrossOwners(PageRequest page) {
@@ -181,6 +185,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
                 .toList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public boolean isSharedThroughInstanceAppAcrossOwners(UUID ownerId, Network network, String externalId) {
@@ -189,12 +194,14 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
     }
 
     @Override
+    @AcrossOwners
     @Transactional
     public Optional<Instant> expiryWarnedForAcrossOwners(UUID id) {
         return accounts.findByIdOptional(id).map(entity -> entity.expiryWarnedFor);
     }
 
     @Override
+    @AcrossOwners
     @Transactional
     public void markExpiryWarnedAcrossOwners(UUID id, Instant expiresAt) {
         accounts.findByIdOptional(id).ifPresent(entity -> entity.expiryWarnedFor = expiresAt);

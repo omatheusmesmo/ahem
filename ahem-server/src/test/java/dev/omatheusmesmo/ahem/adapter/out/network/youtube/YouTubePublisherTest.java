@@ -54,6 +54,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationDispatcher;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
@@ -80,6 +81,7 @@ import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.http.ContentType;
 
+@AcrossOwners
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "google-oauth")
@@ -183,8 +185,8 @@ class YouTubePublisherTest {
         assertEquals(List.of("YOUTUBE_MADE_FOR_KIDS"), taskKinds);
 
         LocalDate today = YouTubeQuotaClock.quotaDate(T0);
-        assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.UPLOADS));
-        assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.GENERAL));
+        assertEquals(1, quota.usageForAcrossOwners(accountId, today, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(1, quota.usageForAcrossOwners(accountId, today, YouTubeQuotaBucket.GENERAL));
 
         AccountHealth health = accountService.health(Owners.admin(), PageRequest.first(100)).stream()
                 .filter(row -> row.account().id().equals(accountId))
@@ -226,8 +228,8 @@ class YouTubePublisherTest {
         assertTrue(manualTaskKinds(pubId).isEmpty());
 
         LocalDate today = YouTubeQuotaClock.quotaDate(T0);
-        assertEquals(1, quota.usageFor(accountId, today, YouTubeQuotaBucket.UPLOADS));
-        assertEquals(51, quota.usageFor(accountId, today, YouTubeQuotaBucket.GENERAL));
+        assertEquals(1, quota.usageForAcrossOwners(accountId, today, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(51, quota.usageForAcrossOwners(accountId, today, YouTubeQuotaBucket.GENERAL));
     }
 
     @Test
@@ -400,7 +402,7 @@ class YouTubePublisherTest {
         assertTrue(accounts.findById(Owners.admin(), deletedId).isEmpty());
         assertTrue(vault.read(deletedId, CredentialKind.ACCESS_TOKEN).isEmpty());
         assertTrue(vault.read(deletedId, CredentialKind.REFRESH_TOKEN).isEmpty());
-        assertEquals(0, quota.usageFor(deletedId, today, YouTubeQuotaBucket.UPLOADS));
+        assertEquals(0, quota.usageForAcrossOwners(deletedId, today, YouTubeQuotaBucket.UPLOADS));
     }
 
     @Test
@@ -514,10 +516,10 @@ class YouTubePublisherTest {
     }
 
     private List<String> manualTaskKinds(UUID pubId) {
-        List<?> kinds = entityManager.createNativeQuery(
-                "select kind from manual_task where publication_id = :id")
+        List<?> kinds = QuarkusTransaction.requiringNew().call(() -> entityManager
+                .createNativeQuery("select kind from manual_task where publication_id = :id")
                 .setParameter("id", pubId)
-                .getResultList();
+                .getResultList());
         return kinds.stream().map(String.class::cast).toList();
     }
 

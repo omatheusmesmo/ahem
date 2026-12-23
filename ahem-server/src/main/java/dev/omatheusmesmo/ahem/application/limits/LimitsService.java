@@ -12,6 +12,7 @@ import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.UserLimitRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
@@ -25,12 +26,16 @@ public class LimitsService {
 
     private static final UUID NO_PUBLICATION = new UUID(0L, 0L);
 
+    private final OwnerScope ownerScope;
+
     private final UserLimitRepository repository;
     private final LimitsConfig config;
     private final AuditService audit;
     private final Clock clock;
 
-    public LimitsService(UserLimitRepository repository, LimitsConfig config, AuditService audit, Clock clock) {
+    public LimitsService(UserLimitRepository repository, LimitsConfig config, AuditService audit, Clock clock,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.repository = repository;
         this.config = config;
         this.audit = audit;
@@ -58,8 +63,9 @@ public class LimitsService {
     @Transactional
     public Usage usageOf(UUID ownerId) {
         Instant today = startOfDay(clock.instant());
-        return new Usage(repository.mediaBytes(ownerId), repository.connectedAccounts(ownerId),
-                repository.publicationsBetween(ownerId, today, today.plusSeconds(86_400), NO_PUBLICATION));
+        return ownerScope.actingAs(ownerId,
+                () -> new Usage(repository.mediaBytes(ownerId), repository.connectedAccounts(ownerId),
+                        repository.publicationsBetween(ownerId, today, today.plusSeconds(86_400), NO_PUBLICATION)));
     }
 
     @Transactional

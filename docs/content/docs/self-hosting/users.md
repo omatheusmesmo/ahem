@@ -34,7 +34,7 @@ The app configured in the environment serves the administrator. `AHEM_NETWORKS_<
 ## Two kinds of role
 
 - The **role** of a user over their own resources: `reader`, `editor` or `approver`. It is a ceiling: no web session, API key or OAuth grant of the user can do more. An `editor` drafts and schedules, only an `approver` approves and publishes.
-- The **instance role**: `USER` or `INSTANCE_ADMIN`. The administrator manages users and the instance (audit log, vault, lock down) and gets no access to what belongs to other users.
+- The **instance role**: `USER` or `INSTANCE_ADMIN`. The administrator manages users and the instance (audit log, vault, lock down) and gets no access to what belongs to other users. With a database role that is not a superuser, PostgreSQL enforces the same separation a second time: see [Row level security between users](/docs/self-hosting/database-roles/#row-level-security-between-users).
 
 The account you had before users existed is the administrator, with the `approver` role. There is exactly one administrator.
 

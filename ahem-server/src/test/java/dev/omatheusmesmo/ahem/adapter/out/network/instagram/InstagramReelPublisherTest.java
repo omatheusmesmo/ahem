@@ -24,15 +24,18 @@ import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 
+@AcrossOwners
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "instagram-graph")
@@ -199,11 +202,11 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         assertTrue(reelCreateRequests().getFirst().getBodyAsString().contains("is_ai_generated=true"));
         assertFalse(reelCreateRequests().getLast().getBodyAsString().contains("is_ai_generated"));
         assertEquals(1L, manualTaskCount(publicationId));
-        String link = (String) entityManager.createNativeQuery(
+        String link = (String) QuarkusTransaction.requiringNew().call(() -> entityManager.createNativeQuery(
                 "select link from manual_task where publication_id = :publicationId and kind = :kind")
                 .setParameter("publicationId", publicationId)
                 .setParameter("kind", "INSTAGRAM_AI_LABEL")
-                .getSingleResult();
+                .getSingleResult());
         assertEquals("https://www.instagram.com/reel/fallback-media/", link);
 
         manualTasks.open(Owners.admin(), publicationId, "INSTAGRAM_AI_LABEL", "Turn on the AI label on this Reel",
@@ -400,11 +403,11 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
     }
 
     private long manualTaskCountByKind(UUID publicationId, String kind) {
-        return ((Number) entityManager.createNativeQuery(
+        return QuarkusTransaction.requiringNew().call(() -> ((Number) entityManager.createNativeQuery(
                 "select count(*) from manual_task where publication_id = :publicationId and kind = :kind")
                 .setParameter("publicationId", publicationId)
                 .setParameter("kind", kind)
-                .getSingleResult()).longValue();
+                .getSingleResult()).longValue());
     }
 
     private static ResponseDefinitionBuilder json(String body) {

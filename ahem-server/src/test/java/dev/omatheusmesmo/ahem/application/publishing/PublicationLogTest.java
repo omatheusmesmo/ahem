@@ -36,6 +36,7 @@ import dev.omatheusmesmo.ahem.support.CapturedLog.Line;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 
@@ -71,9 +72,11 @@ class PublicationLogTest {
     void setUp() {
         fakePublisher.reset();
         clock.fix(T0);
-        otherOwner = user();
-        accountId = account(Owners.admin());
-        otherAccountId = account(otherOwner);
+        Rows.across(() -> {
+            otherOwner = user();
+            accountId = account(Owners.admin());
+            otherAccountId = account(otherOwner);
+        });
         log = CapturedLog.open();
     }
 
@@ -82,10 +85,13 @@ class PublicationLogTest {
         log.close();
         clock.reset();
         fakePublisher.reset();
-        delete(accountId);
-        delete(otherAccountId);
-        QuarkusTransaction.requiringNew().run(() -> entityManager.createNativeQuery("delete from app_user where id = :id")
-                .setParameter("id", otherOwner).executeUpdate());
+        Rows.across(() -> {
+            delete(accountId);
+            delete(otherAccountId);
+        });
+        Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> entityManager
+                .createNativeQuery("delete from app_user where id = :id")
+                .setParameter("id", otherOwner).executeUpdate()));
     }
 
     @Test
@@ -173,10 +179,10 @@ class PublicationLogTest {
     void changeThatIsRolledBackIsNotLogged() {
         UUID publicationId = UUID.randomUUID();
 
-        assertThrows(IllegalStateException.class, () -> QuarkusTransaction.requiringNew().run(() -> {
+        assertThrows(IllegalStateException.class, () -> Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
             publications.save(draft(publicationId, accountId));
             throw new IllegalStateException("rolls back");
-        }));
+        })));
 
         assertTrue(log.events("publication.status", "publicationId", publicationId).isEmpty());
     }
@@ -187,6 +193,10 @@ class PublicationLogTest {
     }
 
     private UUID approved(UUID account) {
+        return Rows.across(() -> storeApproved(account));
+    }
+
+    private UUID storeApproved(UUID account) {
         UUID id = UUID.randomUUID();
         Publication saved = publications.save(draft(id, account));
         saved = publications.save(saved.scheduledFor(T0, T0).transitionTo(PublicationStatus.SCHEDULED, T0));

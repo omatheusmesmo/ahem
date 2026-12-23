@@ -17,6 +17,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
@@ -46,6 +47,9 @@ class ObservabilityHealthTest {
     @Inject
     EntityManager entityManager;
 
+    @Inject
+    OwnerScope scope;
+
     @Test
     void readinessIncludesMediaRootAndVaultKey() {
         given()
@@ -73,8 +77,9 @@ class ObservabilityHealthTest {
         UUID accountId = UUID.randomUUID();
         String handle = "@reauth-" + accountId.toString().substring(0, 8);
         Instant now = Instant.now();
-        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, handle, "Needs Reauth",
-                AccountStatus.NEEDS_REAUTH, now, now));
+        UUID owner = Owners.admin();
+        scope.actingAs(owner, () -> accounts.save(new SocialAccount(accountId, owner, Network.X, "ext-" + accountId,
+                handle, "Needs Reauth", AccountStatus.NEEDS_REAUTH, now, now)));
         try {
             given()
                     .when().get(accountsGroup)
@@ -91,10 +96,10 @@ class ObservabilityHealthTest {
                     .statusCode(200)
                     .body("status", equalTo("UP"));
         } finally {
-            QuarkusTransaction.requiringNew().run(() -> entityManager
+            scope.actingAs(owner, () -> QuarkusTransaction.requiringNew().call(() -> entityManager
                     .createNativeQuery("delete from social_account where id = :id")
                     .setParameter("id", accountId)
-                    .executeUpdate());
+                    .executeUpdate()));
         }
     }
 

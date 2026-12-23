@@ -231,9 +231,9 @@ abstract class InstagramCarouselPublisherTestSupport {
     }
 
     long manualTaskCount(UUID publicationId) {
-        return ((Number) entityManager.createNativeQuery(
-                "select count(*) from manual_task where publication_id = :publicationId")
-                .setParameter("publicationId", publicationId).getSingleResult()).longValue();
+        return QuarkusTransaction.requiringNew().call(() -> ((Number) entityManager
+                .createNativeQuery("select count(*) from manual_task where publication_id = :publicationId")
+                .setParameter("publicationId", publicationId).getSingleResult()).longValue());
     }
 
     void stubQuota(int used, int total) {

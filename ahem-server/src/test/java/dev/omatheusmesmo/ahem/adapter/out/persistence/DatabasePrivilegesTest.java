@@ -115,7 +115,7 @@ class DatabasePrivilegesTest {
     }
 
     private int readNumber(String query) throws SQLException {
-        try (Connection database = connect(RUNTIME_DB_USER, RUNTIME_DB_PASSWORD);
+        try (Connection database = connect(OWNER_DB_USER, OWNER_DB_PASSWORD);
                 Statement statement = database.createStatement();
                 ResultSet rows = statement.executeQuery(query)) {
             rows.next();
@@ -146,7 +146,7 @@ class DatabasePrivilegesTest {
     }
 
     private int countAuditEvents(UUID id) throws SQLException {
-        try (Connection database = connect(RUNTIME_DB_USER, RUNTIME_DB_PASSWORD);
+        try (Connection database = connect(OWNER_DB_USER, OWNER_DB_PASSWORD);
                 PreparedStatement statement = database.prepareStatement(
                         "select count(*) from audit_event where id = ?")) {
             statement.setObject(1, id);

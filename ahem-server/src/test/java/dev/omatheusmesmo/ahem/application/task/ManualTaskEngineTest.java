@@ -36,6 +36,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -78,8 +79,9 @@ class ManualTaskEngineTest {
         fakePublisher.reset();
         clock.fix(T0);
         accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@task-" + accountId,
-                "Task Test Account", AccountStatus.ACTIVE, T0, T0));
+        Rows.across(() -> accounts
+                .save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@task-" + accountId,
+                        "Task Test Account", AccountStatus.ACTIVE, T0, T0)));
     }
 
     @AfterEach
@@ -87,12 +89,12 @@ class ManualTaskEngineTest {
         clock.reset();
         fakePublisher.reset();
         if (accountId != null) {
-            QuarkusTransaction.requiringNew().run(() -> {
+            Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
                 entityManager.createNativeQuery("delete from publication where account_id = :accountId")
                         .setParameter("accountId", accountId).executeUpdate();
                 entityManager.createNativeQuery("delete from social_account where id = :accountId")
                         .setParameter("accountId", accountId).executeUpdate();
-            });
+            }));
         }
     }
 
@@ -100,10 +102,10 @@ class ManualTaskEngineTest {
     void openingSameTaskKindTwiceCreatesOneRow() {
         UUID pubId = insertApproved(T0);
 
-        ManualTask first = manualTasks.open(Owners.admin(), pubId, "INSTAGRAM_AI_LABEL", "Turn on AI label",
-                "Open the post and enable the AI label.", "https://instagram.test/p/1");
-        ManualTask second = manualTasks.open(Owners.admin(), pubId, "INSTAGRAM_AI_LABEL", "Different title",
-                "Different instructions", "https://instagram.test/p/2");
+        ManualTask first = Rows.across(() -> manualTasks.open(Owners.admin(), pubId, "INSTAGRAM_AI_LABEL", "Turn on AI label",
+                "Open the post and enable the AI label.", "https://instagram.test/p/1"));
+        ManualTask second = Rows.across(() -> manualTasks.open(Owners.admin(), pubId, "INSTAGRAM_AI_LABEL", "Different title",
+                "Different instructions", "https://instagram.test/p/2"));
 
         assertEquals(first.id(), second.id());
         assertEquals("Turn on AI label", second.title());
@@ -121,7 +123,7 @@ class ManualTaskEngineTest {
         Publication attention = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.NEEDS_ATTENTION, attention.status());
 
-        List<ManualTask> openTasks = manualTasks.findOpenByPublicationIds(Owners.admin(), List.of(pubId));
+        List<ManualTask> openTasks = Rows.across(() -> manualTasks.findOpenByPublicationIds(Owners.admin(), List.of(pubId)));
         assertEquals(1, openTasks.size());
         ManualTask task = openTasks.getFirst();
         assertEquals(ManualTasks.NEEDS_ATTENTION_KIND, task.kind());
@@ -129,14 +131,15 @@ class ManualTaskEngineTest {
         assertEquals(reason, task.instructions());
 
         clock.fix(T0.plusSeconds(60));
-        publicationService.retry(Owners.admin(), pubId);
+        Rows.across(() -> publicationService.retry(Owners.admin(), pubId));
         assertEquals(PublicationStatus.APPROVED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
 
         assertEquals(1, dispatcher.dispatchDue());
         assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
 
-        assertTrue(manualTasks.findOpenByPublicationIds(Owners.admin(), List.of(pubId)).isEmpty());
-        ManualTask closed = manualTasks.list(Owners.admin(), ManualTaskStatus.DONE, null, PageRequest.first(100)).stream()
+        assertTrue(Rows.across(() -> manualTasks.findOpenByPublicationIds(Owners.admin(), List.of(pubId))).isEmpty());
+        ManualTask closed = Rows
+                .across(() -> manualTasks.list(Owners.admin(), ManualTaskStatus.DONE, null, PageRequest.first(100))).stream()
                 .filter(t -> t.id().equals(task.id()))
                 .findFirst()
                 .orElseThrow();
@@ -147,20 +150,20 @@ class ManualTaskEngineTest {
     @Test
     void completeAndDismissEnforceTerminalStatesIdempotently() {
         UUID pubId = insertApproved(T0);
-        ManualTask first = manualTasks.open(Owners.admin(), pubId, "KIND_A", "Task A", "Do A", null);
-        ManualTask second = manualTasks.open(Owners.admin(), pubId, "KIND_B", "Task B", "Do B", null);
+        ManualTask first = Rows.across(() -> manualTasks.open(Owners.admin(), pubId, "KIND_A", "Task A", "Do A", null));
+        ManualTask second = Rows.across(() -> manualTasks.open(Owners.admin(), pubId, "KIND_B", "Task B", "Do B", null));
 
-        ManualTask completed = manualTasks.complete(Owners.admin(), first.id());
+        ManualTask completed = Rows.across(() -> manualTasks.complete(Owners.admin(), first.id()));
         assertEquals(ManualTaskStatus.DONE, completed.status());
         assertNotNull(completed.completedAt());
-        assertEquals(ManualTaskStatus.DONE, manualTasks.complete(Owners.admin(), first.id()).status());
-        assertThrows(DomainException.class, () -> manualTasks.dismiss(Owners.admin(), first.id()));
+        assertEquals(ManualTaskStatus.DONE, Rows.across(() -> manualTasks.complete(Owners.admin(), first.id())).status());
+        assertThrows(DomainException.class, () -> Rows.across(() -> manualTasks.dismiss(Owners.admin(), first.id())));
 
-        ManualTask dismissed = manualTasks.dismiss(Owners.admin(), second.id());
+        ManualTask dismissed = Rows.across(() -> manualTasks.dismiss(Owners.admin(), second.id()));
         assertEquals(ManualTaskStatus.DISMISSED, dismissed.status());
         assertNotNull(dismissed.completedAt());
-        assertEquals(ManualTaskStatus.DISMISSED, manualTasks.dismiss(Owners.admin(), second.id()).status());
-        assertThrows(DomainException.class, () -> manualTasks.complete(Owners.admin(), second.id()));
+        assertEquals(ManualTaskStatus.DISMISSED, Rows.across(() -> manualTasks.dismiss(Owners.admin(), second.id())).status());
+        assertThrows(DomainException.class, () -> Rows.across(() -> manualTasks.complete(Owners.admin(), second.id())));
     }
 
     private UUID insertApproved(Instant scheduledAt) {
@@ -170,15 +173,15 @@ class ManualTaskEngineTest {
                 .scheduledFor(scheduledAt, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)
                 .transitionTo(PublicationStatus.APPROVED, T0);
-        publications.save(pub);
+        Rows.across(() -> publications.save(pub));
         return pubId;
     }
 
     private long countTasks(UUID pubId) {
-        return ((Number) entityManager.createNativeQuery(
-                "select count(*) from manual_task where publication_id = :pubId")
+        return Rows.across(() -> QuarkusTransaction.requiringNew().call(() -> ((Number) entityManager
+                .createNativeQuery("select count(*) from manual_task where publication_id = :pubId")
                 .setParameter("pubId", pubId)
-                .getSingleResult()).longValue();
+                .getSingleResult()).longValue()));
     }
 
     public static final class TaskEngineProfile implements QuarkusTestProfile {

@@ -39,6 +39,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.application.oauth.TokenRefreshService;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -48,6 +49,7 @@ import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -79,6 +81,9 @@ class XConcurrentRefreshTest {
     CredentialVault vault;
 
     @Inject
+    OwnerScope scope;
+
+    @Inject
     MutableClock clock;
 
     @Inject
@@ -98,21 +103,23 @@ class XConcurrentRefreshTest {
         oldAccess = "old-access-" + accountId;
         oldRefresh = "old-refresh-" + accountId;
         newAccess = "new-access-" + accountId;
-        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@racer", "Racer",
-                AccountStatus.ACTIVE, T0, T0));
-        vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of(oldAccess), T0.plus(Duration.ofMinutes(10)));
-        vault.store(accountId, CredentialKind.REFRESH_TOKEN, Secret.of(oldRefresh), T0.plus(Duration.ofDays(30)));
+        Rows.across(() -> {
+            accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@racer", "Racer",
+                    AccountStatus.ACTIVE, T0, T0));
+            vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of(oldAccess), T0.plus(Duration.ofMinutes(10)));
+            vault.store(accountId, CredentialKind.REFRESH_TOKEN, Secret.of(oldRefresh), T0.plus(Duration.ofDays(30)));
+        });
     }
 
     @AfterEach
     void tearDown() {
         clock.reset();
-        QuarkusTransaction.requiringNew().run(() -> {
+        Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
             entityManager.createNativeQuery("delete from credential where account_id = :id")
                     .setParameter("id", accountId).executeUpdate();
             entityManager.createNativeQuery("delete from social_account where id = :id")
                     .setParameter("id", accountId).executeUpdate();
-        });
+        }));
     }
 
     @Test
@@ -137,7 +144,8 @@ class XConcurrentRefreshTest {
 
         assertOneRefresh();
         assertStatus(AccountStatus.ACTIVE);
-        assertEquals(newAccess, vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+        assertEquals(newAccess,
+                Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal());
     }
 
     @Test
@@ -171,12 +179,17 @@ class XConcurrentRefreshTest {
             throw unauthorized();
         };
 
-        assertThrows(WebApplicationException.class, () -> auth.call(accountId, rejectedWhileRotating));
+        assertThrows(WebApplicationException.class,
+                () -> scope.actingAs(Owners.admin(), () -> auth.call(accountId, rejectedWhileRotating)));
 
         assertStatus(AccountStatus.ACTIVE);
     }
 
     private String publish() {
+        return scope.actingAs(Owners.admin(), () -> callAsTheOwner());
+    }
+
+    private String callAsTheOwner() {
         return auth.call(accountId, authorization -> {
             if (authorization.equals("Bearer " + oldAccess)) {
                 throw unauthorized();

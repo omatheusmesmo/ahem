@@ -9,6 +9,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.port.UserSettingsRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.application.vault.SealedValue;
 
 @ApplicationScoped
@@ -55,6 +56,7 @@ class UserSettingsRepositoryAdapter implements UserSettingsRepository {
                 sealed.ciphertext(), sealed.nonce(), sealed.keyVersion(), ownerId, expected.nonce()) == 1;
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<UUID> ownersWithWebhookAcrossOwners() {

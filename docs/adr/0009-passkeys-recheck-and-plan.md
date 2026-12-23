@@ -94,6 +94,8 @@ A header cannot carry a ceremony, so REST step-up refuses. Actions behind REST s
 
 Proposal: the password change gets a web page before "passkey only" ships. The others get a page or are documented as needing the setting off.
 
+Correction (#329): the password change already had a web form, on `/ui/settings` (#240), with a web step-up, and so did the user's own settings. Follow-up 6 is met by it.
+
 ### 3. Step-up and sign-in have moved
 
 - A passkey step-up calls `WebSessionService.recordStepUp`, so it is bound to the client address like a code.
@@ -122,7 +124,7 @@ Build option A in 0.1.0 as 0007 decided, with the corrections above, and put the
 
 ## Cost
 
-About 1.0 MiB of jars. That is not the native cost: native executable size, image size, startup and resident memory are **not measured**. CI must compare the `footprint-report` of the first implementation pull request with `main`, against the budgets of `ci.yml` (image 320 MiB, startup 10000 ms, server RSS 256 MiB, stack RSS 1024 MiB), and the server must still fit its 512 MiB container limit. The registration and assertion paths must be reachable in that build, or the measurement leaves out the code that costs.
+About 1.0 MiB of jars. That is not the native cost: native executable size, image size, startup and resident memory are **not measured**. CI must compare the `footprint-report` of the first implementation pull request with `main`, against the budgets of `ci.yml` (image 320 MiB, startup 10000 ms, server RSS 256 MiB, stack RSS 1024 MiB), and the server must still fit its 512 MiB container limit. The registration and assertion paths must be reachable in that build, or the measurement leaves out the code that costs. That comparison was made on 2026-12-23 and every budget held: the numbers are in ADR 0007, "Measurement: native on arm64".
 
 ## Follow-up issues
 

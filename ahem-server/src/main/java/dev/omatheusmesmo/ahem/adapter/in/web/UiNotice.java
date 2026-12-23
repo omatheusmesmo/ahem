@@ -37,6 +37,8 @@ enum UiNotice {
             + " stay approved: review the approved ones, using the audit log entries PUBLICATION_APPROVED and"
             + " PUBLICATION_BULK_APPROVED of this user."),
     USER_ENABLED("User enabled."),
+    LIMITS_SAVED("Limits saved."),
+    ROLE_SAVED("Role saved."),
     X_BUDGET_SAVED("X budget saved."),
     WEBHOOK_SAVED("Webhook saved."),
     WEBHOOK_REMOVED("Webhook removed."),

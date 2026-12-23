@@ -3,7 +3,21 @@
   <h1 class="ui-title">Dashboard</h1>
 </div>
 {#if lockedDown}
-<p class="ui-alert" role="alert">Lock down is on since {lockedSince}: nothing is being published. <a href="/ui/security/lockdown">Review</a></p>
+<p class="ui-alert" role="alert">Lock down is on since {lockedSince}: nothing is being published. {#if cdi:uiNav.instanceAdmin}<a href="/ui/security/lockdown">Review</a>{/if}</p>
+{/if}
+{#if noAccounts}
+<section class="ui-panel" aria-labelledby="start-heading">
+  <h2 id="start-heading">Getting started</h2>
+  <ol class="ui-list">
+    {#if cdi:uiNav.approver}
+    <li><a href="/ui/accounts">Connect your first account</a>, with your own developer app where one is needed.</li>
+    {#else}
+    <li>Connecting an account needs the approver role. Ask the instance administrator if you need it.</li>
+    {/if}
+    <li><a href="/ui/access">Create an API key</a>, if a script or an agent will use Ahem.</li>
+    <li><a href="/ui/settings">Check your limits and settings</a>.</li>
+  </ol>
+</section>
 {/if}
 
 {#if !hasAccounts || firstPost}

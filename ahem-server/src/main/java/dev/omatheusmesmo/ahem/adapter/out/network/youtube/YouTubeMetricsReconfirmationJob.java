@@ -18,6 +18,7 @@ import jakarta.ws.rs.WebApplicationException;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.logging.Logger;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.VideosListResponse;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsConfig;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeNetworkConfig;
@@ -50,7 +51,7 @@ public class YouTubeMetricsReconfirmationJob {
     private final MetricSnapshotRepository snapshots;
     private final PublicationRepository publications;
     private final YouTubeApiClient youtubeApi;
-    private final YouTubePublishingAuth auth;
+    private final PublishingAuth auth;
     private final YouTubeApiResponseHandler errors;
     private final YouTubeNetworkConfig youtubeConfig;
     private final YouTubeQuotaRepository quota;
@@ -61,7 +62,7 @@ public class YouTubeMetricsReconfirmationJob {
             MetricSnapshotRepository snapshots,
             PublicationRepository publications,
             @RestClient YouTubeApiClient youtubeApi,
-            YouTubePublishingAuth auth,
+            PublishingAuth auth,
             YouTubeApiResponseHandler errors,
             YouTubeNetworkConfig youtubeConfig,
             YouTubeQuotaRepository quota,

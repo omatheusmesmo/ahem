@@ -46,8 +46,27 @@
     </form>
   </details>
   {#if panel.instanceApp}
-  <p><a class="ui-button" href="/ui/accounts/connect/{panel.network}?app=instance">Connect {panel.network} with the instance app</a></p>
+  <p><a class="ui-button" href="/ui/accounts/connect/{panel.network}{#if panel.ownClientId}?app=instance{/if}">Connect {panel.network}{#if panel.ownClientId} with the instance app{/if}</a></p>
   {/if}
+  {/if}
+  {#if !cdi:uiNav.instanceAdmin && !panel.connectEnabled && !panel.ownClientId}
+  <p class="ui-muted">The administrator has to enable this network.</p>
+  {/if}
+  {#if panel.setup}
+  <div class="network-setup">
+    <p>To connect {panel.network}, set the following and restart the server:</p>
+    <ul class="ui-list">
+      {#for name in panel.setup.missing}
+      <li><code>{name}</code></li>
+      {/for}
+      {#if panel.setup.needsHttps}
+      <li><code>AHEM_PUBLIC_BASE_URL</code> with an https address</li>
+      {/if}
+    </ul>
+    <p>Callback URL to register at the network:</p>
+    <p><code class="network-callback">{panel.setup.callbackUrl}</code></p>
+    <p><a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.setup.guide}.md" rel="noopener">Setup guide for {panel.network}</a></p>
+  </div>
   {/if}
   {#if panel.network == 'YOUTUBE'}
   <div class="youtube-disclosure">

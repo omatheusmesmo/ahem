@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.TransactionManager;
@@ -43,6 +45,8 @@ import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.domain.CalendarEvaluationPolicy;
 import dev.omatheusmesmo.ahem.domain.CalendarFinding;
+import dev.omatheusmesmo.ahem.domain.Composition;
+import dev.omatheusmesmo.ahem.domain.CompositionTarget;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.KitImportLink;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
@@ -56,6 +60,8 @@ import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.Series;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.kit.KitCompositionDescriptor;
+import dev.omatheusmesmo.ahem.kit.KitCompositionTarget;
 import dev.omatheusmesmo.ahem.kit.KitDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitItemDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitManifest;
@@ -84,6 +90,7 @@ public class KitImportService {
     private final CalendarPolicyMapper calendarPolicy;
     private final KitsConfig kitsConfig;
     private final KitManifestReader manifestReader;
+    private final KitCompositionImporter compositionImporter;
     private final Clock clock;
     private final TransactionManager transactionManager;
     private final LimitsService limits;
@@ -103,6 +110,7 @@ public class KitImportService {
             CalendarPolicyMapper calendarPolicy,
             KitsConfig kitsConfig,
             KitManifestReader manifestReader,
+            KitCompositionImporter compositionImporter,
             Clock clock,
             TransactionManager transactionManager,
             LimitsService limits) {
@@ -121,6 +129,7 @@ public class KitImportService {
         this.calendarPolicy = calendarPolicy;
         this.kitsConfig = kitsConfig;
         this.manifestReader = manifestReader;
+        this.compositionImporter = compositionImporter;
         this.clock = clock;
         this.transactionManager = transactionManager;
     }
@@ -149,6 +158,11 @@ public class KitImportService {
         KitDescriptor descriptor = scan.descriptor();
         List<KitProblem> combined = new ArrayList<>(problems);
         combined.addAll(scan.problems());
+        if (!dryRun && (!problems.isEmpty() || !KitScanner.compositionsRead(manifest, scan))) {
+            throw new DomainException("Nothing was imported: " + combined.stream()
+                    .map(problem -> problem.path() + ": " + problem.message())
+                    .collect(Collectors.joining("; ")));
+        }
         return importInternal(ownerId, descriptor, startDate, dryRun, importAiGenerated, seriesRoot, combined);
     }
 
@@ -178,6 +192,8 @@ public class KitImportService {
         List<KitImportPublicationResult> updated = new ArrayList<>();
         List<KitImportSkippedResult> skipped = new ArrayList<>();
 
+        KitCompositionImporter.Report report = new KitCompositionImporter.Report(created, updated, skipped);
+
         Instant now = clock.instant();
         try (DiskReserve.Claim claim = claimNewMedia(ownerId, descriptor, mediaRoot)) {
             KitMedia kitMedia = new KitMedia(mediaRoot, claim);
@@ -187,6 +203,16 @@ public class KitImportService {
                     plannedDate = startDate.plusDays(postDescriptor.ordinal() - 1L);
                 }
                 Post post = resolvePost(ownerId, series, postDescriptor, plannedDate, now);
+                if (postDescriptor.composition() != null) {
+                    if (!postDescriptor.publications().isEmpty()) {
+                        throw new DomainException("Post " + postDescriptor.kitFolder()
+                                + " has publications or a composition, not both");
+                    }
+                    Composition composition = composition(ownerId, post.id(), postDescriptor, seriesDescriptor,
+                            importAiGenerated, zone, policy, plannedDate, accountHandles, kitMedia);
+                    compositionImporter.apply(ownerId, series.id(), postDescriptor.kitFolder(), composition,
+                            accountNetworks(ownerId), report);
+                }
                 for (KitPublicationDescriptor publicationDescriptor : postDescriptor.publications()) {
                     PublicationFormat format = PublicationFormat.valueOf(publicationDescriptor.format().name());
                     SocialAccount account = resolveAccount(ownerId, format.network(), accountHandles);
@@ -254,8 +280,69 @@ public class KitImportService {
         List<CalendarFinding> findings = calendarService.validate(ownerId, series.slug(), null, null);
         if (dryRun) {
             markRollback();
+        } else if (!report.refused.isEmpty()) {
+            throw new KitCompositionRefusedException(report.findings, report.refused);
         }
-        return KitDescriptors.toResponse(created, updated, skipped, scanProblems, findings);
+        return KitDescriptors.toResponse(created, updated, skipped, scanProblems, findings, report.findings);
+    }
+
+    private Composition composition(
+            UUID ownerId,
+            UUID postId,
+            KitPostDescriptor postDescriptor,
+            KitSeriesDescriptor seriesDescriptor,
+            Boolean importAiGenerated,
+            ZoneId zone,
+            CalendarEvaluationPolicy policy,
+            LocalDate plannedDate,
+            Map<Network, String> accountHandles,
+            KitMedia kitMedia) {
+        KitCompositionDescriptor descriptor = postDescriptor.composition();
+        List<CompositionTarget> targets = new ArrayList<>();
+        for (KitCompositionTarget target : descriptor.targets()) {
+            Network network = networkFromKey(target.network());
+            if (network == null) {
+                throw new DomainException("Unknown composition network: " + target.network());
+            }
+            SocialAccount account = target.account() == null ? resolveAccount(ownerId, network, accountHandles)
+                    : resolveAccount(ownerId, network, Map.of(network, target.account()), true);
+            targets.add(new CompositionTarget(
+                    account.id(),
+                    format(target.format()),
+                    scheduleInstant(target.at(), network, plannedDate, zone, policy),
+                    Boolean.TRUE.equals(target.single()),
+                    target.madeForKids(),
+                    target.title(),
+                    target.text(),
+                    target.media() == null ? null : mediaIds(ownerId, target.media(), kitMedia),
+                    null));
+        }
+        boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, null, importAiGenerated);
+        return new Composition(postId, descriptor.title(), descriptor.text(), aiGenerated,
+                mediaIds(ownerId, descriptor.media(), kitMedia), targets, null);
+    }
+
+    private List<UUID> mediaIds(UUID ownerId, List<KitMediaRef> refs, KitMedia kitMedia) {
+        return refs.stream().map(ref -> resolveMedia(ownerId, ref, kitMedia)).toList();
+    }
+
+    private static PublicationFormat format(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return PublicationFormat.valueOf(raw.strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException invalid) {
+            throw new DomainException("Invalid format: " + raw);
+        }
+    }
+
+    private Map<UUID, Network> accountNetworks(UUID ownerId) {
+        Map<UUID, Network> networks = new HashMap<>();
+        for (Network network : Network.values()) {
+            accounts.listActiveByNetwork(ownerId, network).forEach(account -> networks.put(account.id(), network));
+        }
+        return networks;
     }
 
     private Post resolvePost(UUID ownerId, Series series, KitPostDescriptor descriptor, LocalDate plannedDate, Instant now) {
@@ -391,13 +478,25 @@ public class KitImportService {
         }
         Set<String> seen = new HashSet<>();
         long bytes = descriptor.posts().stream()
-                .flatMap(post -> post.publications().stream())
-                .flatMap(publication -> publication.items().stream())
-                .flatMap(item -> item.media().stream())
+                .flatMap(KitImportService::referencedMedia)
                 .filter(ref -> seen.add(ref.sha256()) && media.findBySha256(ownerId, ref.sha256()).isEmpty())
                 .mapToLong(ref -> kitFile(mediaRoot, ref).map(KitImportService::sizeOf).orElse(0L))
                 .sum();
         return bytes == 0 ? reserve.exempt() : reserve.claim(Path.of(mediaConfig.root()), bytes);
+    }
+
+    private static Stream<KitMediaRef> referencedMedia(KitPostDescriptor post) {
+        Stream<KitMediaRef> published = post.publications().stream()
+                .flatMap(publication -> publication.items().stream())
+                .flatMap(item -> item.media().stream());
+        KitCompositionDescriptor composition = post.composition();
+        if (composition == null) {
+            return published;
+        }
+        Stream<KitMediaRef> overridden = composition.targets().stream()
+                .filter(target -> target.media() != null)
+                .flatMap(target -> target.media().stream());
+        return Stream.concat(published, Stream.concat(composition.media().stream(), overridden));
     }
 
     private static Optional<Path> kitFile(Path mediaRoot, KitMediaRef ref) {
@@ -420,12 +519,21 @@ public class KitImportService {
             LocalDate plannedDate,
             ZoneId zone,
             CalendarEvaluationPolicy policy) {
+        return scheduleInstant(publicationDescriptor.scheduledTime(), format.network(), plannedDate, zone, policy);
+    }
+
+    private static Instant scheduleInstant(
+            LocalTime at,
+            Network network,
+            LocalDate plannedDate,
+            ZoneId zone,
+            CalendarEvaluationPolicy policy) {
         if (plannedDate == null) {
             return null;
         }
-        LocalTime time = publicationDescriptor.scheduledTime();
+        LocalTime time = at;
         if (time == null) {
-            time = policy.defaultSlots().get(format.network());
+            time = policy.defaultSlots().get(network);
         }
         if (time == null) {
             return null;
@@ -438,7 +546,7 @@ public class KitImportService {
             KitPostDescriptor post,
             KitPublicationDescriptor publication,
             Boolean importDefault) {
-        if (publication.aiGenerated() != null) {
+        if (publication != null && publication.aiGenerated() != null) {
             return publication.aiGenerated();
         }
         if (post.aiGenerated() != null) {
@@ -451,11 +559,16 @@ public class KitImportService {
     }
 
     private SocialAccount resolveAccount(UUID ownerId, Network network, Map<Network, String> accountHandles) {
+        return resolveAccount(ownerId, network, accountHandles, false);
+    }
+
+    private SocialAccount resolveAccount(UUID ownerId, Network network, Map<Network, String> accountHandles,
+            boolean named) {
         List<SocialAccount> active = accounts.listActiveByNetwork(ownerId, network);
         if (active.isEmpty()) {
             throw new DomainException("No active " + network + " account is connected");
         }
-        if (active.size() == 1) {
+        if (!named && active.size() == 1) {
             return active.getFirst();
         }
         String wanted = accountHandles.get(network);

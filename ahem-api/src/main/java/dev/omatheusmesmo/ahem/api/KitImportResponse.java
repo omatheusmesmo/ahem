@@ -7,7 +7,8 @@ public record KitImportResponse(
         List<KitImportPublicationResult> updated,
         List<KitImportSkippedResult> skipped,
         List<KitScanProblemResponse> scanProblems,
-        List<CalendarFindingResponse> calendarFindings) {
+        List<CalendarFindingResponse> calendarFindings,
+        List<KitCompositionFindingResponse> compositionFindings) {
 
     public KitImportResponse {
         created = created == null ? List.of() : List.copyOf(created);
@@ -15,5 +16,6 @@ public record KitImportResponse(
         skipped = skipped == null ? List.of() : List.copyOf(skipped);
         scanProblems = scanProblems == null ? List.of() : List.copyOf(scanProblems);
         calendarFindings = calendarFindings == null ? List.of() : List.copyOf(calendarFindings);
+        compositionFindings = compositionFindings == null ? List.of() : List.copyOf(compositionFindings);
     }
 }

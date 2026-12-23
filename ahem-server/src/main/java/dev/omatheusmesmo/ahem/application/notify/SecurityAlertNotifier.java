@@ -5,7 +5,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -22,9 +24,13 @@ import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
+import dev.omatheusmesmo.ahem.application.port.PostRepository;
+import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.security.FailureWindowLimiter;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
+import dev.omatheusmesmo.ahem.domain.Post;
+import dev.omatheusmesmo.ahem.domain.Publication;
 import io.quarkus.runtime.StartupEvent;
 
 /**
@@ -45,7 +51,12 @@ public class SecurityAlertNotifier {
     private static final String NEW_ADDRESS = "LOGIN_NEW_ADDRESS";
     private static final String RECOVERY_CODE_USED = "RECOVERY_CODE_USED";
     private static final String SIGN_IN_SUCCESS = "LOGIN_SUCCESS";
+    private static final String STEP_UP_SUCCESS = "STEP_UP_VERIFIED";
+    private static final String STEP_UP_NEW_ADDRESS = "STEP_UP_NEW_ADDRESS";
+    private static final Set<String> PUBLICATION_ACTIONS = Set.of("PUBLICATION_APPROVED", "PUBLICATION_APPROVED_DUE",
+            "PUBLICATION_PUBLISH_NOW", "PUBLICATION_RETRIED");
     private static final String PROXY_MISMATCH = "LOGIN_PROXY_MISMATCH";
+    private static final String KIT_IMPORTED = "KIT_IMPORTED";
     private static final Set<String> FAILED_SIGN_INS = Set.of("LOGIN_FAILED", "LOGIN_TOTP_FAILED", ACCOUNT_LOCKED,
             PROXY_MISMATCH);
     private static final Set<String> KNOWN_NAMES = Set.of(ACCOUNT_LOCKED, REPEATED_FAILURES, NEW_ADDRESS,
@@ -57,9 +68,12 @@ public class SecurityAlertNotifier {
             "RETENTION_PURGE", "LOCKDOWN_ENTERED", "LOCKDOWN_LIFTED", "USER_ROLE_CHANGED", "USER_DISABLED", "USER_ENABLED",
             "USER_DELETION_REQUESTED", "USER_DELETED",
             "INVITATION_CREATED", "INVITATION_ACCEPTED", "INVITATION_REVOKED", "PASSWORD_CHANGED",
-            "PASSWORD_CHANGE_FAILED", "STORAGE_LOW", "STORAGE_RECOVERED");
+            "PASSWORD_CHANGE_FAILED", "PUBLICATION_APPROVED_DUE", KIT_IMPORTED, STEP_UP_NEW_ADDRESS, "STORAGE_LOW",
+            "STORAGE_RECOVERED");
     private static final Pattern NAME = Pattern.compile("[A-Z0-9_]{1,64}");
     private static final Pattern ADDRESS = Pattern.compile("[0-9A-Fa-f:.]{2,45}");
+    private static final Pattern ID = Pattern
+            .compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final int MAX_QUEUE_CAPACITY = 10_000;
     private static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(2);
     private static final Logger LOG = Logger.getLogger(SecurityAlertNotifier.class);
@@ -68,17 +82,21 @@ public class SecurityAlertNotifier {
     private final SignedWebhook webhook;
     private final AuditEventRepository events;
     private final AppUserRepository users;
+    private final PublicationRepository publications;
+    private final PostRepository posts;
     private final FailureWindowLimiter windows;
     private final ThreadPoolExecutor delivery;
     private final AtomicLong dropped = new AtomicLong();
 
     public SecurityAlertNotifier(NotifyConfig config, SignedWebhook webhook, AuditEventRepository events,
-            AppUserRepository users, Clock clock) {
+            AppUserRepository users, PublicationRepository publications, PostRepository posts, Clock clock) {
         validate(config.alerts());
         this.config = config;
         this.webhook = webhook;
         this.events = events;
         this.users = users;
+        this.publications = publications;
+        this.posts = posts;
         this.windows = new FailureWindowLimiter(clock);
         this.delivery = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(config.alerts().queueCapacity()),
@@ -110,11 +128,14 @@ public class SecurityAlertNotifier {
             alerts.add(REPEATED_FAILURES);
         }
         if (enabled.contains(RECOVERY_CODE_USED) && usedRecoveryCode(event.target())
-                && (SIGN_IN_SUCCESS.equals(action) || "STEP_UP_VERIFIED".equals(action))) {
+                && (SIGN_IN_SUCCESS.equals(action) || STEP_UP_SUCCESS.equals(action))) {
             alerts.add(RECOVERY_CODE_USED);
         }
         if (enabled.contains(NEW_ADDRESS) && SIGN_IN_SUCCESS.equals(action) && event.clientAddress() != null) {
             alerts.add(NEW_ADDRESS);
+        }
+        if (enabled.contains(STEP_UP_NEW_ADDRESS) && STEP_UP_SUCCESS.equals(action) && event.clientAddress() != null) {
+            alerts.add(STEP_UP_NEW_ADDRESS);
         }
         return alerts;
     }
@@ -155,6 +176,9 @@ public class SecurityAlertNotifier {
             if (NEW_ADDRESS.equals(alert) && signedInFromThereBefore(event)) {
                 return;
             }
+            if (STEP_UP_NEW_ADDRESS.equals(alert) && authenticatedFromThereBefore(event)) {
+                return;
+            }
             webhook.send(EVENT_NAME, payload(alert, event));
         } catch (RuntimeException failure) {
             LOG.warnf("Security alert %s for audit event %s not delivered: %s", alert, event.id(),
@@ -167,9 +191,19 @@ public class SecurityAlertNotifier {
         return events.hasSuccessfulSignIn(event.actor(), event.clientAddress(), since, event.at(), event.id());
     }
 
+    private boolean authenticatedFromThereBefore(AuditEvent event) {
+        if (event.actorUserId() == null) {
+            return false;
+        }
+        Instant since = event.at().minus(config.alerts().newAddressLookback());
+        return events.hasSuccessfulAuthentication(event.actorUserId(), event.clientAddress(), since, event.at(),
+                event.id());
+    }
+
     private SecurityAlertPayload payload(String alert, AuditEvent event) {
         String address = event.clientAddress();
         String from = address != null && ADDRESS.matcher(address).matches() ? address : "an unknown address";
+        Optional<Publication> publication = operatorPublication(event);
         return new SecurityAlertPayload(
                 EVENT_NAME,
                 alert,
@@ -179,11 +213,82 @@ public class SecurityAlertNotifier {
                 event.exportedActor(),
                 event.actorType(),
                 ownerOf(event),
-                event.target(),
+                targetOf(event),
+                publicationId(event),
+                publication.map(found -> titleOf(found, event)).orElse(null),
                 event.outcome(),
                 address,
                 event.at(),
                 dropped.get());
+    }
+
+    private static UUID publicationOf(AuditEvent event) {
+        String target = event.target();
+        if (target == null || !PUBLICATION_ACTIONS.contains(event.action()) || !ID.matcher(target).matches()) {
+            return null;
+        }
+        return UUID.fromString(target);
+    }
+
+    private static String publicationId(AuditEvent event) {
+        UUID id = publicationOf(event);
+        return id == null ? null : id.toString();
+    }
+
+    /**
+     * The webhook belongs to the operator, so the series slug another user imported does not reach it.
+     */
+    private String targetOf(AuditEvent event) {
+        if (KIT_IMPORTED.equals(event.action()) && !belongsToOperator(event.actorUserId(), event)) {
+            return null;
+        }
+        return event.target();
+    }
+
+    /**
+     * Only a publication of an instance administrator: nobody else's content reaches the operator webhook.
+     */
+    private Optional<Publication> operatorPublication(AuditEvent event) {
+        UUID id = publicationOf(event);
+        if (id == null) {
+            return Optional.empty();
+        }
+        try {
+            return publications.findByIdAcrossOwners(id)
+                    .filter(publication -> belongsToOperator(publication.ownerId(), event));
+        } catch (RuntimeException unreadable) {
+            warnUnreadable("the title", event, unreadable);
+            return Optional.empty();
+        }
+    }
+
+    private boolean belongsToOperator(UUID userId, AuditEvent event) {
+        if (userId == null) {
+            return false;
+        }
+        try {
+            return users.findById(userId).filter(AppUser::isInstanceAdmin).isPresent();
+        } catch (RuntimeException unreadable) {
+            warnUnreadable("the content of its owner", event, unreadable);
+            return false;
+        }
+    }
+
+    private String titleOf(Publication publication, AuditEvent event) {
+        if (publication.postId() == null) {
+            return null;
+        }
+        try {
+            return posts.findById(publication.ownerId(), publication.postId()).map(Post::title).orElse(null);
+        } catch (RuntimeException unreadable) {
+            warnUnreadable("the title", event, unreadable);
+            return null;
+        }
+    }
+
+    private static void warnUnreadable(String missing, AuditEvent event, RuntimeException unreadable) {
+        LOG.warnf("Security alert for audit event %s is sent without %s: %s", event.id(), missing,
+                unreadable.getClass().getSimpleName());
     }
 
     private String ownerOf(AuditEvent event) {

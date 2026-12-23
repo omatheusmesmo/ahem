@@ -66,6 +66,13 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
 
     @Override
     @Transactional
+    public Optional<SocialAccount> findByIdForUpdateAcrossOwners(UUID id) {
+        return accounts.findByIdOptional(id, LockModeType.PESSIMISTIC_WRITE)
+                .map(SocialAccountRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    @Transactional
     public Optional<SocialAccount> findByNetworkAndExternalId(UUID ownerId, Network network, String externalId) {
         return accounts.find("ownerUserId = ?1 and network = ?2 and externalId = ?3", ownerId, network, externalId)
                 .firstResultOptional()

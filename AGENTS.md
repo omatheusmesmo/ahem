@@ -179,7 +179,7 @@ Every dependency choice must work in a native executable.
 - Something that a transaction decides is logged after it commits: fire a CDI event and observe it with `TransactionPhase.AFTER_SUCCESS` (`PublicationStatusLog`, `AccountChangeLog`).
 - Levels: `ERROR` for a final failure or a bug, `WARN` for something that is retried or needs the owner, `INFO` for one line per thing that happened, `DEBUG` for detail. A poll that finds nothing is `DEBUG`.
 - `LogFields.run` and `call` restore the previous fields. `bind` is only for the context of an HTTP request. MDC lives in the Vert.x context of the request, which its virtual thread keeps; a thread of our own executors has none, so set the fields inside the task.
-- Never log a URL: log the host and the path template. Text from a provider or a library goes through `LogText`. `LogRedactionFilter` on the console handler is a safety net, not a permission.
+- Never log a URL: log the host and the path template. Every REST client registers `OutboundRequestLoggingFilter`, which does that and writes `{url}` for a method that takes its address as `@Url`. Text from a provider or a library goes through `LogText`. `LogRedactionFilter` on the console handler is a safety net, not a permission.
 - Do not turn on `quarkus.http.access-log` or `quarkus.http-problem.logging`: both write the raw path, which holds public media tokens. `RequestLogFilter` and `ProblemLogPostProcessor` replace them.
 
 ## Persistence rules

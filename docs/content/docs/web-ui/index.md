@@ -21,9 +21,10 @@ For what each status means, see [Publication states](/docs/publication-states/).
 
 ## Second factor for outward actions
 
-**Approve**, **publish now** and **retry** can put something on a network. If your account uses an
+**Approve**, **Schedule and approve**, **publish now** and **retry** can put something on a network. If your account uses an
 authenticator app, the UI asks for a fresh code when your last check is older than 15 minutes (the
-default). After the code you return to the confirmation page and confirm there.
+default). After the code you return to the confirmation page and confirm there. After **Schedule and
+approve** you return to the publication page, with the time you typed, and press the button again.
 Bulk approval, a kit import, and connecting or disconnecting an account ask for it too.
 
 ## Dashboard
@@ -47,10 +48,10 @@ dashboard offers **Write your first post**.
 3. Choose **Create post**. The [composer](/docs/compose-once/) opens.
 4. Write the text, add media, and tick the accounts. Choose **Create drafts**. Nothing is scheduled yet,
    even when you filled in **Scheduled time** on an account: the draft only keeps the time.
-5. Open each publication from the result and check it. Under **Reschedule**, enter the date and time and
-   choose **Update schedule**, which turns the draft into a scheduled publication.
-6. Under **Actions**, choose **Approve** and confirm. The server publishes it at the scheduled time. To send
-   it at once, choose **Publish now** on the draft instead. Both need the `approver` role.
+5. Open each publication from the result and check it. Under **Reschedule**, enter the date and time. An
+   `approver` chooses **Schedule and approve**, and the server publishes it at that time. An `editor`
+   chooses **Update schedule**, and the publication waits for an approver.
+6. To send it at once, an `approver` chooses **Publish now** on the draft instead.
 
 The series of a post appear in the series list of the **Calendar** page. The web UI cannot rename or
 delete a series.
@@ -88,7 +89,10 @@ A publication that you edit or schedule by hand is no longer updated by [Compose
 ## Schedule and move
 
 On the publication page, set a date and time under **Reschedule** and choose **Update schedule**. This
-also schedules a draft. The time is read in the time zone of the series, or in UTC when there is none,
+also schedules a draft. For an `approver` the button reads **Schedule and approve** and the publication
+goes straight to **Approved**: the content next to the form is what you approve. The same calendar rules as
+for **Approve** apply, with the same override, and for YouTube the same notice is shown. If somebody
+changed the publication after you opened the page, nothing is saved. The time is read in the time zone of the series, or in UTC when there is none,
 and must be in the future.
 
 The **Calendar** page shows one month of a series as a grid, with weeks from Monday to Sunday. Use
@@ -98,7 +102,7 @@ status. Today is marked, and so is a day with a calendar error. On a narrow scre
 of the days that have something to show.
 
 On a draft or scheduled entry, open **Move**, set a new date and time and confirm with **Move**. Moving a
-draft schedules it. Below the grid, the page lists the calendar findings for the series.
+draft schedules it. **Move** never approves, also for an approver. Below the grid, the page lists the calendar findings for the series.
 
 ## Cancel
 

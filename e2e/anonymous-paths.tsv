@@ -61,6 +61,11 @@
 401	GET	/api/v1/admin/audit
 401	POST-JSON	/api/v1/admin/vault/rotate
 401	GET	/api/v1/test/clock
+# the test-only passkey endpoint, compiled in only for test builds.
+401	POST-JSON	/api/v1/test/passkeys/registration/options
+401	POST-JSON	/api/v1/test/passkeys/registration
+401	POST-JSON	/api/v1/test/passkeys/assertion/options
+401	POST-JSON	/api/v1/test/passkeys/assertion
 401	GET	/api/no-such-path
 # api policy: the OpenAPI document asks for a key.
 401	GET	/q/openapi
@@ -106,6 +111,14 @@
 401	GET	/.env
 401	GET	/.git/config
 401	GET	/.well-known/security.txt
+# everything-else policy (deny): the routes the WebAuthn extension registers. They must stay refused.
+401	GET	/q/webauthn/register-options-challenge?username=admin
+401	GET	/q/webauthn/login-options-challenge?username=admin
+401	GET	/q/webauthn/webauthn.js
+401	GET	/q/webauthn/logout
+401	POST-JSON	/q/webauthn/register
+401	POST-JSON	/q/webauthn/login
+401	GET	/.well-known/webauthn
 401	GET	/oauth/unknown
 401	GET	/oauth/callbackx
 401	GET	/public/other

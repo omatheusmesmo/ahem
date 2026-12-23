@@ -1,0 +1,258 @@
+package dev.omatheusmesmo.ahem.adapter.in.web;
+
+import static dev.omatheusmesmo.ahem.support.SecurityTestResource.OWNER_DB_PASSWORD;
+import static dev.omatheusmesmo.ahem.support.SecurityTestResource.OWNER_DB_USER;
+import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.Test;
+import org.postgresql.Driver;
+
+import dev.omatheusmesmo.ahem.support.TestUsers;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.ExtractableResponse;
+import io.restassured.response.Response;
+
+/**
+ * Creating a post from the browser, over HTTP only, so that the same tests run against the packaged application.
+ * Every test signs in as a user of its own, who starts with no series and no post.
+ */
+@QuarkusTest
+class NewPostWebTest {
+
+    private static final Pattern COMPOSE = Pattern.compile("/ui/compose/([0-9a-f-]{36})$");
+
+    @Test
+    void aFirstPostCreatesItsSeriesAndCanBeApprovedFromTheBrowser() throws SQLException {
+        String account = account();
+        Browser editor = Browser.signIn("approver");
+
+        String dashboard = editor.get("/ui/dashboard");
+        assertTrue(dashboard.contains("<a href=\"/ui/posts/new\">Write your first post</a>"), dashboard);
+
+        String form = editor.get("/ui/posts/new");
+        assertTrue(form.contains("name=\"seriesName\" value=\"My posts\""), form);
+        assertTrue(form.contains("name=\"timezone\" value=\"America/Sao_Paulo\""), form);
+        assertFalse(form.contains("<select id=\"post-series\""), form);
+        assertFalse(form.contains("<script"), form);
+        assertFalse(form.contains("style=\""), form);
+
+        String postId = editor.created(fields("Olá, first post!", "2031-03-04", "", "Notas do Mês", "Europe/Lisbon"));
+
+        String composer = editor.get("/ui/compose/" + postId);
+        assertTrue(composer.contains("Compose Olá, first post!"), composer);
+        assertTrue(composer.contains("notas-do-mes"), composer);
+        assertFalse(editor.get("/ui/dashboard").contains("Write your first post"));
+
+        Map<String, Object> composition = new LinkedHashMap<>();
+        composition.put("revision", "");
+        composition.put("body", "My first post from the browser");
+        composition.put("account", account);
+        composition.put("target-" + account, "true");
+        composition.put("scheduledAt-" + account, "2031-03-04T09:00");
+        composition.put("action", "drafts");
+        String created = editor.post("/ui/compose/" + postId, composition).then().statusCode(200)
+                .extract().asString();
+        Matcher link = Pattern.compile("href=\"/ui/publication\\?id=([0-9a-f-]{36})\"").matcher(created);
+        assertTrue(link.find(), created);
+        String publication = link.group(1);
+
+        String draft = editor.get("/ui/publication?id=" + publication);
+        assertTrue(draft.contains("LINKEDIN_POST · DRAFT"), draft);
+        assertTrue(draft.contains("Scheduled: 2031-03-04 09:00 (Europe/Lisbon)"), draft);
+        assertFalse(draft.contains("action=approve\""), draft);
+        editor.post("/ui/publication/schedule", Map.of("id", publication, "localDateTime", "2031-03-04T09:00"))
+                .then().statusCode(303);
+
+        String scheduled = editor.get("/ui/publication?id=" + publication);
+        assertTrue(scheduled.contains("SCHEDULED"), scheduled);
+        assertTrue(scheduled.contains("action=approve\""), scheduled);
+        assertTrue(scheduled.contains("action=publish_now\""), scheduled);
+        editor.post("/ui/publication", Map.of("id", publication, "action", "approve")).then().statusCode(303);
+        String approved = editor.get("/ui/publication?id=" + publication);
+        assertTrue(approved.contains("APPROVED"), approved);
+    }
+
+    @Test
+    void aSecondPostGoesIntoAnExistingSeries() {
+        Browser editor = Browser.signIn("editor");
+        editor.created(fields("One", "", "", "Weekly", "UTC"));
+
+        String form = editor.get("/ui/posts/new?series=weekly&date=2031-07-09");
+        assertTrue(form.contains("<option value=\"weekly\" selected>Weekly</option>"), form);
+        assertTrue(form.contains("name=\"plannedDate\" value=\"2031-07-09\""), form);
+        assertFalse(editor.get("/ui/posts/new?date=soon").contains("value=\"soon\""));
+
+        String second = editor.created(fields("Two", "2031-07-09", "weekly", "", "UTC"));
+
+        assertTrue(editor.get("/ui/compose/" + second).contains("weekly"));
+        String calendar = editor.get("/ui/calendar?series=weekly&month=2031-07");
+        assertTrue(calendar.contains("Compose Two"), calendar);
+        assertTrue(calendar.contains("href=\"/ui/posts/new?series=weekly\""), calendar);
+        assertTrue(calendar.contains("href=\"/ui/posts/new?date=2031-07-09&series=weekly\""), calendar);
+        assertTrue(calendar.contains("href=\"/ui/posts/new\" class=\"ui-nav-action\""), calendar);
+    }
+
+    @Test
+    void aNewSeriesWithATakenNameGetsAnotherAddress() {
+        Browser editor = Browser.signIn("editor");
+        editor.created(fields("One", "", "", "Weekly", "UTC"));
+
+        String second = editor.created(fields("Two", "", "", "Weekly", "UTC"));
+
+        assertTrue(editor.get("/ui/compose/" + second).contains("weekly-2"));
+    }
+
+    @Test
+    void whatCannotBeSavedIsExplainedAndKept() {
+        Browser editor = Browser.signIn("editor");
+
+        String empty = editor.refused(fields("", "tomorrow", "", "", "UTC"));
+        assertTrue(empty.contains("Title is required."), empty);
+        assertTrue(empty.contains("Series name is required."), empty);
+        assertTrue(empty.contains("Give the date as a date"), empty);
+
+        String badZone = editor.refused(fields("<b>Kept</b>", "", "", "Kept series", "Mars/Olympus"));
+        assertTrue(badZone.contains("Invalid IANA time zone: Mars/Olympus"), badZone);
+        assertTrue(badZone.contains("value=\"&lt;b&gt;Kept&lt;/b&gt;\""), badZone);
+        assertTrue(badZone.contains("value=\"Kept series\""), badZone);
+        assertTrue(badZone.contains("value=\"Mars/Olympus\""), badZone);
+        assertFalse(editor.get("/ui/posts/new").contains("<select id=\"post-series\""));
+
+        String tooLong = editor.refused(fields("t".repeat(256), "", "", "Long", "UTC"));
+        assertTrue(tooLong.contains("Title: at most 255 characters."), tooLong);
+
+        editor.created(fields("One", "", "", "Weekly", "UTC"));
+        String both = editor.refused(fields("Two", "", "weekly", "Other", "UTC"));
+        assertTrue(both.contains("choose New series above"), both);
+    }
+
+    @Test
+    void theSeriesOfAnotherUserCannotBeUsed() {
+        Browser owner = Browser.signIn("editor");
+        String slug = "private-" + UUID.randomUUID().toString().substring(0, 8);
+        owner.created(fields("Mine", "", "", slug, "UTC"));
+        Browser other = Browser.signIn("editor");
+
+        String refused = other.refused(fields("Theirs", "", slug, "", "UTC"));
+
+        assertTrue(refused.contains("Choose one of your series."), refused);
+        assertFalse(other.get("/ui/posts/new?series=" + slug).contains("value=\"" + slug + "\""));
+        assertFalse(other.get("/ui/dashboard").contains("/ui/compose/"));
+    }
+
+    @Test
+    void aReaderIsRefusedAndNotOffered() {
+        Browser reader = Browser.signIn("reader");
+
+        assertFalse(reader.get("/ui/dashboard").contains("/ui/posts/new"));
+        assertFalse(reader.get("/ui/calendar").contains("/ui/posts/new"));
+        given().cookie(TestUsers.SESSION_COOKIE, reader.session()).get("/ui/posts/new").then().statusCode(403);
+        reader.post("/ui/posts", fields("No", "", "", "No", "UTC")).then().statusCode(403);
+    }
+
+    @Test
+    void aFormWithoutItsTokenCreatesNothing() {
+        Browser editor = Browser.signIn("editor");
+
+        String location = given().redirects().follow(false)
+                .cookie(TestUsers.SESSION_COOKIE, editor.session())
+                .formParam("csrf-token", "forged")
+                .formParam("title", "Forged")
+                .formParam("series", "")
+                .formParam("seriesName", "Forged")
+                .formParam("timezone", "UTC")
+                .post("/ui/posts")
+                .then().statusCode(303).extract().header("Location");
+
+        assertTrue(location.contains("/ui/error"), location);
+        assertFalse(editor.get("/ui/posts/new").contains("<select id=\"post-series\""));
+    }
+
+    private static Map<String, Object> fields(String title, String date, String series, String name, String zone) {
+        return Map.of("title", title, "plannedDate", date, "series", series, "seriesName", name, "timezone", zone);
+    }
+
+    protected Connection database() throws SQLException {
+        Properties credentials = new Properties();
+        credentials.setProperty("user", OWNER_DB_USER);
+        credentials.setProperty("password", OWNER_DB_PASSWORD);
+        return new Driver().connect(ConfigProvider.getConfig().getValue("quarkus.datasource.jdbc.url", String.class),
+                credentials);
+    }
+
+    private String account() throws SQLException {
+        UUID id = UUID.randomUUID();
+        try (Connection database = database();
+                PreparedStatement insert = database.prepareStatement(
+                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
+                                + " values (?, 'LINKEDIN', ?, ?, 'ACTIVE', ?, ?)")) {
+            insert.setObject(1, id);
+            insert.setString(2, "ext-" + id);
+            insert.setString(3, "@new-post-" + id.toString().substring(0, 8));
+            insert.setObject(4, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
+            insert.setObject(5, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
+            insert.executeUpdate();
+        }
+        return id.toString();
+    }
+
+    private record Browser(String session, String csrf) {
+
+        static Browser signIn(String role) {
+            String session = TestUsers.create(role).signIn();
+            return new Browser(session, TestUsers.csrfOf(session, "/ui/dashboard"));
+        }
+
+        String get(String path) {
+            return given().urlEncodingEnabled(false).cookie(TestUsers.SESSION_COOKIE, session).get(path)
+                    .then().statusCode(200).extract().asString();
+        }
+
+        Response post(String path, Map<String, ?> fields) {
+            Map<String, Object> form = new LinkedHashMap<>(fields);
+            form.put("csrf-token", csrf);
+            var request = given().redirects().follow(false)
+                    .cookie(TestUsers.SESSION_COOKIE, session)
+                    .contentType("application/x-www-form-urlencoded; charset=UTF-8");
+            form.forEach((name, value) -> {
+                if (value instanceof List<?> values) {
+                    request.formParam(name, values);
+                } else {
+                    request.formParam(name, value);
+                }
+            });
+            return request.post(path);
+        }
+
+        String created(Map<String, Object> fields) {
+            String location = post("/ui/posts", fields).then().statusCode(303).extract().header("Location");
+            Matcher compose = COMPOSE.matcher(location);
+            assertTrue(compose.find(), location);
+            return compose.group(1);
+        }
+
+        String refused(Map<String, Object> fields) {
+            ExtractableResponse<Response> response = post("/ui/posts", fields).then().extract();
+            assertEquals(422, response.statusCode(), response.asString());
+            return response.asString();
+        }
+    }
+}

@@ -116,7 +116,7 @@ public class PublicationUiService {
                 publication.aiGenerated(),
                 editableAi,
                 publication.madeForKids(),
-                publication.permalink(),
+                publication.postLink(),
                 publication.failureReason(),
                 items,
                 steps,
@@ -167,7 +167,8 @@ public class PublicationUiService {
                 context.postTitle(),
                 publication.network(),
                 publication.status(),
-                formatInstant(publication.scheduledAt(), context.zone()));
+                formatInstant(publication.scheduledAt(), context.zone()),
+                publication.publishedLink());
     }
 
     private ItemRow toItemRow(UUID ownerId, PublicationFormat format, PublicationItem item) {
@@ -279,7 +280,13 @@ public class PublicationUiService {
             String filterSeriesSlug) {
     }
 
-    public record Row(UUID id, String postTitle, Network network, PublicationStatus status, String scheduledAt) {
+    public record Row(
+            UUID id,
+            String postTitle,
+            Network network,
+            PublicationStatus status,
+            String scheduledAt,
+            String link) {
     }
 
     public record DetailPage(
@@ -295,7 +302,7 @@ public class PublicationUiService {
             boolean aiGenerated,
             boolean editableAi,
             Boolean madeForKids,
-            String permalink,
+            String link,
             String failureReason,
             List<ItemRow> items,
             List<StepRow> steps,

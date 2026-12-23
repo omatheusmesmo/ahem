@@ -1,15 +1,22 @@
 package dev.omatheusmesmo.ahem.adapter.out.webauthn;
 
+import java.nio.ByteBuffer;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
 import org.jboss.logging.Logger.Level;
 
+import com.webauthn4j.data.AuthenticatorTransport;
 import com.webauthn4j.data.PublicKeyCredentialCreationOptions;
+import com.webauthn4j.data.PublicKeyCredentialDescriptor;
 import com.webauthn4j.data.PublicKeyCredentialRequestOptions;
+import com.webauthn4j.data.PublicKeyCredentialType;
+import com.webauthn4j.data.PublicKeyCredentialUserEntity;
 import com.webauthn4j.data.client.challenge.Challenge;
 import com.webauthn4j.util.exception.WebAuthnException;
 
@@ -18,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
 import dev.omatheusmesmo.ahem.domain.DomainException;
+import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
@@ -54,11 +62,38 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
     }
 
     @Override
-    public PasskeyOptions registrationOptions(UUID userId) {
+    public PasskeyOptions registrationOptions(UUID userId, String accountName, List<Passkey> registered) {
         String userName = userId.toString();
         PublicKeyCredentialCreationOptions options = webAuthn.getRegisterChallenge(userName, userName, request)
                 .await().indefinitely();
-        return new PasskeyOptions(webAuthn.toJsonString(options), base64Url(options.getChallenge()));
+        return new PasskeyOptions(webAuthn.toJsonString(forAccount(options, userId, accountName, registered)),
+                base64Url(options.getChallenge()));
+    }
+
+    /**
+     * The extension sends a random user handle, its own user name and an empty exclude list, so that an anonymous
+     * caller learns nothing (quarkusio/quarkus#44292). Ahem builds options only for a signed-in user (ADR 0007).
+     */
+    private static PublicKeyCredentialCreationOptions forAccount(PublicKeyCredentialCreationOptions options,
+            UUID userId, String accountName, List<Passkey> registered) {
+        byte[] userHandle = ByteBuffer.allocate(2 * Long.BYTES)
+                .putLong(userId.getMostSignificantBits())
+                .putLong(userId.getLeastSignificantBits())
+                .array();
+        return new PublicKeyCredentialCreationOptions(options.getRp(),
+                new PublicKeyCredentialUserEntity(userHandle, accountName, accountName),
+                options.getChallenge(), options.getPubKeyCredParams(), options.getTimeout(),
+                registered.stream().map(ExtensionPasskeyCeremony::descriptor).toList(),
+                options.getAuthenticatorSelection(), options.getAttestation(), options.getExtensions());
+    }
+
+    private static PublicKeyCredentialDescriptor descriptor(Passkey passkey) {
+        return new PublicKeyCredentialDescriptor(PublicKeyCredentialType.PUBLIC_KEY,
+                Base64.getUrlDecoder().decode(passkey.credential().credentialId()),
+                passkey.transports()
+                        .stream()
+                        .map(transport -> AuthenticatorTransport.create(transport.wireName()))
+                        .collect(Collectors.toSet()));
     }
 
     @Override

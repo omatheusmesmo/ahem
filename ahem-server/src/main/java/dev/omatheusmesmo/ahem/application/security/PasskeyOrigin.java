@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.security;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -45,6 +46,15 @@ public class PasskeyOrigin {
         if (passkeys.origin().isEmpty()) {
             throw new DomainException("Passkeys are not set up on this server");
         }
+    }
+
+    /** The host name passkeys are registered on, empty while passkeys are off. */
+    public Optional<String> relyingPartyId() {
+        return passkeys.origin().map(origin -> URI.create(origin).getHost());
+    }
+
+    public Optional<String> configured() {
+        return passkeys.origin();
     }
 
     static void verify(Optional<String> origin, List<String> extensionOrigins, Optional<String> relyingPartyId) {

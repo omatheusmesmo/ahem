@@ -11,6 +11,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.github.tomakehurst.wiremock.client.BasicCredentials;
 import com.github.tomakehurst.wiremock.client.WireMock;
 
 import dev.omatheusmesmo.ahem.application.media.MediaService;
@@ -51,6 +53,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
@@ -124,6 +127,39 @@ class XPublisherTest {
             deleteAccountData(accountId);
             accountId = null;
         }
+    }
+
+    @Test
+    void everyCallToTheNetworkIsLoggedWithThePublicationAndWithoutTheToken() {
+        UUID pubId = insertSingleItem(uploadImage(), "Logged", false);
+        wiremock.register(post(urlPathEqualTo("/2/tweets")).atPriority(1)
+                .willReturn(aResponse().withStatus(429)
+                        .withHeader("Content-Type", "application/json")
+                        .withHeader("x-rate-limit-remaining", "0")
+                        .withHeader("x-rate-limit-reset", "1766000000")
+                        .withBody("{\"title\":\"Too Many Requests\"}")));
+
+        CapturedLog log = CapturedLog.open();
+        try {
+            dispatcher.dispatchDue("x-test");
+        } finally {
+            log.close();
+        }
+
+        List<CapturedLog.Line> calls = log.events("outbound.completed", "publicationId", pubId);
+        assertEquals(log.events("outbound.completed").size(), calls.size(), "Every call belongs to the publication");
+        CapturedLog.Line refused = calls.stream().filter(line -> "429".equals(line.get("status"))).findFirst()
+                .orElseThrow();
+        assertEquals("WARN", refused.level());
+        assertEquals("POST", refused.get("method"));
+        assertEquals("/2/tweets", refused.get("path"));
+        assertEquals("x-rate-limit-remaining=0 x-rate-limit-reset=1766000000", refused.get("rateLimit"));
+        CapturedLog.Line step = log.events("publication.step", "outcome", "RETRYABLE").getFirst();
+        assertEquals(step.get("step"), refused.get("step"));
+        assertEquals(step.get("runId"), refused.get("runId"));
+        assertFalse(calls.stream().filter(line -> line.get("path").startsWith("/2/media")).toList().isEmpty());
+        assertFalse(log.text().contains(ACCESS));
+        assertFalse(log.text().contains("Too Many Requests"));
     }
 
     @Test
@@ -303,14 +339,17 @@ class XPublisherTest {
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
         assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
-        wiremock.verify(postRequestedFor(urlEqualTo("/2/oauth2/token")));
+        wiremock.verify(postRequestedFor(urlEqualTo("/2/oauth2/token"))
+                .withBasicAuth(new BasicCredentials(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)));
     }
 
     @Test
     void marksAccountNeedsReauthWhenRefreshFails() {
         UUID pubId = insertSingleItem(null, "Hello", false);
         wiremock.register(post(urlPathEqualTo("/2/tweets")).willReturn(aResponse().withStatus(401)));
-        wiremock.register(post(urlEqualTo("/2/oauth2/token")).willReturn(aResponse().withStatus(400)));
+        wiremock.register(post(urlEqualTo("/2/oauth2/token"))
+                .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
+                .willReturn(aResponse().withStatus(400).withBody("{\"error\":\"invalid_grant\"}")));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
         assertEquals(AccountStatus.NEEDS_REAUTH, accounts.findById(Owners.admin(), accountId).orElseThrow().status());
@@ -400,6 +439,7 @@ class XPublisherTest {
 
     private void stubTokenRefresh() {
         wiremock.register(post(urlEqualTo("/2/oauth2/token"))
+                .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                         .withBody("""
                                 {"access_token":"rotated-access","expires_in":7200,

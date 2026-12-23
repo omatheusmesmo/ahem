@@ -15,8 +15,12 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.faulttolerance.exceptions.CircuitBreakerOpenException;
 import org.eclipse.microprofile.faulttolerance.exceptions.TimeoutException;
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefusedException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.Network;
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -150,19 +154,27 @@ public class NetworkResilience {
                 .withDescription("circuit-" + breakerName(network))
                 .withCircuitBreaker()
                 .failOn(RuntimeException.class)
-                .skipOn(List.of(ImageTranscodingUnavailableException.class, KeyProviderUnavailableException.class))
+                .skipOn(List.of(ImageTranscodingUnavailableException.class, KeyProviderUnavailableException.class,
+                        TokenRefusedException.class))
                 .requestVolumeThreshold(Math.max(1, config.circuitBreakerRequestVolumeThreshold()))
                 .failureRatio(config.circuitBreakerFailureRatio())
                 .delay(Math.max(1L, config.circuitBreakerDelay().toMillis()), ChronoUnit.MILLIS)
                 .successThreshold(Math.max(1, config.circuitBreakerSuccessThreshold()))
                 .onStateChange(changed -> {
                     state.set(changed);
-                    LOG.warnf("Circuit breaker for network %s of user %s changed to %s", network, key.ownerId(),
-                            changed);
+                    logStateChange(key, changed);
                 })
                 .done()
                 .build();
         return new Breaker(guard, state);
+    }
+
+    private static void logStateChange(BreakerKey key, CircuitBreakerState state) {
+        LogFields.event("circuit_breaker.changed")
+                .and(LogField.OWNER_ID, key.ownerId())
+                .and(LogField.NETWORK, key.network())
+                .and(LogField.STATE, state)
+                .log(LOG, state == CircuitBreakerState.CLOSED ? Level.INFO : Level.WARN, "circuit breaker changed");
     }
 
     public static String breakerName(Network network) {

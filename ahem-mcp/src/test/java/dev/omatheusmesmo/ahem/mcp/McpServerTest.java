@@ -21,10 +21,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
 
+import org.jboss.logmanager.ExtHandler;
+import org.jboss.logmanager.ExtLogRecord;
+import org.jboss.logmanager.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +42,7 @@ import io.quarkiverse.mcp.server.test.McpAssured;
 import io.quarkiverse.mcp.server.test.McpAssured.McpStreamableTestClient;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.DisabledOnIntegrationTest;
 import io.quarkus.test.junit.QuarkusTest;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -200,6 +205,7 @@ class McpServerTest {
                                 .map(McpAssured.ToolInfo::name)
                                 .collect(Collectors.toSet());
                         assertTrue(names.containsAll(Set.of(
+                                "whoami",
                                 "list_accounts",
                                 "list_series",
                                 "get_calendar",
@@ -307,7 +313,7 @@ class McpServerTest {
         try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
             client.when()
                     .resourcesRead("ahem://rules/calendar")
-                    .withErrorAssert(error -> assertEquals("HTTP 403: Forbidden", error.message()))
+                    .withErrorAssert(error -> assertEquals("HTTP 403: Forbidden [/api/v1/rules]", error.message()))
                     .send()
                     .thenAssertResults();
         }
@@ -410,6 +416,8 @@ class McpServerTest {
                         String msg = firstText(response);
                         assertTrue(msg.contains("403"), msg);
                         assertTrue(msg.contains("Forbidden"), msg);
+                        assertTrue(msg.contains("Role editor required"), msg);
+                        assertTrue(msg.contains("/api/v1/publications/" + PUB_ID + "/cancel"), msg);
                         assertFalse(msg.contains("Exception"), msg);
                     })
                     .toolsCall("create_publication", Map.of(
@@ -469,5 +477,33 @@ class McpServerTest {
 
     private static String firstText(ToolResponse response) {
         return ((TextContent) response.firstContent()).text();
+    }
+
+    @Test
+    @DisabledOnIntegrationTest("reads the server log")
+    void refusalIsLoggedAsAnEventUnderTheErrorIdOfTheAnswer() throws Exception {
+        List<Map<String, String>> events = new CopyOnWriteArrayList<>();
+        ExtHandler collector = new ExtHandler() {
+            @Override
+            protected void doPublish(ExtLogRecord line) {
+                events.add(line.getMdcCopy());
+            }
+        };
+        Logger category = Logger.getLogger("dev.omatheusmesmo.ahem.problem");
+        category.addHandler(collector);
+        try {
+            HttpResponse<String> refused = HttpClient.newHttpClient().send(HttpRequest.newBuilder()
+                    .uri(baseUri.resolve("/mcp?token=not-for-the-log"))
+                    .POST(HttpRequest.BodyPublishers.noBody())
+                    .build(), HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(1, events.size());
+            assertEquals(new JsonObject(refused.body()).getString("errorId"), events.getFirst().get("requestId"));
+            assertEquals("request.problem", events.getFirst().get("event"));
+            assertEquals("401", events.getFirst().get("status"));
+            assertEquals("/mcp", events.getFirst().get("path"));
+        } finally {
+            category.removeHandler(collector);
+        }
     }
 }

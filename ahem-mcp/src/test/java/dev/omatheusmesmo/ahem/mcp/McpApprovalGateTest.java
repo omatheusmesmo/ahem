@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
+import dev.omatheusmesmo.ahem.api.YouTubeNotice;
 import io.quarkiverse.mcp.server.TextContent;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkiverse.mcp.server.test.McpAssured;
@@ -87,7 +88,7 @@ class McpApprovalGateTest {
                         assertFalse(response.isError());
                         JsonObject json = new JsonObject(firstText(response));
                         assertNotNull(json.getString("confirmationHash"));
-                        assertEquals(ApprovalConfirmationHash.YOUTUBE_UPLOAD_NOTICE,
+                        assertEquals(YouTubeNotice.UPLOAD,
                                 json.getString("youtubeUploadNotice"));
                         assertEquals(ApprovalConfirmationHash.YOUTUBE_MADE_FOR_KIDS_NOTE,
                                 json.getString("madeForKidsNote"));

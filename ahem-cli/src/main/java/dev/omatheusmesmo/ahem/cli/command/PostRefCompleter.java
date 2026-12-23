@@ -40,7 +40,7 @@ public class PostRefCompleter implements OptionCompleter<CompleterInvocation> {
         try {
             SettingsResolver resolver = Arc.container().instance(SettingsResolver.class).get();
             ApiGateway gateway = Arc.container().instance(ApiGateway.class).get();
-            Settings settings = resolver.resolve(null, null);
+            Settings settings = resolver.resolve(null, null, null);
             int slash = prefix.indexOf('/');
             if (slash < 0) {
                 return gateway.call(settings, (api, auth) -> api.series(auth, 0, 100)).stream()

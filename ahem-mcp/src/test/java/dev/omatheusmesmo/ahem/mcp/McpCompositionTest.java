@@ -94,6 +94,22 @@ class McpCompositionTest {
     }
 
     @Test
+    void bothToolsDescribeHowACompositionIsAdapted() {
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsList(page -> {
+                        for (String name : List.of("preview_composition", "compose_post")) {
+                            String description = page.findByName(name).description();
+                            assertTrue(description.contains("Without a format, the media choose it"), description);
+                            assertTrue(description.contains("split at blank lines"), description);
+                            assertTrue(description.contains("Only one account per network"), description);
+                        }
+                    })
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
     void composePostReturnsTheFindingsThatRefusedIt() {
         wiremock.register(post(urlPathEqualTo(COMPOSITION + "/apply")).willReturn(aResponse()
                 .withStatus(422)

@@ -5,12 +5,15 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Base64;
 
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import dev.omatheusmesmo.ahem.adapter.out.network.TokenRefreshFailures;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.TokenResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.UserMeResponse;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
@@ -58,22 +61,27 @@ public class XOAuthProvider implements OAuthProviderPort {
     @Override
     public OAuthTokens exchangeCode(ResolvedClientCredentials credentials, String code, String pkceVerifier, URI redirectUri) {
         TokenResponse response = api.token(
+                basicAuthorization(credentials),
                 "authorization_code",
                 code,
                 pkceVerifier,
                 redirectUri.toString(),
-                credentials.clientId(),
-                credentials.clientSecret(),
                 null);
         return toTokens(response);
     }
 
     @Override
     public OAuthTokens refresh(ResolvedClientCredentials credentials, Secret refreshToken) {
-        TokenResponse response = api.token(
-                "refresh_token", null, null, null, credentials.clientId(), credentials.clientSecret(),
-                refreshToken.reveal());
-        return toTokens(response);
+        try {
+            TokenResponse response = api.token(
+                    basicAuthorization(credentials), "refresh_token", null, null, null, refreshToken.reveal());
+            return toTokens(response);
+        } catch (WebApplicationException failure) {
+            throw TokenRefreshFailures.classify(network(), failure,
+                    body -> TokenRefreshFailures.isInvalidGrant(body)
+                            || TokenRefreshFailures.isInvalidRequest(body, "token was invalid"),
+                    clock);
+        }
     }
 
     @Override
@@ -98,6 +106,11 @@ public class XOAuthProvider implements OAuthProviderPort {
         Instant refreshExpiry = response.refreshTokenExpiresIn() == null ? null
                 : now.plusSeconds(response.refreshTokenExpiresIn());
         return new OAuthTokens(Secret.of(response.accessToken()), accessExpiry, refreshSecret, refreshExpiry);
+    }
+
+    private static String basicAuthorization(ResolvedClientCredentials credentials) {
+        String pair = credentials.clientId() + ":" + credentials.clientSecret();
+        return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String encode(String value) {

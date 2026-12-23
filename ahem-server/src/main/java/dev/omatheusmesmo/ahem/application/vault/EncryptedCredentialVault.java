@@ -13,6 +13,11 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.transaction.Transactional.TxType;
 
+import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
+
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
@@ -27,6 +32,8 @@ import dev.omatheusmesmo.ahem.domain.Secret;
  */
 @ApplicationScoped
 public class EncryptedCredentialVault implements CredentialVault {
+
+    private static final Logger LOG = Logger.getLogger(EncryptedCredentialVault.class);
 
     /** Rows of a lower version are sealed again by rotation and by provider migration. */
     public static final int AAD_VERSION = 2;
@@ -68,6 +75,7 @@ public class EncryptedCredentialVault implements CredentialVault {
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }
+        log("vault.stored", accountId, kind, Level.INFO, "credential stored");
     }
 
     @Override
@@ -75,6 +83,7 @@ public class EncryptedCredentialVault implements CredentialVault {
     public Optional<Credential> read(UUID accountId, CredentialKind kind) {
         return credentials.find(accountId, kind).map(stored -> {
             byte[] plaintext = open(stored);
+            log("vault.read", accountId, kind, Level.DEBUG, "credential read");
             try {
                 return new Credential(Secret.of(new String(plaintext, StandardCharsets.UTF_8)), stored.expiresAt(),
                         stored.updatedAt());
@@ -88,6 +97,7 @@ public class EncryptedCredentialVault implements CredentialVault {
     @Transactional
     public void delete(UUID accountId) {
         credentials.deleteByAccount(accountId);
+        log("vault.deleted", accountId, null, Level.INFO, "credentials deleted");
     }
 
     @Override
@@ -111,6 +121,11 @@ public class EncryptedCredentialVault implements CredentialVault {
             }
             stale = credentials.findNotEncryptedWith(activeProvider, active, ROTATION_BATCH);
         }
+        LogFields.event("vault.rotated")
+                .and(LogField.KEY_PROVIDER, activeProvider)
+                .and(LogField.KEY_VERSION, active)
+                .and(LogField.CREDENTIALS, reencrypted)
+                .log(LOG, Level.INFO, "vault key rotated");
         return new VaultRotation(active, reencrypted);
     }
 
@@ -137,6 +152,9 @@ public class EncryptedCredentialVault implements CredentialVault {
             KeyProvider.Sealed sealed = keyProvider.encrypt(plaintext, associatedData(ownerId, accountId, kind));
             return new EncryptedCredential(id, accountId, kind, keyProvider.providerId(), sealed.ciphertext(),
                     sealed.nonce(), sealed.keyVersion(), expiresAt, createdAt, now, ownerId, AAD_VERSION);
+        } catch (KeyProviderUnavailableException unavailable) {
+            logUnavailable(keyProvider.providerId(), accountId, kind);
+            throw unavailable;
         } catch (KeyProviderCryptoException failure) {
             throw new IllegalStateException("The vault could not encrypt a credential", failure);
         }
@@ -147,9 +165,33 @@ public class EncryptedCredentialVault implements CredentialVault {
         try {
             return provider.decrypt(stored.keyVersion(), stored.ciphertext(), stored.nonce(),
                     associatedData(stored));
+        } catch (KeyProviderUnavailableException unavailable) {
+            logUnavailable(stored.provider(), stored.accountId(), stored.kind());
+            throw unavailable;
         } catch (KeyProviderCryptoException failure) {
+            LogFields.event("vault.decrypt_failed")
+                    .and(LogField.ACCOUNT_ID, stored.accountId())
+                    .and(LogField.CREDENTIAL_KIND, stored.kind())
+                    .and(LogField.KEY_PROVIDER, stored.provider())
+                    .and(LogField.KEY_VERSION, stored.keyVersion())
+                    .log(LOG, Level.ERROR, "credential cannot be decrypted");
             throw new CredentialDecryptionException(stored.accountId(), stored.kind(), stored.keyVersion(), failure);
         }
+    }
+
+    private static void log(String event, UUID accountId, CredentialKind kind, Level level, String message) {
+        LogFields.event(event)
+                .and(LogField.ACCOUNT_ID, accountId)
+                .and(LogField.CREDENTIAL_KIND, kind)
+                .log(LOG, level, message);
+    }
+
+    private static void logUnavailable(String provider, UUID accountId, CredentialKind kind) {
+        LogFields.event("vault.unavailable")
+                .and(LogField.KEY_PROVIDER, provider)
+                .and(LogField.ACCOUNT_ID, accountId)
+                .and(LogField.CREDENTIAL_KIND, kind)
+                .log(LOG, Level.WARN, "vault key provider unavailable");
     }
 
     private static byte[] associatedData(EncryptedCredential stored) {

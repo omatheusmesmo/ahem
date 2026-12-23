@@ -3,11 +3,13 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
@@ -321,11 +323,13 @@ public class PublicationResource {
         return new PublicationItemMedia(req.mediaAssetId(), req.position(), role, req.altText());
     }
 
-    private static <E extends Enum<E>> E parseEnum(Class<E> enumType, String raw, String field) {
+    static <E extends Enum<E>> E parseEnum(Class<E> enumType, String raw, String field) {
         try {
             return Enum.valueOf(enumType, raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException | NullPointerException invalid) {
-            throw new DomainException("Invalid " + field + ": " + raw);
+            String accepted = Arrays.stream(enumType.getEnumConstants()).map(Enum::name)
+                    .collect(Collectors.joining(", "));
+            throw new DomainException("Invalid " + field + ": " + raw + ". Accepted values: " + accepted);
         }
     }
 

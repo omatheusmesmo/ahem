@@ -11,8 +11,8 @@ import jakarta.validation.constraints.Size;
  * optional {@code from}/{@code to}) must be given.
  */
 public record BulkApproveRequest(
-        @Size(max = 500) List<UUID> ids,
-        @Size(max = 255) String series,
+        @Size(max = 500, message = "must have at most {max} entries") List<UUID> ids,
+        @Size(max = 255, message = "must have at most {max} characters") String series,
         OffsetDateTime from,
         OffsetDateTime to,
         Boolean force) {

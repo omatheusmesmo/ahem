@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -19,7 +20,7 @@ public class PasswordHashBusyExceptionMapper extends ExceptionMapperBase<Passwor
 
     @Override
     protected HttpProblem toProblem(PasswordHashBusyException exception) {
-        return HttpProblem.builder().withStatus(429).withTitle("Too Many Requests").withHeader("Retry-After", 5)
+        return ProblemType.PASSWORD_CHECK_BUSY.problem().withHeader("Retry-After", 5)
                 .withDetail("The server is busy checking other passwords. Try again in a few seconds.").build();
     }
 }

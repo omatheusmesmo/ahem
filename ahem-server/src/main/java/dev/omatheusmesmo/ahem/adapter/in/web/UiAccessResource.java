@@ -19,6 +19,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.application.PageRequest;
@@ -90,7 +91,7 @@ public class UiAccessResource {
                 .toList();
         TemplateInstance rendered = accessTemplate
                 .data("active", "access")
-                .data("flash", flash == null || flash.isBlank() ? null : flash)
+                .data("flash", UiNotice.text(flash))
                 .data("grants", grants)
                 .data("keys", keys);
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
@@ -100,27 +101,27 @@ public class UiAccessResource {
     @Path("grants/revoke")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response revokeGrant(@FormParam("id") UUID id, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         boolean found = id != null && oauthServer.revokeGrant(currentActor.userId(), id, "web_ui_revoked");
-        return UiWebFlash.redirect("/ui/access", found ? "OAuth grant revoked." : "Grant not found.");
+        if (!found) {
+            throw ProblemType.RESOURCE_NOT_FOUND.problem().build();
+        }
+        return UiWebFlash.redirect("/ui/access", UiNotice.OAUTH_GRANT_REVOKED);
     }
 
     @POST
     @Path("keys/revoke")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response revokeKey(@FormParam("id") UUID id, @FormParam("csrf-token") String token) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         boolean found = id != null && apiKeys.revoke(currentActor.userId(), id);
-        if (found) {
-            AuditActorResolver.ActorInfo actor = actorResolver.current();
-            audit.record(actor.actor(), actor.actorType(), "API_KEY_REVOKED", id.toString(), "SUCCESS",
-                    actor.clientAddress());
+        if (!found) {
+            throw ProblemType.RESOURCE_NOT_FOUND.problem().build();
         }
-        return UiWebFlash.redirect("/ui/access", found ? "API key revoked." : "API key not found.");
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        audit.record(actor.actor(), actor.actorType(), "API_KEY_REVOKED", id.toString(), "SUCCESS",
+                actor.clientAddress());
+        return UiWebFlash.redirect("/ui/access", UiNotice.API_KEY_REVOKED);
     }
 
     private static GrantView toGrantView(OAuthGrant grant) {

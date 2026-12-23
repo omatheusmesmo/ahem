@@ -12,13 +12,7 @@ Ahem is one core with several ways in. `ahem-server` holds the data and does the
 | `ahem-server` | The Quarkus application: REST API, web UI, scheduler, network adapters, PostgreSQL |
 | `ahem-cli` | The `ahem` command line client |
 | `ahem-mcp` | The MCP server for agents |
-| `ahem-api` | Request and response records shared by the server and its clients |
-| `ahem-client` | Code shared by the clients for servers behind an identity-aware proxy |
-| `ahem-kit` | The [kit](/docs/kit-format/) scanner, plain Java |
-| `ahem-password` | Password policy and Argon2id hashing, shared by the server and the CLI |
-| `ahem-tracing` | Optional OpenTelemetry tracing of the server and the MCP server, and the filter for what a span may carry |
-| `ahem-vault-spi` | The port for encryption key providers |
-| `ahem-vault-transit` | Optional [Vault Transit](/docs/self-hosting/vault-transit/) key provider, built with `-Pvault-transit` |
+| `ahem-core` | Shared by the three: request and response records, the [kit](/docs/kit-format/) scanner, password policy and Argon2id hashing, the client support for servers behind an identity-aware proxy, the port for encryption key providers and the filter for what a trace span may carry |
 
 ## Ports and adapters
 

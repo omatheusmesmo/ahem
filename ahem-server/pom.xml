@@ -24,23 +24,15 @@
     <dependencies>
         <dependency>
             <groupId>dev.omatheusmesmo</groupId>
-            <artifactId>ahem-api</artifactId>
+            <artifactId>ahem-core</artifactId>
         </dependency>
         <dependency>
-            <groupId>dev.omatheusmesmo</groupId>
-            <artifactId>ahem-kit</artifactId>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
         </dependency>
         <dependency>
-            <groupId>dev.omatheusmesmo</groupId>
-            <artifactId>ahem-tracing</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>dev.omatheusmesmo</groupId>
-            <artifactId>ahem-password</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>dev.omatheusmesmo</groupId>
-            <artifactId>ahem-vault-spi</artifactId>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-opentelemetry</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -279,35 +271,6 @@
                 <quarkus.package.jar.enabled>false</quarkus.package.jar.enabled>
                 <quarkus.native.enabled>true</quarkus.native.enabled>
             </properties>
-        </profile>
-        <profile>
-            <id>vault-transit</id>
-            <dependencies>
-                <dependency>
-                    <groupId>dev.omatheusmesmo</groupId>
-                    <artifactId>ahem-vault-transit</artifactId>
-                </dependency>
-            </dependencies>
-            <build>
-                <plugins>
-                    <plugin>
-                        <artifactId>maven-surefire-plugin</artifactId>
-                        <configuration>
-                            <systemPropertyVariables>
-                                <ahem.vault.transit.enabled>true</ahem.vault.transit.enabled>
-                            </systemPropertyVariables>
-                        </configuration>
-                    </plugin>
-                    <plugin>
-                        <artifactId>maven-failsafe-plugin</artifactId>
-                        <configuration>
-                            <systemPropertyVariables>
-                                <ahem.vault.transit.enabled>true</ahem.vault.transit.enabled>
-                            </systemPropertyVariables>
-                        </configuration>
-                    </plugin>
-                </plugins>
-            </build>
         </profile>
         <profile>
             <id>coverage</id>

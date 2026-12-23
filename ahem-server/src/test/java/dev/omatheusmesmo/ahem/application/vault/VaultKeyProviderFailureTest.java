@@ -78,7 +78,7 @@ class VaultKeyProviderFailureTest {
         IllegalStateException failure = assertThrows(IllegalStateException.class,
                 () -> new KeyProviderRegistry(List.of(configProvider), "vault-transit"));
 
-        assertTrue(failure.getMessage().contains("-Pvault-transit"));
+        assertTrue(failure.getMessage().contains("-Dahem.vault.transit.enabled=true"));
     }
 
     @Test

@@ -16,16 +16,10 @@ ENV CI=true
 WORKDIR /project
 COPY --chown=1001:1001 mvnw pom.xml ./
 COPY --chown=1001:1001 .mvn .mvn
-COPY --chown=1001:1001 ahem-api ahem-api
-COPY --chown=1001:1001 ahem-kit ahem-kit
-COPY --chown=1001:1001 ahem-password ahem-password
-COPY --chown=1001:1001 ahem-client ahem-client
-COPY --chown=1001:1001 ahem-tracing ahem-tracing
-COPY --chown=1001:1001 ahem-vault-spi ahem-vault-spi
+COPY --chown=1001:1001 ahem-core ahem-core
 COPY --chown=1001:1001 ahem-server ahem-server
 COPY --chown=1001:1001 ahem-cli ahem-cli
 COPY --chown=1001:1001 ahem-mcp ahem-mcp
-COPY --chown=1001:1001 ahem-vault-transit ahem-vault-transit
 RUN --mount=type=cache,target=/home/quarkus/.m2,uid=1001,gid=1001 \
     ./mvnw -B -ntp package -Dnative -DskipTests -pl ahem-server -am \
     -Dquarkus.native.container-build=false

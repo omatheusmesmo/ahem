@@ -11,7 +11,7 @@ public interface VaultConfig {
 
     /**
      * Active key provider identifier: {@code config} (default, built into {@code ahem-server}) or
-     * {@code vault-transit} (optional module enabled with {@code -Pvault-transit}).
+     * {@code vault-transit} (compiled in with {@code -Dahem.vault.transit.enabled=true}).
      */
     @WithDefault("config")
     String provider();

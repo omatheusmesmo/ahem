@@ -20,21 +20,21 @@ For deployments that require external key custody, Ahem offers an optional `vaul
 - You need centralized key custody, hardware-backed auto-unseal, or audit logs of every decrypt operation.
 - Compliance or multi-operator policies prohibit storing raw encryption keys on the application host.
 
-## Build with `-Pvault-transit`
+## Build with the provider
 
-The `ahem-vault-transit` module is excluded from the default build so the default server and native image carry zero Vault classes or dependencies. Enable it at build time with the `vault-transit` Maven profile:
+The provider is part of `ahem-server` but is left out of a default build. Switch it on at build time with the `ahem.vault.transit.enabled` property:
 
 ```shell
-./mvnw -B verify -Pvault-transit
+./mvnw -B verify -Dahem.vault.transit.enabled=true
 ```
 
 For a native executable:
 
 ```shell
-./mvnw -B verify -Dnative -Pvault-transit
+./mvnw -B verify -Dnative -Dahem.vault.transit.enabled=true
 ```
 
-If you set `ahem.vault.provider=vault-transit` on a binary built without `-Pvault-transit`, startup fails fast with a message instructing you to rebuild with that profile.
+The property is read when the application is built. Setting it on a running server has no effect. If you set `ahem.vault.provider=vault-transit` on a binary built without it, startup fails fast with a message instructing you to rebuild.
 
 ## Configure Vault or OpenBao
 
@@ -91,7 +91,7 @@ If Vault or OpenBao is unreachable, sealed, or rejects authentication:
 
 Each encrypted row records the provider that sealed it (`credential.provider` and `app_user.totp_provider`). You can migrate existing credentials and TOTP secrets to `vault-transit` without reconnecting accounts:
 
-1. Build and deploy Ahem with `-Pvault-transit`.
+1. Build and deploy Ahem with `-Dahem.vault.transit.enabled=true`.
 2. Set `AHEM_VAULT_PROVIDER=vault-transit` and the `AHEM_VAULT_TRANSIT_*` variables, while keeping your existing `AHEM_VAULT_KEYS_*` variables configured so Ahem can still decrypt existing `config` rows.
 3. Restart Ahem and verify readiness passes: `docker compose -f deploy/compose.yaml exec ahem /work/healthcheck && echo ready`.
 4. Call the admin migration endpoint (include `X-Ahem-Totp` when TOTP is enrolled):

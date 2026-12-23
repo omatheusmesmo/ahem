@@ -16,7 +16,7 @@ import dev.omatheusmesmo.ahem.password.Argon2idPhc;
 
 /**
  * Server adapter of the {@link PasswordHasher} port. The hashing itself lives in the shared
- * {@code ahem-password} module (also used by the CLI); this class bounds how many verifications run at once.
+ * {@code ahem-core} module (also used by the CLI); this class bounds how many verifications run at once.
  */
 @ApplicationScoped
 public class Argon2idPasswordHasher implements PasswordHasher {

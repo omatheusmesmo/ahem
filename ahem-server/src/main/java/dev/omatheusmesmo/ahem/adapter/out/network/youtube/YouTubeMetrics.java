@@ -125,7 +125,7 @@ public class YouTubeMetrics implements MetricsPort {
         Long likes = parseNonNegativeLong(stats == null ? null : stats.likeCount());
         Long comments = parseNonNegativeLong(stats == null ? null : stats.commentCount());
 
-        Optional<SocialAccount> account = accounts.findById(accountId);
+        Optional<SocialAccount> account = accounts.findById(publication.ownerId(), accountId);
         if (account.isEmpty() || !account.get().hasScope(YouTubeOAuthProvider.ANALYTICS_SCOPE)) {
             MetricValues basic = new MetricValues(null, likes, comments, null, null, null, null, null, videoViews,
                     null);

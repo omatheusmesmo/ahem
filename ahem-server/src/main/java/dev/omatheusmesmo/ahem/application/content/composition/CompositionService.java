@@ -332,7 +332,7 @@ public class CompositionService {
     private References references(UUID ownerId, Composition composition) {
         Map<UUID, SocialAccount> targetAccounts = new HashMap<>();
         for (CompositionTarget target : composition.targets()) {
-            targetAccounts.put(target.accountId(), accounts.findById(target.accountId())
+            targetAccounts.put(target.accountId(), accounts.findById(ownerId, target.accountId())
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "There is no social account " + target.accountId())));
         }

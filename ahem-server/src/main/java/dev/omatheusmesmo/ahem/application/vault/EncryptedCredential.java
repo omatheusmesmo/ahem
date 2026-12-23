@@ -10,6 +10,8 @@ import dev.omatheusmesmo.ahem.domain.CredentialKind;
 /**
  * A credential as it is stored: the provider that sealed it, the ciphertext with its authentication
  * tag, the nonce (empty for remote providers whose ciphertext embeds it), and the key version.
+ * {@code aadVersion} says what the ciphertext is bound to: rows of version 1 were written before accounts had
+ * owners.
  */
 public record EncryptedCredential(
         UUID id,
@@ -21,7 +23,9 @@ public record EncryptedCredential(
         int keyVersion,
         Instant expiresAt,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        UUID ownerId,
+        int aadVersion) {
 
     public EncryptedCredential {
         Objects.requireNonNull(id, "id");
@@ -45,7 +49,21 @@ public record EncryptedCredential(
             Instant createdAt,
             Instant updatedAt) {
         this(id, accountId, kind, ConfigKeyProvider.PROVIDER_ID, ciphertext, nonce, keyVersion, expiresAt, createdAt,
-                updatedAt);
+                updatedAt, null, 1);
+    }
+
+    public EncryptedCredential(
+            UUID id,
+            UUID accountId,
+            CredentialKind kind,
+            String provider,
+            byte[] ciphertext,
+            byte[] nonce,
+            int keyVersion,
+            Instant expiresAt,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, accountId, kind, provider, ciphertext, nonce, keyVersion, expiresAt, createdAt, updatedAt, null, 1);
     }
 
     @Override
@@ -60,13 +78,16 @@ public record EncryptedCredential(
                 && Arrays.equals(nonce, that.nonce)
                 && Objects.equals(expiresAt, that.expiresAt)
                 && createdAt.equals(that.createdAt)
-                && updatedAt.equals(that.updatedAt);
+                && updatedAt.equals(that.updatedAt)
+                && Objects.equals(ownerId, that.ownerId)
+                && aadVersion == that.aadVersion;
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(id, accountId, kind, provider, Arrays.hashCode(ciphertext), Arrays.hashCode(nonce),
-                keyVersion, expiresAt, createdAt, updatedAt);
+                keyVersion, expiresAt, createdAt, updatedAt,
+                ownerId, aadVersion);
     }
 
     @Override
@@ -74,6 +95,6 @@ public record EncryptedCredential(
         return "EncryptedCredential[id=" + id + ", accountId=" + accountId + ", kind=" + kind + ", provider="
                 + provider + ", ciphertext=" + ciphertext.length + " bytes, nonce=" + nonce.length
                 + " bytes, keyVersion=" + keyVersion + ", expiresAt=" + expiresAt + ", createdAt=" + createdAt
-                + ", updatedAt=" + updatedAt + "]";
+                + ", updatedAt=" + updatedAt + ", ownerId=" + ownerId + ", aadVersion=" + aadVersion + "]";
     }
 }

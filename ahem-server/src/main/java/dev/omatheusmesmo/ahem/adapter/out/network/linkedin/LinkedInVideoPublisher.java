@@ -167,7 +167,8 @@ public class LinkedInVideoPublisher implements PublisherPort {
         MediaAsset asset = soleVideoAsset(context.publication().ownerId(), item);
         Path mediaFile = mediaStore.resolve(asset.storagePath()).orElseThrow(
                 () -> new IllegalStateException("Media file missing for asset " + asset.id()));
-        SocialAccount account = accounts.findById(context.publication().accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(context.publication().ownerId(), context.publication().accountId())
+                .orElseThrow();
         String version = linkedInConfig.apiVersion();
         String protocol = LinkedInApiResponseHandler.restliProtocolVersion();
         InitializeVideoUploadRequest request = new InitializeVideoUploadRequest(
@@ -316,7 +317,7 @@ public class LinkedInVideoPublisher implements PublisherPort {
         LinkedInVideoSession session = sessionCodec.read(latestInitStep(context).state());
         Publication publication = context.publication();
         PublicationItem item = soleItem(publication);
-        SocialAccount account = accounts.findById(publication.accountId()).orElseThrow();
+        SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElseThrow();
         String commentary = LinkedInCommentaryEscaper.escape(item.text());
         String title = Objects.requireNonNullElse(item.title(), "").isBlank() ? null : item.title();
         String version = linkedInConfig.apiVersion();

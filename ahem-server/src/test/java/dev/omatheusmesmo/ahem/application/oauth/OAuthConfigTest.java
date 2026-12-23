@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,21 @@ class OAuthConfigTest {
         assertTrue(failure.getMessage().contains("ahem.networks.linkedin.enabled=true"));
         assertTrue(failure.getMessage().contains("ahem.networks.linkedin.client-id"));
         assertFalse(failure.getMessage().contains(secret));
+    }
+
+    @Test
+    void aSharedAppIsOffByDefaultAndRefusedForXAndYouTube() {
+        OAuthConfig defaults = fromEnvironment(Map.of("AHEM_NETWORKS_LINKEDIN_ENABLED", "true"));
+        assertFalse(NetworkClientSettings.isSharedAppEnabled(defaults, Network.LINKEDIN));
+        SharedAppGuard.check(defaults);
+
+        SharedAppGuard.check(fromEnvironment(Map.of("AHEM_NETWORKS_LINKEDIN_SHARED_APP_ENABLED", "true")));
+        for (String network : List.of("X", "YOUTUBE")) {
+            OAuthConfig shared = fromEnvironment(Map.of("AHEM_NETWORKS_" + network + "_SHARED_APP_ENABLED", "true"));
+            IllegalStateException refused = assertThrows(IllegalStateException.class,
+                    () -> SharedAppGuard.check(shared));
+            assertTrue(refused.getMessage().contains("shared-app.enabled"));
+        }
     }
 
     private static OAuthConfig fromEnvironment(Map<String, String> variables) {

@@ -36,6 +36,7 @@ import dev.omatheusmesmo.ahem.application.content.CalendarPolicyMapper;
 import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.PublicationValidator;
 import dev.omatheusmesmo.ahem.application.content.SeriesService;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.media.DiskReserve;
 import dev.omatheusmesmo.ahem.application.media.MediaConfig;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
@@ -96,6 +97,7 @@ public class KitImportService {
     private final KitCompositionImporter compositionImporter;
     private final Clock clock;
     private final TransactionManager transactionManager;
+    private final LimitsService limits;
 
     KitImportService(
             SeriesRepository seriesRepository,
@@ -114,7 +116,9 @@ public class KitImportService {
             KitManifestReader manifestReader,
             KitCompositionImporter compositionImporter,
             Clock clock,
-            TransactionManager transactionManager) {
+            TransactionManager transactionManager,
+            LimitsService limits) {
+        this.limits = limits;
         this.seriesRepository = seriesRepository;
         this.seriesService = seriesService;
         this.posts = posts;
@@ -211,11 +215,11 @@ public class KitImportService {
                     Composition composition = composition(ownerId, post.id(), postDescriptor, seriesDescriptor,
                             importAiGenerated, zone, policy, plannedDate, accountHandles, kitMedia);
                     compositionImporter.apply(ownerId, series.id(), postDescriptor.kitFolder(), composition,
-                            accountNetworks(), report);
+                            accountNetworks(ownerId), report);
                 }
                 for (KitPublicationDescriptor publicationDescriptor : postDescriptor.publications()) {
                     PublicationFormat format = PublicationFormat.valueOf(publicationDescriptor.format().name());
-                    SocialAccount account = resolveAccount(format.network(), accountHandles);
+                    SocialAccount account = resolveAccount(ownerId, format.network(), accountHandles);
                     Optional<KitImportLink> existingLink = kitLinks.find(
                             ownerId,
                             series.id(),
@@ -244,6 +248,7 @@ public class KitImportService {
                                 plannedDate,
                                 kitMedia,
                                 now);
+                        limits.requireRoomForPublication(existing, refreshed);
                         publications.save(refreshed);
                         updated.add(result(postDescriptor, publicationDescriptor, refreshed));
                         continue;
@@ -262,6 +267,7 @@ public class KitImportService {
                             plannedDate,
                             kitMedia,
                             now);
+                    limits.requireRoomForPublication(null, draft);
                     Publication saved = publications.save(draft);
                     kitLinks.save(ownerId, new KitImportLink(
                             UUID.randomUUID(),
@@ -302,8 +308,8 @@ public class KitImportService {
             if (network == null) {
                 throw new DomainException("Unknown composition network: " + target.network());
             }
-            SocialAccount account = target.account() == null ? resolveAccount(network, accountHandles)
-                    : resolveAccount(network, Map.of(network, target.account()), true);
+            SocialAccount account = target.account() == null ? resolveAccount(ownerId, network, accountHandles)
+                    : resolveAccount(ownerId, network, Map.of(network, target.account()), true);
             targets.add(new CompositionTarget(
                     account.id(),
                     format(target.format()),
@@ -335,10 +341,10 @@ public class KitImportService {
         }
     }
 
-    private Map<UUID, Network> accountNetworks() {
+    private Map<UUID, Network> accountNetworks(UUID ownerId) {
         Map<UUID, Network> networks = new HashMap<>();
         for (Network network : Network.values()) {
-            accounts.listActiveByNetwork(network).forEach(account -> networks.put(account.id(), network));
+            accounts.listActiveByNetwork(ownerId, network).forEach(account -> networks.put(account.id(), network));
         }
         return networks;
     }
@@ -557,12 +563,16 @@ public class KitImportService {
         return Boolean.TRUE.equals(importDefault);
     }
 
-    private SocialAccount resolveAccount(Network network, Map<Network, String> accountHandles) {
-        return resolveAccount(network, accountHandles, false);
+    private SocialAccount resolveAccount(UUID ownerId, Network network, Map<Network, String> accountHandles) {
+        return resolveAccount(ownerId, network, accountHandles, false);
     }
 
-    private SocialAccount resolveAccount(Network network, Map<Network, String> accountHandles, boolean named) {
-        List<SocialAccount> active = accounts.listActiveByNetwork(network);
+    private SocialAccount resolveAccount(UUID ownerId, Network network, Map<Network, String> accountHandles,
+            boolean named) {
+        List<SocialAccount> active = accounts.listActiveByNetwork(ownerId, network);
+        if (active.isEmpty()) {
+            throw new DomainException("No active " + network + " account is connected");
+        }
         if (!named && active.size() == 1) {
             return active.getFirst();
         }

@@ -100,7 +100,7 @@ class SecretScanLoggingTest {
         fakePublisher.reset();
         clock.fix(T0);
         accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Network.X, "ext-" + accountId, "@sec-" + accountId,
+        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@sec-" + accountId,
                 "Secret Scan Account", AccountStatus.ACTIVE, T0, T0));
     }
 

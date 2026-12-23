@@ -12,6 +12,7 @@ import jakarta.transaction.Transactional;
 import jakarta.transaction.Transactional.TxType;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.port.CompositionRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
@@ -29,9 +30,11 @@ public class MediaService {
     private final MediaVariantRepository variants;
     private final CompositionRepository compositions;
     private final Clock clock;
+    private final LimitsService limits;
 
     public MediaService(MediaStore store, MediaAssetRepository assets, MediaVariantRepository variants,
-            CompositionRepository compositions, Clock clock) {
+            CompositionRepository compositions, Clock clock, LimitsService limits) {
+        this.limits = limits;
         this.store = store;
         this.assets = assets;
         this.variants = variants;
@@ -57,6 +60,7 @@ public class MediaService {
         }
         MediaProbeResult probe;
         try {
+            limits.requireRoomForMedia(ownerId, stored.sizeBytes());
             probe = MediaProbe.probe(stored.absolutePath());
         } catch (RuntimeException failure) {
             deleteIfUnreferenced(stored.storagePath());

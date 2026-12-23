@@ -11,7 +11,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "unapprove", description = "Move an approved publication back to scheduled")
+@CommandDefinition(generateHelp = true, name = "unapprove", description = "Move an approved publication back to scheduled")
 public class PubUnapproveCommand extends AhemCommand {
 
     @Mixin

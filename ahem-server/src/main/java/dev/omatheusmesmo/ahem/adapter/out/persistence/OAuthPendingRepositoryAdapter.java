@@ -23,12 +23,20 @@ class OAuthPendingRepositoryAdapter implements OAuthPendingRepository {
     public void save(OAuthPending authorization) {
         OAuthPendingEntity entity = new OAuthPendingEntity();
         entity.state = authorization.state();
+        entity.ownerUserId = authorization.ownerId();
+        entity.networkAppId = authorization.networkAppId();
         entity.network = authorization.network();
         entity.pkceVerifier = authorization.pkceVerifier();
         entity.redirectUri = authorization.redirectUri().toString();
         entity.createdAt = authorization.createdAt();
         entity.expiresAt = authorization.expiresAt();
         pending.persist(entity);
+    }
+
+    @Override
+    @Transactional
+    public Optional<OAuthPending> find(String state) {
+        return pending.findByIdOptional(state).map(OAuthPendingRepositoryAdapter::toDomain);
     }
 
     @Override
@@ -45,7 +53,8 @@ class OAuthPendingRepositoryAdapter implements OAuthPendingRepository {
     }
 
     private static OAuthPending toDomain(OAuthPendingEntity entity) {
-        return new OAuthPending(entity.state, entity.network, entity.pkceVerifier,
-                URI.create(entity.redirectUri), entity.createdAt, entity.expiresAt);
+        return new OAuthPending(entity.state, entity.ownerUserId, entity.network, entity.pkceVerifier,
+                URI.create(entity.redirectUri), entity.createdAt, entity.expiresAt,
+                entity.networkAppId);
     }
 }

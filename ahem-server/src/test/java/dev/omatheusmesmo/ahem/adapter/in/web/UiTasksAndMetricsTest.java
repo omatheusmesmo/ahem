@@ -337,7 +337,7 @@ class UiTasksAndMetricsTest {
     }
 
     private UUID saveAccount(Network network, String slug, Instant now) {
-        return accounts.save(new SocialAccount(UUID.randomUUID(), network, "ext-" + network + "-" + slug,
+        return accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), network, "ext-" + network + "-" + slug,
                 "@" + slug, "Test " + network, AccountStatus.ACTIVE, now, now)).id();
     }
 

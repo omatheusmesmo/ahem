@@ -37,6 +37,11 @@ A new publication is a draft, also when it already has a planned time. Schedule 
 A scheduled publication is **not** sent. If you do not approve it, it stays `SCHEDULED` after its time
 has passed.
 
+An approver does not need a second step. In the web UI, **Schedule and approve** on the publication page
+goes straight to `APPROVED`. With the CLI or the REST API the approver has to ask for it, with
+`--approve` or `"approve": true`. Over MCP it takes [approval enabled](/docs/mcp/#approval), `approve: true` and the
+confirmation hash of the preview. Everyone else waits in `SCHEDULED`.
+
 The exception is a server with `AHEM_APPROVAL_REQUIRED=false`: it then sends scheduled publications
 without approval, except on LinkedIn and Instagram, which always need one. The
 [Configuration reference](/docs/configuration/) says how to set this and the other server settings.

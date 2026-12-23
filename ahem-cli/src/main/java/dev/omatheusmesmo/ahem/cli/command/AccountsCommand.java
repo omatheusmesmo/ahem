@@ -9,7 +9,7 @@ import org.aesh.command.CommandDefinition;
 import dev.omatheusmesmo.ahem.api.AccountResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 
-@CommandDefinition(name = "accounts", description = "Manage connected social accounts", groupCommands = {
+@CommandDefinition(generateHelp = true, name = "accounts", description = "Manage connected social accounts", groupCommands = {
         AccountsListCommand.class, AccountsGetCommand.class, AccountsConnectCommand.class,
         AccountsHealthCommand.class, AccountsRemoveCommand.class })
 public class AccountsCommand extends GroupCommand {

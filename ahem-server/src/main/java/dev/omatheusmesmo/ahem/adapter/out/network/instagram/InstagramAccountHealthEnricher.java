@@ -53,7 +53,8 @@ public class InstagramAccountHealthEnricher implements AccountHealthEnricher {
 
     @Override
     public AccountHealth enrich(AccountHealth health) {
-        if (!NetworkClientSettings.isConfigured(oauthConfig, Network.INSTAGRAM)) {
+        if (health.account().networkAppId() == null
+                && !NetworkClientSettings.isConfigured(oauthConfig, Network.INSTAGRAM)) {
             return health.withPublishingQuota(null, null, PERMISSION_HINT);
         }
         String externalId = health.account().externalId();

@@ -44,10 +44,14 @@
       {#status value=account.accountStatus /}
       <dl class="ui-dl">
         <div><dt>Health</dt><dd>{account.healthStatus.human}</dd></div>
-        <div><dt>Access expires</dt><dd class="ui-when">{#if account.accessExpiresAt}{account.accessExpiresAt}{#else}n/a{/if}</dd></div>
-        <div><dt>Refresh</dt><dd class="ui-when">{#if account.refreshExpiresAt}{account.refreshExpiresAt}{#else}n/a{/if}</dd></div>
+        <div><dt>Connection expires</dt><dd class="ui-when">{#if account.expiresAt}{account.expiresAt} UTC{#else}no fixed date{/if}</dd></div>
+        <div><dt>Renewal</dt><dd>{#if account.renewable}Ahem renews it{#else}You have to reconnect{/if}</dd></div>
       </dl>
+      {#if account.attention}
+      <p class="ui-alert" role="status">{#if account.healthStatus == 'EXPIRING_SOON'}This connection expires soon. Reconnect it before then, so that nothing scheduled is lost.{#else}This connection no longer works. Reconnect it.{/if}</p>
+      {/if}
       {#if canManage}
+      <a class="{#if account.attention}ui-button{#else}ui-button-secondary{/if}" href="/ui/accounts/connect/{panel.network}?app={account.app}">Reconnect {account.handle}</a>
       <form method="get" action="/ui/accounts/disconnect-confirm" class="inline-form">
         <input type="hidden" name="id" value="{account.id}">
         <button type="submit" class="ui-button-danger">Disconnect…</button>

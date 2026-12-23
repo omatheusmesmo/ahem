@@ -121,7 +121,7 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
 
     @Override
     public RefreshPolicy refreshPolicy() {
-        return RefreshPolicy.refreshable(Duration.ofDays(7), Duration.ofDays(7), Duration.ofHours(24));
+        return RefreshPolicy.refreshable(Duration.ofDays(7), config.oauth().warningWindow(), Duration.ofHours(24));
     }
 
     private OAuthTokens toLongLivedTokens(LongLivedTokenResponse response) {

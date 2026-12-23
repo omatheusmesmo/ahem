@@ -232,21 +232,45 @@ public class AccountService {
                 .toList();
     }
 
+    /**
+     * The state of the stored tokens alone, without the calls to the network that {@link #health} makes for
+     * quotas. For the calendar, the accounts page and the expiry warnings.
+     */
+    @Transactional
+    public List<AccountHealth> expiry(UUID ownerId, PageRequest page) {
+        Instant now = clock.instant();
+        return accounts.list(ownerId, page).stream()
+                .map(account -> assessTokens(account, now))
+                .toList();
+    }
+
+    @Transactional
+    public List<AccountHealth> expiryAcrossOwners(PageRequest page) {
+        Instant now = clock.instant();
+        return accounts.listAcrossOwners(page).stream()
+                .map(account -> assessTokens(account, now))
+                .toList();
+    }
+
     private AccountHealth assessHealth(SocialAccount account, Instant now) {
-        Optional<Credential> access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN);
-        Optional<Credential> refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN);
-        Instant accessExpiresAt = access.map(Credential::expiresAt).orElse(null);
-        Instant refreshExpiresAt = refresh.map(Credential::expiresAt).orElse(null);
-        OAuthProviderPort provider = providers.get(account.network());
-        RefreshPolicy policy = provider != null ? provider.refreshPolicy() : null;
-        AccountHealth health = computeHealth(account, access.isPresent(), accessExpiresAt, refresh.isPresent(),
-                refreshExpiresAt, policy, config.oauth().warningWindow(), now);
+        AccountHealth health = assessTokens(account, now);
         for (AccountHealthEnricher enricher : enrichers) {
             if (enricher.network() == account.network()) {
                 health = enricher.enrich(health);
             }
         }
         return health;
+    }
+
+    private AccountHealth assessTokens(SocialAccount account, Instant now) {
+        Optional<Credential> access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN);
+        Optional<Credential> refresh = vault.read(account.id(), CredentialKind.REFRESH_TOKEN);
+        Instant accessExpiresAt = access.map(Credential::expiresAt).orElse(null);
+        Instant refreshExpiresAt = refresh.map(Credential::expiresAt).orElse(null);
+        OAuthProviderPort provider = providers.get(account.network());
+        RefreshPolicy policy = provider != null ? provider.refreshPolicy() : null;
+        return computeHealth(account, access.isPresent(), accessExpiresAt, refresh.isPresent(), refreshExpiresAt,
+                policy, config.oauth().warningWindow(), now);
     }
 
     static AccountHealth computeHealth(
@@ -258,20 +282,20 @@ public class AccountService {
             RefreshPolicy policy,
             Duration defaultWarningWindow,
             Instant now) {
-        boolean refreshable = policy == null || policy.refreshable();
+        boolean renewable = (policy == null || policy.refreshable()) && hasRefreshToken;
         Duration warningWindow = policy != null && policy.warningBeforeExpiry() != null
                 ? policy.warningBeforeExpiry()
                 : defaultWarningWindow;
 
         if (account.status() == AccountStatus.NEEDS_REAUTH) {
-            Instant reauthBy = refreshable
+            Instant reauthBy = renewable
                     ? (refreshExpiresAt != null ? refreshExpiresAt : accessExpiresAt)
                     : accessExpiresAt;
             return new AccountHealth(account, AccountHealthStatus.NEEDS_REAUTH, accessExpiresAt, refreshExpiresAt,
-                    reauthBy != null ? reauthBy : now);
+                    reauthBy != null ? reauthBy : now, renewable);
         }
 
-        if (!refreshable) {
+        if (!renewable) {
             AccountHealthStatus healthStatus;
             if (!hasAccessToken || (accessExpiresAt != null && !accessExpiresAt.isAfter(now))) {
                 healthStatus = AccountHealthStatus.EXPIRED;
@@ -280,22 +304,32 @@ public class AccountService {
             } else {
                 healthStatus = AccountHealthStatus.HEALTHY;
             }
-            return new AccountHealth(account, healthStatus, accessExpiresAt, refreshExpiresAt, accessExpiresAt);
+            return new AccountHealth(account, healthStatus, accessExpiresAt, refreshExpiresAt, accessExpiresAt,
+                    false);
         }
 
         AccountHealthStatus healthStatus;
-        if (!hasAccessToken && !hasRefreshToken) {
+        if (refreshExpiresAt != null && !refreshExpiresAt.isAfter(now)) {
             healthStatus = AccountHealthStatus.EXPIRED;
-        } else if (refreshExpiresAt != null && !refreshExpiresAt.isAfter(now)) {
-            healthStatus = AccountHealthStatus.EXPIRED;
-        } else if ((!hasAccessToken || (accessExpiresAt != null && !accessExpiresAt.isAfter(now)))
-                && !hasRefreshToken) {
-            healthStatus = AccountHealthStatus.EXPIRED;
-        } else if (refreshExpiresAt != null && !refreshExpiresAt.isAfter(now.plus(warningWindow))) {
+        } else if (refreshExpiresAt != null
+                && !refreshExpiresAt.isAfter(now.plus(leadTime(policy, warningWindow)))) {
             healthStatus = AccountHealthStatus.EXPIRING_SOON;
         } else {
             healthStatus = AccountHealthStatus.HEALTHY;
         }
-        return new AccountHealth(account, healthStatus, accessExpiresAt, refreshExpiresAt, refreshExpiresAt);
+        return new AccountHealth(account, healthStatus, accessExpiresAt, refreshExpiresAt, refreshExpiresAt, true);
+    }
+
+    /**
+     * A token that is renewed only shortly before it ends (Instagram) needs the user only once that renewal is a
+     * day overdue, however long the warning window is.
+     */
+    private static Duration leadTime(RefreshPolicy policy, Duration warningWindow) {
+        if (policy == null || policy.refreshBeforeExpiry() == null
+                || policy.refreshBeforeExpiry().compareTo(Duration.ofDays(1)) <= 0) {
+            return warningWindow;
+        }
+        Duration overdue = policy.refreshBeforeExpiry().minusDays(1);
+        return overdue.compareTo(warningWindow) < 0 ? overdue : warningWindow;
     }
 }

@@ -78,7 +78,7 @@ class LockdownSwitchTest {
     private static final String REDIRECT_URI = "http://127.0.0.1:8765/callback";
     private static final String VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     private static final String CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
-    private static final Pattern NEW_KEY = Pattern.compile("<code>(ahm_[A-Za-z0-9_-]+)</code>");
+    private static final Pattern NEW_KEY = Pattern.compile("<code class=\"ui-secret\">(ahm_[A-Za-z0-9_-]+)</code>");
 
     @Inject
     LockdownService lockdown;

@@ -4,10 +4,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record KitMediaRequest(
-        @NotBlank @Size(max = 64) String sha256,
-        @Size(max = 1024) String relativePath,
-        @Size(max = 255) String fileName,
-        @Size(max = 1000) String altText) {
+        @NotBlank(message = "is required: the SHA-256 of the file, 64 hexadecimal characters") @Size(max = 64, message = "must be a SHA-256, 64 hexadecimal characters") String sha256,
+        @Size(max = 1024, message = "must have at most {max} characters") String relativePath,
+        @Size(max = 255, message = "must have at most {max} characters") String fileName,
+        @Size(max = 1000, message = "must have at most {max} characters") String altText) {
 
     public KitMediaRequest {
         if (sha256 != null) {

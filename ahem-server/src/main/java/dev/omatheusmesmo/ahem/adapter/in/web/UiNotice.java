@@ -1,0 +1,75 @@
+package dev.omatheusmesmo.ahem.adapter.in.web;
+
+import java.util.Arrays;
+import java.util.Locale;
+
+/**
+ * The success messages of the web UI. A redirect carries only the code and any counts, so that no text a page
+ * shows comes from the address.
+ */
+enum UiNotice {
+
+    OAUTH_GRANT_REVOKED("OAuth grant revoked."),
+    API_KEY_REVOKED("API key revoked."),
+    API_KEY_INVALID("Give the key a name, a role you hold and, if you want it to expire, a number of days from 1"
+            + " to 9999."),
+    ACCOUNT_DISCONNECTED("Account disconnected."),
+    NO_DEVELOPER_APP("There is no developer app to connect with. Add your own below, or ask the administrator"
+            + " to enable this network."),
+    APP_SAVED("Developer app saved."),
+    APP_REMOVED("Developer app removed."),
+    APP_INCOMPLETE("Give both the client id and the client secret."),
+    APP_IN_USE_ON_SAVE("Disconnect the accounts that use this app before changing its client id."),
+    APP_IN_USE_ON_DELETE("Disconnect the accounts that use this app before removing it."),
+    INVITATION_REVOKED("Invitation revoked."),
+    USER_DISABLED("User disabled. Their sessions, API keys and OAuth grants are revoked. Publications they approved"
+            + " stay approved: review the approved ones, using the audit log entries PUBLICATION_APPROVED and"
+            + " PUBLICATION_BULK_APPROVED of this user."),
+    USER_ENABLED("User enabled."),
+    DELETION_STARTED("Deletion started. The user disappears from this list when everything is removed."),
+    DELETION_UNCONFIRMED("Tick the box to confirm that everything of this user is deleted."),
+    SESSION_SIGNED_OUT("The session was signed out."),
+    METRICS_COLLECTED("Metrics collected."),
+    METRICS_SAVED("Manual metrics saved."),
+    LINKEDIN_METRICS_SAVED("LinkedIn metrics saved and task closed."),
+    TASK_DONE("Task marked as done."),
+    TASK_DISMISSED("Task dismissed."),
+    PUBLICATION_UPDATED("Publication updated."),
+    SCHEDULE_UPDATED("Schedule updated."),
+    APPROVED("Publication approved."),
+    SCHEDULED_AND_APPROVED("Publication scheduled and approved."),
+    UNAPPROVED("Approval withdrawn."),
+    CANCELLED("Publication cancelled."),
+    RETRIED("Retry requested."),
+    PUBLISH_REQUESTED("Publishing requested."),
+    BULK_APPROVED("Approved %d publication(s)."),
+    RESCHEDULED("Publication rescheduled."),
+    COMPOSITION_SAVED("Composition saved."),
+    IMPORT_FINISHED("Import finished: created %d, updated %d");
+
+    private final String text;
+
+    UiNotice(String text) {
+        this.text = text;
+    }
+
+    String code() {
+        return name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+
+    String message() {
+        return text(code());
+    }
+
+    static String text(String code) {
+        return text(code, 0, 0);
+    }
+
+    static String text(String code, int first, int second) {
+        return Arrays.stream(values())
+                .filter(notice -> notice.code().equals(code))
+                .findFirst()
+                .map(notice -> String.format(Locale.ROOT, notice.text, first, second))
+                .orElse(null);
+    }
+}

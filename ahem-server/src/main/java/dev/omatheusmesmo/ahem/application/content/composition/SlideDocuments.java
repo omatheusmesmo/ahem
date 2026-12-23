@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.application.port.SlideDocumentWriter;
 import dev.omatheusmesmo.ahem.domain.CompositionFinding;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.MediaPurgedException;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 
 /**
@@ -152,6 +153,9 @@ class SlideDocuments {
     }
 
     private Path file(MediaAsset slide) {
+        if (slide.purged()) {
+            throw new MediaPurgedException(slide.id());
+        }
         return store.resolve(slide.storagePath())
                 .orElseThrow(() -> new DomainException("The file of a slide is missing, upload it again"));
     }

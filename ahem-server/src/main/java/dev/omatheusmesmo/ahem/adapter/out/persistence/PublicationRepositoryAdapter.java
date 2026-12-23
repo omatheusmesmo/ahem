@@ -42,7 +42,11 @@ class PublicationRepositoryAdapter implements PublicationRepository {
     private final PanachePublicationRepository publications;
     private final EntityManager entityManager;
 
-    PublicationRepositoryAdapter(PanachePublicationRepository publications, EntityManager entityManager) {
+    private final MediaReferenceGuard media;
+
+    PublicationRepositoryAdapter(PanachePublicationRepository publications, EntityManager entityManager,
+            MediaReferenceGuard media) {
+        this.media = media;
         this.publications = publications;
         this.entityManager = entityManager;
     }
@@ -66,6 +70,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         } else if (publication.version() == null || publication.version() != entity.version) {
             throw new ConcurrentUpdateException("Publication", publication.id());
         }
+        lockMedia(publication);
         copy(publication, entity);
         try {
             publications.persistAndFlush(entity);
@@ -81,6 +86,18 @@ class PublicationRepositoryAdapter implements PublicationRepository {
             throw new ConcurrentUpdateException("Publication", publication.id());
         }
         return toDomain(entity);
+    }
+
+    /** A publication that can still be sent must not point at a file that the cleanup removed. */
+    private void lockMedia(Publication publication) {
+        if (publication.status() == PublicationStatus.PUBLISHED
+                || publication.status() == PublicationStatus.CANCELLED) {
+            return;
+        }
+        media.lockAvailable(publication.items().stream()
+                .flatMap(item -> item.media().stream())
+                .map(PublicationItemMedia::mediaAssetId)
+                .toList());
     }
 
     @Override

@@ -1,21 +1,27 @@
 {#include ui/layout title='Users' active=active flash=flash}
-<h1 class="ui-title">Users</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Users</h1>
+</div>
 <section class="ui-panel">
   <h2>Invite somebody</h2>
   <p class="ui-muted">Ahem sends no e-mail: you pass the link along. It works once and expires.</p>
-  <form method="post" action="/ui/admin/users/invite">
+  <form method="post" action="/ui/admin/users/invite" class="ui-inline-fields">
     <input type="hidden" name="csrf-token" value="{csrfToken}">
     <label>
       <span>E-mail address</span>
-      <input name="email" type="email" maxlength="320" required>
+      <input name="email" type="email" maxlength="320" value="{form.value('email', '')}" required {form.attributes('email').raw}>
+      {#fieldError form=form name='email' /}
     </label>
     <label>
       <span>Role</span>
-      <select name="role">
-        <option value="reader">reader</option>
-        <option value="editor" selected>editor</option>
-        <option value="approver">approver</option>
+      <select name="role" {form.attributes('role').raw}>
+        {#let chosen=form.value('role', 'editor')}
+        <option value="reader" {#if chosen == 'reader'}selected{/if}>reader</option>
+        <option value="editor" {#if chosen == 'editor'}selected{/if}>editor</option>
+        <option value="approver" {#if chosen == 'approver'}selected{/if}>approver</option>
+        {/let}
       </select>
+      {#fieldError form=form name='role' /}
     </label>
     <button type="submit">Create invitation</button>
   </form>
@@ -25,24 +31,31 @@
   <p class="ui-muted">Disabling signs the user out and revokes their API keys, OAuth grants and pending codes for good. Enabling lets them sign in again and brings nothing else back. Their password and second factor do not change.</p>
   <table class="ui-table">
     <thead>
-      <tr><th>Username</th><th>E-mail</th><th>Instance role</th><th>Role</th><th>Status</th><th>Media</th><th>Accounts</th><th>Publications today</th><th></th></tr>
+      <tr><th>Username</th><th>E-mail</th><th>Instance role</th><th>Role</th><th>Status</th><th>Media</th><th>Accounts</th><th>Publications today</th><th><span class="visually-hidden">Action</span></th></tr>
     </thead>
     <tbody>
       {#for user in users}
       <tr>
-        <td>{user.username}</td>
-        <td>{user.email ?: '-'}</td>
-        <td><code>{user.instanceRole}</code></td>
-        <td><code>{user.roleCeiling}</code></td>
-        <td>{#if user.active}Active{#else}Disabled{/if}</td>
-        <td>{user.media}</td>
-        <td>{user.accounts}</td>
-        <td>{user.publicationsToday}</td>
-        <td>
-          {#if !user.instanceAdmin}
+        <td data-label="Username">{user.username}</td>
+        <td data-label="E-mail">{user.email ?: '-'}</td>
+        <td data-label="Instance role">{user.instanceRole.human}</td>
+        <td data-label="Role">{user.roleCeiling.human}</td>
+        <td data-label="Status">{#if user.active}<span class="status status-ACTIVE">Active</span>{#else if user.deleting}<span class="status status-DISABLED">Being deleted</span>{#else}<span class="status status-DISABLED">Disabled</span>{/if}</td>
+        <td data-label="Media">{user.media}</td>
+        <td data-label="Accounts">{user.accounts}</td>
+        <td data-label="Publications today">{user.publicationsToday}</td>
+        <td class="ui-cell-action">
+          {#if !user.instanceAdmin && !user.deleting}
           <form method="post" action="/ui/admin/users/{user.id}/{#if user.active}disable{#else}enable{/if}" class="inline-form">
             <input type="hidden" name="csrf-token" value="{csrfToken}">
             <button type="submit" class="ui-button-secondary">{#if user.active}Disable{#else}Enable{/if}</button>
+          </form>
+          {/if}
+          {#if !user.instanceAdmin}
+          <form method="post" action="/ui/admin/users/{user.id}/delete" class="inline-form">
+            <input type="hidden" name="csrf-token" value="{csrfToken}">
+            <label><input type="checkbox" name="confirm" value="delete" required> <span>Delete everything, for good</span></label>
+            <button type="submit" class="ui-button-danger">{#if user.deleting}Retry deletion{#else}Delete{/if}</button>
           </form>
           {/if}
         </td>
@@ -50,8 +63,10 @@
       {/for}
     </tbody>
   </table>
-  {#if hasPrevious}<a class="ui-button-secondary" href="/ui/admin/users?page={previousPage}">Previous</a>{/if}
-  {#if hasNext}<a class="ui-button-secondary" href="/ui/admin/users?page={nextPage}">Next</a>{/if}
+  <p class="ui-pagination">
+  {#if hasPrevious}<a href="/ui/admin/users?page={previousPage}">Previous</a>{/if}
+  {#if hasNext}<a href="/ui/admin/users?page={nextPage}">Next</a>{/if}
+  </p>
 </section>
 <section class="ui-panel">
   <h2>Invitations</h2>
@@ -60,20 +75,20 @@
   {#else}
   <table class="ui-table">
     <thead>
-      <tr><th>E-mail</th><th>Role</th><th>State</th><th>Expires</th><th></th></tr>
+      <tr><th>E-mail</th><th>Role</th><th>State</th><th>Expires</th><th><span class="visually-hidden">Action</span></th></tr>
     </thead>
     <tbody>
       {#for invitation in invitations}
       <tr>
-        <td>{invitation.email}</td>
-        <td><code>{invitation.role}</code></td>
-        <td>{invitation.state}</td>
-        <td>{invitation.expiresAt}</td>
-        <td>
+        <td data-label="E-mail">{invitation.email}</td>
+        <td data-label="Role">{invitation.role.human}</td>
+        <td data-label="State"><span class="status status-{invitation.state}">{invitation.state.human}</span></td>
+        <td data-label="Expires"><span class="ui-when">{invitation.expiresAt.minute}</span></td>
+        <td class="ui-cell-action">
           {#if invitation.pending}
           <form method="post" action="/ui/admin/users/invitations/{invitation.id}/revoke" class="inline-form">
             <input type="hidden" name="csrf-token" value="{csrfToken}">
-            <button type="submit" class="ui-button-secondary">Revoke</button>
+            <button type="submit" class="ui-button-danger">Revoke</button>
           </form>
           {/if}
         </td>

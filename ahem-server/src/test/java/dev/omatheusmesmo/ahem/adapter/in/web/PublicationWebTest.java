@@ -2,16 +2,22 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
+
+import javax.sql.DataSource;
 
 import jakarta.inject.Inject;
 
@@ -61,6 +67,9 @@ class PublicationWebTest {
     @Inject
     PublicationService publicationService;
 
+    @Inject
+    DataSource dataSource;
+
     @Test
     void listSupportsFilterAndPaging() {
         String slug = "ui-list-" + UUID.randomUUID().toString().substring(0, 8);
@@ -76,6 +85,34 @@ class PublicationWebTest {
                 .statusCode(200)
                 .body(containsString("Publications"))
                 .body(containsString("Seeded headline"));
+    }
+
+    @Test
+    void detailSaysThatTheFileOfPurgedMediaWasRemoved() throws SQLException {
+        String slug = "ui-purged-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.LINKEDIN,
+                "ext-li-" + slug, "@li", "LinkedIn", AccountStatus.ACTIVE, now, now)).id();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "UI purged",
+                ZoneId.of(Series.DEFAULT_TIMEZONE)));
+        Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Headline",
+                LocalDate.now().plusDays(2)));
+        UUID pdfId = uploadPdf();
+        Publication publication = publications.save(linkedInDocument(post.id(), account, pdfId, now));
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection
+                        .prepareStatement("update media_asset set purged_at = now() where id = ?")) {
+            statement.setObject(1, pdfId);
+            statement.executeUpdate();
+        }
+
+        given().cookie(SESSION_COOKIE, login())
+                .queryParam("id", publication.id())
+                .when().get("/ui/publication")
+                .then()
+                .statusCode(200)
+                .body(containsString("File removed after publishing"))
+                .body(not(containsString("Download PDF")));
     }
 
     @Test
@@ -175,6 +212,15 @@ class PublicationWebTest {
                 .body(containsString("By clicking 'upload,' you certify that the content you are uploading"))
                 .body(containsString("https://www.youtube.com/t/terms"))
                 .body(containsString("selfDeclaredMadeForKids"));
+
+        given().cookie(SESSION_COOKIE, session)
+                .queryParam("id", publication.id())
+                .when().get("/ui/publication")
+                .then()
+                .statusCode(200)
+                .body(containsString("Schedule and approve"))
+                .body(containsString("By clicking 'upload,' you certify"))
+                .body(containsString("name=\"madeForKidsAck\" value=\"true\" required"));
     }
 
     @Test
@@ -206,6 +252,52 @@ class PublicationWebTest {
                 .then()
                 .statusCode(200)
                 .body(containsString("Confirm approve"));
+    }
+
+    @Test
+    void schedulingAsApproverShowsTheCalendarRefusalAndOffersTheOverride() {
+        String slug = "ui-schedule-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@sc",
+                "Schedule", AccountStatus.ACTIVE, now, now)).id();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Schedule series",
+                ZoneId.of("America/Sao_Paulo")));
+        Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Schedule headline",
+                LocalDate.of(2031, 6, 2)));
+        publications.save(scheduledFor(post.id(), xAccount, "First",
+                ZonedDateTime.of(2031, 6, 2, 9, 0, 0, 0, series.timezone()).toInstant(), now));
+        Publication second = publications.save(scheduledFor(post.id(), xAccount, "Second",
+                ZonedDateTime.of(2031, 6, 9, 10, 0, 0, 0, series.timezone()).toInstant(), now));
+        Publication stored = publications.findByIdAcrossOwners(second.id()).orElseThrow();
+        String session = login();
+        String csrf = WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + second.id());
+
+        given().redirects().follow(false)
+                .cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", csrf)
+                .formParam("id", second.id().toString())
+                .formParam("version", Long.toString(stored.version()))
+                .formParam("localDateTime", "2031-06-02T10:00")
+                .when().post("/ui/publication/schedule")
+                .then()
+                .statusCode(409)
+                .body(containsString("Schedule and approve with calendar override"));
+        Publication refused = publications.findByIdAcrossOwners(second.id()).orElseThrow();
+        assertEquals(PublicationStatus.SCHEDULED, refused.status());
+        assertEquals(stored.scheduledAt(), refused.scheduledAt());
+
+        given().redirects().follow(false)
+                .cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", csrf)
+                .formParam("id", second.id().toString())
+                .formParam("version", Long.toString(stored.version()))
+                .formParam("localDateTime", "2031-06-02T10:00")
+                .formParam("force", "true")
+                .when().post("/ui/publication/schedule")
+                .then()
+                .statusCode(303);
+        assertEquals(PublicationStatus.APPROVED,
+                publications.findByIdAcrossOwners(second.id()).orElseThrow().status());
     }
 
     @Test
@@ -260,7 +352,7 @@ class PublicationWebTest {
                 .when().get("/ui/publication")
                 .then()
                 .statusCode(200)
-                .body(containsString("LINKEDIN_POST"))
+                .body(containsString("LinkedIn post"))
                 .body(containsString("Alt text: Second image"));
     }
 

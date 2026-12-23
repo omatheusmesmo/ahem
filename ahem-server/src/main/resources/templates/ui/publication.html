@@ -1,69 +1,129 @@
 {#include ui/layout title='Publication' active=active flash=flash}
-<h1 class="ui-title">{page.postTitle}</h1>
-<p class="ui-muted">{page.seriesSlug} · {page.network} · {page.format} · {page.status}</p>
-{#if canCompose && page.postId}<p><a href="/ui/compose/{page.postId}">Compose this post</a></p>{/if}
-<p>Scheduled: {page.scheduledAt}</p>
-{#if page.cancelWindow}<p class="ui-alert">{page.cancelWindow} Cancel or unapprove it to stop it.</p>{/if}
-{#if page.permalink}<p><a href="{page.permalink}">Permalink</a></p>{/if}
-{#if page.failureReason}<p class="ui-alert">{page.failureReason}</p>{/if}
-<p>AI disclosure: {#if page.aiGenerated}yes{#else}no{/if}</p>
-{#if page.youTube}
-<p>Made for Kids: {#if page.madeForKids == null}not set (reminder task after upload){#else if page.madeForKids}yes{#else}no{/if}</p>
-{/if}
-
-<h2>Content</h2>
-{#for item in page.items}
-<article class="ui-panel">
-  {#if item.title}<h3>{item.title}</h3>{/if}
-  <pre class="ui-pre">{item.text}</pre>
-  {#if item.altText}<p class="ui-muted">Alt text: {item.altText}</p>{/if}
-  {#if item.xLength != null}
-  <p class="ui-muted">X length: {item.xLength} / {item.xMax}</p>
-  {/if}
-  {#for m in item.media}
-  <div class="media-preview">
-    <p class="ui-muted">{m.role} · {m.contentType}</p>
-    {#if m.image}
-    <img src="{m.contentUrl}" alt="{m.editAltText ?: ''}" class="media-image">
-    {#if m.altText}<p class="ui-muted">Alt text: {m.altText}</p>{/if}
-    {#else if m.video}
-    <video controls preload="metadata" src="{m.contentUrl}" class="media-video"></video>
-    {#if m.durationMs != null}<p class="ui-muted">Duration: {m.durationMs} ms</p>{/if}
-    {#else if m.pdf}
-    <p><a href="{m.contentUrl}">Download PDF</a></p>
-    {#else}
-    <p><a href="{m.contentUrl}">Open media</a></p>
-    {/if}
+<div class="ui-page-header">
+  <div>
+    <p class="ui-back"><a href="/ui/publications">Publications</a> · {page.seriesSlug}</p>
+    <h1 class="ui-title">{page.postTitle}</h1>
+    <p class="ui-facts">
+      {#status value=page.status /}
+      <span class="ui-net">{#network value=page.network /} {page.format.human}</span>
+      {#if page.permalink}<a href="{page.permalink}">Permalink</a>{/if}
+    </p>
   </div>
-  {/for}
-</article>
-{/for}
-
-<h2>Steps</h2>
-<ul class="ui-list">
-  {#for step in page.steps}
-  <li>{step.action} · {step.status} · attempts {step.attempts} {#if step.lastError}· {step.lastError}{/if}</li>
-  {/for}
-</ul>
-
-<h2>Actions</h2>
-<ul class="ui-list">
-  {#if page.canEdit}
-  <li><a href="/ui/publication/edit?id={page.id}">Edit text and AI flag</a></li>
-  {/if}
-  {#for action in page.actions}
-  {#if action != 'edit' && action != 'schedule'}
-  <li><a href="/ui/publication/confirm?id={page.id}&action={action}">{action}</a></li>
-  {/if}
-  {/for}
-</ul>
-
-{#if page.canSchedule}
-<form method="post" action="/ui/publication/schedule" class="ui-panel">
-  <input type="hidden" name="csrf-token" value="{csrfToken}">
-  <input type="hidden" name="id" value="{page.id}">
-  <label>Reschedule <input type="datetime-local" name="localDateTime" required></label>
-  <button type="submit">Update schedule</button>
-</form>
+</div>
+{#if form.failed}
+<p class="ui-alert" role="alert">{form.message}</p>
 {/if}
+{#if page.cancelWindow}<p class="ui-alert">{page.cancelWindow} Cancel or unapprove it to stop it.</p>{/if}
+{#if page.failureReason}<p class="ui-alert">{page.failureReason}</p>{/if}
+
+<div class="ui-columns ui-columns-aside">
+  <section aria-labelledby="content-heading">
+    <h2 id="content-heading" class="visually-hidden">Content</h2>
+    {#for item in page.items}
+    <article class="ui-sheet">
+      {#if item.title}<h3>{item.title}</h3>{/if}
+      <div class="ui-pre">{item.text}</div>
+      {#if item.altText}<p class="ui-muted">Alt text: {item.altText}</p>{/if}
+      {#if item.xLength != null}
+      <p class="ui-muted ui-count{#if item.xLength > item.xMax} severity-ERROR{/if}">X length: {item.xLength} / {item.xMax}</p>
+      {/if}
+      {#for m in item.media}
+      <figure class="media-preview">
+        {#if m.removed}
+        <p class="ui-muted">File removed after publishing</p>
+        {#else if m.image}
+        <img src="{m.contentUrl}" alt="{m.editAltText ?: ''}" class="media-image">
+        {#else if m.video}
+        <video controls preload="metadata" src="{m.contentUrl}" class="media-video"></video>
+        {#else if m.pdf}
+        <p><a href="{m.contentUrl}">Download PDF</a></p>
+        {#else}
+        <p><a href="{m.contentUrl}">Open media</a></p>
+        {/if}
+        <figcaption>
+          {m.role.human} · {m.contentType}
+          {#if m.image && m.altText}<br>Alt text: {m.altText}{/if}
+          {#if m.removed && m.altText && !m.image}<br>Alt text: {m.altText}{/if}
+          {#if m.video && m.durationMs != null}<br>Duration: {m.durationMs} ms{/if}
+        </figcaption>
+      </figure>
+      {/for}
+    </article>
+    {/for}
+  </section>
+
+  <aside class="ui-stack">
+    {#if page.canEdit || page.actions.size > 0}
+    <section class="ui-panel" aria-labelledby="actions-heading">
+      <h2 id="actions-heading">Actions</h2>
+      <div class="action-list">
+        {#for action in page.actions}
+        {#if action != 'edit' && action != 'schedule'}
+        <a class="action-{action} {#if action == 'approve' || action == 'retry'}ui-button{#else if action == 'cancel'}ui-button-danger{#else}ui-button-secondary{/if}" href="/ui/publication/confirm?id={page.id}&action={action}">{action.human}</a>
+        {/if}
+        {/for}
+        {#if page.canEdit}
+        <a class="ui-button-secondary" href="/ui/publication/edit?id={page.id}">Edit text and AI flag</a>
+        {/if}
+        {#if canCompose && page.postId}
+        <a class="ui-button-secondary" href="/ui/compose/{page.postId}">Compose this post</a>
+        {/if}
+      </div>
+    </section>
+    {#else if canCompose && page.postId}
+    <p><a class="ui-button-secondary" href="/ui/compose/{page.postId}">Compose this post</a></p>
+    {/if}
+
+    <section class="ui-panel" aria-labelledby="schedule-heading">
+      <h2 id="schedule-heading">Schedule</h2>
+      <dl class="ui-dl">
+        <div><dt>Scheduled</dt><dd class="ui-when">{page.scheduledAt}</dd></div>
+        <div><dt>AI disclosure</dt><dd>{#if page.aiGenerated}yes{#else}no{/if}</dd></div>
+      </dl>
+      {#if page.youTube}
+      <p class="ui-hint">Made for Kids: {#if page.madeForKids == null}not set (reminder task after upload){#else if page.madeForKids}yes{#else}no{/if}</p>
+      {/if}
+      {#if page.canSchedule}
+      <form method="post" action="/ui/publication/schedule">
+        <input type="hidden" name="csrf-token" value="{csrfToken}">
+        <input type="hidden" name="id" value="{page.id}">
+        {#if approvesOnSchedule}
+        <input type="hidden" name="version" value="{page.version}">
+        <p class="ui-hint" id="schedule-approves">You are an approver: scheduling also approves this text, media and time.</p>
+        {#if !stepUpFresh}
+        <p class="ui-note">{#icon name='security' /} This needs your second factor: you will be asked for a fresh code, then press the button again.</p>
+        {/if}
+        {#if page.youTube}
+        {#include ui/youtube-notice /}
+        {/if}
+        {/if}
+        <label>Reschedule <input type="datetime-local" name="localDateTime" value="{form.value('localDateTime', '')}" required {form.attributes('localDateTime').raw}></label>
+        {#fieldError form=form name='localDateTime' /}
+        {#if !approvesOnSchedule}
+        <button type="submit" class="ui-button-secondary">Update schedule</button>
+        {#else if calendarBlocked}
+        <button type="submit" name="force" value="true">Schedule and approve with calendar override</button>
+        {#else}
+        <button type="submit" aria-describedby="schedule-approves">Schedule and approve</button>
+        {/if}
+      </form>
+      {/if}
+    </section>
+
+    {#if page.steps.size > 0}
+    <section class="ui-panel" aria-labelledby="steps-heading">
+      <h2 id="steps-heading">Steps</h2>
+      <ol class="ui-steps">
+        {#for step in page.steps}
+        <li class="step-{step.status}">
+          <strong>{step.action.human}</strong>
+          <span class="ui-muted">{step.status.human} · attempts {step.attempts}</span>
+          {#if step.lastError}<span class="severity-ERROR">{step.lastError}</span>{/if}
+        </li>
+        {/for}
+      </ol>
+    </section>
+    {/if}
+  </aside>
+</div>
 {/include}

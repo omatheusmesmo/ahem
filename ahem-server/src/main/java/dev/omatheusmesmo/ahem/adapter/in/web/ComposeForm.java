@@ -11,7 +11,6 @@ import java.util.UUID;
 import jakarta.ws.rs.core.MultivaluedMap;
 
 import dev.omatheusmesmo.ahem.application.web.ComposeDraft;
-import dev.omatheusmesmo.ahem.domain.DomainException;
 
 /**
  * Reads the composer form, whose field names end with the account they belong to, and applies the button
@@ -95,11 +94,7 @@ final class ComposeForm {
         if (raw.isBlank()) {
             return null;
         }
-        try {
-            return Long.valueOf(raw);
-        } catch (NumberFormatException invalid) {
-            throw new DomainException("The form is incomplete: reload the page.");
-        }
+        return UiInput.parse(() -> Long.valueOf(raw));
     }
 
     private List<String> all(String name) {
@@ -137,10 +132,6 @@ final class ComposeForm {
     }
 
     private static UUID id(String value) {
-        try {
-            return UUID.fromString(value);
-        } catch (IllegalArgumentException invalid) {
-            throw new DomainException("The form is incomplete: reload the page.");
-        }
+        return UiInput.parse(() -> UUID.fromString(value));
     }
 }

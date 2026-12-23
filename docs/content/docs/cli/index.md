@@ -68,6 +68,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem accounts get` | One account |
 | `ahem accounts health` | Token expiry and health |
 | `ahem accounts connect` | Connect an account (`--timeout`) |
+| `ahem accounts connect-token` | Connect an account with a token generated at the network (`--token-file`, `--totp`; without `--token-file` it is read from standard input) |
 | `ahem accounts remove` | Disconnect an account (`--totp`) |
 | `ahem media upload` | Upload files |
 | `ahem media list` | Uploaded media (`--page`, `--size`) |
@@ -164,7 +165,7 @@ The option only confirms the value that is stored: it never changes it, and noth
 differs from one of the YouTube publications. Approve publications with different values separately. With
 `unset`, a task reminds you after the upload to set the value in YouTube Studio.
 
-When the server asks for a fresh authenticator code, `ahem pub approve`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke` and `ahem sessions revoke` ask for it on a terminal. Without a terminal, pass `--totp`. A typed code stays out of the process list and the history files, and the interactive shell does not record a line that has `--totp`.
+When the server asks for a fresh authenticator code, `ahem pub approve`, `ahem accounts connect-token`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke` and `ahem sessions revoke` ask for it on a terminal. Without a terminal, pass `--totp`. A typed code stays out of the process list and the history files, and the interactive shell does not record a line that has `--totp`.
 
 ## Lock down
 

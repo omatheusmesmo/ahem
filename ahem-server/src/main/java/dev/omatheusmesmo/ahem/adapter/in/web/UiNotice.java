@@ -19,6 +19,12 @@ enum UiNotice {
             + " again."),
     NO_DEVELOPER_APP("There is no developer app to connect with. Add your own below, or ask the administrator"
             + " to enable this network."),
+    TOKEN_CONNECTED("Account connected with the token."),
+    TOKEN_MALFORMED("Nothing was connected. Paste the token alone, without spaces or anything around it."),
+    TOKEN_REFUSED("Nothing was connected. The network did not accept the token, or could not be reached. Generate a"
+            + " new token and paste it again."),
+    TOKEN_PERSONAL("Nothing was connected. This account is personal: switch it to a professional account (Creator or"
+            + " Business), then generate a new token."),
     APP_SAVED("Developer app saved."),
     APP_REMOVED("Developer app removed."),
     APP_INCOMPLETE("Give both the client id and the client secret."),

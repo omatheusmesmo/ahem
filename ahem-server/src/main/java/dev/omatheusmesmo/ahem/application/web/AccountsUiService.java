@@ -22,6 +22,7 @@ import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
+import dev.omatheusmesmo.ahem.application.oauth.PastedTokenService;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
@@ -37,9 +38,11 @@ public class AccountsUiService {
     private final OAuthService oauth;
 
     private final ConnectionChecks checks;
+    private final PastedTokenService pastedTokens;
 
     AccountsUiService(AccountService accounts, OAuthConfig oauthConfig, NetworkAppService apps, OAuthService oauth,
-            ConnectionChecks checks) {
+            ConnectionChecks checks, PastedTokenService pastedTokens) {
+        this.pastedTokens = pastedTokens;
         this.checks = checks;
         this.oauth = oauth;
         this.accounts = accounts;
@@ -71,7 +74,7 @@ public class AccountsUiService {
             panels.add(new NetworkPanel(network, connectEnabled, instanceApp, ownClientId,
                     NetworkClientSettings.callbackUrl(oauthConfig, network), DeveloperPortal.of(network),
                     NetworkClientSettings.slug(network), setup, checks.check(network, administrator),
-                    byNetwork.get(network)));
+                    byNetwork.get(network), pastedTokens.accepts(network)));
         }
         return new Page(panels);
     }
@@ -130,7 +133,7 @@ public class AccountsUiService {
 
     public record NetworkPanel(Network network, boolean connectEnabled, boolean instanceApp, String ownClientId,
             String callbackUrl, DeveloperPortal portal, String guide, Setup setup, List<ConnectionCheck> checks,
-            List<AccountCard> accounts) {
+            List<AccountCard> accounts, boolean pasteToken) {
     }
 
     /** What an instance administrator still has to do: names only, never a configured value. */

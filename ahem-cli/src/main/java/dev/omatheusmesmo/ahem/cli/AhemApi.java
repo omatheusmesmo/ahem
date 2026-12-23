@@ -49,6 +49,7 @@ import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
 import dev.omatheusmesmo.ahem.api.NetworkAppRequest;
 import dev.omatheusmesmo.ahem.api.NetworkAppResponse;
+import dev.omatheusmesmo.ahem.api.PastedTokenRequest;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
@@ -99,6 +100,11 @@ public interface AhemApi extends IdentityApi, CompositionApi {
     @Path("/accounts/connect/{network}")
     AccountConnectResponse connect(@HeaderParam("Authorization") String authorization,
             @PathParam("network") String network);
+
+    @POST
+    @Path("/accounts/connect/{network}/token")
+    AccountResponse connectWithToken(@HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Ahem-Totp") String totp, @PathParam("network") String network, PastedTokenRequest request);
 
     @DELETE
     @Path("/accounts/{id}")

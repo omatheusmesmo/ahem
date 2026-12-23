@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
+import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
@@ -30,6 +32,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -51,6 +54,9 @@ class InstagramTokenRefreshTest {
 
     @Inject
     AccountService accountService;
+
+    @Inject
+    PastedTokenService pastedTokens;
 
     @Inject
     SocialAccountRepository accountRepository;
@@ -107,6 +113,40 @@ class InstagramTokenRefreshTest {
         assertEquals(AccountStatus.ACTIVE, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
         assertEquals(original, vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
         assertEquals(original, vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
+    }
+
+    @Test
+    void aPastedTokenIsRenewedAfterADayWithoutAnyDeveloperApp() {
+        String externalId = "ig-pasted-" + UUID.randomUUID();
+        wiremock.register(get(urlPathEqualTo("/v27.0/me"))
+                .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"user_id":"%s","username":"pasted.ig","account_type":"BUSINESS"}
+                                """.formatted(externalId))));
+        UUID owner = TestUsers.create("approver").id();
+        Instant pastedAt = Instant.now();
+        SocialAccount account = pastedTokens.connect(owner, Network.INSTAGRAM, Secret.of("ig-pasted-token"));
+        try {
+            Instant assumed = vault.read(account.id(), CredentialKind.ACCESS_TOKEN).orElseThrow().expiresAt();
+            assertTrue(Duration.between(pastedAt.plus(Duration.ofDays(7)), assumed).abs().toMinutes() < 5);
+            assertEquals(AccountHealthStatus.HEALTHY,
+                    accountService.expiry(owner, PageRequest.first(10)).getFirst().healthStatus());
+            String refreshed = "ig-renewed-" + account.id();
+            stubRefresh(refreshed);
+
+            refreshService.refreshExpiringTokens();
+            assertEquals("ig-pasted-token",
+                    vault.read(account.id(), CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+
+            clock.fix(pastedAt.plus(Duration.ofHours(25)));
+            refreshService.refreshExpiringTokens();
+
+            assertEquals(refreshed,
+                    vault.read(account.id(), CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+        } finally {
+            clock.reset();
+            accountService.delete(owner, account.id());
+        }
     }
 
     private void stubRefresh(String token) {

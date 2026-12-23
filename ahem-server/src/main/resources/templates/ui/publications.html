@@ -40,7 +40,7 @@
         {#if page.canBulkApprove}<td class="ui-cell-check"><input type="checkbox" name="id" value="{row.id}" aria-label="Select {row.postTitle} on {row.network.human}"></td>{/if}
         <td class="ui-cell-title"><a href="/ui/publication?id={row.id}">{row.postTitle}</a></td>
         <td data-label="Network"><span class="ui-net">{#network value=row.network /} {row.network.human}</span></td>
-        <td data-label="Status">{#status value=row.status /}</td>
+        <td data-label="Status">{#status value=row.status /}{#if row.link} {#postLink url=row.link network=row.network /}{/if}</td>
         <td data-label="Scheduled" class="ui-when">{row.scheduledAt}</td>
       </tr>
       {/for}

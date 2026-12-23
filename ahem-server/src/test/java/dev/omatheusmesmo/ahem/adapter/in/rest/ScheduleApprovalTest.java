@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.postgresql.Driver;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
@@ -154,13 +155,14 @@ class ScheduleApprovalTest {
         UUID account = UUID.randomUUID();
         try (Connection database = database();
                 PreparedStatement insert = database.prepareStatement(
-                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
-                                + " values (?, 'X', ?, ?, 'ACTIVE', ?, ?)")) {
+                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at,"
+                                + " owner_user_id) values (?, 'X', ?, ?, 'ACTIVE', ?, ?, ?)")) {
             insert.setObject(1, account);
             insert.setString(2, "ext-" + account);
             insert.setString(3, "@schedule-" + account.toString().substring(0, 8));
             insert.setObject(4, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
             insert.setObject(5, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
+            insert.setObject(6, Owners.freshAdmin());
             insert.executeUpdate();
         }
         String slug = "approve-slot-" + account.toString().substring(0, 8);

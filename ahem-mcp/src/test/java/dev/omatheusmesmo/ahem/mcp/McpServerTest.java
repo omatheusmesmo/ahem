@@ -164,6 +164,34 @@ class McpServerTest {
     }
 
     @Test
+    void publicationToolsReturnTheLinkToThePublishedPost() {
+        String link = "https://x.com/ahem/status/1";
+        String publication = """
+                {"id":"%s","accountId":"11111111-1111-1111-1111-111111111111","network":"x","format":"X_THREAD","status":"PUBLISHED","externalId":"1","permalink":"%s","aiGenerated":false,"version":1,"items":[],"steps":[],"allowedActions":[]}
+                """
+                .formatted(PUB_ID, link);
+        wiremock.register(get(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(publication)));
+        wiremock.register(get(urlPathEqualTo("/api/v1/publications"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"items\":[" + publication + "],\"nextCursor\":null}")));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("get_publication", Map.of("id", PUB_ID.toString()), response -> {
+                        assertFalse(response.isError(), () -> firstText(response));
+                        assertEquals(link, new JsonObject(firstText(response)).getString("permalink"));
+                    })
+                    .toolsCall("list_publications", Map.of(), response -> {
+                        assertFalse(response.isError(), () -> firstText(response));
+                        assertEquals(link, new JsonObject(firstText(response)).getJsonArray("items")
+                                .getJsonObject(0).getString("permalink"));
+                    })
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
     void hidesApprovalAndPublishToolsAndExposesCalendarResource() {
         stubRules("PT5M", 5);
 

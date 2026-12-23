@@ -1,6 +1,6 @@
 name: Publish images
 
-run-name: Publish images ${{ github.event_name == 'push' && 'dev' || inputs.version }}
+run-name: Publish images ${{ inputs.version || 'dev' }}
 
 # Builds native ahem-server container images for linux/amd64 (ubuntu-latest) and
 # linux/arm64 (ubuntu-24.04-arm), runs the Compose smoke test on both architectures,
@@ -11,6 +11,9 @@ run-name: Publish images ${{ github.event_name == 'push' && 'dev' || inputs.vers
 # Runs on every push to main (publishing ghcr.io/<owner>/ahem:dev without tagging latest;
 # back-to-back pushes cancel superseded runs), is called by release-perform.yml for releases,
 # and supports manual workflow_dispatch dry runs (push defaults to false).
+#
+# A push to main is told apart by an empty version input, not by the event name: a called workflow
+# sees the event of its caller, which for a release can be a tag push.
 
 on:
   push:
@@ -60,8 +63,8 @@ on:
         default: false
 
 concurrency:
-  group: publish-images-${{ github.event_name == 'push' && 'dev' || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  group: publish-images-${{ inputs.version == '' && 'dev' || github.run_id }}
+  cancel-in-progress: ${{ inputs.version == '' }}
 
 permissions: {}
 
@@ -95,7 +98,6 @@ jobs:
       - id: resolve
         name: Resolve tags and flags
         env:
-          EVENT_NAME: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_PUSH: ${{ inputs.push }}
           INPUT_REF: ${{ inputs.ref }}
@@ -105,7 +107,7 @@ jobs:
           GITHUB_REF_VALUE: ${{ github.ref }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "push" ]; then
+          if [ -z "$INPUT_VERSION" ]; then
             version="dev"
             push="true"
           else

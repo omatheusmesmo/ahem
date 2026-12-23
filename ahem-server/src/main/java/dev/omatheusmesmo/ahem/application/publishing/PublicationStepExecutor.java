@@ -18,6 +18,8 @@ import dev.omatheusmesmo.ahem.application.logging.LogField;
 import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefreshDeferredException;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefusedException;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
 import dev.omatheusmesmo.ahem.application.port.StepTracing;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStepTransactions.PreparedRun;
@@ -176,6 +178,10 @@ public class PublicationStepExecutor {
                     () -> publisher.execute(new StepContext(publication, inProgress, steps, manualTasks)));
         } catch (ImageTranscodingUnavailableException unavailable) {
             return new StepResult.NeedsAttention(unavailable.getMessage());
+        } catch (TokenRefusedException refused) {
+            return new StepResult.NeedsAttention(refused.getMessage());
+        } catch (TokenRefreshDeferredException deferred) {
+            return new StepResult.Retryable(deferred.getMessage(), deferred.retryAfter());
         } catch (KeyProviderUnavailableException unavailable) {
             return new StepResult.Retryable(unavailable.getMessage());
         } catch (RuntimeException failure) {

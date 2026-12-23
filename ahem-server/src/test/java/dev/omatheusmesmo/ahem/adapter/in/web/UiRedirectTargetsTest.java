@@ -28,6 +28,8 @@ class UiRedirectTargetsTest {
                 Arguments.of("/ui/calendar?series=weekly-blog&month=2027-07#day-1"),
                 Arguments.of("/ui/calendar?next=http://example.com"),
                 Arguments.of("/ui/accounts/connect/X"),
+                Arguments.of("/ui/accounts/connect/X?app=own"),
+                Arguments.of("/ui/accounts/connect/LINKEDIN?app=instance"),
                 Arguments.of(CONSENT_RETURN),
                 Arguments.of(UNENCODED_CONSENT_RETURN));
     }

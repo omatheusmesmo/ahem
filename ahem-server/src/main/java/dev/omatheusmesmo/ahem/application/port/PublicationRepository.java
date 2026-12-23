@@ -61,7 +61,7 @@ public interface PublicationRepository {
      * Sums {@code estimated_cost_usd} for publications on {@code network} whose {@code created_at}
      * falls in {@code [monthStart, monthEnd)} and whose status is not {@code CANCELLED}.
      */
-    BigDecimal sumEstimatedCostUsdForNetworkMonthAcrossOwners(Network network, Instant monthStart, Instant monthEnd,
+    BigDecimal sumEstimatedCostUsdForNetworkMonth(UUID ownerId, Network network, Instant monthStart, Instant monthEnd,
             UUID excludePublicationId);
 
     record Filter(

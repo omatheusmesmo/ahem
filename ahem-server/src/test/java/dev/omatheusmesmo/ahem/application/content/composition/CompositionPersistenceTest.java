@@ -50,7 +50,7 @@ class CompositionPersistenceTest {
     void concurrentWritesAreReportedAsSuch() {
         UUID postId = post();
         UUID accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Network.X, "ext-" + accountId, "@" + accountId, "Account",
+        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@" + accountId, "Account",
                 AccountStatus.ACTIVE, NOW, NOW));
         Publication stored = publications.save(composed(postId, accountId));
 

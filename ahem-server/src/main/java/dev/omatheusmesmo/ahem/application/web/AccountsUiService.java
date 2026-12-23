@@ -16,10 +16,12 @@ import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.media.PublicMediaReadiness;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkAppService;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
 import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.NetworkApp;
 
 @ApplicationScoped
 public class AccountsUiService {
@@ -28,18 +30,19 @@ public class AccountsUiService {
 
     private final AccountService accounts;
     private final OAuthConfig oauthConfig;
-
+    private final NetworkAppService apps;
     private final OAuthService oauth;
 
-    AccountsUiService(AccountService accounts, OAuthConfig oauthConfig, OAuthService oauth) {
+    AccountsUiService(AccountService accounts, OAuthConfig oauthConfig, NetworkAppService apps, OAuthService oauth) {
         this.oauth = oauth;
         this.accounts = accounts;
         this.oauthConfig = oauthConfig;
+        this.apps = apps;
     }
 
     @Transactional
-    public Page snapshot(boolean administrator) {
-        List<AccountHealth> health = accounts.health(PageRequest.first(100));
+    public Page snapshot(UUID ownerId, boolean administrator) {
+        List<AccountHealth> health = accounts.health(ownerId, PageRequest.first(100));
         Map<Network, List<AccountCard>> byNetwork = new EnumMap<>(Network.class);
         for (Network network : Network.values()) {
             byNetwork.put(network, new ArrayList<>());
@@ -48,10 +51,18 @@ public class AccountsUiService {
             byNetwork.get(row.account().network()).add(toCard(row));
         }
         List<NetworkPanel> panels = new ArrayList<>();
+        List<NetworkApp> ownApps = apps.list(ownerId);
         for (Network network : Network.values()) {
             boolean connectEnabled = NetworkClientSettings.isConfigured(oauthConfig, network);
+            boolean instanceApp = connectEnabled && apps.mayUseInstanceApp(ownerId, network);
+            String ownClientId = ownApps.stream()
+                    .filter(app -> app.network() == network)
+                    .map(NetworkApp::clientId)
+                    .findFirst()
+                    .orElse(null);
             Setup setup = administrator ? setup(network) : null;
-            panels.add(new NetworkPanel(network, connectEnabled, setup, byNetwork.get(network)));
+            panels.add(new NetworkPanel(network, connectEnabled, instanceApp, ownClientId,
+                    "/oauth/callback/" + NetworkClientSettings.slug(network), setup, byNetwork.get(network)));
         }
         return new Page(panels);
     }
@@ -86,7 +97,8 @@ public class AccountsUiService {
     public record Page(List<NetworkPanel> panels) {
     }
 
-    public record NetworkPanel(Network network, boolean connectEnabled, Setup setup, List<AccountCard> accounts) {
+    public record NetworkPanel(Network network, boolean connectEnabled, boolean instanceApp, String ownClientId,
+            String callbackPath, Setup setup, List<AccountCard> accounts) {
     }
 
     /** What an instance administrator still has to do: names only, never a configured value. */

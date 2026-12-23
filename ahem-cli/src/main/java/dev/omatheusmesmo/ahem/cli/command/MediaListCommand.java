@@ -10,7 +10,7 @@ import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "list", description = "List media assets")
+@CommandDefinition(generateHelp = true, name = "list", description = "List media assets")
 public class MediaListCommand extends AhemCommand {
 
     @Mixin

@@ -162,7 +162,7 @@ public class McpWriteTools {
         });
     }
 
-    @Tool(name = "schedule_publication", description = "Schedule a publication using either an explicit ISO-8601 offset timestamp (scheduledAt) or a local date-time (localDateTime) with optional IANA timezone. Publishing still requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
+    @Tool(name = "schedule_publication", description = "Schedule a publication using either an explicit ISO-8601 offset timestamp (scheduledAt) or a local date-time (localDateTime) with optional IANA timezone. Never approves, whatever the role of the key: publishing still requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
     public ToolResponse schedulePublication(
             @ToolArg(description = "Publication UUID.") String id,
             @ToolArg(description = "Optional ISO-8601 timestamp with offset.", required = false) String scheduledAt,
@@ -179,7 +179,9 @@ public class McpWriteTools {
             PublicationScheduleRequest request = new PublicationScheduleRequest(
                     explicit,
                     local,
-                    support.blankToNull(zone));
+                    support.blankToNull(zone),
+                    null,
+                    null);
             PublicationResponse scheduled = support.call(() -> serverClient.schedulePublication(auth, publicationId, request));
             return support.ok(support.toSummary(scheduled, ZoneId.of("UTC")));
         });

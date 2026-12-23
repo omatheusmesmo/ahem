@@ -105,10 +105,11 @@ class SeriesCalendarResourceTest {
 
     private static void insertAccount(Connection db, UUID accountId) throws Exception {
         Instant now = Instant.now();
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                values (?, 'X', ?, ?, 'X Calendar Test', 'ACTIVE', ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'X', ?, ?, 'X Calendar Test', 'ACTIVE', ?, ?)
+                        """)) {
             stmt.setObject(1, accountId);
             stmt.setString(2, "x-" + accountId);
             stmt.setString(3, "@x-" + accountId);

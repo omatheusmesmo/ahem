@@ -122,7 +122,7 @@ public class UiComposeResource {
             return RestResponse.ok(saved(views.page(owner, postId, saved, List.of(), ""), result));
         } catch (CompositionRefusedException refusal) {
             return answer(REFUSED, saved(views.page(owner, postId, saved, List.of(), ""),
-                    views.blocked(refusal.refused())));
+                    views.blocked(currentActor.userId(), refusal.refused())));
         } catch (ConcurrentUpdateException raced) {
             return refused(CHANGED, owner, postId, saved, NOT_APPLIED + "something changed meanwhile. Try again.");
         } catch (DomainException rejected) {

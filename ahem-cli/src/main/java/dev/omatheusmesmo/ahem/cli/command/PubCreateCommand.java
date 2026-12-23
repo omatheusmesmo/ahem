@@ -23,7 +23,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "create", description = "Create a draft publication")
+@CommandDefinition(generateHelp = true, name = "create", description = "Create a draft publication")
 public class PubCreateCommand extends AhemCommand {
 
     @Mixin

@@ -75,9 +75,9 @@ public class DashboardService {
         List<PublishedRow> published = publications.findRecentlyPublished(ownerId, PUBLISHED_LIMIT).stream()
                 .map(this::toPublishedRow)
                 .toList();
-        List<AccountRow> attention = listAccountsNeedingAttention();
+        List<AccountRow> attention = listAccountsNeedingAttention(ownerId);
         List<CalendarErrorRow> calendarErrors = listCalendarErrors(ownerId);
-        boolean hasAccounts = !accounts.list(PageRequest.first(1)).isEmpty();
+        boolean hasAccounts = !accounts.list(ownerId, PageRequest.first(1)).isEmpty();
         boolean hasPosts = posts.existsByOwner(ownerId);
         return new DashboardView(counts, upcoming, published, attention, calendarErrors, hasAccounts, hasPosts);
     }
@@ -99,10 +99,10 @@ public class DashboardService {
         return new ScheduledRow(publication.id(), postTitle(publication), publication.network(), when);
     }
 
-    private List<AccountRow> listAccountsNeedingAttention() {
+    private List<AccountRow> listAccountsNeedingAttention(UUID ownerId) {
         List<AccountRow> rows = new ArrayList<>();
         for (AccountStatus status : List.of(AccountStatus.NEEDS_REAUTH, AccountStatus.DISABLED)) {
-            for (SocialAccount account : accounts.listByStatus(status, PageRequest.first(ACCOUNT_LIMIT))) {
+            for (SocialAccount account : accounts.listByStatus(ownerId, status, PageRequest.first(ACCOUNT_LIMIT))) {
                 rows.add(new AccountRow(account.id(), account.network(), account.handle(), account.displayName(), status));
                 if (rows.size() >= ACCOUNT_LIMIT) {
                     return rows;

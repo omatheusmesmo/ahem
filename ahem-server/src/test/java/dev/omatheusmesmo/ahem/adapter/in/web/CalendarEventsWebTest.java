@@ -97,7 +97,7 @@ class CalendarEventsWebTest {
     private String seed(String title, LocalDateTime slot) {
         String slug = "ui-grid-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@grid",
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@grid",
                 "Grid", AccountStatus.ACTIVE, now, now)).id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Grid seed", ZONE));
         Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", title,

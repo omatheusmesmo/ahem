@@ -8,7 +8,7 @@ import org.aesh.command.invocation.CommandInvocation;
 import org.aesh.command.option.Argument;
 import org.aesh.util.completer.ShellCompletionGenerator.ShellType;
 
-@CommandDefinition(name = "completion", description = "Print a shell completion script: bash or zsh")
+@CommandDefinition(generateHelp = true, name = "completion", description = "Print a shell completion script: bash or zsh")
 public class CompletionCommand implements Command<CommandInvocation> {
 
     @Argument(description = "bash or zsh")

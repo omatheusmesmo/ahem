@@ -46,7 +46,7 @@ class SkillMatchesCliTest {
     record Node(Set<String> options, Map<String, Node> children) {
     }
 
-    private final Node root = node(AhemRootCommand.class);
+    private final Node root = rootNode();
 
     @Test
     void skillNamesOnlyCommandsAndOptionsThatExist() throws IOException {
@@ -155,6 +155,12 @@ class SkillMatchesCliTest {
                 problems.add("unknown option " + words[index] + " in: " + line);
             }
         }
+    }
+
+    private static Node rootNode() {
+        Node node = node(AhemRootCommand.class);
+        node.options().add("version");
+        return node;
     }
 
     private static Node node(Class<?> command) {

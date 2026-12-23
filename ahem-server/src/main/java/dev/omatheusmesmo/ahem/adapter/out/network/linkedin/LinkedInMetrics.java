@@ -78,7 +78,7 @@ public class LinkedInMetrics implements MetricsPort {
         if (postUrn == null || postUrn.isBlank()) {
             return new CollectResult.Unavailable("Publication has no LinkedIn post URN");
         }
-        Optional<SocialAccount> account = accounts.findById(publication.accountId());
+        Optional<SocialAccount> account = accounts.findById(publication.ownerId(), publication.accountId());
         if (account.isEmpty()
                 || !account.get().hasScope(LinkedInOAuthProvider.ANALYTICS_SCOPE)
                 || !linkedInConfig.hasAnalyticsCredentials()) {

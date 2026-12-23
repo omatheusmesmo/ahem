@@ -12,7 +12,7 @@ import org.aesh.command.option.Option;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "remove", description = "Disconnect and remove a social account")
+@CommandDefinition(generateHelp = true, name = "remove", description = "Disconnect and remove a social account")
 public class AccountsRemoveCommand extends AhemCommand {
 
     @Mixin

@@ -36,10 +36,11 @@ class PublicationEngineIT {
         Instant now = Instant.now().minusSeconds(5);
 
         try (Connection db = database()) {
-            try (PreparedStatement insertAccount = db.prepareStatement("""
-                    insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                    values (?, 'X', ?, ?, 'Loopback X', 'ACTIVE', ?, ?)
-                    """)) {
+            try (PreparedStatement insertAccount = db.prepareStatement(
+                    """
+                            insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                            values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'X', ?, ?, 'Loopback X', 'ACTIVE', ?, ?)
+                            """)) {
                 insertAccount.setObject(1, accountId);
                 insertAccount.setString(2, "ext-" + accountId);
                 insertAccount.setString(3, "@loopback-" + accountId);

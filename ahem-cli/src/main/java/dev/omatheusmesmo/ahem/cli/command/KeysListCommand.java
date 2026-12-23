@@ -18,7 +18,7 @@ import dev.omatheusmesmo.ahem.api.ApiKeyResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "list", description = "List API keys")
+@CommandDefinition(generateHelp = true, name = "list", description = "List API keys")
 public class KeysListCommand extends AhemCommand {
 
     private static final Duration STALE_THRESHOLD = Duration.ofDays(90);

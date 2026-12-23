@@ -8,7 +8,7 @@ import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "get", description = "Show a content series by slug")
+@CommandDefinition(generateHelp = true, name = "get", description = "Show a content series by slug")
 public class SeriesGetCommand extends AhemCommand {
 
     @Mixin

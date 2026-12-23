@@ -71,7 +71,7 @@ An agent should hold an `editor` key. Ask for nothing higher. A key never carrie
 3. Attach media. Alt text is supported for Instagram single images and LinkedIn image posts only.
 4. Schedule, then validate the calendar. Fix every ERROR finding and report every WARNING.
 5. Show the preview: full text, media, account, local date and time, and the AI-generated flag.
-6. Ask for approval and stop.
+6. Ask for approval and stop. Never add `--approve` to `ahem pub schedule` and never send `approve` to the API: approval belongs to the human.
 7. After the human approves and the time passes, check status and metrics.
 
 Mark content you wrote or generated as AI-generated (`--ai-generated`, or the `aiGenerated` argument).

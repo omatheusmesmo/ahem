@@ -13,7 +13,6 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.TokenResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.UserMeResponse;
-import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
@@ -45,8 +44,7 @@ public class XOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public URI authorizationUri(String state, String pkceChallenge, URI redirectUri) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public URI authorizationUri(ResolvedClientCredentials credentials, String state, String pkceChallenge, URI redirectUri) {
         return URI.create("https://x.com/i/oauth2/authorize"
                 + "?response_type=code"
                 + "&client_id=" + encode(credentials.clientId())
@@ -58,8 +56,7 @@ public class XOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public OAuthTokens exchangeCode(String code, String pkceVerifier, URI redirectUri) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public OAuthTokens exchangeCode(ResolvedClientCredentials credentials, String code, String pkceVerifier, URI redirectUri) {
         TokenResponse response = api.token(
                 "authorization_code",
                 code,
@@ -72,8 +69,7 @@ public class XOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public OAuthTokens refresh(Secret refreshToken) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public OAuthTokens refresh(ResolvedClientCredentials credentials, Secret refreshToken) {
         TokenResponse response = api.token(
                 "refresh_token", null, null, null, credentials.clientId(), credentials.clientSecret(),
                 refreshToken.reveal());

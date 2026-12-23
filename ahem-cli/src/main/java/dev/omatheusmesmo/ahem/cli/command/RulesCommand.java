@@ -16,7 +16,7 @@ import dev.omatheusmesmo.ahem.cli.AhemApi;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "rules", description = "Show the calendar rules and publishing limits the server enforces")
+@CommandDefinition(generateHelp = true, name = "rules", description = "Show the calendar rules and publishing limits the server enforces")
 public class RulesCommand extends AhemCommand {
 
     @Mixin

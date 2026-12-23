@@ -226,10 +226,11 @@ class SeriesAgendaResourceTest {
     }
 
     private static void insertAccount(Connection db, UUID id, String network, Instant now) throws Exception {
-        try (PreparedStatement stmt = db.prepareStatement("""
-                insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                values (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                """)) {
+        try (PreparedStatement stmt = db.prepareStatement(
+                """
+                        insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+                        """)) {
             stmt.setObject(1, id);
             stmt.setString(2, network);
             stmt.setString(3, "ext-" + id);

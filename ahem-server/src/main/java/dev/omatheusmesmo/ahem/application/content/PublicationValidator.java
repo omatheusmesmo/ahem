@@ -47,8 +47,8 @@ public class PublicationValidator {
         this.clock = clock;
     }
 
-    public SocialAccount requireMatchingAccount(UUID accountId, PublicationFormat format) {
-        SocialAccount account = accounts.findById(accountId)
+    public SocialAccount requireMatchingAccount(UUID ownerId, UUID accountId, PublicationFormat format) {
+        SocialAccount account = accounts.findById(ownerId, accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no social account " + accountId));
         if (account.network() != format.network()) {
             throw new DomainException("Format " + format + " requires network " + format.network()

@@ -13,20 +13,37 @@ public interface SocialAccountRepository {
 
     SocialAccount save(SocialAccount account);
 
-    Optional<SocialAccount> findById(UUID id);
+    Optional<SocialAccount> findById(UUID ownerId, UUID id);
+
+    Optional<SocialAccount> findByNetworkAndExternalId(UUID ownerId, Network network, String externalId);
+
+    List<SocialAccount> list(UUID ownerId, PageRequest page);
+
+    List<SocialAccount> listByStatus(UUID ownerId, AccountStatus status, PageRequest page);
+
+    List<SocialAccount> listActiveByNetwork(UUID ownerId, Network network);
+
+    boolean deleteById(UUID ownerId, UUID id);
+
+    /** For work that starts from a stored account id, such as token refresh after a network call. */
+    Optional<SocialAccount> findByIdAcrossOwners(UUID id);
 
     /**
-     * Reads the account and locks its row until the current transaction ends.
+     * Reads the account and locks its row until the current transaction ends. For token refresh, which starts
+     * from a stored account id.
      */
-    Optional<SocialAccount> findByIdForUpdate(UUID id);
+    Optional<SocialAccount> findByIdForUpdateAcrossOwners(UUID id);
 
-    Optional<SocialAccount> findByNetworkAndExternalId(Network network, String externalId);
+    /** For background jobs. */
+    List<SocialAccount> listAcrossOwners(PageRequest page);
 
-    List<SocialAccount> list(PageRequest page);
+    /** Whether another user connected the same account of the network through the app of the instance. */
+    boolean isSharedThroughInstanceAppAcrossOwners(UUID ownerId, Network network, String externalId);
 
-    List<SocialAccount> listByStatus(AccountStatus status, PageRequest page);
-
-    List<SocialAccount> listActiveByNetwork(Network network);
-
-    boolean deleteById(UUID id);
+    /**
+     * Locks the account for the rest of the transaction, so that nothing is stored for it while it is disconnected.
+     *
+     * @return false when the account is disconnected or does not exist
+     */
+    boolean lockConnected(UUID id);
 }

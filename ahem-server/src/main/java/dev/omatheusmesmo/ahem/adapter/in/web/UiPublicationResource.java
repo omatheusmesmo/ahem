@@ -33,6 +33,7 @@ import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService;
+import dev.omatheusmesmo.ahem.application.content.PublicationService.PublicationDetail;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService;
 import dev.omatheusmesmo.ahem.application.web.PublicationUiService.DetailPage;
 import dev.omatheusmesmo.ahem.domain.DomainException;
@@ -98,17 +99,27 @@ public class UiPublicationResource {
 
     @GET
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance detail(@QueryParam("id") UUID id, @QueryParam("flash") String flash) {
+    public TemplateInstance detail(@QueryParam("id") UUID id, @QueryParam("flash") String flash,
+            @QueryParam("localDateTime") String localDateTime) {
         DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
-        return detailPage(page, UiNotice.text(flash), UiForm.NONE);
+        UiForm form = localDateTime == null ? UiForm.NONE
+                : UiForm.of(id, UiForm.pairs("localDateTime", localDateTime), null, null);
+        return detailPage(page, UiNotice.text(flash), form);
     }
 
     private TemplateInstance detailPage(DetailPage page, String flash, UiForm form) {
+        return detailPage(page, flash, form, false);
+    }
+
+    private TemplateInstance detailPage(DetailPage page, String flash, UiForm form, boolean calendarBlocked) {
         TemplateInstance rendered = publication
                 .data("active", "publications")
                 .data("flash", flash)
                 .data("form", form)
                 .data("page", page)
+                .data("approvesOnSchedule", currentActor.roles().contains(Role.APPROVER))
+                .data("stepUpFresh", stepUp.isWebStepUpFresh())
+                .data("calendarBlocked", calendarBlocked)
                 .data("canCompose", currentActor.roleNames().contains(Roles.EDITOR));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
@@ -231,14 +242,7 @@ public class UiPublicationResource {
             UiNotice done;
             switch (action == null ? "" : action) {
                 case "approve" -> {
-                    boolean due = publications
-                            .approvedImmediately(publications.approve(currentActor.userId(), id, forced).publication());
-                    audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
-                            actor.clientAddress());
-                    if (due) {
-                        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE", target, "SUCCESS",
-                                actor.clientAddress());
-                    }
+                    recordApproval(publications.approve(currentActor.userId(), id, forced));
                     done = UiNotice.APPROVED;
                 }
                 case "unapprove", "cancel" -> {
@@ -292,6 +296,10 @@ public class UiPublicationResource {
         return Response.status(422).type(MediaType.TEXT_HTML).entity(detailPage(page, null, form)).build();
     }
 
+    /**
+     * For an approver, scheduling on this page is the approval: the page shows the content next to the form. It
+     * therefore asks for what an approval asks for: a fresh second factor and the version that was shown.
+     */
     @RolesAllowed(Roles.EDITOR)
     @POST
     @Path("schedule")
@@ -299,25 +307,58 @@ public class UiPublicationResource {
     public Response schedule(
             @FormParam("id") UUID id,
             @FormParam("localDateTime") String localDateTime,
+            @FormParam("version") Long version,
+            @FormParam("force") String force,
             @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
+        boolean approves = currentActor.roles().contains(Role.APPROVER);
+        if (approves && !stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp("/ui/publication?id=" + id + "&localDateTime="
+                    + encode(Objects.toString(localDateTime, "")));
+        }
         try {
-            publications.schedule(currentActor.userId(), id, null, LocalDateTime.parse(Objects.toString(localDateTime, "")),
-                    null);
+            LocalDateTime local = LocalDateTime.parse(Objects.toString(localDateTime, ""));
+            if (!approves) {
+                publications.schedule(currentActor.userId(), id, null, local, null);
+                return UiWebFlash.redirect("/ui/publication?id=" + id, UiNotice.SCHEDULE_UPDATED);
+            }
+            if (version == null) {
+                return refusedSchedule(409, id, localDateTime, STALE, false);
+            }
+            recordApproval(publications.scheduleAndApprove(currentActor.userId(), id, null, local, null,
+                    "true".equals(force), version));
+            return UiWebFlash.redirect("/ui/publication?id=" + id, UiNotice.SCHEDULED_AND_APPROVED);
         } catch (DateTimeException unreadable) {
-            return refusedSchedule(id, localDateTime, "Enter a date and a time.");
+            return refusedSchedule(422, id, localDateTime, "Enter a date and a time.", false);
         } catch (DomainException refused) {
-            return refusedSchedule(id, localDateTime, refused.getMessage());
+            return refusedSchedule(422, id, localDateTime, refused.getMessage(), false);
+        } catch (CalendarViolationException violation) {
+            return refusedSchedule(409, id, localDateTime, violation.getMessage(), true);
+        } catch (PreconditionFailedException stale) {
+            return refusedSchedule(409, id, localDateTime, STALE, false);
         } catch (ConcurrentUpdateException stale) {
             throw changedMeanwhile(id);
         }
-        return UiWebFlash.redirect("/ui/publication?id=" + id, UiNotice.SCHEDULE_UPDATED);
     }
 
-    private Response refusedSchedule(UUID id, String typed, String message) {
+    private Response refusedSchedule(int status, UUID id, String typed, String message, boolean calendarBlocked) {
         DetailPage page = views.detail(currentActor.userId(), id, currentActor.roleNames());
         UiForm form = UiForm.of(id, UiForm.pairs("localDateTime", typed), "localDateTime", message);
-        return Response.status(422).type(MediaType.TEXT_HTML).entity(detailPage(page, null, form)).build();
+        return Response.status(status)
+                .type(MediaType.TEXT_HTML)
+                .entity(detailPage(page, null, form, calendarBlocked))
+                .build();
+    }
+
+    private void recordApproval(PublicationDetail detail) {
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        String target = detail.publication().id().toString();
+        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
+                actor.clientAddress());
+        if (publications.approvedImmediately(detail.publication())) {
+            audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE", target, "SUCCESS",
+                    actor.clientAddress());
+        }
     }
 
     private static HttpProblem changedMeanwhile(UUID id) {

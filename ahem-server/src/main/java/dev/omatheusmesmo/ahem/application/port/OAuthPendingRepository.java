@@ -8,6 +8,9 @@ public interface OAuthPendingRepository {
 
     void save(OAuthPending pending);
 
+    /** Looks at a pending authorization without consuming it. */
+    Optional<OAuthPending> find(String state);
+
     /**
      * Atomically retrieves and removes the pending authorization for {@code state}, ensuring each
      * state token can only be consumed once.

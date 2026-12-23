@@ -6,6 +6,7 @@ import java.util.Optional;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.port.WebhookSender;
+import dev.omatheusmesmo.ahem.domain.Secret;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 
 /**
@@ -30,13 +31,18 @@ public class SignedWebhook {
 
     public void send(String eventType, Object payload) {
         String rawUrl = url().orElseThrow(() -> new IllegalStateException("No webhook URL configured"));
-        URI target = URI.create(rawUrl);
-        String json = jqMapper.toJson(payload);
-        String signature = config.webhookSecret()
+        Secret secret = config.webhookSecret()
                 .map(String::strip)
                 .filter(value -> !value.isEmpty())
-                .map(secret -> WebhookNotifier.sign(secret, json))
+                .map(Secret::of)
                 .orElse(null);
+        send(URI.create(rawUrl), secret, eventType, payload);
+    }
+
+    /** Sends to the webhook of one user. */
+    public void send(URI target, Secret secret, String eventType, Object payload) {
+        String json = jqMapper.toJson(payload);
+        String signature = secret == null ? null : WebhookNotifier.sign(secret.reveal(), json);
         sender.send(target, eventType, signature, json);
     }
 

@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
 import java.util.EnumSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -33,6 +34,11 @@ public class CurrentActor {
             throw new IllegalStateException("This request has no authenticated user");
         }
         return userId;
+    }
+
+    /** The user of the request, or empty for an anonymous one. */
+    public Optional<UUID> signedInUserId() {
+        return Optional.ofNullable(identity.getAttribute(Identities.USER_ID));
     }
 
     public InstanceRole instanceRole() {

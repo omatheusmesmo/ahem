@@ -8,7 +8,7 @@ import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "show", description = "Show collected metrics for a series at the main checkpoint")
+@CommandDefinition(generateHelp = true, name = "show", description = "Show collected metrics for a series at the main checkpoint")
 public class MetricsShowCommand extends AhemCommand {
 
     @Mixin

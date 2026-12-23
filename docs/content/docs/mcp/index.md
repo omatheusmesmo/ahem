@@ -127,7 +127,7 @@ For this, `AHEM_MCP_SERVER_URL` must be an address that the client and your brow
 | `import_kit` | Import a kit from the server's kits root |
 | `create_publication` | New draft or scheduled publication, in any format, `LINKEDIN_POST` with `altText` on each media entry included |
 | `update_publication` | Change a draft or scheduled publication |
-| `schedule_publication` | Set date and time |
+| `schedule_publication` | Set date and time. Never approves |
 | `apply_calendar` | Default slots for unscheduled drafts |
 | `cancel_publication` | Cancel |
 | `approve_publication` | Approve, only when approval is enabled |
@@ -136,6 +136,6 @@ There is one resource, `ahem://rules/calendar`: default lead time, time slots, r
 
 ## Approval
 
-With `AHEM_MCP_ALLOW_APPROVAL=false`, the default, `approve_publication` is not offered and you approve in the web UI or the CLI.
+With `AHEM_MCP_ALLOW_APPROVAL=false`, the default, `approve_publication` is not offered and you approve in the web UI or the CLI. `schedule_publication` never approves, with this setting on or off, also when the key has the `approver` role.
 
 When you set it to `true`, approval takes two steps. The agent calls `get_publication`, shows you the preview and gets your explicit yes. Then it calls `approve_publication` with the `confirmationHash` of what you saw. A publication that changed in between has a different hash and is refused. The key also needs the `approver` role. The hash shows that the content did not change. It cannot prove that a person read it, so leave approval off unless you trust the client to ask you.

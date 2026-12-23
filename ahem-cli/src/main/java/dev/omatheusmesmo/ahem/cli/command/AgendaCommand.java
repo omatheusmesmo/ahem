@@ -21,7 +21,7 @@ import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "agenda", description = "Show or export the agenda for a series")
+@CommandDefinition(generateHelp = true, name = "agenda", description = "Show or export the agenda for a series")
 public class AgendaCommand extends AhemCommand {
 
     @Mixin

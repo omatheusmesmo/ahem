@@ -24,8 +24,14 @@ import jakarta.ws.rs.core.MediaType;
 import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.RoleCeilingRequest;
+import dev.omatheusmesmo.ahem.api.UserLimitsRequest;
 import dev.omatheusmesmo.ahem.api.UserResponse;
+import dev.omatheusmesmo.ahem.api.UserUsageResponse;
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.limits.LimitOverrides;
+import dev.omatheusmesmo.ahem.application.limits.Limits;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
+import dev.omatheusmesmo.ahem.application.limits.Usage;
 import dev.omatheusmesmo.ahem.application.security.UserAdminService;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Role;
@@ -39,8 +45,11 @@ public class UserAdminResource {
     private final UserAdminService users;
     private final StepUpGuard stepUp;
     private final AuditActorResolver actorResolver;
+    private final LimitsService limits;
 
-    public UserAdminResource(UserAdminService users, StepUpGuard stepUp, AuditActorResolver actorResolver) {
+    public UserAdminResource(UserAdminService users, StepUpGuard stepUp, AuditActorResolver actorResolver,
+            LimitsService limits) {
+        this.limits = limits;
         this.users = users;
         this.stepUp = stepUp;
         this.actorResolver = actorResolver;
@@ -51,6 +60,43 @@ public class UserAdminResource {
             @QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
         return users.list(new PageRequest(page, size)).stream().map(UserAdminResource::toResponse).toList();
+    }
+
+    @GET
+    @Path("/usage")
+    public List<UserUsageResponse> usage(
+            @QueryParam("page") @DefaultValue("0") @Min(0) int page,
+            @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
+        return users.list(new PageRequest(page, size)).stream().map(user -> usageOf(user.id())).toList();
+    }
+
+    @GET
+    @Path("/{id}/usage")
+    public UserUsageResponse usage(@PathParam("id") UUID id) {
+        return usageOf(users.get(id).id());
+    }
+
+    @PUT
+    @Path("/{id}/limits")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public UserUsageResponse changeLimits(
+            @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode,
+            @PathParam("id") UUID id,
+            @Valid @NotNull UserLimitsRequest request) {
+        stepUp.requireRestStepUp(totpCode);
+        AuditActorResolver.ActorInfo actor = actorResolver.current();
+        UUID userId = users.get(id).id();
+        limits.change(userId,
+                new LimitOverrides(request.mediaBytes(), request.accounts(), request.publicationsPerDay()),
+                actor.actor(), actor.actorType(), actor.clientAddress());
+        return usageOf(userId);
+    }
+
+    private UserUsageResponse usageOf(UUID userId) {
+        Limits allowed = limits.limitsOf(userId);
+        Usage used = limits.usageOf(userId);
+        return new UserUsageResponse(userId, used.mediaBytes(), allowed.mediaBytes(), used.accounts(),
+                allowed.accounts(), used.publicationsToday(), allowed.publicationsPerDay());
     }
 
     @GET

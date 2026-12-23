@@ -24,7 +24,7 @@ import dev.omatheusmesmo.ahem.kit.KitPublicationDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitScanResult;
 import dev.omatheusmesmo.ahem.kit.KitSeriesDescriptor;
 
-@CommandDefinition(name = "scan", description = "Scan a local kit and print its descriptor")
+@CommandDefinition(generateHelp = true, name = "scan", description = "Scan a local kit and print its descriptor")
 public class KitScanCommand extends AhemCommand {
 
     @Mixin

@@ -27,6 +27,10 @@ public final class NetworkClientSettings {
         return findConfig(config, network).map(NetworkClientConfig::enabled).orElse(false);
     }
 
+    public static boolean isSharedAppEnabled(OAuthConfig config, Network network) {
+        return findConfig(config, network).map(client -> client.sharedApp().enabled()).orElse(false);
+    }
+
     public static boolean isConfigured(OAuthConfig config, Network network) {
         return findConfig(config, network)
                 .filter(NetworkClientConfig::enabled)
@@ -62,7 +66,7 @@ public final class NetworkClientSettings {
                     "Network " + slug + " is not configured; set: " + properties);
         }
         NetworkClientConfig client = findConfig(config, network).orElseThrow();
-        return new ResolvedClientCredentials(value(client.clientId()), value(client.clientSecret()));
+        return new ResolvedClientCredentials(value(client.clientId()), value(client.clientSecret()), true);
     }
 
     private static String value(Optional<String> configured) {
@@ -105,6 +109,14 @@ public final class NetworkClientSettings {
         }
     }
 
-    public record ResolvedClientCredentials(String clientId, String clientSecret) {
+    /**
+     * @param instanceApp whether these are the credentials of the app of the instance
+     */
+    public record ResolvedClientCredentials(String clientId, String clientSecret, boolean instanceApp) {
+
+        @Override
+        public String toString() {
+            return "ResolvedClientCredentials[clientId=" + clientId + ", instanceApp=" + instanceApp + "]";
+        }
     }
 }

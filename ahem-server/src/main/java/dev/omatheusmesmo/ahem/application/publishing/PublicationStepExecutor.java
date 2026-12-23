@@ -119,6 +119,7 @@ public class PublicationStepExecutor {
             List<PublicationStep> steps, String workerId) {
         LogFields fields = LogFields.of(LogField.PUBLICATION_ID, publication.id())
                 .and(LogField.ACCOUNT_ID, publication.accountId())
+                .and(LogField.OWNER_ID, publication.ownerId())
                 .and(LogField.NETWORK, publication.network())
                 .and(LogField.STEP, step.action())
                 .and(LogField.STEP_POSITION, step.position())
@@ -165,7 +166,7 @@ public class PublicationStepExecutor {
     private StepResult executeGuarded(PublisherPort publisher, Publication publication, PublicationStep inProgress,
             List<PublicationStep> steps) {
         try {
-            return resilience.execute(publication.network(), inProgress.action(),
+            return resilience.execute(publication.ownerId(), publication.network(), inProgress.action(),
                     () -> publisher.execute(new StepContext(publication, inProgress, steps, manualTasks)));
         } catch (ImageTranscodingUnavailableException unavailable) {
             return new StepResult.NeedsAttention(unavailable.getMessage());

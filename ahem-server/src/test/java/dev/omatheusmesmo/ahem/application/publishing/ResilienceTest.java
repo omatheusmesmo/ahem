@@ -44,6 +44,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
+import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.FakePublisher.RecordedCall;
 import dev.omatheusmesmo.ahem.support.MutableClock;
@@ -173,6 +174,27 @@ class ResilienceTest {
     }
 
     @Test
+    void theOpenCircuitOfOneUserDoesNotBlockAnother() {
+        UUID failingUser = UUID.randomUUID();
+        CapturedLog log = CapturedLog.open();
+        try {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                resilience.execute(failingUser, Network.X, "create-post",
+                        () -> new StepResult.Retryable("429 for them"));
+            }
+            assertEquals("X", log.events("circuit_breaker.changed", "ownerId", failingUser).getFirst().get("network"));
+        } finally {
+            log.close();
+        }
+        assertEquals(CircuitBreakerState.OPEN, resilience.circuitState(Network.X));
+
+        StepResult other = resilience.execute(UUID.randomUUID(), Network.X, "create-post",
+                () -> StepResult.Done.of("sent"));
+
+        assertTrue(other instanceof StepResult.Done);
+    }
+
+    @Test
     void fatalPolicyFailuresDoNotOpenCircuitBreaker() {
         UUID first = insertApproved(accountId, T0);
         fakePublisher.scriptFor(first).failStepAlways(0, new StepResult.Fatal("Duplicate post"));
@@ -295,7 +317,7 @@ class ResilienceTest {
 
     private UUID insertAccount(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, network, "ext-" + id, "@res-" + id, "Resilience Account",
+        accounts.save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@res-" + id, "Resilience Account",
                 AccountStatus.ACTIVE, T0, T0));
         return id;
     }

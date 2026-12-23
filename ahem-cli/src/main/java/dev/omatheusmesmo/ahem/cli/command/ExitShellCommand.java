@@ -5,7 +5,7 @@ import org.aesh.command.CommandDefinition;
 import org.aesh.command.CommandResult;
 import org.aesh.command.invocation.CommandInvocation;
 
-@CommandDefinition(name = "exit", aliases = { "quit" }, description = "Leave the shell")
+@CommandDefinition(generateHelp = true, name = "exit", aliases = { "quit" }, description = "Leave the shell")
 public class ExitShellCommand implements Command<CommandInvocation> {
 
     @Override

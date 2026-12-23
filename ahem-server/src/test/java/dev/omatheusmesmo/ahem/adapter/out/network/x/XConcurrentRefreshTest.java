@@ -46,6 +46,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -95,7 +96,7 @@ class XConcurrentRefreshTest {
         oldAccess = "old-access-" + accountId;
         oldRefresh = "old-refresh-" + accountId;
         newAccess = "new-access-" + accountId;
-        accounts.save(new SocialAccount(accountId, Network.X, "ext-" + accountId, "@racer", "Racer",
+        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@racer", "Racer",
                 AccountStatus.ACTIVE, T0, T0));
         vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of(oldAccess), T0.plus(Duration.ofMinutes(10)));
         vault.store(accountId, CredentialKind.REFRESH_TOKEN, Secret.of(oldRefresh), T0.plus(Duration.ofDays(30)));
@@ -220,6 +221,6 @@ class XConcurrentRefreshTest {
     }
 
     private void assertStatus(AccountStatus expected) {
-        assertEquals(expected, accounts.findById(accountId).orElseThrow().status());
+        assertEquals(expected, accounts.findByIdAcrossOwners(accountId).orElseThrow().status());
     }
 }

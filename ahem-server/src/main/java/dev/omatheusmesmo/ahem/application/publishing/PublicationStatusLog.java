@@ -24,6 +24,7 @@ class PublicationStatusLog {
         LogFields.event("publication.status")
                 .and(LogField.PUBLICATION_ID, saved.publicationId())
                 .and(LogField.ACCOUNT_ID, saved.accountId())
+                .and(LogField.OWNER_ID, saved.ownerId())
                 .and(LogField.NETWORK, saved.network())
                 .and(LogField.FROM_STATUS, saved.from())
                 .and(LogField.TO_STATUS, saved.to())

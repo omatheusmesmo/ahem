@@ -17,7 +17,6 @@ import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthC
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthClient.MeResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthApiClient.ShortLivedTokenResponse;
 import dev.omatheusmesmo.ahem.application.network.instagram.InstagramNetworkConfig;
-import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
@@ -70,8 +69,7 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public URI authorizationUri(String state, String pkceChallenge, URI redirectUri) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public URI authorizationUri(ResolvedClientCredentials credentials, String state, String pkceChallenge, URI redirectUri) {
         return URI.create(AUTHORIZE_URL
                 + "?client_id=" + encode(credentials.clientId())
                 + "&redirect_uri=" + encode(redirectUri.toString())
@@ -82,8 +80,7 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public OAuthTokens exchangeCode(String code, String pkceVerifier, URI redirectUri) {
-        ResolvedClientCredentials credentials = NetworkClientSettings.requireConfigured(config, network());
+    public OAuthTokens exchangeCode(ResolvedClientCredentials credentials, String code, String pkceVerifier, URI redirectUri) {
         ShortLivedTokenResponse shortLived = oauthApi.accessToken(
                 credentials.clientId(),
                 credentials.clientSecret(),
@@ -100,7 +97,7 @@ public class InstagramOAuthProvider implements OAuthProviderPort {
     }
 
     @Override
-    public OAuthTokens refresh(Secret refreshToken) {
+    public OAuthTokens refresh(ResolvedClientCredentials credentials, Secret refreshToken) {
         LongLivedTokenResponse response = graphOAuth.refreshAccessToken("ig_refresh_token", refreshToken.reveal());
         return toLongLivedTokens(response);
     }

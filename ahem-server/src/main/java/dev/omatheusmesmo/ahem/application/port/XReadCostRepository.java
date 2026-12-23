@@ -8,5 +8,5 @@ public interface XReadCostRepository {
 
     void record(UUID accountId, UUID publicationId, int tweetCount, BigDecimal costUsd, Instant recordedAt);
 
-    BigDecimal sumCostUsd(Instant from, Instant to);
+    BigDecimal sumCostUsd(UUID ownerId, Instant from, Instant to);
 }

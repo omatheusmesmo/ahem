@@ -80,7 +80,7 @@ class WebhookNotifierTest {
         fakePublisher.reset();
         clock.fix(T0);
         accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Network.X, "ext-" + accountId, "@hook-" + accountId,
+        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@hook-" + accountId,
                 "Webhook Account", AccountStatus.ACTIVE, T0, T0));
     }
 

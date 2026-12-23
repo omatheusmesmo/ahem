@@ -87,10 +87,11 @@ class WebhookNotifierIT {
     }
 
     private void insertApprovedPublication(Connection db, UUID accountId, UUID pubId, Instant now) throws Exception {
-        try (PreparedStatement insertAccount = db.prepareStatement("""
-                insert into social_account (id, network, external_id, handle, display_name, status, created_at, updated_at)
-                values (?, 'X', ?, ?, 'Webhook IT', 'ACTIVE', ?, ?)
-                """)) {
+        try (PreparedStatement insertAccount = db.prepareStatement(
+                """
+                        insert into social_account (owner_user_id, id, network, external_id, handle, display_name, status, created_at, updated_at)
+                        values ((select id from app_user where instance_role = 'INSTANCE_ADMIN' order by created_at, id limit 1), ?, 'X', ?, ?, 'Webhook IT', 'ACTIVE', ?, ?)
+                        """)) {
             insertAccount.setObject(1, accountId);
             insertAccount.setString(2, "ext-" + accountId);
             insertAccount.setString(3, "@hookit-" + accountId);

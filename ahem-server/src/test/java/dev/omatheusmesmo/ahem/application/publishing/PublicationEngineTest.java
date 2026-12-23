@@ -84,7 +84,9 @@ class PublicationEngineTest {
         fakePublisher.reset();
         events.reset();
         clock.fix(T0);
-        createdAccountId = insertAccount(Network.X);
+        createdAccountId = UUID.randomUUID();
+        accounts.save(new SocialAccount(createdAccountId, Owners.admin(), Network.X, "ext-" + createdAccountId,
+                "@test-" + createdAccountId, "Test Account", AccountStatus.ACTIVE, T0, T0));
     }
 
     @AfterEach
@@ -312,6 +314,44 @@ class PublicationEngineTest {
     }
 
     @Test
+    void thePublicationOfOneUserNeverGoesToTheAccountOfAnother() {
+        UUID foreign = insertAccount(insertUser(), Network.X, "ext-" + UUID.randomUUID());
+        try {
+            UUID pubId = insertApproved(foreign, Network.X, PublicationFormat.X_THREAD, T0);
+
+            assertEquals(1, dispatcher.dispatchDue());
+
+            Publication refused = publications.findByIdAcrossOwners(pubId).orElseThrow();
+            assertEquals(PublicationStatus.NEEDS_ATTENTION, refused.status());
+            assertTrue(refused.failureReason().contains("not connected for its owner"));
+            assertTrue(fakePublisher.callsFor(pubId).isEmpty());
+        } finally {
+            deleteAccountData(foreign);
+        }
+    }
+
+    @Test
+    void twoUsersOfTheSameChannelShareItsDailyCap() {
+        UUID other = insertUser();
+        UUID twin = insertAccount(other, Network.X, "ext-" + createdAccountId);
+        try {
+            for (int i = 0; i < 3; i++) {
+                insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0);
+                assertEquals(1, dispatcher.dispatchDue());
+            }
+            UUID pubId = insert(other, twin, PublicationFormat.X_THREAD, PublicationStatus.APPROVED, T0);
+
+            assertEquals(1, dispatcher.dispatchDue());
+
+            Publication overCap = publications.findByIdAcrossOwners(pubId).orElseThrow();
+            assertEquals(PublicationStatus.NEEDS_ATTENTION, overCap.status());
+            assertTrue(overCap.failureReason().contains("Daily publishing cap"));
+        } finally {
+            deleteAccountData(twin);
+        }
+    }
+
+    @Test
     void concurrentDispatchersNeverExecuteSameStepTwiceAndSerializePerAccount() throws Exception {
         UUID pubId = insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0.minusSeconds(1));
         UUID secondPubId = insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0);
@@ -366,9 +406,27 @@ class PublicationEngineTest {
         }
     }
 
-    UUID insertAccount(Network network) {
+    private UUID insertUser() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, network, "ext-" + id, "@test-" + id, "Test Account",
+        QuarkusTransaction.requiringNew().run(() -> entityManager
+                .createNativeQuery("""
+                        insert into app_user (id, username, password_hash, totp_enabled, session_version,
+                            failed_attempts, created_at, updated_at, instance_role, role_ceiling, status)
+                        values (:id, :username, '!', false, 1, 0, now(), now(), 'USER', 'APPROVER', 'ACTIVE')
+                        """)
+                .setParameter("id", id)
+                .setParameter("username", "engine-" + id)
+                .executeUpdate());
+        return id;
+    }
+
+    UUID insertAccount(Network network) {
+        return insertAccount(Owners.admin(), network, "ext-" + UUID.randomUUID());
+    }
+
+    UUID insertAccount(UUID owner, Network network, String externalId) {
+        UUID id = UUID.randomUUID();
+        accounts.save(new SocialAccount(id, owner, network, externalId, "@test-" + id, "Test Account",
                 AccountStatus.ACTIVE, T0, T0));
         return id;
     }
@@ -379,8 +437,12 @@ class PublicationEngineTest {
 
     UUID insertWithStatus(UUID accountId, Network network, PublicationFormat format, PublicationStatus status,
             Instant scheduledAt) {
+        return insert(Owners.admin(), accountId, format, status, scheduledAt);
+    }
+
+    UUID insert(UUID owner, UUID accountId, PublicationFormat format, PublicationStatus status, Instant scheduledAt) {
         UUID pubId = UUID.randomUUID();
-        Publication draft = Publication.draft(pubId, Owners.admin(), null, accountId, format, false,
+        Publication draft = Publication.draft(pubId, owner, null, accountId, format, false,
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Post body")), T0);
         Publication moved = draft;
         if (scheduledAt != null) {

@@ -29,6 +29,8 @@ import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
 import dev.omatheusmesmo.ahem.application.port.MetricSnapshotRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
+import dev.omatheusmesmo.ahem.application.vault.CredentialDecryptionException;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.MetricSnapshot;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -148,6 +150,10 @@ public class YouTubeMetricsReconfirmationJob {
                     LOG.warnf("Skipping YouTube snapshot reconfirmation for publication %s after HTTP %d",
                             publicationId, status);
                 }
+                continue;
+            } catch (KeyProviderUnavailableException | CredentialDecryptionException unreadable) {
+                LOG.warnf("Deferring YouTube snapshot reconfirmation for publication %s: the credentials of its "
+                        + "account cannot be read (%s)", publicationId, unreadable.getClass().getSimpleName());
                 continue;
             }
 

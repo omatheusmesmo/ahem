@@ -17,6 +17,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PreconditionFailedException;
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.network.x.XCostEstimator;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
@@ -54,13 +55,15 @@ public class PublicationService {
 
     private final LockdownService lockdown;
 
+    private final LimitsService limits;
     private final ApprovalConfig approval;
     private final PublishingCapsConfig publishing;
 
     PublicationService(PublicationRepository publications, PublicationStepRepository steps, PostRepository posts,
             SeriesRepository seriesRepository, PublicationValidator validator, CalendarService calendar, Clock clock,
-            XCostEstimator xCostEstimator, LockdownService lockdown, ApprovalConfig approval,
+            XCostEstimator xCostEstimator, LockdownService lockdown, LimitsService limits, ApprovalConfig approval,
             PublishingCapsConfig publishing) {
+        this.limits = limits;
         this.approval = approval;
         this.publishing = publishing;
         this.publications = publications;
@@ -83,7 +86,7 @@ public class PublicationService {
     @Transactional
     public PublicationDetail create(UUID ownerId, UUID postId, UUID accountId, PublicationFormat format, Instant scheduledAt,
             boolean aiGenerated, Boolean madeForKids, List<PublicationItem> items) {
-        validator.requireMatchingAccount(accountId, format);
+        validator.requireMatchingAccount(ownerId, accountId, format);
         validator.requirePostIfPresent(ownerId, postId);
         validator.requireFutureSchedule(scheduledAt);
         validator.validateContent(ownerId, format, items);
@@ -120,10 +123,7 @@ public class PublicationService {
     public PublicationDetail update(UUID ownerId, UUID id, long expectedVersion, Instant scheduledAt, Boolean aiGenerated,
             Boolean madeForKids, List<PublicationItem> items) {
         Publication current = requirePublication(ownerId, id);
-        if (current.version() == null || current.version() != expectedVersion) {
-            throw new PreconditionFailedException(
-                    "Publication " + id + " is at version " + current.version() + ", expected " + expectedVersion);
-        }
+        requireVersion(current, expectedVersion);
         if (current.status() != PublicationStatus.DRAFT && current.status() != PublicationStatus.SCHEDULED) {
             throw new DomainException("Publication can only be edited while DRAFT or SCHEDULED, it is "
                     + current.status());
@@ -151,7 +151,7 @@ public class PublicationService {
         }
         updated = updated.customizedByOwner();
         try {
-            Publication saved = publications.save(updated);
+            Publication saved = saveWithinDailyLimit(current, updated);
             return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
         } catch (ConcurrentUpdateException stale) {
             throw new PreconditionFailedException(stale.getMessage());
@@ -170,8 +170,24 @@ public class PublicationService {
         if (updated.status() == PublicationStatus.DRAFT) {
             updated = updated.transitionTo(PublicationStatus.SCHEDULED, now);
         }
-        Publication saved = publications.save(updated.customizedByOwner());
+        Publication saved = saveWithinDailyLimit(current, updated.customizedByOwner());
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
+    }
+
+    /**
+     * Schedules and approves in one transaction, so a refused approval leaves nothing scheduled. It follows the
+     * same rules as {@link #schedule} and {@link #approve}. The caller checks the approver role.
+     *
+     * @param expectedVersion the version the person reviewed, or null when the caller has none to compare
+     */
+    @Transactional
+    public PublicationDetail scheduleAndApprove(UUID ownerId, UUID id, Instant explicitInstant,
+            LocalDateTime localDateTime, String zone, boolean force, Long expectedVersion) {
+        if (expectedVersion != null) {
+            requireVersion(requirePublication(ownerId, id), expectedVersion);
+        }
+        schedule(ownerId, id, explicitInstant, localDateTime, zone);
+        return approve(ownerId, id, force);
     }
 
     @Transactional
@@ -179,7 +195,7 @@ public class PublicationService {
         Publication current = requirePublication(ownerId, id);
         calendar.assertApprovable(current, force);
         Instant now = clock.instant();
-        Publication saved = publications.save(current.transitionTo(PublicationStatus.APPROVED, now));
+        Publication saved = saveWithinDailyLimit(current, current.transitionTo(PublicationStatus.APPROVED, now));
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
@@ -208,7 +224,7 @@ public class PublicationService {
         lockdown.requirePublishingAllowed();
         Publication current = requirePublication(ownerId, id);
         Instant now = clock.instant();
-        Publication saved = publications.save(current.retry(now));
+        Publication saved = saveWithinDailyLimit(current, current.retry(now));
         steps.resetFailedSteps(ownerId, id, now);
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
@@ -218,7 +234,7 @@ public class PublicationService {
         lockdown.requirePublishingAllowed();
         Publication current = requirePublication(ownerId, id);
         Instant now = clock.instant();
-        Publication saved = publications.save(current.publishNow(now));
+        Publication saved = saveWithinDailyLimit(current, current.publishNow(now));
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
     }
 
@@ -236,7 +252,7 @@ public class PublicationService {
             for (UUID id : ids) {
                 Publication current = requirePublication(ownerId, id);
                 calendar.assertApprovable(current, force);
-                approved.add(publications.save(current.transitionTo(PublicationStatus.APPROVED, now)));
+                approved.add(saveWithinDailyLimit(current, current.transitionTo(PublicationStatus.APPROVED, now)));
             }
             return BulkApproval.of(approved, publishing.gracePeriod());
         }
@@ -248,14 +264,26 @@ public class PublicationService {
                 candidates.stream().map(Publication::id).toList(),
                 force);
         for (Publication candidate : candidates) {
-            approved.add(publications.save(candidate.transitionTo(PublicationStatus.APPROVED, now)));
+            approved.add(saveWithinDailyLimit(candidate, candidate.transitionTo(PublicationStatus.APPROVED, now)));
         }
         return BulkApproval.of(approved, publishing.gracePeriod());
+    }
+
+    private Publication saveWithinDailyLimit(Publication previous, Publication next) {
+        limits.requireRoomForPublication(previous, next);
+        return publications.save(next);
     }
 
     private Publication requirePublication(UUID ownerId, UUID id) {
         return publications.findById(ownerId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no publication " + id));
+    }
+
+    private static void requireVersion(Publication publication, long expectedVersion) {
+        if (publication.version() == null || publication.version() != expectedVersion) {
+            throw new PreconditionFailedException("Publication " + publication.id() + " is at version "
+                    + publication.version() + ", expected " + expectedVersion);
+        }
     }
 
     private Instant resolveScheduleInstant(Publication publication, Instant explicitInstant,

@@ -32,6 +32,7 @@ import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
 import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.UserStatus;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 
@@ -86,7 +87,8 @@ class PublicationRepositoryAdapter implements PublicationRepository {
             throw new ConcurrentUpdateException("Publication", publication.id());
         }
         if (previous != publication.status()) {
-            saved.fire(new PublicationSaved(publication.id(), publication.accountId(), publication.network(), previous,
+            saved.fire(new PublicationSaved(publication.id(), publication.accountId(), publication.ownerId(),
+                    publication.network(), previous,
                     publication.status(), publication.failureReason()));
         }
         return toDomain(entity);
@@ -285,12 +287,15 @@ class PublicationRepositoryAdapter implements PublicationRepository {
                         and m.hoursAfterPublish = :checkpointHours
                         and m.source <> :manual
                   )
-                order by p.publishedAt asc, p.id asc
+                  and p.ownerUserId in (select u.id from AppUserEntity u where u.status = :active)
+                order by row_number() over (partition by p.ownerUserId order by p.publishedAt, p.id),
+                         p.publishedAt, p.id
                 """, PublicationEntity.class);
         query.setParameter("published", PublicationStatus.PUBLISHED);
         query.setParameter("cutoff", cutoff);
         query.setParameter("checkpointHours", checkpointHours);
         query.setParameter("manual", MetricSource.MANUAL);
+        query.setParameter("active", UserStatus.ACTIVE.name());
         query.setMaxResults(limit);
         return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }
@@ -332,11 +337,12 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
     @Override
     @Transactional
-    public BigDecimal sumEstimatedCostUsdForNetworkMonthAcrossOwners(Network network, Instant monthStart, Instant monthEnd,
+    public BigDecimal sumEstimatedCostUsdForNetworkMonth(UUID ownerId, Network network, Instant monthStart, Instant monthEnd,
             UUID excludePublicationId) {
         StringBuilder jpql = new StringBuilder("""
                 select coalesce(sum(p.estimatedCostUsd), 0) from PublicationEntity p
                 where p.network = :network
+                  and p.ownerUserId = :owner
                   and p.status <> :cancelled
                   and p.createdAt >= :from
                   and p.createdAt < :to
@@ -346,6 +352,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         }
         TypedQuery<BigDecimal> query = entityManager.createQuery(jpql.toString(), BigDecimal.class);
         query.setParameter("network", network);
+        query.setParameter("owner", ownerId);
         query.setParameter("cancelled", PublicationStatus.CANCELLED);
         query.setParameter("from", monthStart);
         query.setParameter("to", monthEnd);

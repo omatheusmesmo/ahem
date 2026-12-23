@@ -77,7 +77,7 @@ class CoreSchemaPersistenceTest {
         assertEquals(ZoneId.of("America/Sao_Paulo"),
                 seriesRepository.findById(Owners.admin(), series.id()).orElseThrow().timezone());
         assertEquals(List.of(post), posts.findBySeries(Owners.admin(), series.id(), PageRequest.first(10)));
-        assertEquals(x, accounts.findByNetworkAndExternalId(Network.X, x.externalId()).orElseThrow());
+        assertEquals(x, accounts.findByNetworkAndExternalId(Owners.admin(), Network.X, x.externalId()).orElseThrow());
 
         List<Publication> stored = publications.findByPost(Owners.admin(), post.id(), PageRequest.first(10));
         assertEquals(List.of(thread, video), stored);
@@ -199,7 +199,8 @@ class CoreSchemaPersistenceTest {
 
     private static SocialAccount account(Network network) {
         String externalId = UUID.randomUUID().toString();
-        return new SocialAccount(UUID.randomUUID(), network, externalId, "@ahem", "Ahem", AccountStatus.ACTIVE, NOW,
+        return new SocialAccount(UUID.randomUUID(), Owners.admin(), network, externalId, "@ahem", "Ahem", AccountStatus.ACTIVE,
+                NOW,
                 NOW);
     }
 

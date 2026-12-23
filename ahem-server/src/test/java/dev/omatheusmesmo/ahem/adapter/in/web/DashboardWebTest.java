@@ -56,8 +56,9 @@ class DashboardWebTest {
         String slug = "dash-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
         Instant slot = now.plusSeconds(7200);
-        SocialAccount account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "dash",
-                "Dashboard test", AccountStatus.ACTIVE, now, now));
+        SocialAccount account = accounts
+                .save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "dash",
+                        "Dashboard test", AccountStatus.ACTIVE, now, now));
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Dashboard seed",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
         Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "post-" + slug, "Seeded headline",

@@ -20,6 +20,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.PublisherPort;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.task.ManualTasks;
 import dev.omatheusmesmo.ahem.domain.Lockdown;
@@ -37,6 +38,8 @@ import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 @ApplicationScoped
 class PublicationStepTransactions {
 
+    private static final String ACCOUNT_NOT_CONNECTED = "The social account of this publication is not connected for its owner";
+
     private final PublicationRepository publications;
     private final PublicationStepRepository steps;
     private final PublicationClaimRepository claims;
@@ -47,12 +50,14 @@ class PublicationStepTransactions {
     private final Clock clock;
     private final XBudgetGuard xBudgetGuard;
     private final ManualTasks manualTasks;
+
+    private final SocialAccountRepository accounts;
     private final LockdownRepository lockdown;
 
     PublicationStepTransactions(PublicationRepository publications, PublicationStepRepository steps,
             PublicationClaimRepository claims, PublisherRegistry publishers, SchedulerConfig schedulerConfig,
             ApprovalConfig approvalConfig, PublishingCapsConfig capsConfig, XBudgetGuard xBudgetGuard,
-            ManualTasks manualTasks, LockdownRepository lockdown, Clock clock) {
+            ManualTasks manualTasks, LockdownRepository lockdown, SocialAccountRepository accounts, Clock clock) {
         this.publications = publications;
         this.steps = steps;
         this.claims = claims;
@@ -62,6 +67,7 @@ class PublicationStepTransactions {
         this.capsConfig = capsConfig;
         this.xBudgetGuard = xBudgetGuard;
         this.manualTasks = manualTasks;
+        this.accounts = accounts;
         this.lockdown = lockdown;
         this.clock = clock;
     }
@@ -112,6 +118,10 @@ class PublicationStepTransactions {
                         now, transitions);
             }
 
+            if (!ownsAccount(publication)) {
+                return prepareNeedsAttention(publication, ACCOUNT_NOT_CONNECTED, now, transitions);
+            }
+
             int cap = capsConfig.capFor(publication.network());
             long publishedLast24h = claims.countPublishedOnAccountAcrossOwners(publication.accountId(),
                     now.minus(Duration.ofHours(24)));
@@ -156,6 +166,9 @@ class PublicationStepTransactions {
         }
 
         if (publication.status() == PublicationStatus.PUBLISHING) {
+            if (!ownsAccount(publication)) {
+                return prepareNeedsAttention(publication, ACCOUNT_NOT_CONNECTED, now, transitions);
+            }
             List<PublicationStep> existing = steps.findByPublication(publication.ownerId(), publicationId);
             if (existing.isEmpty()) {
                 Optional<PublisherPort> publisher = publishers.find(publication.network(), publication.format());
@@ -178,6 +191,10 @@ class PublicationStepTransactions {
 
         claims.releaseLease(publicationId);
         return new PreparedRun(null, List.of(), List.of());
+    }
+
+    private boolean ownsAccount(Publication publication) {
+        return accounts.findById(publication.ownerId(), publication.accountId()).isPresent();
     }
 
     private boolean missedSlot(Publication publication, boolean waitedForTheWindow, Instant now) {

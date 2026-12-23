@@ -32,6 +32,10 @@ public interface SchedulerConfig {
     @WithDefault("8")
     int batchSize();
 
+    /** How many publications of one user a single tick may claim, so that a backlog cannot fill the batch. */
+    @WithDefault("4")
+    int perOwnerBatchSize();
+
     @WithDefault("false")
     boolean loopbackPublisherEnabled();
 }

@@ -25,7 +25,9 @@ import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.Test;
 import org.postgresql.Driver;
 
+import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.TestUsers;
+import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
@@ -41,8 +43,9 @@ class NewPostWebTest {
 
     @Test
     void aFirstPostCreatesItsSeriesAndCanBeApprovedFromTheBrowser() throws SQLException {
-        String account = account();
-        Browser editor = Browser.signIn("approver");
+        TestUser owner = TestUsers.create("approver");
+        String account = account(owner.id());
+        Browser editor = Browser.of(owner);
 
         String dashboard = editor.get("/ui/dashboard");
         assertTrue(dashboard.contains("<a href=\"/ui/posts/new\">Write your first post</a>"), dashboard);
@@ -79,16 +82,87 @@ class NewPostWebTest {
         assertTrue(draft.contains("status-DRAFT\">Draft</span>"), draft);
         assertTrue(draft.contains("<dt>Scheduled</dt><dd class=\"ui-when\">2031-03-04 09:00 (Europe/Lisbon)</dd>"), draft);
         assertFalse(draft.contains("action=approve\""), draft);
-        editor.post("/ui/publication/schedule", Map.of("id", publication, "localDateTime", "2031-03-04T09:00"))
+        assertTrue(draft.contains(">Schedule and approve</button>"), draft);
+        editor.post("/ui/publication/schedule", Map.of("id", publication, "localDateTime", "2031-03-04T09:00",
+                "version", version(draft)))
+                .then().statusCode(303);
+
+        String approved = editor.get("/ui/publication?id=" + publication);
+        assertTrue(approved.contains("status-APPROVED\">Approved</span>"), approved);
+        assertEquals(List.of("PUBLICATION_APPROVED"), approvalsOf(publication));
+    }
+
+    @Test
+    void anApproverCannotApproveAVersionThePageDidNotShow() throws SQLException {
+        TestUser owner = TestUsers.create("approver");
+        Browser approver = Browser.of(owner);
+        String publication = composedDraft(approver, account(owner.id()));
+        String draft = approver.get("/ui/publication?id=" + publication);
+        String stale = Long.toString(Long.parseLong(version(draft)) + 1);
+
+        for (Map<String, Object> form : List.<Map<String, Object>> of(
+                Map.of("id", publication, "localDateTime", "2031-03-04T09:00", "version", stale),
+                Map.of("id", publication, "localDateTime", "2031-03-04T09:00"))) {
+            String refused = approver.post("/ui/publication/schedule", form)
+                    .then().statusCode(409).extract().asString();
+            assertTrue(refused.contains("Someone else changed this publication"), refused);
+        }
+
+        String unchanged = approver.get("/ui/publication?id=" + publication);
+        assertTrue(unchanged.contains("status-DRAFT\">Draft</span>"), unchanged);
+        assertEquals(List.of(), approvalsOf(publication));
+    }
+
+    @Test
+    void anEditorSchedulesAndWaitsForAnApprover() throws SQLException {
+        TestUser owner = TestUsers.create("editor");
+        Browser editor = Browser.of(owner);
+        String publication = composedDraft(editor, account(owner.id()));
+        String draft = editor.get("/ui/publication?id=" + publication);
+        assertTrue(draft.contains(">Update schedule</button>"), draft);
+        assertFalse(draft.contains("Schedule and approve"), draft);
+
+        editor.post("/ui/publication/schedule", Map.of("id", publication, "localDateTime", "2031-03-04T09:00",
+                "force", "true"))
                 .then().statusCode(303);
 
         String scheduled = editor.get("/ui/publication?id=" + publication);
         assertTrue(scheduled.contains("status-SCHEDULED\">Scheduled</span>"), scheduled);
-        assertTrue(scheduled.contains("action=approve\""), scheduled);
-        assertTrue(scheduled.contains("action=publish_now\""), scheduled);
-        editor.post("/ui/publication", Map.of("id", publication, "action", "approve")).then().statusCode(303);
-        String approved = editor.get("/ui/publication?id=" + publication);
-        assertTrue(approved.contains("status-APPROVED\">Approved</span>"), approved);
+        assertFalse(scheduled.contains("action=approve\""), scheduled);
+        assertEquals(List.of(), approvalsOf(publication));
+    }
+
+    private static String composedDraft(Browser browser, String account) {
+        String postId = browser.created(fields("To schedule", "2031-03-04", "", "Scheduling", "UTC"));
+        Map<String, Object> composition = new LinkedHashMap<>();
+        composition.put("revision", "");
+        composition.put("body", "A post to schedule");
+        composition.put("account", account);
+        composition.put("target-" + account, "true");
+        composition.put("action", "drafts");
+        String created = browser.post("/ui/compose/" + postId, composition).then().statusCode(200)
+                .extract().asString();
+        Matcher link = Pattern.compile("href=\"/ui/publication\\?id=([0-9a-f-]{36})\"").matcher(created);
+        assertTrue(link.find(), created);
+        return link.group(1);
+    }
+
+    private static String version(String html) {
+        Matcher matcher = Pattern.compile("name=\"version\" value=\"(\\d+)\"").matcher(html);
+        assertTrue(matcher.find(), html);
+        return matcher.group(1);
+    }
+
+    private static List<String> approvalsOf(String publication) {
+        List<Map<String, Object>> events = ApiKeys.asAdmin()
+                .queryParam("size", 100)
+                .when().get("/api/v1/admin/audit")
+                .then().statusCode(200)
+                .extract().jsonPath().getList("$");
+        return events.stream()
+                .filter(event -> publication.equals(event.get("target")))
+                .map(event -> (String) event.get("action"))
+                .toList();
     }
 
     @Test
@@ -198,17 +272,18 @@ class NewPostWebTest {
                 credentials);
     }
 
-    private String account() throws SQLException {
+    private String account(UUID owner) throws SQLException {
         UUID id = UUID.randomUUID();
         try (Connection database = database();
                 PreparedStatement insert = database.prepareStatement(
-                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
-                                + " values (?, 'LINKEDIN', ?, ?, 'ACTIVE', ?, ?)")) {
+                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at,"
+                                + " owner_user_id) values (?, 'LINKEDIN', ?, ?, 'ACTIVE', ?, ?, ?)")) {
             insert.setObject(1, id);
             insert.setString(2, "ext-" + id);
             insert.setString(3, "@new-post-" + id.toString().substring(0, 8));
             insert.setObject(4, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
             insert.setObject(5, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
+            insert.setObject(6, owner);
             insert.executeUpdate();
         }
         return id.toString();
@@ -217,7 +292,11 @@ class NewPostWebTest {
     private record Browser(String session, String csrf) {
 
         static Browser signIn(String role) {
-            String session = TestUsers.create(role).signIn();
+            return of(TestUsers.create(role));
+        }
+
+        static Browser of(TestUser user) {
+            String session = user.signIn();
             return new Browser(session, TestUsers.csrfOf(session, "/ui/dashboard"));
         }
 

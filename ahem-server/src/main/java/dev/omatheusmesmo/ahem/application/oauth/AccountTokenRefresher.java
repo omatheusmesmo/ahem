@@ -13,6 +13,7 @@ import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
@@ -36,12 +37,15 @@ public class AccountTokenRefresher {
     private final AccountService accountService;
     private final CredentialVault vault;
     private final OAuthProviderIndex providers;
+    private final NetworkAppService apps;
 
     public AccountTokenRefresher(
             SocialAccountRepository accounts,
             AccountService accountService,
             CredentialVault vault,
-            OAuthProviderIndex providers) {
+            OAuthProviderIndex providers,
+            NetworkAppService apps) {
+        this.apps = apps;
         this.accounts = accounts;
         this.accountService = accountService;
         this.vault = vault;
@@ -93,7 +97,9 @@ public class AccountTokenRefresher {
         OAuthProviderPort provider = providers.require(account.network());
         OAuthTokens tokens;
         try {
-            tokens = provider.refresh(refreshToken.get().secret());
+            tokens = provider.refresh(apps.requireForAccount(account), refreshToken.get().secret());
+        } catch (KeyProviderUnavailableException unavailable) {
+            throw unavailable;
         } catch (RuntimeException failure) {
             logFailure(account, failure.getClass().getSimpleName());
             accountService.markNeedsReauth(accountId);
@@ -106,13 +112,14 @@ public class AccountTokenRefresher {
     private static void logFailure(SocialAccount account, String reason) {
         LogFields.event("account.refresh_failed")
                 .and(LogField.ACCOUNT_ID, account.id())
+                .and(LogField.OWNER_ID, account.ownerId())
                 .and(LogField.NETWORK, account.network())
                 .and(LogField.REASON, reason)
                 .log(LOG, Level.WARN, "tokens not refreshed");
     }
 
     private SocialAccount lock(UUID accountId) {
-        return accounts.findByIdForUpdate(accountId)
+        return accounts.findByIdForUpdateAcrossOwners(accountId)
                 .orElseThrow(() -> new IllegalStateException("There is no account " + accountId));
     }
 

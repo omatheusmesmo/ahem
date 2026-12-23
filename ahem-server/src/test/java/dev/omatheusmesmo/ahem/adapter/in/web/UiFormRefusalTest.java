@@ -85,8 +85,10 @@ class UiFormRefusalTest extends UiFormRefusalAssertions {
     protected Seeded seed(PublicationStatus status) {
         String slug = "ui-form-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), Network.X, "ext-" + slug, "@form", "Form",
-                AccountStatus.ACTIVE, now, now)).id();
+        UUID account = accounts
+                .save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@form", "Form",
+                        AccountStatus.ACTIVE, now, now))
+                .id();
         Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Form series",
                 ZoneId.of(Series.DEFAULT_TIMEZONE)));
         Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Form headline",

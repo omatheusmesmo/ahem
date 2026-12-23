@@ -95,7 +95,7 @@ public class MetricsCollectionJob {
                 if (pending != null && now.isBefore(pending.nextAttemptAt())) {
                     continue;
                 }
-                if (collectCheckpoint(publication, checkpointHours, now, key)) {
+                if (collectSafely(publication, checkpointHours, now, key)) {
                     saved++;
                 }
             }
@@ -143,6 +143,15 @@ public class MetricsCollectionJob {
 
     public void resetRetryState() {
         retryStates.clear();
+    }
+
+    private boolean collectSafely(Publication publication, int checkpointHours, Instant now, RetryKey key) {
+        try {
+            return collectCheckpoint(publication, checkpointHours, now, key);
+        } catch (RuntimeException failure) {
+            scheduleRetry(key, now, null, "Could not store the metrics: " + failure.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private boolean collectCheckpoint(Publication publication, int checkpointHours, Instant now, RetryKey key) {

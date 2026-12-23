@@ -156,6 +156,25 @@ class OwnerScopingTest {
     }
 
     @Test
+    void accountsOfAnotherUserDoNotExist() throws SQLException {
+        String id = a.accountId().toString();
+        String missing = UUID.randomUUID().toString();
+        assertIndistinguishable(id, missing, account -> asB().get("/api/v1/accounts/" + account));
+        assertIndistinguishable(id, missing,
+                account -> ApiKeys.asAdmin().get("/api/v1/accounts/" + account));
+        assertIndistinguishable(id, missing,
+                account -> ApiKeys.asAdmin().delete("/api/v1/accounts/" + account));
+        assertIndistinguishable(id, missing, account -> asB().contentType("application/json")
+                .body(publication(null, UUID.fromString(account), null)).post("/api/v1/publications"));
+        for (String path : List.of("/api/v1/accounts", "/api/v1/accounts/health")) {
+            asB().queryParam("size", 100).get(path).then().statusCode(200).body(not(containsString(id)));
+        }
+        given().cookie(SESSION_COOKIE, actors.b().signIn()).get("/ui/accounts").then().statusCode(200)
+                .body(not(containsString(id)));
+        asA().get("/api/v1/accounts/" + id).then().statusCode(200).body("handle", equalTo("@" + id));
+    }
+
+    @Test
     void theSameBytesOfTwoUsersAreTwoAssets() {
         String other = upload(actors.bToken(), a.bytes(), 201);
 
@@ -198,14 +217,15 @@ class OwnerScopingTest {
     }
 
     @Test
-    void anotherUserCannotPointAPublicationAtThePostOrMediaOfUserA() {
+    void anotherUserCannotPointAPublicationAtThePostOrMediaOfUserA() throws SQLException {
+        UUID ownAccount = accountOfB();
         assertIndistinguishable(a.postId().toString(), UUID.randomUUID().toString(),
-                post -> asB().contentType("application/json").body(publication(post, a.accountId(), null))
+                post -> asB().contentType("application/json").body(publication(post, ownAccount, null))
                         .post("/api/v1/publications"));
         assertIndistinguishable(a.mediaId().toString(), UUID.randomUUID().toString(),
-                media -> asB().contentType("application/json").body(publication(null, a.accountId(), media))
+                media -> asB().contentType("application/json").body(publication(null, ownAccount, media))
                         .post("/api/v1/publications"));
-        String own = asB().contentType("application/json").body(publication(null, a.accountId(), null))
+        String own = asB().contentType("application/json").body(publication(null, ownAccount, null))
                 .post("/api/v1/publications").then().statusCode(201).extract().path("id");
         assertIndistinguishable(a.mediaId().toString(), UUID.randomUUID().toString(),
                 media -> asB().header("If-Match", "0").contentType("application/json")
@@ -214,7 +234,7 @@ class OwnerScopingTest {
     }
 
     @Test
-    void compositionsFollowTheOwnerOfTheirPost() {
+    void compositionsFollowTheOwnerOfTheirPost() throws SQLException {
         String base = "/api/v1/posts/";
         Map<String, Object> body = Map.of("body", "Text", "targets", List.of(Map.of("accountId", a.accountId())));
         asA().contentType("application/json").body(body).put(base + a.postId() + "/composition")
@@ -234,10 +254,11 @@ class OwnerScopingTest {
         String own = asB().contentType("application/json").body(Map.of("ordinal", 1, "slug", "p1", "title", "Mine"))
                 .post(base.replace("posts/", "series/") + a.slug() + "/posts").then().statusCode(201).extract()
                 .path("id");
+        UUID accountOfB = accountOfB();
         for (String path : List.of("/composition", "/composition/preview")) {
             assertIndistinguishable(a.mediaId().toString(), UUID.randomUUID().toString(), media -> {
                 RequestSpecification request = asB().contentType("application/json")
-                        .body(Map.of("body", "Text", "targets", List.of(Map.of("accountId", a.accountId(),
+                        .body(Map.of("body", "Text", "targets", List.of(Map.of("accountId", accountOfB,
                                 "override", Map.of("media", List.of(media))))));
                 return path.endsWith("preview") ? request.post(base + own + path) : request.put(base + own + path);
             });
@@ -246,7 +267,8 @@ class OwnerScopingTest {
     }
 
     @Test
-    void theSameSlugBelongsToBothUsersAndKitImportNeverTouchesTheOther() {
+    void theSameSlugBelongsToBothUsersAndKitImportNeverTouchesTheOther() throws SQLException {
+        UUID ownAccount = accountOfB();
         asB().contentType("application/json").body(Map.of("slug", a.slug(), "title", "Mine"))
                 .post("/api/v1/series").then().statusCode(201);
         asB().get("/api/v1/series/" + a.slug()).then().statusCode(200).body("title",
@@ -257,7 +279,7 @@ class OwnerScopingTest {
         Map<String, Object> media = Map.of("sha256", a.sha256(), "fileName", "a.png");
         Map<String, Object> descriptor = Map.of(
                 "series", Map.of("slug", a.slug(), "title", "Series of A"),
-                "accounts", List.of(Map.of("network", "x", "handle", "@" + a.accountId())),
+                "accounts", List.of(Map.of("network", "x", "handle", "@" + ownAccount)),
                 "posts", List.of(Map.of("kitFolder", "01", "ordinal", 1, "slug", "p1", "title", "Kit",
                         "publications", List.of(Map.of("kitFolder", "x", "format", "X_THREAD", "items",
                                 List.of(Map.of("position", 0, "text", "Kit", "media", List.of(media))))))));
@@ -421,7 +443,7 @@ class OwnerScopingTest {
                 .body(Map.of("ordinal", 1, "slug", "p1", "title", title, "plannedDate", "2027-02-01"))
                 .post("/api/v1/series/" + slug + "/posts").then().statusCode(201).extract().path("id"));
         UUID accountId = UUID.randomUUID();
-        insertAccount(accountId);
+        insertAccount(actors.a().id(), accountId);
         byte[] bytes = MediaFixtures.png(16, 16, UUID.randomUUID().toString().getBytes());
         String mediaId = upload(actors.aToken(), bytes, 201);
         String sha256 = asA().get("/api/v1/media/" + mediaId).then().statusCode(200).extract().path("sha256");
@@ -455,16 +477,23 @@ class OwnerScopingTest {
                 UUID.fromString(publicationId), UUID.fromString(published), taskId, title);
     }
 
-    private void insertAccount(UUID accountId) throws SQLException {
+    private UUID accountOfB() throws SQLException {
+        UUID accountId = UUID.randomUUID();
+        insertAccount(actors.b().id(), accountId);
+        return accountId;
+    }
+
+    private void insertAccount(UUID ownerId, UUID accountId) throws SQLException {
         try (Connection db = database();
                 PreparedStatement account = db.prepareStatement(
-                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at)"
-                                + " values (?, 'X', ?, ?, 'ACTIVE', ?, ?)")) {
+                        "insert into social_account (id, network, external_id, handle, status, created_at, updated_at,"
+                                + " owner_user_id) values (?, 'X', ?, ?, 'ACTIVE', ?, ?, ?)")) {
             account.setObject(1, accountId);
             account.setString(2, "ext-" + accountId);
             account.setString(3, "@" + accountId);
             account.setObject(4, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
             account.setObject(5, OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
+            account.setObject(6, ownerId);
             account.executeUpdate();
         }
     }

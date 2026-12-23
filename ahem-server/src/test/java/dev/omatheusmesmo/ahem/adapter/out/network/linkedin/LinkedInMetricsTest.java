@@ -304,10 +304,10 @@ class LinkedInMetricsTest {
             entityManager.createNativeQuery("delete from publication where id = :pubId")
                     .setParameter("pubId", pub.id()).executeUpdate();
         });
-        assertTrue(accountService.delete(accountId));
+        assertTrue(accountService.delete(Owners.admin(), accountId));
         UUID deletedId = accountId;
         accountId = null;
-        assertTrue(accounts.findById(deletedId).isEmpty());
+        assertTrue(accounts.findById(Owners.admin(), deletedId).isEmpty());
     }
 
     private void stubMetric(String encodedEntity, String queryType, long count) {
@@ -330,7 +330,7 @@ class LinkedInMetricsTest {
 
     private UUID seedAccount(String scopes) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.LINKEDIN, "urn:li:person:li-metrics-" + id, "Matheus",
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.LINKEDIN, "urn:li:person:li-metrics-" + id, "Matheus",
                 "Matheus", AccountStatus.ACTIVE, T0, T0, scopes));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of("li-analytics-access"), T0.plus(Duration.ofDays(55)));
         return id;

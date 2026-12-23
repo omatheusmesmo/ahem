@@ -22,6 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
+import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Secret;
@@ -110,10 +111,38 @@ class EncryptedCredentialVaultTest {
         vault.store(account, CredentialKind.ACCESS_TOKEN, Secret.of(TOKEN), null);
         EncryptedCredential stored = rows.only();
         UUID victim = UUID.randomUUID();
-        rows.save(new EncryptedCredential(UUID.randomUUID(), victim, stored.kind(), stored.ciphertext(), stored.nonce(),
-                stored.keyVersion(), null, NOW, NOW));
+        rows.save(new EncryptedCredential(UUID.randomUUID(), victim, stored.kind(), stored.provider(),
+                stored.ciphertext(), stored.nonce(), stored.keyVersion(), null, NOW, NOW, stored.ownerId(),
+                stored.aadVersion()));
 
         assertThrows(CredentialDecryptionException.class, () -> vault.read(victim, CredentialKind.ACCESS_TOKEN));
+        assertEquals(TOKEN, vault.read(account, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+    }
+
+    @Test
+    void aRowMovedToAnotherOwnerFailsToDecrypt() {
+        EncryptedCredentialVault vault = vaultWith(Map.of("1", KEY_1), 1);
+        vault.store(account, CredentialKind.ACCESS_TOKEN, Secret.of(TOKEN), null);
+        EncryptedCredential stored = rows.only();
+        rows.save(new EncryptedCredential(stored.id(), account, stored.kind(), stored.provider(), stored.ciphertext(),
+                stored.nonce(), stored.keyVersion(), null, NOW, NOW, UUID.randomUUID(), stored.aadVersion()));
+
+        assertThrows(CredentialDecryptionException.class, () -> vault.read(account, CredentialKind.ACCESS_TOKEN));
+    }
+
+    @Test
+    void aRowFromBeforeOwnersStaysReadableAndRotationBindsItToTheOwner() {
+        ConfigKeyProvider keys = new ConfigKeyProvider(new VaultKeys(Map.of("1", KEY_1), 1));
+        KeyProvider.Sealed sealed = keys.encrypt(TOKEN.getBytes(StandardCharsets.UTF_8),
+                EncryptedCredentialVault.associatedData(account, CredentialKind.ACCESS_TOKEN));
+        rows.save(new EncryptedCredential(UUID.randomUUID(), account, CredentialKind.ACCESS_TOKEN, sealed.ciphertext(),
+                sealed.nonce(), sealed.keyVersion(), null, NOW, NOW));
+        EncryptedCredentialVault vault = vaultWith(Map.of("1", KEY_1), 1);
+        assertEquals(TOKEN, vault.read(account, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+
+        assertEquals(new VaultRotation(1, 1), vault.rotate());
+
+        assertEquals(EncryptedCredentialVault.AAD_VERSION, rows.only().aadVersion());
         assertEquals(TOKEN, vault.read(account, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
     }
 
@@ -122,8 +151,9 @@ class EncryptedCredentialVaultTest {
         EncryptedCredentialVault vault = vaultWith(Map.of("1", KEY_1), 1);
         vault.store(account, CredentialKind.ACCESS_TOKEN, Secret.of(TOKEN), null);
         EncryptedCredential stored = rows.only();
-        rows.save(new EncryptedCredential(UUID.randomUUID(), account, CredentialKind.REFRESH_TOKEN, stored.ciphertext(),
-                stored.nonce(), stored.keyVersion(), null, NOW, NOW));
+        rows.save(new EncryptedCredential(UUID.randomUUID(), account, CredentialKind.REFRESH_TOKEN, stored.provider(),
+                stored.ciphertext(), stored.nonce(), stored.keyVersion(), null, NOW, NOW, stored.ownerId(),
+                stored.aadVersion()));
 
         assertThrows(CredentialDecryptionException.class, () -> vault.read(account, CredentialKind.REFRESH_TOKEN));
     }
@@ -226,8 +256,9 @@ class EncryptedCredentialVaultTest {
 
     private static EncryptedCredential copyOf(EncryptedCredential stored, UUID accountId, CredentialKind kind,
             byte[] ciphertext, byte[] nonce) {
-        return new EncryptedCredential(stored.id(), accountId, kind, ciphertext, nonce, stored.keyVersion(),
-                stored.expiresAt(), stored.createdAt(), stored.updatedAt());
+        return new EncryptedCredential(stored.id(), accountId, kind, stored.provider(), ciphertext, nonce,
+                stored.keyVersion(), stored.expiresAt(), stored.createdAt(), stored.updatedAt(), stored.ownerId(),
+                stored.aadVersion());
     }
 
     private static String base64Key(int seed) {
@@ -241,6 +272,11 @@ class EncryptedCredentialVaultTest {
     private static final class InMemoryCredentials implements CredentialRepository {
 
         private final Map<UUID, EncryptedCredential> rows = new LinkedHashMap<>();
+
+        @Override
+        public Optional<UUID> ownerOfAccount(UUID accountId) {
+            return Optional.of(accountId);
+        }
 
         @Override
         public void save(EncryptedCredential credential) {
@@ -260,7 +296,9 @@ class EncryptedCredentialVaultTest {
 
         @Override
         public List<EncryptedCredential> findNotEncryptedWith(int keyVersion, int limit) {
-            return rows.values().stream().filter(row -> row.keyVersion() != keyVersion).limit(limit).toList();
+            return rows.values().stream()
+                    .filter(row -> row.keyVersion() != keyVersion || row.aadVersion() < EncryptedCredentialVault.AAD_VERSION)
+                    .limit(limit).toList();
         }
 
         EncryptedCredential only() {

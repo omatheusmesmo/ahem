@@ -272,7 +272,8 @@ class LockdownPublishingTest {
 
     private UUID seedAccount() {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Network.X, "lockdown-" + id, "@lockdown", "Lockdown", AccountStatus.ACTIVE,
+        accounts.save(new SocialAccount(id, Owners.admin(), Network.X, "lockdown-" + id, "@lockdown", "Lockdown",
+                AccountStatus.ACTIVE,
                 T0, T0));
         vault.store(id, CredentialKind.ACCESS_TOKEN, Secret.of("test-access-token"), T0.plus(Duration.ofHours(2)));
         vault.store(id, CredentialKind.REFRESH_TOKEN, Secret.of("refresh-token"), T0.plus(Duration.ofDays(30)));

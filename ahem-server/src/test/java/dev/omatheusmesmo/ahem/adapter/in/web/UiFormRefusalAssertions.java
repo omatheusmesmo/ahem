@@ -87,6 +87,7 @@ abstract class UiFormRefusalAssertions {
         given().cookie(SESSION_COOKIE, session)
                 .formParam("csrf-token", WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id()))
                 .formParam("id", publication.id().toString())
+                .formParam("version", Long.toString(publication.version()))
                 .formParam("localDateTime", "2001-02-03T04:05")
                 .when().post("/ui/publication/schedule")
                 .then().statusCode(422)

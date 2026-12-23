@@ -13,7 +13,7 @@ import dev.omatheusmesmo.ahem.api.AccountHealthResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "health", description = "Show credential expiry and health of connected accounts")
+@CommandDefinition(generateHelp = true, name = "health", description = "Show credential expiry and health of connected accounts")
 public class AccountsHealthCommand extends AhemCommand {
 
     @Mixin

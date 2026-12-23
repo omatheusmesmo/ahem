@@ -1,10 +1,12 @@
 {#include ui/layout title='Lock down lifted' active=active flash=flash}
-<h1 class="ui-title">Lock down lifted</h1>
-<section class="ui-panel">
+<div class="ui-page-header">
+  <h1 class="ui-title">Lock down lifted</h1>
+</div>
+<section class="ui-panel ui-narrow">
   <p>Publishing is on again. Publications that need a new approval or a new time: {held}.</p>
   {#if newKey}
   <p class="ui-alert" role="alert">No active admin API key was left, so a new one was created. It is shown only once:</p>
-  <p><code>{newKey}</code></p>
+  <p><code class="ui-secret">{newKey}</code></p>
   {/if}
   <p><a class="ui-button" href="/ui/publications">Review publications</a></p>
 </section>

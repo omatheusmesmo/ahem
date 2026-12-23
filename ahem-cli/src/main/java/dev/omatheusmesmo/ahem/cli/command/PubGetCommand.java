@@ -11,7 +11,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "get", description = "Show a publication by id")
+@CommandDefinition(generateHelp = true, name = "get", description = "Show a publication by id")
 public class PubGetCommand extends AhemCommand {
 
     @Mixin

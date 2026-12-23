@@ -13,7 +13,7 @@ import dev.omatheusmesmo.ahem.cli.Session;
 import dev.omatheusmesmo.ahem.cli.Settings.AuthMode;
 import dev.omatheusmesmo.ahem.cli.StoredSettings;
 
-@CommandDefinition(name = "check", description = "Verify that the server accepts the configured credentials")
+@CommandDefinition(generateHelp = true, name = "check", description = "Verify that the server accepts the configured credentials")
 public class AuthCheckCommand extends AhemCommand {
 
     @Mixin

@@ -14,7 +14,7 @@ import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "set", description = "Update flags on a draft or scheduled publication")
+@CommandDefinition(generateHelp = true, name = "set", description = "Update flags on a draft or scheduled publication")
 public class PubSetCommand extends AhemCommand {
 
     @Mixin

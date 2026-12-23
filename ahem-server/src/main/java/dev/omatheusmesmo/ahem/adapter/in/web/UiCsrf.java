@@ -14,6 +14,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import org.eclipse.microprofile.config.ConfigProvider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import io.vertx.core.http.Cookie;
 import io.vertx.ext.web.RoutingContext;
@@ -65,6 +66,17 @@ public class UiCsrf {
         return MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8),
                 submitted.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Refuses the request when the submitted token is not the one of the session.
+     */
+    void require(RoutingContext context, String submitted) {
+        if (!valid(context, submitted)) {
+            throw ProblemType.CSRF_TOKEN_INVALID.problem()
+                    .withDetail("The CSRF token is missing or does not match the session.")
+                    .build();
+        }
     }
 
     private String tokenFor(UUID sessionId) {

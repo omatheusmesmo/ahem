@@ -67,9 +67,7 @@ public class UiPostResource {
             @FormParam("series") String series,
             @FormParam("seriesName") String seriesName,
             @FormParam("timezone") String timezone) {
-        if (!csrf.valid(routingContext, token)) {
-            return UiWebFlash.redirect("/ui/error?message=Invalid%20request", null);
-        }
+        csrf.require(routingContext, token);
         UUID owner = currentActor.userId();
         NewPostForm form = new NewPostForm(title, plannedDate, series, seriesName, timezone);
         try {

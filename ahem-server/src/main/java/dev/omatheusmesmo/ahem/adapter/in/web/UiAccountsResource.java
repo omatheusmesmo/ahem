@@ -106,16 +106,26 @@ public class UiAccountsResource {
 
     @GET
     @Produces(MediaType.TEXT_HTML)
-    public TemplateInstance page(@QueryParam("flash") String flash, @QueryParam("saved") String saved) {
+    public TemplateInstance page(@QueryParam("flash") String flash, @QueryParam("saved") String saved,
+            @QueryParam("connected") UUID connected) {
         AccountsUiService.Page page = views.snapshot(currentActor.userId(), navigation.isInstanceAdmin());
         boolean canManage = currentActor.roles().contains(Role.APPROVER);
         TemplateInstance rendered = accounts
                 .data("active", "accounts")
-                .data("flash", UiNotice.text(flash))
+                .data("flash", notice(flash, connected))
                 .data("page", page)
                 .data("continueTo", canManage ? page.networkWithOwnApp(saved) : null)
                 .data("canManage", canManage);
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
+    }
+
+    private String notice(String flash, UUID connected) {
+        if (connected == null || !UiNotice.ACCOUNT_CONNECTED.code().equals(flash)) {
+            return UiNotice.text(flash);
+        }
+        return accountService.findById(currentActor.userId(), connected)
+                .map(UiNotice::connected)
+                .orElse(null);
     }
 
     @RolesAllowed(Roles.APPROVER)

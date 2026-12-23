@@ -20,7 +20,6 @@ import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.limits.LimitExceededException;
 import dev.omatheusmesmo.ahem.application.oauth.ConnectionFailure;
-import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthCallbackException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthService;
@@ -73,15 +72,14 @@ public class OAuthCallbackResource {
         try {
             account = oauthService.completeCallback(signedInUserId, network, code, state, error, errorDescription);
         } catch (LimitExceededException refused) {
-            return toAccounts(refused.getMessage());
+            return toAccounts("flash=account-limit");
         } catch (OAuthCallbackException refused) {
             return failurePage(network, refused.failure(), Response.Status.BAD_REQUEST, refused);
         } catch (OAuthProviderException refused) {
             return failurePage(network, refused.failure(), Response.Status.BAD_GATEWAY, refused);
         }
         audit.record("oauth-callback", "web", "ACCOUNT_CONNECTED", account.id().toString(), "SUCCESS", clientAddress);
-        String flash = "Connected " + account.handle() + " on " + NetworkClientSettings.slug(account.network());
-        return toAccounts(flash);
+        return toAccounts("flash=account-connected&connected=" + account.id());
     }
 
     /**
@@ -98,10 +96,9 @@ public class OAuthCallbackResource {
         return Response.status(status).entity(failed.data("page", page).render()).build();
     }
 
-    private static Response toAccounts(String flash) {
-        return Response
-                .seeOther(URI.create("/ui/accounts?flash=" + URLEncoder.encode(flash, StandardCharsets.UTF_8)))
-                .build();
+    /** The query carries notice codes and ids only: the Accounts page writes every text itself. */
+    private static Response toAccounts(String query) {
+        return Response.seeOther(URI.create("/ui/accounts?" + query)).build();
     }
 
     private boolean fromAnotherSite() {

@@ -3,6 +3,8 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import java.util.Arrays;
 import java.util.Locale;
 
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
+
 /**
  * The success messages of the web UI. A redirect carries only the code and any counts, so that no text a page
  * shows comes from the address.
@@ -15,6 +17,9 @@ enum UiNotice {
     API_KEY_INVALID("Give the key a name, a role you hold and, if you want it to expire, a number of days from 1"
             + " to 9999."),
     ACCOUNT_DISCONNECTED("Account disconnected."),
+    ACCOUNT_CONNECTED("Account connected."),
+    ACCOUNT_LIMIT("Nothing was connected. All the accounts you may connect are in use. Disconnect one, or ask the"
+            + " administrator for a higher limit."),
     CONNECT_BLOCKED("Nothing was sent to the network. Fix what the panel of that network lists, then connect"
             + " again."),
     NO_DEVELOPER_APP("There is no developer app to connect with. Add your own below, or ask the administrator"
@@ -73,6 +78,11 @@ enum UiNotice {
 
     String message() {
         return text(code());
+    }
+
+    /** Names the account as it is stored, never as the address says it. */
+    static String connected(SocialAccount account) {
+        return String.format(Locale.ROOT, "Connected %s on %s.", account.handle(), UiText.human(account.network()));
     }
 
     static String text(String code) {

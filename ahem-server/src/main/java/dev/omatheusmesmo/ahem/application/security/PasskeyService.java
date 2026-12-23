@@ -32,22 +32,27 @@ public class PasskeyService {
     private final PasskeyCeremony ceremony;
     private final PasskeyRepository passkeys;
     private final Clock clock;
+    private final PasskeyOrigin origin;
 
-    public PasskeyService(PasskeyCeremony ceremony, PasskeyRepository passkeys, Clock clock) {
+    public PasskeyService(PasskeyCeremony ceremony, PasskeyRepository passkeys, Clock clock, PasskeyOrigin origin) {
         this.ceremony = ceremony;
         this.passkeys = passkeys;
         this.clock = clock;
+        this.origin = origin;
     }
 
     public String registrationOptions(UUID userId) {
+        origin.require();
         return record(ceremony.registrationOptions(userId), userId, PasskeyCeremonyType.REGISTRATION);
     }
 
     public String assertionOptions(UUID userId) {
+        origin.require();
         return record(ceremony.assertionOptions(userId), userId, PasskeyCeremonyType.ASSERTION);
     }
 
     public Passkey register(UUID userId, String label, PasskeyRegistrationAnswer answer) {
+        origin.require();
         String name = Passkey.checkedLabel(label);
         consume(answer.clientDataJson(), userId, PasskeyCeremonyType.REGISTRATION);
         PasskeyRegistration registration = ceremony.verifyRegistration(userId, answer);
@@ -64,6 +69,7 @@ public class PasskeyService {
     }
 
     public PasskeyCredential verify(UUID userId, PasskeyAssertionAnswer answer) {
+        origin.require();
         consume(answer.clientDataJson(), userId, PasskeyCeremonyType.ASSERTION);
         PasskeyCredential credential = ceremony.verifyAssertion(answer);
         if (!credential.userId().equals(userId)

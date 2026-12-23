@@ -33,6 +33,7 @@ import dev.omatheusmesmo.ahem.domain.Roles;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
+import io.restassured.RestAssured;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
 
@@ -74,6 +75,14 @@ class PasskeyProbeTest {
     void refusesARegistrationFromAnotherOrigin() {
         Ceremony ceremony = options("registration");
         browser.setOrigin(Origin.create("http://localhost:9999"));
+
+        answer("registration", ceremony.cookie(), attestation(ceremony)).then().statusCode(422);
+    }
+
+    @Test
+    void doesNotTakeTheOriginFromTheRequest() {
+        Ceremony ceremony = options("registration");
+        browser.setOrigin(Origin.create("http://localhost:" + RestAssured.port));
 
         answer("registration", ceremony.cookie(), attestation(ceremony)).then().statusCode(422);
     }

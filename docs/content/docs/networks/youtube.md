@@ -3,54 +3,86 @@ title: YouTube
 description: Google Cloud project setup, Personal vs External consent screen rules, quotas, ToS Sec 9.1 notices, and compliance for YouTube.
 ---
 
-This guide covers creating and configuring a Google Cloud project for YouTube Data API v3 access in Ahem.
+Ahem connects to your YouTube channel with the OAuth client of your own Google Cloud project and publishes approved videos with the YouTube Data API v3.
 
-> The YouTube publishing adapter itself is tracked in [#26](https://github.com/omatheusmesmo/ahem/issues/26). The OAuth client variables (`AHEM_NETWORKS_YOUTUBE_*`) and default daily cap (`AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE=5`) are already defined in `deploy/.env.example` and `application.properties`.
+The reference sections were verified against the official Google and YouTube documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
-Facts in this guide were verified against the official Google and YouTube documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
+The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. The portal changes often: if a label differs, follow the official page.
 
-## What you need
+## Before you start
 
-- A Google Account that owns (or manages) your YouTube channel.
-- A Google Cloud project (strictly **one** API project per API client per YouTube Developer Policies Sec III.D.1).
-- A callback address configured as `AHEM_PUBLIC_BASE_URL`: `https` with a host name, or `http` on the same machine. Only your browser follows it; whether Google accepts a private network name is not tested in the console.
+- A Google Account that owns or manages your YouTube channel.
+- **One** Google Cloud project for this use ([YouTube Developer Policies](https://developers.google.com/youtube/terms/developer-policies), section III.D.1, checked 2026-12-22). Personal mode, below, is the simplest.
+- The `approver` role in Ahem and an authenticator app: saving an app and connecting need a fresh second factor.
+- A callback address, `AHEM_PUBLIC_BASE_URL`, set by whoever runs the server: `https` with a host name (not an IP address), or `http` on the same machine ([Using OAuth 2.0 for Web Server Applications](https://developers.google.com/identity/protocols/oauth2/web-server), checked 2026-12-22). Only your browser follows it. Whether Google accepts a private network name is not tested in the console.
 
 ## Create the Google Cloud project and OAuth client
 
-1. Create a new Google Cloud project and configure the OAuth consent screen.
-2. **Choose User Type: `Personal`** (strongly recommended for a single maintainer):
-   - `Personal` is a **one-time choice at project creation** and cannot be changed afterwards. See [Google Cloud Personal mode setup](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding) and [OAuth audience documentation](https://support.google.com/cloud/answer/15549945).
-   - It restricts authorization strictly to the Google Account that created the project, with **no app verification**, **no unverified app screen**, **no user cap**, and **no 7-day refresh token expiry**.
-   - Attempting to authorize a different Google Account fails with `client_user_mismatch`.
-   - **Avoid `External` + `Testing`**: Google expires refresh tokens issued under an `External` consent screen in `Testing` status after **7 days** (except when requesting only name, email, and profile scopes).
-   - **Fallback for Brand Account channels**: if a live test shows `Personal` mode rejects your Brand Account channel, create an `External` project and set publishing status to **In production** (accepting the unverified app screen and the 100 new-user cap for unverified sensitive scopes) instead of leaving it in `Testing`.
-3. Enable **YouTube Data API v3** in the project.
-4. Create an OAuth 2.0 client of type **Web application**.
-5. Add this **Authorized redirect URI**:
+First copy the **Redirect URL to register in your developer app** from the YouTube panel of the **Accounts** page. It ends in `/oauth/callback/youtube`.
 
-   ```text
-   {AHEM_PUBLIC_BASE_URL}/oauth/callback/youtube
-   ```
+1. Open the [Personal mode onboarding page](https://console.cloud.google.com/auth/overview/personal) signed in with the account that owns the channel. Choose a **Personal mode project**, or **Create a new project**; with none yet, one is created when you continue ([Get started with the Google Auth Platform](https://support.google.com/cloud/answer/15544987), checked 2026-12-23).
+2. **Application type**: **Web application**. Enter the redirect URL under the authorized redirect URIs, accept the Terms of Service and press **Continue** (same page, checked 2026-12-23).
+3. In the **OAuth client created** dialog, copy the **Client ID** and **Client secret**, or **Download JSON**. The full secret is not shown again after you close it (same page, checked 2026-12-23). Never commit it.
+4. Open the [API Library](https://console.cloud.google.com/apis/library), find **YouTube Data API v3** and press **Enable** ([Web Server Applications](https://developers.google.com/identity/protocols/oauth2/web-server), checked 2026-12-23). If you turn on `AHEM_NETWORKS_YOUTUBE_ANALYTICS_ENABLED`, enable the **YouTube Analytics API** the same way.
 
-6. Keep the **Client ID** and **Client Secret** for [Give Ahem the credentials](#give-ahem-the-credentials). Never commit them or embed them in source code.
+What Personal mode means ([source](https://support.google.com/cloud/answer/15544987), checked 2026-12-23):
 
-## Scopes
+- Only the Google Account that created the project can authorize it. Another account gets `client_user_mismatch`.
+- No app verification, no unverified app screen, no user cap and no 7-day expiry of test tokens.
+- It is chosen once: a Personal project cannot become External, and an External one cannot become Personal.
 
-Minimal scopes planned for Ahem (per Google API Services User Data Policy, request only scopes actually used):
+### If Personal mode does not work for your channel
 
-- `https://www.googleapis.com/auth/youtube.upload`
-- `https://www.googleapis.com/auth/youtube.readonly`
-- Optional for channel/video analytics: `https://www.googleapis.com/auth/yt-analytics.readonly`
+Whether a Brand Account channel can be authorized in Personal mode is not confirmed. If yours is refused, make a second project with an **External** audience:
 
-Request offline access so Google returns a refresh token.
+1. On the [Google Auth Platform overview](https://console.developers.google.com/auth/overview), press **GET STARTED** and fill **App Name**, **User support email**, **Audience** (**External**) and the contact information ([source](https://support.google.com/cloud/answer/15544987), checked 2026-12-23).
+2. On the **Clients** page, **CREATE CLIENT**, application type **Web application**, add the redirect URL and **Create** ([Manage OAuth Clients](https://support.google.com/cloud/answer/15549257), checked 2026-12-23).
+3. Enable **YouTube Data API v3** as above.
+4. On the **Audience** page press **Publish app** ([Manage App Audience](https://support.google.com/cloud/answer/15549945), checked 2026-12-23). In **Testing** status a test user's authorization ends 7 days after consent. An unverified app shows the unverified app screen and allows 100 new users in total (same page).
 
 ## Give Ahem the credentials
 
-In the web UI open **Accounts**. The YouTube panel shows the redirect URL to register and takes the client id and the client secret. Saving needs the `approver` role and a fresh second factor, and needs no restart. The secret is stored encrypted and never shown again. Then follow **Continue to YouTube authorization**. The same is available over the API with `PUT /api/v1/me/network-apps/youtube`.
+The **YouTube** panel of the **Accounts** page needs the `approver` role. It also links to the YouTube Terms of Service, the Google Privacy Policy and the page that revokes access.
 
-The form checks only that each value has no spaces or special characters inside. YouTube checks the values themselves when you authorize.
+1. In the panel, open **Add your developer app**, fill **Client id** and **Client secret**, then **Save**. If your last second factor check is older than 15 minutes, Ahem shows **Confirm your identity** first: enter a **Verification code or recovery code**, **Confirm**, then enter the two values again, because the form is not kept.
+2. Ahem answers **Developer app saved.** The secret is stored encrypted and never shown again. No restart is needed.
 
-### With environment variables instead
+The form checks only that each value has no spaces or special characters inside. YouTube checks the values themselves when you authorize. The same is available over the API with `PUT /api/v1/me/network-apps/youtube`.
+
+## Authorize
+
+1. Press **Continue to YouTube authorization** at the top of the page (or **Connect YouTube with your app** in the panel later).
+2. Sign in with the Google Account of your channel and allow the access Ahem asks for.
+3. Google sends your browser back and the account appears in the panel, with **Connection expires** and **Renewal**.
+
+Open Ahem at the same address as the redirect URL: the sign-in cookie of another address does not come back with you.
+
+## How long the connection lasts
+
+No fixed date while Ahem keeps renewing it: see [When a connection ends](/docs/networks/#when-a-connection-ends). Google ends a refresh token in the cases below ([Google OAuth 2.0](https://developers.google.com/identity/protocols/oauth2), checked 2026-12-22).
+
+- Under **External + Testing**, refresh tokens expire after **7 days**. Use **Personal** mode (or External + Production) to avoid this.
+- Refresh tokens also stop working after **6 months of non-use**, upon user revocation, or past **100 refresh tokens** per account per client ID ([Google OAuth 2.0 docs](https://developers.google.com/identity/protocols/oauth2)).
+- **90-day inactivity curtailment (Developer Policies Sec III.D.4)**: an API project that stays inactive for **90 consecutive days** may have its quota or credentials curtailed or disabled. If Ahem sits idle for nearly three months, check project status in Google Cloud Console before scheduling uploads.
+
+## If connecting fails
+
+Before it sends you to YouTube, the Accounts page checks the address of the server and lists what to change in the panel; [Checks before connecting](/docs/networks/#checks-before-connecting) has the rules. If YouTube sends you back without a connection, Ahem shows **YouTube was not connected** with the cause:
+
+| What Ahem says | What to do |
+| --- | --- |
+| The request was declined at YouTube, or the sign-in was cancelled. | Connect again and approve every permission. |
+| YouTube refused the callback address. It may differ from the one registered in your developer app, or the authorization code expired. | Register exactly the address the page shows, then connect again. |
+| Your developer app is not allowed to do this: its type or its products do not match. | Use an OAuth client of type Web application with the YouTube Data API enabled, and register the redirect URL. |
+| YouTube did not accept the client id and client secret. | Copy both again from Google, rotating the secret if you lost it, save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
+| The authorization code expired or was already used. | Connect again and do not reload the page that comes back from YouTube. |
+| YouTube could not finish the request right now. | Wait a few minutes and connect again. |
+| The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
+| The administrator of your organization blocks this app. | Use an account outside that organization, or ask its administrator to allow the app ([`admin_policy_enforced` and `org_internal`](https://developers.google.com/identity/protocols/oauth2/web-server), checked 2026-12-23). |
+
+Google may also stop you on its own page: `redirect_uri_mismatch` means the address is not registered exactly ([source](https://developers.google.com/identity/protocols/oauth2/web-server), checked 2026-12-23), and `client_user_mismatch` means another account than the creator of a Personal project ([source](https://support.google.com/cloud/answer/15544987), checked 2026-12-23). Errors that appear later are in [Common errors and what to expect](#common-errors-and-what-to-expect).
+
+## Server app from environment variables
 
 The variables give the server a default app, used by the instance administrator (other users save their own app). A change needs a restart, and the Accounts page says when a network is set up this way. An app saved in the web UI takes precedence for its owner.
 
@@ -66,6 +98,16 @@ Optional daily cap override, set in `deploy/.env`:
 | --- | --- | --- |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE` | `5` | Conservative per-channel daily upload cap enforced locally by Ahem. |
 
+## Scopes
+
+Ahem asks for these scopes, changeable with `AHEM_NETWORKS_YOUTUBE_SCOPES`:
+
+- `https://www.googleapis.com/auth/youtube.upload`
+- `https://www.googleapis.com/auth/youtube.readonly`
+- `https://www.googleapis.com/auth/yt-analytics.readonly`, added only when `AHEM_NETWORKS_YOUTUBE_ANALYTICS_ENABLED` is `true`
+
+It asks for offline access, so Google returns a refresh token.
+
 ## No API audit required for public uploads
 
 As of **2026-11-02**, videos uploaded via `videos.insert` from unverified API projects are **no longer restricted to private viewing mode** ([YouTube Data API revision history](https://developers.google.com/youtube/v3/revision_history), [Quota and Compliance Audits](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits)).
@@ -73,12 +115,6 @@ As of **2026-11-02**, videos uploaded via `videos.insert` from unverified API pr
 You do **not** need a YouTube API Compliance Audit to upload `public` or `unlisted` videos within your default quota. The audit is required only if you request quota extensions beyond the default allocation.
 
 Creator account defaults can still force an upload to `private`, so verify the resulting privacy status after upload.
-
-## Token lifetime and the 90-day inactivity rule
-
-- Under **External + Testing**, refresh tokens expire after **7 days**. Use **Personal** mode (or External + Production) to avoid this.
-- Refresh tokens also stop working after **6 months of non-use**, upon user revocation, or past **100 refresh tokens** per account per client ID ([Google OAuth 2.0 docs](https://developers.google.com/identity/protocols/oauth2)).
-- **90-day inactivity curtailment (Developer Policies Sec III.D.4)**: an API project that stays inactive for **90 consecutive days** may have its quota or credentials curtailed or disabled. If Ahem sits idle for nearly three months, check project status in Google Cloud Console before scheduling uploads.
 
 ## Quotas, limits, and daily caps
 

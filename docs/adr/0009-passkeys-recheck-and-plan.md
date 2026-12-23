@@ -1,8 +1,8 @@
 # ADR 0009: Passkeys, second check of the spike and implementation plan
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
-- Decided by: not yet decided
+- Decided by: the owner, on 2026-12-23: build passkeys in 0.1.0, native gate first
 - Issue: [#116](https://github.com/omatheusmesmo/ahem/issues/116)
 - Related: [ADR 0007: Passkeys as a second factor](0007-passkeys-webauthn.md), [ADR 0005: Multi-user isolation](0005-multi-user-isolation.md), [ADR 0008: Connecting accounts](0008-connecting-accounts.md)
 

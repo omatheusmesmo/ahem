@@ -60,7 +60,7 @@ public class WebhookNotifier {
             }
             Publication publication = found.get();
             String network = publication.network().name();
-            String permalink = publication.permalink();
+            String permalink = publication.postLink();
             String reason = truncate(publication.failureReason());
             webhook.send(EVENT_NAME, new WebhookPayload(
                     EVENT_NAME,

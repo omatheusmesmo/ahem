@@ -227,7 +227,7 @@ public class MetricsCollectionJob {
             return;
         }
         if (source == MetricSource.UNAVAILABLE && openOnUnavailable && !hasManualSnapshot(publication)) {
-            manualTasks.openLinkedInMetrics(publication.ownerId(), publication.id(), publication.permalink());
+            manualTasks.openLinkedInMetrics(publication.ownerId(), publication.id(), publication.postLink());
         }
     }
 

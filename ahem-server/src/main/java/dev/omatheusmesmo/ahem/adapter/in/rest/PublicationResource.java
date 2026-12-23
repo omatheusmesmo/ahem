@@ -295,7 +295,7 @@ public class PublicationResource {
                 publication.approvedAt(),
                 publication.publishedAt(),
                 publication.externalId(),
-                publication.permalink(),
+                publication.postLink(),
                 publication.failureReason(),
                 publication.aiGenerated(),
                 publication.madeForKids(),

@@ -57,14 +57,14 @@ class SeriesAgendaResourceTest {
             insertAccount(db, liAccount, "LINKEDIN", now);
 
             insertPublication(db, pubDay1, post1, xAccount, "X", "X_THREAD", "PUBLISHED",
-                    day1.toInstant(), "https://x.test/ahem/status/1", now);
+                    day1.toInstant(), "https://x.com/ahem/status/1", now);
             insertPublication(db, pubDay2, post2, liAccount, "LINKEDIN", "LINKEDIN_DOCUMENT", "SCHEDULED",
                     day2.toInstant(), null, now);
             insertPublication(db, pubDay3, post3, xAccount, "X", "X_THREAD", "NEEDS_ATTENTION",
                     day3.toInstant(), null, now);
 
             insertTask(db, openTaskId, pubDay1, "MANUAL_CHECK", "Confirm AI label",
-                    "Review label setting on the published post.", "https://x.test/ahem/status/1", "OPEN", now, null);
+                    "Review label setting on the published post.", "https://x.com/ahem/status/1", "OPEN", now, null);
             insertTask(db, doneTaskId, pubDay2, "OLD_CHECK", "Already finished task",
                     "Should not appear in agenda.", null, "DONE", now, now);
         }
@@ -85,7 +85,7 @@ class SeriesAgendaResourceTest {
                     .body("days[0].publications[0].network", equalTo("x"))
                     .body("days[0].publications[0].format", equalTo("X_THREAD"))
                     .body("days[0].publications[0].status", equalTo("PUBLISHED"))
-                    .body("days[0].publications[0].permalink", equalTo("https://x.test/ahem/status/1"))
+                    .body("days[0].publications[0].permalink", equalTo("https://x.com/ahem/status/1"))
                     .body("days[0].publications[0].tasks", hasSize(1))
                     .body("days[0].publications[0].tasks[0].id", equalTo(openTaskId.toString()))
                     .body("days[1].date", equalTo("2027-08-03"))
@@ -108,12 +108,12 @@ class SeriesAgendaResourceTest {
             assertTrue(ptMarkdown.contains("## 2027-08-03 (terça-feira)"), ptMarkdown);
             assertTrue(ptMarkdown.contains("## 2027-08-04 (quarta-feira)"), ptMarkdown);
             assertTrue(ptMarkdown.contains(
-                    "- [x] 10:00 | X | X_THREAD | Opening thread | publicado | https://x.test/ahem/status/1"),
+                    "- [x] 10:00 | X | X_THREAD | Opening thread | publicado | https://x.com/ahem/status/1"),
                     ptMarkdown);
             assertTrue(ptMarkdown.contains("- [ ] 09:30 | LinkedIn | LINKEDIN_DOCUMENT | Architecture notes | agendado"),
                     ptMarkdown);
             assertTrue(ptMarkdown.contains("  - [ ] Confirm AI label: Review label setting on the published post."
-                    + " (https://x.test/ahem/status/1)"), ptMarkdown);
+                    + " (https://x.com/ahem/status/1)"), ptMarkdown);
             assertFalse(ptMarkdown.contains("Already finished task"), ptMarkdown);
             assertFalse(ptMarkdown.contains("\u2014"), ptMarkdown);
             assertFalse(ptMarkdown.contains("\u2013"), ptMarkdown);
@@ -129,7 +129,7 @@ class SeriesAgendaResourceTest {
             assertTrue(enMarkdown.contains("## 2027-08-02 (Monday)"), enMarkdown);
             assertTrue(enMarkdown.contains("## 2027-08-03 (Tuesday)"), enMarkdown);
             assertTrue(enMarkdown.contains("## 2027-08-04 (Wednesday)"), enMarkdown);
-            assertTrue(enMarkdown.contains("published | https://x.test/ahem/status/1"), enMarkdown);
+            assertTrue(enMarkdown.contains("published | https://x.com/ahem/status/1"), enMarkdown);
             assertTrue(enMarkdown.contains("scheduled"), enMarkdown);
             assertTrue(enMarkdown.contains("needs attention"), enMarkdown);
 

@@ -45,6 +45,12 @@ The server makes the id up, unless the request comes from a [trusted proxy](/doc
 
 The remote MCP server (`ahem-mcp`) writes the same `request.problem` event when it refuses a call without a key, with the `errorId` of its answer as `requestId`. An error that comes from the Ahem server keeps the `errorId` of the server, so search the log of the server for it.
 
+`ahem-mcp` also writes one `outbound.completed` event in the category `ahem.outbound` for every answer it gets from the Ahem server, `WARN` for a status of 400 or more, with `method`, `path` without the query, `status`, `durationMs` and `requestId`. The `requestId` of this line is the one the server made for the call, so search the log of the server for it, also when the tool call succeeded. One tool call can make several calls and has one line for each. With tracing on the lines also have `traceId`. A call that gets no answer has no line.
+
+```bash
+docker compose -f deploy/compose.yaml --profile mcp logs --no-log-prefix ahem-mcp | grep outbound.completed
+```
+
 | Event | Category | Level | Fields |
 | --- | --- | --- | --- |
 | `request.completed` | `ahem.access` | `INFO`, `WARN` for a status of 500 or more, `DEBUG` for static files | `method`, `path`, `status`, `durationMs`, `clientAddress`, `userId`, `credential`, `aborted` when the client went away |

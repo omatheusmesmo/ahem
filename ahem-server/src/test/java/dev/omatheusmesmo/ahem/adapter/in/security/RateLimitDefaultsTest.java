@@ -232,5 +232,6 @@ class RateLimitDefaultsTest {
         assertNotNull(refused.header("Retry-After"));
         assertNotNull(refused.jsonPath().getString("detail"));
         assertNotNull(refused.jsonPath().getString("instance"));
+        assertNotNull(refused.jsonPath().getString("errorId"));
     }
 }

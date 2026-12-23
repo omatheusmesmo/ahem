@@ -78,7 +78,7 @@ class ComposeWebTest {
         String previewed = submit(form, "preview");
 
         assertTrue(previewed.contains("10 of 280 weighted characters"), previewed);
-        assertTrue(previewed.contains("Preview: X_THREAD"), previewed);
+        assertTrue(previewed.contains("Preview: X thread"), previewed);
         ApiKeys.asAdmin().get("/api/v1/posts/" + postId + "/composition").then().statusCode(404);
     }
 

@@ -1,89 +1,101 @@
 {#include ui/layout title='Dashboard' active=active flash=flash}
-<h1 class="ui-title">Dashboard</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Dashboard</h1>
+</div>
 {#if lockedDown}
 <p class="ui-alert" role="alert">Lock down is on since {lockedSince}: nothing is being published. <a href="/ui/security/lockdown">Review</a></p>
 {/if}
 
 {#if !hasAccounts || firstPost}
 <section class="ui-panel next-step" aria-labelledby="next-step-heading">
-  <h2 id="next-step-heading">Next step</h2>
-  {#if firstPost}
-  <p><a href="/ui/posts/new">Write your first post</a> and send it to your connected accounts.</p>
-  {#else if cdi:uiNav.instanceAdmin}
-  <p><a href="/ui/accounts">Connect a social account</a> to start publishing.</p>
-  {#else}
-  <p>No social account is connected yet. Ask the administrator to connect one.</p>
-  {/if}
+  {#icon name='bell' /}
+  <div>
+    <h2 id="next-step-heading">Next step</h2>
+    {#if firstPost}
+    <p><a href="/ui/posts/new">Write your first post</a> and send it to your connected accounts.</p>
+    {#else if cdi:uiNav.instanceAdmin}
+    <p><a href="/ui/accounts">Connect a social account</a> to start publishing.</p>
+    {#else}
+    <p>No social account is connected yet. Ask the administrator to connect one.</p>
+    {/if}
+  </div>
 </section>
 {/if}
 
-<section class="ui-panel" aria-labelledby="status-heading">
+<section class="pipeline" aria-labelledby="status-heading">
   <h2 id="status-heading">Publications by status</h2>
-  <ul class="status-grid">
+  <ul class="pipeline-track">
     {#for row in statusCounts}
-    {#if row.count > 0}
-    <li>
-      <span class="status-label">{row.status}</span>
-      <span class="status-value" data-status="{row.status}">{row.count}</span>
+    <li class="pipeline-stage stage-{row.status}{#if row.count == 0} is-empty{/if}">
+      <a href="/ui/publications?status={row.status}">
+        <span class="status-value" data-status="{row.status}">{row.count}</span>
+        {#status value=row.status /}
+      </a>
     </li>
-    {/if}
     {/for}
   </ul>
 </section>
 
-<section class="ui-panel" aria-labelledby="upcoming-heading">
-  <h2 id="upcoming-heading">Next scheduled</h2>
-  {#if upcoming.isEmpty()}
-  <p class="ui-muted">No upcoming scheduled publications.</p>
-  {#else}
-  <table class="ui-table">
-    <thead>
-      <tr>
-        <th scope="col">Post</th>
-        <th scope="col">Network</th>
-        <th scope="col">When (UTC)</th>
-      </tr>
-    </thead>
-    <tbody>
+<div class="ui-columns">
+  <section class="ui-panel" aria-labelledby="upcoming-heading">
+    <header class="ui-panel-header">
+      <h2 id="upcoming-heading">Next scheduled</h2>
+      <a href="/ui/calendar">Open the calendar</a>
+    </header>
+    {#if upcoming.isEmpty()}
+    <div class="ui-empty">
+      {#icon name='calendar' /}
+      <p>No upcoming scheduled publications.</p>
+    </div>
+    {#else}
+    <ol class="ui-rows">
       {#for row in upcoming}
-      <tr>
-        <td>{row.postTitle}</td>
-        <td>{row.network}</td>
-        <td>{row.scheduledAt}</td>
-      </tr>
+      <li>
+        {#network value=row.network /}
+        <a class="ui-row-title" href="/ui/publication?id={row.id}">{row.postTitle}</a>
+        <span class="ui-row-meta"><span class="visually-hidden">{row.network.human}, </span><span class="ui-when">{row.scheduledAt}</span></span>
+      </li>
       {/for}
-    </tbody>
-  </table>
-  {/if}
-</section>
+    </ol>
+    <p class="ui-hint">Times in UTC.</p>
+    {/if}
+  </section>
 
-<section class="ui-panel" aria-labelledby="accounts-heading">
-  <h2 id="accounts-heading">Accounts needing attention</h2>
-  {#if !hasAccounts}
-  <p class="ui-muted">No connected accounts.</p>
-  {#else if accounts.isEmpty()}
-  <p class="ui-muted">All connected accounts look healthy.</p>
-  {#else}
-  <ul class="ui-list">
-    {#for row in accounts}
-    <li data-account-status="{row.status}">
-      <strong>{row.network}</strong> @{row.handle} ({row.status})
-    </li>
-    {/for}
-  </ul>
-  {/if}
-</section>
+  <div class="ui-stack">
+    <section class="ui-panel" aria-labelledby="accounts-heading">
+      <header class="ui-panel-header">
+        <h2 id="accounts-heading">Accounts needing attention</h2>
+        <a href="/ui/accounts">All accounts</a>
+      </header>
+      {#if !hasAccounts}
+      <p class="ui-muted">No connected accounts.</p>
+      {#else if accounts.isEmpty()}
+      <p class="ui-ok">{#icon name='check' /} All connected accounts look healthy.</p>
+      {#else}
+      <ul class="ui-rows">
+        {#for row in accounts}
+        <li data-account-status="{row.status}">
+          {#network value=row.network /}
+          <span class="ui-row-title"><span class="visually-hidden">{row.network.human} </span>{row.handle}</span>
+          {#status value=row.status /}
+        </li>
+        {/for}
+      </ul>
+      {/if}
+    </section>
 
-<section class="ui-panel" aria-labelledby="calendar-heading">
-  <h2 id="calendar-heading">Calendar errors</h2>
-  {#if calendarErrors.isEmpty()}
-  <p class="ui-muted">No calendar rule errors across recent series.</p>
-  {#else}
-  <ul class="ui-list">
-    {#for row in calendarErrors}
-    <li><strong>{row.seriesSlug}</strong> · {row.rule}: {row.message}</li>
-    {/for}
-  </ul>
-  {/if}
-</section>
+    <section class="ui-panel" aria-labelledby="calendar-heading">
+      <h2 id="calendar-heading">Calendar errors</h2>
+      {#if calendarErrors.isEmpty()}
+      <p class="ui-ok">{#icon name='check' /} No calendar rule errors across recent series.</p>
+      {#else}
+      <ul class="ui-findings">
+        {#for row in calendarErrors}
+        <li class="severity-ERROR"><strong>{row.rule.human}</strong> <a href="/ui/calendar?series={row.seriesSlug}">{row.seriesSlug}</a><br>{row.message}</li>
+        {/for}
+      </ul>
+      {/if}
+    </section>
+  </div>
+</div>
 {/include}

@@ -1,5 +1,7 @@
 {#include ui/layout title='Access' active=active flash=flash}
-<h1 class="ui-title">Access</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Access</h1>
+</div>
 <section class="ui-panel">
   <h2>OAuth grants</h2>
   {#if grants.isEmpty()}
@@ -13,23 +15,23 @@
         <th>Resource</th>
         <th>Last used</th>
         <th>Status</th>
-        <th></th>
+        <th><span class="visually-hidden">Action</span></th>
       </tr>
     </thead>
     <tbody>
       {#for grant in grants}
       <tr>
-        <td>{grant.clientName}</td>
-        <td><code>{grant.role}</code></td>
-        <td>{grant.resource}</td>
-        <td>{grant.lastUsedAt ?: 'never'}</td>
-        <td>{#if grant.active}Active{#else}Revoked ({grant.revocationReason ?: 'manual'}){/if}</td>
-        <td>
+        <td data-label="Client">{grant.clientName}</td>
+        <td data-label="Role"><code>{grant.role}</code></td>
+        <td data-label="Resource">{grant.resource}</td>
+        <td data-label="Last used"><span class="ui-when">{#if grant.lastUsedAt}{grant.lastUsedAt.minute}{#else}never{/if}</span></td>
+        <td data-label="Status">{#if grant.active}<span class="status status-ACTIVE">Active</span>{#else}<span class="status status-REVOKED">Revoked ({grant.revocationReason ?: 'manual'})</span>{/if}</td>
+        <td class="ui-cell-action">
           {#if grant.active}
           <form method="post" action="/ui/access/grants/revoke" class="inline-form">
             <input type="hidden" name="csrf-token" value="{csrfToken}">
             <input type="hidden" name="id" value="{grant.id}">
-            <button type="submit" class="ui-button-secondary">Revoke</button>
+            <button type="submit" class="ui-button-danger">Revoke</button>
           </form>
           {/if}
         </td>
@@ -53,29 +55,29 @@
         <th>Last used</th>
         <th>Expires</th>
         <th>Status</th>
-        <th></th>
+        <th><span class="visually-hidden">Action</span></th>
       </tr>
     </thead>
     <tbody>
       {#for key in keys}
       <tr>
-        <td>{key.name}</td>
-        <td><code>{key.prefix}</code></td>
-        <td><code>{key.roles}</code></td>
-        <td>
-          {key.lastUsedAt ?: 'never'}
+        <td data-label="Name">{key.name}</td>
+        <td data-label="Prefix"><code>{key.prefix}</code></td>
+        <td data-label="Roles"><code>{key.roles}</code></td>
+        <td data-label="Last used">
+          <span class="ui-when">{#if key.lastUsedAt}{key.lastUsedAt.minute}{#else}never{/if}</span>
           {#if key.stale}
           <span class="ui-badge-warn">Unused 90+ days</span>
           {/if}
         </td>
-        <td>{key.expiresAt ?: 'never'}</td>
-        <td>{key.status}</td>
-        <td>
+        <td data-label="Expires"><span class="ui-when">{#if key.expiresAt}{key.expiresAt.minute}{#else}never{/if}</span></td>
+        <td data-label="Status"><span class="status status-{#if key.active}ACTIVE{#else}REVOKED{/if}">{key.status.human}</span></td>
+        <td class="ui-cell-action">
           {#if key.active}
           <form method="post" action="/ui/access/keys/revoke" class="inline-form">
             <input type="hidden" name="csrf-token" value="{csrfToken}">
             <input type="hidden" name="id" value="{key.id}">
-            <button type="submit" class="ui-button-secondary">Revoke</button>
+            <button type="submit" class="ui-button-danger">Revoke</button>
           </form>
           {/if}
         </td>

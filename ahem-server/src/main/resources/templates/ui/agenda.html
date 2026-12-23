@@ -2,7 +2,7 @@
 <div class="ui-page-header">
   <h1 class="ui-title">Agenda</h1>
   {#if page.seriesSlug}
-  <a class="ui-button" href="/ui/agenda/markdown?series={page.seriesSlug}&amp;lang={page.lang}">Download Markdown</a>
+  <a class="ui-button-secondary" href="/ui/agenda/markdown?series={page.seriesSlug}&amp;lang={page.lang}">Download Markdown</a>
   {/if}
 </div>
 
@@ -20,7 +20,7 @@
       <option value="en" {#if page.lang == 'en'}selected{/if}>English (en)</option>
     </select>
   </label>
-  <button type="submit" class="ui-button-inline">Apply</button>
+  <button type="submit" class="ui-button-secondary">Apply</button>
 </form>
 
 {#if page.seriesSlug}
@@ -28,33 +28,36 @@
 {/if}
 
 {#if page.days.isEmpty()}
-<section class="ui-panel">
-  <p class="ui-muted">{page.emptyMessage}</p>
-</section>
+<div class="ui-panel ui-empty">
+  {#icon name='agenda' /}
+  <p>{page.emptyMessage}</p>
+</div>
 {#else}
 {#for day in page.days}
-<section class="ui-panel" data-agenda-day="{day.date}">
-  <h2>{day.heading}</h2>
-  <ul class="agenda-list">
+<section class="day-group" data-agenda-day="{day.date}">
+  <h2 class="day-heading">{day.heading}</h2>
+  <ul class="ui-panel agenda-list">
     {#for pub in day.publications}
     <li class="agenda-item {#if pub.published}is-done{/if}">
-      <span class="agenda-check" aria-hidden="true">{#if pub.published}[x]{#else}[ ]{/if}</span>
       <span class="agenda-time">{pub.localTime}</span>
-      <strong>{pub.networkLabel}</strong>
-      <span class="ui-muted">{pub.formatName}</span>
-      {#if pub.postTitle}<span>{pub.postTitle}</span>{/if}
-      <span class="agenda-status">{pub.statusLabel}</span>
-      <a href="/ui/publication?id={pub.id}">Details</a>
-      {#if pub.permalink}
-      <a href="{pub.permalink}" target="_blank" rel="noopener noreferrer">Permalink</a>
-      {/if}
+      <div class="agenda-main">
+        {#if pub.postTitle}<span class="ui-row-title">{pub.postTitle}</span>{/if}
+        <span class="ui-muted">{pub.formatName.human}</span>
+      </div>
+      <span class="agenda-status">{#if pub.published}{#icon name='check' /} {/if}{pub.statusLabel}</span>
+      <span class="agenda-links">
+        <a href="/ui/publication?id={pub.id}">Details</a>
+        {#if pub.permalink}
+        <a href="{pub.permalink}" target="_blank" rel="noopener noreferrer">Permalink</a>
+        {/if}
+      </span>
       {#if !pub.openTasks.isEmpty()}
       <ul class="agenda-subtasks">
         {#for task in pub.openTasks}
         <li>
-          <span class="agenda-check" aria-hidden="true">[ ]</span>
-          <strong>{task.title}</strong>{#if task.instructions}: {task.instructions}{/if}
-          {#if task.link} (<a href="{task.link}" target="_blank" rel="noopener noreferrer">Link</a>){/if}
+          {#icon name='tasks' /}
+          <span>          <strong>{task.title}</strong>{#if task.instructions}: {task.instructions}{/if}
+          {#if task.link} (<a href="{task.link}" target="_blank" rel="noopener noreferrer">Link</a>){/if}</span>
         </li>
         {/for}
       </ul>

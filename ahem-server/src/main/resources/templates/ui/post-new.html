@@ -1,6 +1,10 @@
 {#include ui/layout title='New post' active=active flash=flash}
-<h1 class="ui-title">New post</h1>
-<p class="ui-muted">A post belongs to a series. After saving, you write the text, add media and choose the accounts.</p>
+<div class="ui-page-header">
+  <div>
+    <h1 class="ui-title">New post</h1>
+    <p class="ui-muted">A post belongs to a series. After saving, you write the text, add media and choose the accounts.</p>
+  </div>
+</div>
 
 {#if page.problems.size > 0}
 <div class="ui-alert" role="alert" id="post-errors" tabindex="-1" autofocus>
@@ -13,10 +17,10 @@
 </div>
 {/if}
 
-<form method="post" action="/ui/posts" class="post-form">
+<form method="post" action="/ui/posts" class="ui-panel post-form">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <label for="post-title">Title</label>
-  <input id="post-title" name="title" value="{page.form.title}" required maxlength="255" {#if page.titleInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
+  <input id="post-title" name="title" value="{page.form.title}" required maxlength="255" class="post-title" {#if page.titleInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
   <label for="post-date">Planned date (optional)</label>
   <input type="date" id="post-date" name="plannedDate" value="{page.form.plannedDate}" {#if page.dateInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
   {#if page.seriesOptions.isEmpty()}

@@ -1,6 +1,8 @@
 {#include ui/layout title='Kit import' active=active flash=flash}
-<h1 class="ui-title">Kit import</h1>
-<form method="post" action="/ui/import/preview">
+<div class="ui-page-header">
+  <h1 class="ui-title">Kit import</h1>
+</div>
+<form method="post" action="/ui/import/preview" class="ui-panel ui-narrow">
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <label>Kit folder
     <select name="path" required>

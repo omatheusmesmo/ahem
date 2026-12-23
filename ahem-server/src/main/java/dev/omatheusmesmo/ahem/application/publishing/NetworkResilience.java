@@ -20,6 +20,7 @@ import org.jboss.logging.Logger.Level;
 import dev.omatheusmesmo.ahem.application.logging.LogField;
 import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
+import dev.omatheusmesmo.ahem.application.oauth.TokenRefusedException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderUnavailableException;
 import dev.omatheusmesmo.ahem.domain.Network;
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -153,7 +154,8 @@ public class NetworkResilience {
                 .withDescription("circuit-" + breakerName(network))
                 .withCircuitBreaker()
                 .failOn(RuntimeException.class)
-                .skipOn(List.of(ImageTranscodingUnavailableException.class, KeyProviderUnavailableException.class))
+                .skipOn(List.of(ImageTranscodingUnavailableException.class, KeyProviderUnavailableException.class,
+                        TokenRefusedException.class))
                 .requestVolumeThreshold(Math.max(1, config.circuitBreakerRequestVolumeThreshold()))
                 .failureRatio(config.circuitBreakerFailureRatio())
                 .delay(Math.max(1L, config.circuitBreakerDelay().toMillis()), ChronoUnit.MILLIS)

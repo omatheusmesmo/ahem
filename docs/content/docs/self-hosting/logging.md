@@ -97,7 +97,7 @@ The lines about a publication step or status, an account or a circuit breaker ha
 | --- | --- | --- |
 | `account.connect_started`, `account.connected`, `account.refreshed`, `account.disconnected` | `INFO` | `network`, and `accountId` once there is one |
 | `account.connect_failed`, `account.refresh_failed`, `account.revoke_failed` | `WARN` | `network`, `accountId`, `reason`. A refresh that failed for a passing reason also has `nextAttemptAt`. |
-| `account.refresh_incomplete` | `WARN` | `network`, `accountId`, `reason`. The scheduled refresh stopped with an error and is tried at the next run, unless the account needs a new connection. When the network refused, `account.refresh_failed` comes just before it. |
+| `account.refresh_incomplete` | `WARN` | `network`, `accountId`, `reason`. The scheduled refresh stopped with an error and is tried at the next run, unless the account needs a new connection. When a refresh failed, for a refusal or for a passing reason, `account.refresh_failed` comes just before it. |
 | `account.needs_reauth` | `WARN` | `network`, `accountId`. Connect the account again. |
 | `vault.stored`, `vault.deleted` | `INFO` | `accountId`, `credentialKind` |
 | `vault.read` | `DEBUG` | `accountId`, `credentialKind` |

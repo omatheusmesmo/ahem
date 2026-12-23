@@ -29,7 +29,16 @@ Open `http://localhost:8080/ui/` and sign in with `AHEM_ADMIN_USERNAME` and the 
 
 Each network needs your own developer app: follow its page under [Networks](/docs/networks/), set the `AHEM_NETWORKS_<NETWORK>_*` variables in `deploy/.env` and start the stack again.
 
-## 4. Publish through the CLI
+## 4. Publish your first post from the browser
+
+After connecting an account, choose **Write your first post** on the dashboard, or **New post** in the
+navigation. Give it a title and create it in a new series. On the composer, write the text, tick the
+account and choose **Create drafts**. Open the publication from the result, set the date and time under
+**Reschedule**, choose **Update schedule**, then choose `approve` under **Actions**. The server publishes it
+at that time. To send it at once, choose `publish_now` on the draft instead.
+[Write a new post](/docs/web-ui/#write-a-new-post) has the details.
+
+## 5. Publish through the CLI
 
 [Get the ahem CLI](/docs/self-hosting/#get-the-ahem-cli), then store the server address and an API key. The first key is the one in `AHEM_BOOTSTRAP_API_KEY`. `ahem auth set` reads it from standard input:
 

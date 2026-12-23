@@ -28,7 +28,7 @@
     <input type="hidden" name="csrf-token" value="{csrfToken}">
     <label>
       <span>6-digit verification code</span>
-      <input name="code" autocomplete="one-time-code" inputmode="numeric" required>
+      <input name="code" autocomplete="one-time-code" inputmode="numeric" required {#if showError}aria-invalid="true" autofocus{/if}>
     </label>
     <button type="submit">{#if enrolled}Replace authenticator{#else}Enable two-factor authentication{/if}</button>
   </form>

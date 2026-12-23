@@ -123,13 +123,13 @@ public class ProxyAssertionFilter {
             context.response().putHeader("Retry-After", Long.toString(RETRY_AFTER_SECONDS));
         }
         String path = context.normalizedPath();
-        if (isBrowserPath(path)) {
-            context.response().putHeader("Content-Type", "text/html;charset=UTF-8")
-                    .end(page.data("message", message).render());
-            return;
-        }
         ProblemType type = unavailable ? ProblemType.PROXY_ASSERTION_UNAVAILABLE : ProblemType.PROXY_ASSERTION_REFUSED;
         ProblemDocument problem = ProblemDocument.logged(type, message, path);
+        if (isBrowserPath(path)) {
+            context.response().putHeader("Content-Type", "text/html;charset=UTF-8")
+                    .end(page.data("message", message).data("errorId", problem.errorId()).render());
+            return;
+        }
         context.response().putHeader("Content-Type", "application/problem+json").end(json.toJson(problem));
     }
 

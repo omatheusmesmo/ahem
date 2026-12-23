@@ -4,5 +4,5 @@ import java.time.LocalDate;
 
 import jakarta.validation.constraints.NotNull;
 
-public record ApplyDefaultSlotsRequest(@NotNull LocalDate startDate) {
+public record ApplyDefaultSlotsRequest(@NotNull(message = "is required") LocalDate startDate) {
 }

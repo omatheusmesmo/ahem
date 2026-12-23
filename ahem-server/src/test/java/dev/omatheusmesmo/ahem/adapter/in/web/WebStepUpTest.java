@@ -153,7 +153,7 @@ class WebStepUpTest {
         ExtractableResponse<Response> imported = runImport(session, freshKit);
         assertEquals(303, imported.statusCode());
         assertTrue(WebStepUpSupport.pathAndQuery(imported.header("Location")).startsWith("/ui/import"));
-        assertTrue(imported.header("Location").contains("Import"));
+        assertTrue(imported.header("Location").contains("flash=import-finished"), imported.header("Location"));
 
         waitPastStepUpWindow();
         ExtractableResponse<Response> refused = runImport(session, staleKit);

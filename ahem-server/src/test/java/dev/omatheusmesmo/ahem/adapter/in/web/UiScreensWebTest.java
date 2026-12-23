@@ -35,14 +35,23 @@ class UiScreensWebTest {
             "/ui/import",
             "/ui/audit",
             "/ui/admin/users",
-            "/ui/admin/storage",
-            "/ui/error?message=Invalid%20request"
+            "/ui/admin/storage"
     })
     void aScreenRendersInTheShell(String path) {
         shell(given().cookie(WebSessionSupport.SESSION_COOKIE, WebSessionSupport.signIn("screens"))
                 .urlEncodingEnabled(false)
                 .when().get(path)
                 .then());
+    }
+
+    @Test
+    void anErrorPageKeepsTheShell() {
+        inShell(given().cookie(WebSessionSupport.SESSION_COOKIE, WebSessionSupport.signIn("screens"))
+                .queryParam("code", "not-found")
+                .when().get("/ui/error")
+                .then()
+                .statusCode(404))
+                .body(containsString("Page not found"));
     }
 
     @Test
@@ -70,8 +79,11 @@ class UiScreensWebTest {
     }
 
     private static ValidatableResponse shell(ValidatableResponse response) {
-        return response.statusCode(200)
-                .contentType(containsString("text/html"))
+        return inShell(response.statusCode(200));
+    }
+
+    private static ValidatableResponse inShell(ValidatableResponse response) {
+        return response.contentType(containsString("text/html"))
                 .body(containsString("aria-label=\"Main\""))
                 .body(containsString("href=\"/ui/assets/ahem.css\""))
                 .body(not(containsString("<script")))

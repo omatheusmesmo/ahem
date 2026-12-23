@@ -12,6 +12,6 @@ import jakarta.validation.constraints.Size;
  * @param role role ceiling of the account that accepting creates
  */
 public record InvitationCreateRequest(
-        @NotBlank @Email @Size(max = 320) String email,
-        @NotNull @Pattern(regexp = "reader|editor|approver", message = "must be one of reader, editor, approver") String role) {
+        @NotBlank(message = "is required and must not be blank") @Email(message = "must be an email address, for example name@example.com") @Size(max = 320, message = "must have at most {max} characters") String email,
+        @NotNull(message = "is required") @Pattern(regexp = "reader|editor|approver", message = "must be one of reader, editor, approver") String role) {
 }

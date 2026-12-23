@@ -9,15 +9,19 @@
     <input type="hidden" name="csrf-token" value="{csrfToken}">
     <label>
       <span>E-mail address</span>
-      <input name="email" type="email" maxlength="320" required>
+      <input name="email" type="email" maxlength="320" value="{form.value('email', '')}" required {form.attributes('email').raw}>
+      {#fieldError form=form name='email' /}
     </label>
     <label>
       <span>Role</span>
-      <select name="role">
-        <option value="reader">reader</option>
-        <option value="editor" selected>editor</option>
-        <option value="approver">approver</option>
+      <select name="role" {form.attributes('role').raw}>
+        {#let chosen=form.value('role', 'editor')}
+        <option value="reader" {#if chosen == 'reader'}selected{/if}>reader</option>
+        <option value="editor" {#if chosen == 'editor'}selected{/if}>editor</option>
+        <option value="approver" {#if chosen == 'approver'}selected{/if}>approver</option>
+        {/let}
       </select>
+      {#fieldError form=form name='role' /}
     </label>
     <button type="submit">Create invitation</button>
   </form>

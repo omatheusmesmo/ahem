@@ -10,6 +10,9 @@
     </p>
   </div>
 </div>
+{#if form.failed}
+<p class="ui-alert" role="alert">{form.message}</p>
+{/if}
 {#if page.cancelWindow}<p class="ui-alert">{page.cancelWindow} Cancel or unapprove it to stop it.</p>{/if}
 {#if page.failureReason}<p class="ui-alert">{page.failureReason}</p>{/if}
 
@@ -81,7 +84,8 @@
       <form method="post" action="/ui/publication/schedule">
         <input type="hidden" name="csrf-token" value="{csrfToken}">
         <input type="hidden" name="id" value="{page.id}">
-        <label>Reschedule <input type="datetime-local" name="localDateTime" required></label>
+        <label>Reschedule <input type="datetime-local" name="localDateTime" value="{form.value('localDateTime', '')}" required {form.attributes('localDateTime').raw}></label>
+        {#fieldError form=form name='localDateTime' /}
         <button type="submit" class="ui-button-secondary">Update schedule</button>
       </form>
       {/if}

@@ -98,6 +98,9 @@ public class PubApproveCommand extends AhemCommand {
             PublicationResponse approved = session.api().call(session.settings(),
                     (api, auth) -> api.approvePublication(auth, id, force));
             session.output().print(PubCommand.fields(approved, zone, options.table()));
+            System.err.println("Approved " + approved.network() + " publication " + approved.id() + ", scheduled for "
+                    + PubCommand.formatIso(approved.scheduledAt(), zone)
+                    + ". To stop it: ahem pub unapprove " + approved.id());
             return;
         }
 
@@ -113,6 +116,7 @@ public class PubApproveCommand extends AhemCommand {
         out.put("approvedIds", response.approvedIds().stream().map(UUID::toString).toList());
         out.put("count", response.count());
         session.output().print(out);
+        System.err.println("Approved " + response.count() + " publication(s).");
     }
 
     private static List<UUID> parseIds(List<String> rawIds) throws CliException {

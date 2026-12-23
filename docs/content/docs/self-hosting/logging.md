@@ -1,6 +1,6 @@
 ---
 title: Logs and troubleshooting
-description: The format, the fields, the events and the levels of the server log, and how to follow a request.
+description: The format, the fields, the events and the levels of the server log, how to follow a request, and optional tracing.
 ---
 
 The server writes its log to the output of the container, one event per line, as JSON. Read it with `docker compose -f deploy/compose.yaml logs ahem`, or let any collector that reads container logs pick it up. In development mode the same events are plain text.
@@ -139,6 +139,49 @@ If that is not enough, search for the `runId` of the failed step. It also finds 
 | `circuit_breaker.changed` with `OPEN` | Many calls to that network failed. Ahem pauses and tries again. |
 | `vault.decrypt_failed` | The vault key of that version was changed or removed. |
 | Nothing after `publication.claimed` | The server stopped in the middle. The next start continues at the same step. |
+
+## Traces
+
+The server and the MCP server can send traces to an [OpenTelemetry](https://opentelemetry.io/) collector of your own. It is off by default: nothing is sent, no connection is opened and the log looks as described above. Ahem ships no collector, and `deploy/compose.yaml` adds none.
+
+Turn it on in `deploy/.env` and restart. The same image serves both cases.
+
+```bash
+AHEM_TRACING_ENABLED=true
+AHEM_TRACING_ENDPOINT=http://collector:4318
+```
+
+The collector has to be reachable from the containers. See the [configuration](/docs/configuration/#tracing) for the protocol, the headers of a collector that wants a token and the share that is traced.
+
+What you get:
+
+| Span | What it is |
+| --- | --- |
+| One per HTTP request of the server | Named with the method and the route template, such as `GET /public/media/{token}/{filename}`. Health checks and static files have none. |
+| One per call to another service | Named with the method and, where the client has one, the path template. |
+| `publication.step <action>`, one per publishing step | With the ids of the publication and the account, the network, the step, its position, the attempt and the outcome. |
+| One per HTTP request of `ahem-mcp`, and one per call it makes | The call to the server carries a `traceparent` header, so both are one trace. |
+
+Log lines written inside a span have `traceId`, `spanId` and `sampled` in `mdc` (and `parentId` where there is a parent), next to `requestId` and `runId`. The access line, written after the span of its request ended, has `traceId` and `spanId`. `X-Request-Id` and `requestId` stay as they were: they are not the trace id.
+
+The server takes a `traceparent` header from whoever calls it, and sends none to anyone: the networks and your webhook learn nothing about your traces. A caller can therefore choose the trace id of its request and mark it as not to be traced. Do not treat a trace id as proof of anything. `tracestate` and `baggage` headers are not read.
+
+### What a span holds
+
+Only these attributes leave Ahem. Everything else an instrumentation records is dropped before export, including what a later version adds.
+
+- `http.request.method`, `http.response.status_code`, `http.route`, `http.request.body.size`, `http.response.body.size`, `url.scheme`, `network.protocol.version`, `error.type`
+- `server.address` and `server.port` of a call to another service, only when the host is one of the configured network addresses
+- the `ahem.*` attributes of a publishing step
+- of an exception, its class name
+
+So a span has no address path or query (public media tokens, OAuth `code` and `state`, access tokens), no header, no body, no client address, no user agent, no user id, no exception message or stack trace, and no address of a webhook or a signed upload. The collector still learns which routes are called, when, how often, how long they take and which publications are published. It also gets the name of the service, its version and the container host name.
+
+Metrics and logs are not sent. Database statements are not traced. The command line tool is not traced.
+
+### Cost
+
+The tracing libraries are part of the image whether you use them or not. While tracing is off no span is made and no exporter runs. While it is on, spans are sent in batches from a bounded queue, apart from the requests: a request does not wait for the collector, and spans that cannot be delivered are lost.
 
 ## What is never logged
 

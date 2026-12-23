@@ -14,7 +14,7 @@ import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "list", description = "List publications")
+@CommandDefinition(generateHelp = true, name = "list", description = "List publications")
 public class PubListCommand extends AhemCommand {
 
     @Mixin

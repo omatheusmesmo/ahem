@@ -25,7 +25,7 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "show", description = "Show the calendar for a series")
+@CommandDefinition(generateHelp = true, name = "show", description = "Show the calendar for a series")
 public class CalendarShowCommand extends AhemCommand {
 
     private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("HH:mm");

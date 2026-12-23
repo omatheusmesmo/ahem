@@ -24,7 +24,7 @@ import dev.omatheusmesmo.ahem.cli.Session;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.arc.Arc;
 
-@CommandDefinition(name = "compose", description = "Write a post once and turn it into drafts for several "
+@CommandDefinition(generateHelp = true, name = "compose", description = "Write a post once and turn it into drafts for several "
         + "networks. Nothing is scheduled, approved or published. Exit code 5 means an error finding blocked it")
 public class PostComposeCommand extends AhemCommand {
 

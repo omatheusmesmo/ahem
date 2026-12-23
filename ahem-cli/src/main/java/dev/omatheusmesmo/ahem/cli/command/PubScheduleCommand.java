@@ -19,7 +19,7 @@ import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "schedule", description = "Schedule a draft or scheduled publication")
+@CommandDefinition(generateHelp = true, name = "schedule", description = "Schedule a draft or scheduled publication")
 public class PubScheduleCommand extends AhemCommand {
 
     private static final DateTimeFormatter SPACE_LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");

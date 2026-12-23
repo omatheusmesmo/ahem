@@ -10,6 +10,7 @@ import java.util.function.UnaryOperator;
 import org.aesh.AeshRuntimeRunner;
 import org.aesh.AeshRuntimeRunner.AnsiMode;
 import org.aesh.AeshRuntimeRunner.UsageErrorMode;
+import org.aesh.command.ArgumentsSection;
 import org.aesh.command.impl.registry.AeshCommandRegistryBuilder;
 import org.aesh.command.invocation.CommandInvocation;
 import org.aesh.command.registry.CommandRegistry;
@@ -67,8 +68,19 @@ public class AhemCli implements QuarkusApplication {
             return interactive();
         }
         AnsiMode ansi = Arrays.asList(args).contains("--no-color") ? AnsiMode.OFF : AnsiMode.AUTO;
-        return AeshRuntimeRunner.builder().command(AhemRootCommand.class).args(args).ansiMode(ansi)
+        return AeshRuntimeRunner.builder().command(AhemRootCommand.class).args(versionOptionAsCommand(args))
+                .ansiMode(ansi).argumentsSectionDefault(ArgumentsSection.LAST)
                 .usageErrorMode(UsageErrorMode.HINT_ONLY).execute().getExitCode();
+    }
+
+    /** {@code ahem --version} runs {@code ahem version}, so both print the same document. */
+    private static String[] versionOptionAsCommand(String[] args) {
+        if (args.length == 0 || !args[0].equals("--version")) {
+            return args;
+        }
+        String[] command = args.clone();
+        command[0] = "version";
+        return command;
     }
 
     private int interactive() throws IOException {

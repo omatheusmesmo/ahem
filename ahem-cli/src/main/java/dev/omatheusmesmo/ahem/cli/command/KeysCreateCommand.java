@@ -17,7 +17,7 @@ import dev.omatheusmesmo.ahem.api.ApiKeyCreatedResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "create", description = "Create an API key")
+@CommandDefinition(generateHelp = true, name = "create", description = "Create an API key")
 public class KeysCreateCommand extends AhemCommand {
 
     private static final Set<String> KNOWN_ROLES = Set.of("reader", "editor", "approver", "admin");

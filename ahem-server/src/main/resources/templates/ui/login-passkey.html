@@ -1,0 +1,21 @@
+{#include ui/auth title='Two-factor verification'}
+<h1 class="ui-title">Use a passkey</h1>
+<p class="tagline">Your browser asks for your fingerprint, face, PIN or security key.</p>
+<p class="ui-alert" role="alert" id="passkey-status" hidden></p>
+<noscript><p class="ui-alert">Using a passkey needs JavaScript.</p></noscript>
+<form method="post" action="/ui/login/totp" id="passkey-form" data-options="{options}">
+  <input type="hidden" name="passkey" value="answer">
+  <input type="hidden" name="id">
+  <input type="hidden" name="rawId">
+  <input type="hidden" name="type">
+  <input type="hidden" name="clientDataJSON">
+  <input type="hidden" name="authenticatorData">
+  <input type="hidden" name="signature">
+  <input type="hidden" name="userHandle">
+  <button type="submit" disabled>Use passkey</button>
+</form>
+<p class="auth-footer">
+  Passkeys work only at <code>{passkeyOrigin}</code>. <a href="/ui/login/totp">Enter a code instead</a>
+</p>
+<script src="/ui/assets/passkey-assert.js" defer></script>
+{/include}

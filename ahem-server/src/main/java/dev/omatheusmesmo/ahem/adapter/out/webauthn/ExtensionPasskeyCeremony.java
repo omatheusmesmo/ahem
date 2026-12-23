@@ -1,6 +1,5 @@
 package dev.omatheusmesmo.ahem.adapter.out.webauthn;
 
-import java.nio.ByteBuffer;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -76,12 +75,8 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
      */
     private static PublicKeyCredentialCreationOptions forAccount(PublicKeyCredentialCreationOptions options,
             UUID userId, String accountName, List<Passkey> registered) {
-        byte[] userHandle = ByteBuffer.allocate(2 * Long.BYTES)
-                .putLong(userId.getMostSignificantBits())
-                .putLong(userId.getLeastSignificantBits())
-                .array();
         return new PublicKeyCredentialCreationOptions(options.getRp(),
-                new PublicKeyCredentialUserEntity(userHandle, accountName, accountName),
+                new PublicKeyCredentialUserEntity(Passkey.userHandle(userId), accountName, accountName),
                 options.getChallenge(), options.getPubKeyCredParams(), options.getTimeout(),
                 registered.stream().map(ExtensionPasskeyCeremony::descriptor).toList(),
                 options.getAuthenticatorSelection(), options.getAttestation(), options.getExtensions());
@@ -97,10 +92,19 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
     }
 
     @Override
-    public PasskeyOptions assertionOptions(UUID userId) {
+    public PasskeyOptions assertionOptions(UUID userId, List<Passkey> registered) {
         PublicKeyCredentialRequestOptions options = webAuthn.getLoginChallenge(userId.toString(), request)
                 .await().indefinitely();
-        return new PasskeyOptions(webAuthn.toJsonString(options), base64Url(options.getChallenge()));
+        return new PasskeyOptions(webAuthn.toJsonString(allowing(options, registered)),
+                base64Url(options.getChallenge()));
+    }
+
+    /** The extension sends an empty allow list, with which a browser offers any passkey of this host. */
+    private static PublicKeyCredentialRequestOptions allowing(PublicKeyCredentialRequestOptions options,
+            List<Passkey> registered) {
+        return new PublicKeyCredentialRequestOptions(options.getChallenge(), options.getTimeout(), options.getRpId(),
+                registered.stream().map(ExtensionPasskeyCeremony::descriptor).toList(),
+                options.getUserVerification(), options.getExtensions());
     }
 
     @Override
@@ -160,6 +164,11 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
         try {
             return verification.await().indefinitely();
         } catch (WebAuthnException | IllegalArgumentException e) {
+            throw refused(e);
+        } catch (RuntimeException e) {
+            if (e.getClass() != RuntimeException.class) {
+                throw e;
+            }
             throw refused(e);
         }
     }

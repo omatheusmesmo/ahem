@@ -10,6 +10,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.TestUsers;
+import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
@@ -28,5 +29,16 @@ class UiPasskeyOffTest {
                 .extract().header("Location");
 
         assertTrue(location.endsWith("flash=passkey-not-started"), location);
+    }
+
+    @Test
+    void asksForACodeOnlyWithoutAnOrigin() {
+        TestUser user = TestUsers.create("reader");
+        String pending = PasskeySignInSupport.passwordStep(user);
+
+        assertFalse(PasskeySignInSupport.page(pending).asString().contains("Use a passkey"));
+        String location = PasskeySignInSupport.start(pending).then().statusCode(302).extract().header("Location");
+
+        assertTrue(location.endsWith(PasskeySignInSupport.REFUSED), location);
     }
 }

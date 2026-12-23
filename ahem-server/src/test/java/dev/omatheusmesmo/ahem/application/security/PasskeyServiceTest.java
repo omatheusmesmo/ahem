@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -203,6 +204,7 @@ class PasskeyServiceTest {
     @Test
     void refusesTheCredentialOfAnotherUserAndLeavesItsCounter() {
         PasskeyCredential credential = store(alice);
+        store(mallory);
         ceremony.signs(credential, 2);
         as(mallory, () -> service.assertionOptions(mallory));
         PasskeyAssertionAnswer answer = assertion(ceremony.issued);
@@ -210,18 +212,50 @@ class PasskeyServiceTest {
         assertThrows(DomainException.class, () -> as(mallory, () -> service.verify(mallory, answer)));
         assertFalse(as(mallory, () -> passkeys.recordUse(mallory, credential.credentialId(), 5, NOW)));
         assertEquals(1, as(alice, () -> passkeys.findByUserId(alice)).getFirst().credential().counter());
-        assertTrue(as(mallory, () -> passkeys.findByUserId(mallory)).isEmpty());
+        assertEquals(1, as(mallory, () -> passkeys.findByUserId(mallory)).size());
     }
 
     @Test
     void refusesAChallengeIssuedToAnotherUser() {
         PasskeyCredential credential = store(alice);
+        store(mallory);
         ceremony.signs(credential, 2);
         as(mallory, () -> service.assertionOptions(mallory));
         PasskeyAssertionAnswer answer = assertion(ceremony.issued);
 
         assertThrows(DomainException.class, () -> as(alice, () -> service.verify(alice, answer)));
         assertFalse(record(ceremony.issued, alice, NOW.plusSeconds(60)));
+    }
+
+    @Test
+    void refusesAUserHandleThatNamesSomebodyElseAndLeavesTheCounter() {
+        PasskeyCredential credential = store(alice);
+        ceremony.signs(credential, 2);
+        for (String foreign : List.of(handle(mallory), "AAAA", "not base64!")) {
+            as(alice, () -> service.assertionOptions(alice));
+            PasskeyAssertionAnswer answer = assertion(ceremony.issued, foreign);
+
+            assertThrows(DomainException.class, () -> as(alice, () -> service.verify(alice, answer)), foreign);
+        }
+        assertEquals(1, as(alice, () -> passkeys.findByUserId(alice)).getFirst().credential().counter());
+
+        as(alice, () -> service.assertionOptions(alice));
+        as(alice, () -> service.verify(alice, assertion(ceremony.issued, handle(alice))));
+    }
+
+    @Test
+    void offersOnlyThePasskeysOfTheConfiguredHost() {
+        store(alice);
+        PasskeyService moved = service(Optional.of("https://other.example.com"));
+
+        assertTrue(service.isAvailableTo(alice));
+        assertFalse(service.isAvailableTo(mallory));
+        assertFalse(moved.isAvailableTo(alice));
+        assertFalse(service(Optional.empty()).isAvailableTo(alice));
+        assertThrows(DomainException.class, () -> moved.assertionOptions(alice));
+        assertThrows(DomainException.class, () -> service.assertionOptions(mallory));
+        service.assertionOptions(alice);
+        assertEquals(as(alice, () -> passkeys.findByUserId(alice)), ceremony.allowed);
     }
 
     @Test
@@ -306,7 +340,7 @@ class PasskeyServiceTest {
 
     private PasskeyService service(Optional<String> origin) {
         return new PasskeyService(ceremony, passkeys, Clock.fixed(NOW, ZoneOffset.UTC),
-                new PasskeyOrigin(() -> origin, ConfigProvider.getConfig()), accounts, audit);
+                new PasskeyOrigin(() -> origin, ConfigProvider.getConfig()), accounts, audit, scope);
     }
 
     private PasskeyCredential store(UUID owner) {
@@ -344,14 +378,23 @@ class PasskeyServiceTest {
     }
 
     private static PasskeyAssertionAnswer assertion(String clientDataJson) {
+        return assertion(clientDataJson, null);
+    }
+
+    private static PasskeyAssertionAnswer assertion(String clientDataJson, String userHandle) {
         return new PasskeyAssertionAnswer("credential", "credential", "public-key", clientDataJson, "data",
-                "signature", null);
+                "signature", userHandle);
+    }
+
+    private static String handle(UUID user) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(Passkey.userHandle(user));
     }
 
     private static final class FakeCeremony implements PasskeyCeremony {
 
         private String issued;
         private PasskeyCredential signed;
+        private List<Passkey> allowed;
 
         void signs(PasskeyCredential credential, long counter) {
             signed = new PasskeyCredential(credential.credentialId(), credential.userId(), credential.aaguid(),
@@ -364,7 +407,8 @@ class PasskeyServiceTest {
         }
 
         @Override
-        public PasskeyOptions assertionOptions(UUID userId) {
+        public PasskeyOptions assertionOptions(UUID userId, List<Passkey> registered) {
+            allowed = registered;
             return issue();
         }
 

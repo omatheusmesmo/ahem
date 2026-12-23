@@ -185,7 +185,7 @@ class PasskeyProbeTest {
             "/oauth/authorize, 302"
     })
     void noCookieOfTheExtensionOpensAProtectedSurface(String path, int refusal) {
-        String cookie = options("assertion").cookie();
+        String cookie = options("registration").cookie();
 
         given().redirects().follow(false)
                 .cookie(LOGIN_COOKIE, cookie)

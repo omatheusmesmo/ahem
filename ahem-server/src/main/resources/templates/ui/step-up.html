@@ -7,6 +7,17 @@
   {#if showError}
   <p class="ui-alert" role="alert">The verification code was not accepted.</p>
   {/if}
+  {#if showPasskeyError}
+  <p class="ui-alert" role="alert">The passkey was not accepted. Try again, or enter a code.</p>
+  {/if}
+  {#if passkeyAvailable}
+  <form method="post" action="/ui/security/step-up">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <input type="hidden" name="returnTo" value="{returnTo}">
+    <input type="hidden" name="passkey" value="start">
+    <button type="submit">Use a passkey</button>
+  </form>
+  {/if}
   <form method="post" action="/ui/security/step-up">
     <input type="hidden" name="csrf-token" value="{csrfToken}">
     <input type="hidden" name="returnTo" value="{returnTo}">

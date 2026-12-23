@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.domain;
 
+import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +28,14 @@ public record Passkey(
     public Passkey {
         label = checkedLabel(label);
         transports = Set.copyOf(transports);
+    }
+
+    /** What an authenticator keeps to say whose passkey it is: the 16 bytes of the user id (ADR 0007). */
+    public static byte[] userHandle(UUID userId) {
+        return ByteBuffer.allocate(2 * Long.BYTES)
+                .putLong(userId.getMostSignificantBits())
+                .putLong(userId.getLeastSignificantBits())
+                .array();
     }
 
     /** The label without surrounding white space. */

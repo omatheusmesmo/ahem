@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
@@ -31,9 +32,12 @@ import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
 import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.PasswordResult;
+import dev.omatheusmesmo.ahem.application.security.PasskeyOrigin;
+import dev.omatheusmesmo.ahem.application.security.PasskeyService;
 import dev.omatheusmesmo.ahem.application.security.WebSecurityConfig;
 import dev.omatheusmesmo.ahem.application.security.WebSessionService;
 import dev.omatheusmesmo.ahem.domain.AppUser;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
@@ -49,6 +53,9 @@ public class UiLoginResource {
 
     private final Template login;
     private final Template loginTotp;
+    private final Template loginPasskey;
+    private final PasskeyService passkeys;
+    private final PasskeyOrigin passkeyOrigin;
     private final AppUserService users;
     private final WebSessionCodec codec;
     private final WebSecurityConfig config;
@@ -62,6 +69,9 @@ public class UiLoginResource {
     UiLoginResource(
             @Location("ui/login.html") Template login,
             @Location("ui/login-totp.html") Template loginTotp,
+            @Location("ui/login-passkey.html") Template loginPasskey,
+            PasskeyService passkeys,
+            PasskeyOrigin passkeyOrigin,
             AppUserService users,
             WebSessionCodec codec,
             WebSecurityConfig config,
@@ -73,6 +83,9 @@ public class UiLoginResource {
         this.sessions = sessions;
         this.login = login;
         this.loginTotp = loginTotp;
+        this.loginPasskey = loginPasskey;
+        this.passkeys = passkeys;
+        this.passkeyOrigin = passkeyOrigin;
         this.users = users;
         this.codec = codec;
         this.config = config;
@@ -149,16 +162,21 @@ public class UiLoginResource {
     @Path("/login/totp")
     @Produces(MediaType.TEXT_HTML)
     public Response totpPage(@QueryParam("error") String error) {
-        if (validChallenge().isEmpty()) {
+        Optional<PendingChallenge> challenge = validChallenge();
+        if (challenge.isEmpty()) {
             return Response.status(Response.Status.FOUND).location(URI.create("/ui/login")).build();
         }
-        return Response.ok(loginTotp.data("showError", error != null)).build();
+        boolean passkeyRefused = PasskeyAssertionForm.ERROR.equals(error);
+        return Response.ok(loginTotp.data(
+                "showError", error != null && !passkeyRefused,
+                "showPasskeyError", passkeyRefused,
+                "passkeyAvailable", passkeys.isAvailableTo(challenge.get().userId()))).build();
     }
 
     @POST
     @Path("/login/totp")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    public Response verifyTotp(@FormParam("code") String code) {
+    public Response verifyTotp(@FormParam("code") String code, @BeanParam PasskeyAssertionForm passkey) {
         String clientAddress = ClientAddressResolver.resolve(routingContext.request());
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         Optional<PendingChallenge> challengeOpt = validChallenge();
@@ -169,14 +187,36 @@ public class UiLoginResource {
                     .build();
         }
         PendingChallenge challenge = challengeOpt.get();
-        Optional<AppUser> verified = users.verifySecondFactor(challenge.userId(), code, clientAddress,
-                ProxyAssertionFilter.identity(routingContext));
+        if (passkey.isStart()) {
+            return passkeyPage(challenge);
+        }
+        Optional<AppUser> verified = passkey.isAnswer()
+                ? users.verifyPasskeySecondFactor(challenge.userId(), passkey.answer(), clientAddress,
+                        ProxyAssertionFilter.identity(routingContext))
+                : users.verifySecondFactor(challenge.userId(), code, clientAddress,
+                        ProxyAssertionFilter.identity(routingContext));
         if (verified.isEmpty()) {
-            return Response.status(Response.Status.FOUND)
-                    .location(URI.create("/ui/login/totp?error=1"))
-                    .build();
+            return secondFactorRefused(passkey.isAnswer() ? PasskeyAssertionForm.ERROR : "1");
         }
         return issueSession(verified.get(), clock.instant(), true, safeRedirect(challenge.redirectTo()), secure);
+    }
+
+    private static Response secondFactorRefused(String error) {
+        return Response.status(Response.Status.FOUND)
+                .location(URI.create("/ui/login/totp?error=" + error))
+                .build();
+    }
+
+    private Response passkeyPage(PendingChallenge challenge) {
+        String options;
+        try {
+            options = passkeys.assertionOptions(challenge.userId());
+        } catch (DomainException refused) {
+            return secondFactorRefused(PasskeyAssertionForm.ERROR);
+        }
+        return Response.ok(loginPasskey.data(
+                "options", options,
+                "passkeyOrigin", passkeyOrigin.configured().orElseThrow())).build();
     }
 
     private Response issueSession(

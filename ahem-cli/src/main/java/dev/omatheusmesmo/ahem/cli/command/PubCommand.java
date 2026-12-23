@@ -23,7 +23,7 @@ import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(name = "pub", description = "Create, schedule, approve and manage publications", groupCommands = {
+@CommandDefinition(generateHelp = true, name = "pub", description = "Create, schedule, approve and manage publications", groupCommands = {
         PubListCommand.class, PubGetCommand.class, PubCreateCommand.class, PubSetCommand.class,
         PubScheduleCommand.class, PubApproveCommand.class, PubUnapproveCommand.class, PubCancelCommand.class,
         PubRetryCommand.class, PubPublishNowCommand.class })

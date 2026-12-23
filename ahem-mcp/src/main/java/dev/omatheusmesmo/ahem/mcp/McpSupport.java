@@ -24,6 +24,7 @@ import dev.omatheusmesmo.ahem.api.PublicationItemResponse;
 import dev.omatheusmesmo.ahem.api.PublicationMediaResponse;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationStepResponse;
+import dev.omatheusmesmo.ahem.api.YouTubeNotice;
 import dev.omatheusmesmo.ahem.client.ProxyRefusal;
 import dev.omatheusmesmo.ahem.client.ProxyTokenException;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationDetailResult;
@@ -48,9 +49,9 @@ public class McpSupport {
     private static final Set<String> MCP_ALLOWED_ACTIONS = Set.of("edit", "schedule", "cancel");
     private static final String TRUNCATED_SUFFIX = "... [truncated; call get_publication for full text]";
 
-    private static final String UNREACHABLE = "Ahem server is unreachable: check that it is running and that AHEM_MCP_SERVER_URL points to it";
-    private static final String NOT_A_PROBLEM = "the answer is not an Ahem error document; check AHEM_MCP_SERVER_URL and any proxy in front of the server";
-    private static final String UNREADABLE_ANSWER = "the server answered with a body that cannot be read; check AHEM_MCP_SERVER_URL and any proxy in front of the server";
+    private static final String UNREACHABLE = "Ahem server is unreachable: check that it is running and that AHEM_MCP_API_URL, or AHEM_MCP_SERVER_URL when that is unset, points to it";
+    private static final String NOT_A_PROBLEM = "the answer is not an Ahem error document; check AHEM_MCP_API_URL (or AHEM_MCP_SERVER_URL) and any proxy in front of the server";
+    private static final String UNREADABLE_ANSWER = "the server answered with a body that cannot be read; check AHEM_MCP_API_URL (or AHEM_MCP_SERVER_URL) and any proxy in front of the server";
 
     private final JsonMapper jsonMapper;
     private final Validator validator;
@@ -393,7 +394,7 @@ public class McpSupport {
                 steps,
                 allowedNextActions(pub.allowedActions()),
                 ApprovalConfirmationHash.compute(pub),
-                isYouTube ? ApprovalConfirmationHash.YOUTUBE_UPLOAD_NOTICE : null,
+                isYouTube ? YouTubeNotice.UPLOAD : null,
                 isYouTube && pub.madeForKids() == null ? ApprovalConfirmationHash.YOUTUBE_MADE_FOR_KIDS_NOTE : null,
                 approvalNote());
     }

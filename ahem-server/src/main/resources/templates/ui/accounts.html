@@ -1,37 +1,49 @@
 {#include ui/layout title='Accounts' active=active flash=flash}
-<h1 class="ui-title">Accounts</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Accounts</h1>
+</div>
+<div class="network-grid">
 {#for panel in page.panels}
-<section class="ui-panel network-panel">
-  <h2>{panel.network}</h2>
+<section class="ui-panel network-panel" id="network-{panel.network}" aria-labelledby="name-{panel.network}">
+  <header class="ui-panel-header">
+    <h2 id="name-{panel.network}">{#network value=panel.network /} {panel.network.human}</h2>
+    {#if cdi:uiNav.instanceAdmin && panel.connectEnabled}
+    <a class="{#if panel.accounts.isEmpty()}ui-button{#else}ui-button-secondary{/if}" href="/ui/accounts/connect/{panel.network}">Connect {panel.network.human}</a>
+    {/if}
+  </header>
   {#if panel.accounts.isEmpty()}
   <p class="ui-muted">No connected accounts.</p>
   {#else}
-  <ul class="ui-list account-cards">
+  <ul class="account-cards">
     {#for account in panel.accounts}
     <li class="account-card">
-      <p><strong>{account.displayName}</strong> ({account.handle})</p>
-      <p class="ui-muted">Status: {account.accountStatus} · Health: {account.healthStatus}</p>
-      <p class="ui-muted">Access expires: {account.accessExpiresAt ?: 'n/a'} · Refresh: {account.refreshExpiresAt ?: 'n/a'}</p>
+      <div class="account-name">
+        <strong>{account.displayName}</strong>
+        <span class="ui-muted">{account.handle}</span>
+      </div>
+      {#status value=account.accountStatus /}
+      <dl class="ui-dl">
+        <div><dt>Health</dt><dd>{account.healthStatus.human}</dd></div>
+        <div><dt>Access expires</dt><dd class="ui-when">{#if account.accessExpiresAt}{account.accessExpiresAt}{#else}n/a{/if}</dd></div>
+        <div><dt>Refresh</dt><dd class="ui-when">{#if account.refreshExpiresAt}{account.refreshExpiresAt}{#else}n/a{/if}</dd></div>
+      </dl>
       {#if cdi:uiNav.instanceAdmin}
       <form method="get" action="/ui/accounts/disconnect-confirm" class="inline-form">
         <input type="hidden" name="id" value="{account.id}">
-        <button type="submit" class="ui-button-secondary">Disconnect…</button>
+        <button type="submit" class="ui-button-danger">Disconnect…</button>
       </form>
       {/if}
     </li>
     {/for}
   </ul>
   {/if}
-  {#if cdi:uiNav.instanceAdmin}
-  {#if panel.connectEnabled}
-  <p><a class="ui-button" href="/ui/accounts/connect/{panel.network}">Connect {panel.network}</a></p>
-  {/if}
-  {#else if !panel.connectEnabled}
+  {#if !cdi:uiNav.instanceAdmin && !panel.connectEnabled}
   <p class="ui-muted">The administrator has to enable this network.</p>
   {/if}
   {#if panel.setup}
-  <div class="network-setup">
-    <p>To connect {panel.network}, set the following and restart the server:</p>
+  <details class="network-setup"{#if panel.accounts.isEmpty()} open{/if}>
+    <summary>Set up {panel.network.human}</summary>
+    <p>To connect {panel.network.human}, set the following and restart the server:</p>
     <ul class="ui-list">
       {#for name in panel.setup.missing}
       <li><code>{name}</code></li>
@@ -42,8 +54,8 @@
     </ul>
     <p>Callback URL to register at the network:</p>
     <p><code class="network-callback">{panel.setup.callbackUrl}</code></p>
-    <p><a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.setup.guide}.md" rel="noopener">Setup guide for {panel.network}</a></p>
-  </div>
+    <p><a href="{config:property('ahem.info.source-url')}/blob/main/docs/content/docs/networks/{panel.setup.guide}.md" rel="noopener">Setup guide for {panel.network.human}</a></p>
+  </details>
   {/if}
   {#if panel.network == 'YOUTUBE'}
   <div class="youtube-disclosure">
@@ -57,4 +69,5 @@
   {/if}
 </section>
 {/for}
+</div>
 {/include}

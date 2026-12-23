@@ -118,6 +118,7 @@ public class UiPublicationsResource {
     @POST
     @Path("bulk-confirm")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.TEXT_HTML)
     public TemplateInstance bulkConfirmPreview(@FormParam("id") List<String> ids, @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
         return renderBulkConfirm(ids, null);

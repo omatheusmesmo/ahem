@@ -1,12 +1,14 @@
 {#include ui/layout title='Security' active=active flash=flash}
-<h1 class="ui-title">Security</h1>
+<div class="ui-page-header">
+  <h1 class="ui-title">Security</h1>
+</div>
 <section class="ui-panel">
   <h2>Two-factor authentication (TOTP)</h2>
   <p>Signed in as <code>{username}</code>.</p>
   {#if totpEnabled}
   <p>Two-factor authentication is <strong>enabled</strong>.</p>
-  <p class="ui-muted">Last TOTP verification: {lastTotpVerifiedAt ?: 'none'} ({#if stepUpFresh}fresh{#else}step-up required for sensitive actions{/if}).</p>
-  <p><a class="ui-button-secondary" href="/ui/security/step-up?returnTo=/ui/security">Verify TOTP now</a>
+  <p class="ui-muted">Last TOTP verification: {#if lastTotpVerifiedAt}{lastTotpVerifiedAt.minute}{#else}none{/if} ({#if stepUpFresh}fresh{#else}step-up required for sensitive actions{/if}).</p>
+  <p class="ui-actions"><a class="ui-button-secondary" href="/ui/security/step-up?returnTo=/ui/security">Verify TOTP now</a>
   <a class="ui-button-secondary" href="/ui/security/totp">Replace authenticator app</a></p>
   {#else}
   <p>Two-factor authentication is <strong>not enrolled</strong> yet.</p>
@@ -18,39 +20,39 @@
   <p class="ui-muted">Where you are signed in. Signing out another session needs a fresh second factor.</p>
   <table class="ui-table">
     <thead>
-      <tr><th>Browser</th><th>Signed in</th><th>From</th><th>Last seen</th><th>From</th><th></th></tr>
+      <tr><th>Browser</th><th>Signed in</th><th>From</th><th>Last seen</th><th>From</th><th><span class="visually-hidden">Action</span></th></tr>
     </thead>
     <tbody>
       {#for row in sessions}
       <tr>
-        <td>{row.userAgent ?: 'unknown'}{#if row.current} <strong>(this session)</strong>{/if}</td>
-        <td>{row.createdAt}</td>
-        <td>{row.signInAddress}</td>
-        <td>{row.lastSeenAt}</td>
-        <td>{row.lastSeenAddress}</td>
-        <td>
+        <td data-label="Browser">{row.userAgent ?: 'unknown'}{#if row.current} <strong class="status status-ACTIVE">(this session)</strong>{/if}</td>
+        <td data-label="Signed in"><span class="ui-when">{row.createdAt.minute}</span></td>
+        <td data-label="From">{row.signInAddress}</td>
+        <td data-label="Last seen"><span class="ui-when">{row.lastSeenAt.minute}</span></td>
+        <td data-label="From">{row.lastSeenAddress}</td>
+        <td class="ui-cell-action">
           <form method="post" action="/ui/security/sessions/{row.id}/sign-out">
             <input type="hidden" name="csrf-token" value="{csrfToken}">
-            <button type="submit" class="ui-button-secondary">Sign out</button>
+            <button type="submit" class="ui-button-quiet">Sign out</button>
           </form>
         </td>
       </tr>
       {/for}
     </tbody>
   </table>
-  <p>{#if hasNewer}<a href="/ui/security?page={newerPage}">Newer</a>{/if}
+  <p class="ui-pagination">{#if hasNewer}<a href="/ui/security?page={newerPage}">Newer</a>{/if}
   {#if hasOlder}<a href="/ui/security?page={olderPage}">Older</a>{/if}</p>
   <p class="ui-muted">Sign out all active web sessions immediately. You will need to sign in again.</p>
   <form method="post" action="/ui/security/sign-out-everywhere">
     <input type="hidden" name="csrf-token" value="{csrfToken}">
-    <button type="submit" class="ui-button-secondary">Sign out everywhere</button>
+    <button type="submit" class="ui-button-danger">Sign out everywhere</button>
   </form>
 </section>
 {#if cdi:uiNav.instanceAdmin}
 <section class="ui-panel">
   <h2>Lock down</h2>
   <p class="ui-muted">If you think a session, an API key or an agent is compromised: pause publishing and revoke access in one step.</p>
-  <p><a class="ui-button-secondary" href="/ui/security/lockdown">{#if lockedDown}Lock down is on{#else}Lock down{/if}</a></p>
+  <p><a class="ui-button-danger" href="/ui/security/lockdown">{#if lockedDown}Lock down is on{#else}Lock down{/if}</a></p>
 </section>
 {/if}
 {/include}

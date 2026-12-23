@@ -1,8 +1,7 @@
-<h2 class="ui-title">{page.title}</h2>
 <div class="ui-alert" role="alert">
   <p>{page.happened}</p>
   {#if page.detail}<p>{page.detail}</p>{/if}
 </div>
 <p>{page.next}</p>
-<p><a href="{page.linkHref}">{page.linkText}</a></p>
+<p><a class="ui-button-secondary" href="{page.linkHref}">{page.linkText}</a></p>
 <p class="ui-muted">Status {page.status}. errorId: <code>{page.errorId}</code></p>

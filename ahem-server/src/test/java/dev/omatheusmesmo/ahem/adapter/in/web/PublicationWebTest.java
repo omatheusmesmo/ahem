@@ -258,7 +258,7 @@ class PublicationWebTest {
                 .when().get("/ui/publication")
                 .then()
                 .statusCode(200)
-                .body(containsString("LINKEDIN_POST"))
+                .body(containsString("LinkedIn post"))
                 .body(containsString("Alt text: Second image"));
     }
 

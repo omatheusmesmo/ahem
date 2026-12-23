@@ -34,8 +34,8 @@ Each network needs your own developer app: follow its page under [Networks](/doc
 After connecting an account, choose **Write your first post** on the dashboard, or **New post** in the
 navigation. Give it a title and create it in a new series. On the composer, write the text, tick the
 account and choose **Create drafts**. Open the publication from the result, set the date and time under
-**Reschedule**, choose **Update schedule**, then choose `approve` under **Actions**. The server publishes it
-at that time. To send it at once, choose `publish_now` on the draft instead.
+**Reschedule**, choose **Update schedule**, then choose **Approve** under **Actions**. The server publishes it
+at that time. To send it at once, choose **Publish now** on the draft instead.
 [Write a new post](/docs/web-ui/#write-a-new-post) has the details.
 
 ## 5. Publish through the CLI

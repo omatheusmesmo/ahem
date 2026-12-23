@@ -1,8 +1,13 @@
 {#include ui/layout title='Audit log' active=active flash=flash}
-<h1 class="ui-title">Audit log</h1>
-<section class="ui-panel">
+<div class="ui-page-header">
+  <h1 class="ui-title">Audit log</h1>
+</div>
+<section>
   {#if events.isEmpty()}
-  <p class="ui-muted">No audit events recorded yet.</p>
+  <div class="ui-panel ui-empty">
+    {#icon name='audit' /}
+    <p>No audit events recorded yet.</p>
+  </div>
   {#else}
   <table class="ui-table">
     <thead>
@@ -19,13 +24,13 @@
     <tbody>
       {#for event in events}
       <tr>
-        <td><code>{event.at}</code></td>
-        <td>{event.actor}{#if event.owner} <span class="ui-muted">(user {event.owner})</span>{/if}</td>
-        <td><code>{event.actorType}</code></td>
-        <td><code>{event.action}</code></td>
-        <td><code>{event.target}</code></td>
-        <td>{event.outcome}</td>
-        <td><code>{event.clientAddress}</code></td>
+        <td data-label="Time"><time class="ui-when" datetime="{event.at}" title="{event.at}">{event.at.second}</time></td>
+        <td data-label="Actor">{event.actor}{#if event.owner} <span class="ui-muted">(user {event.owner})</span>{/if}</td>
+        <td data-label="Type">{event.actorType.human}</td>
+        <td data-label="Action"><code>{event.action}</code></td>
+        <td data-label="Target"><code>{event.target}</code></td>
+        <td data-label="Outcome"><span class="status status-{event.outcome}">{event.outcome.human}</span></td>
+        <td data-label="Client"><code>{event.clientAddress}</code></td>
       </tr>
       {/for}
     </tbody>

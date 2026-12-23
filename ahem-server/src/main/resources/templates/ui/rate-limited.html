@@ -1,21 +1,7 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Too many requests · \\ahem</title>
-  <link rel="icon" href="/ui/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/ui/assets/fonts.css">
-  <link rel="stylesheet" href="/ui/assets/ahem.css">
-</head>
-<body class="ui-auth">
-  <main class="auth-card">
-    <h1 class="brand"><img src="/ui/assets/ahem-mark.svg" alt=""><span><span class="bell">\\a</span>hem</span></h1>
-    <h2 class="ui-title">Too many requests</h2>
-    <p class="ui-alert" role="alert">{message}</p>
-    <p class="ui-muted">Retry after {retryAfterSeconds} seconds.</p>
-    <p><a class="ui-button" href="/ui/login">Back to sign in</a></p>
-    <p class="ui-muted">errorId: <code>{errorId}</code></p>
-  </main>
-</body>
-</html>
+{#include ui/auth title='Too many requests'}
+<h1 class="ui-title">Too many requests</h1>
+<p class="ui-alert" role="alert">{message}</p>
+<p class="ui-muted">Retry after {retryAfterSeconds} seconds.</p>
+<p><a class="ui-button" href="/ui/login">Back to sign in</a></p>
+<p class="ui-muted">errorId: <code>{errorId}</code></p>
+{/include}

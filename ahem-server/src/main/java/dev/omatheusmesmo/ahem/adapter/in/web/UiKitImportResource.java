@@ -94,6 +94,7 @@ public class UiKitImportResource {
     @POST
     @Path("preview")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.TEXT_HTML)
     public Response preview(
             @FormParam("path") String path,
             @FormParam("startDate") String startDate,

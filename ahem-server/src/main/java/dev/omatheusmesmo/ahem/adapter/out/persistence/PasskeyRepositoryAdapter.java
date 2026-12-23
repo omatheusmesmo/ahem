@@ -1,0 +1,127 @@
+package dev.omatheusmesmo.ahem.adapter.out.persistence;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.EntityManager;
+import jakarta.transaction.Transactional;
+
+import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
+import dev.omatheusmesmo.ahem.domain.PasskeyCeremonyType;
+import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
+
+/**
+ * Every change of a row is one statement with its condition, so that of two concurrent requests only one can use a
+ * challenge or move a counter.
+ */
+@ApplicationScoped
+class PasskeyRepositoryAdapter implements PasskeyRepository {
+
+    private static final String RECORD_CHALLENGE = """
+            insert into passkey_ceremony as known (id, user_id, ceremony_type, challenge_hash, expires_at)
+            values (:id, :userId, :type, :challengeHash, :expiresAt)
+            on conflict (challenge_hash) do update set expires_at = greatest(known.expires_at, excluded.expires_at)
+            where known.user_id = excluded.user_id and known.ceremony_type = excluded.ceremony_type
+              and known.used_at is null
+            """;
+
+    private static final String SAVE = """
+            insert into passkey_credential
+                (id, user_id, credential_id, aaguid, public_key, algorithm, signature_counter, created_at)
+            values (:id, :userId, :credentialId, :aaguid, :publicKey, :algorithm, :counter, :createdAt)
+            on conflict (credential_id) do nothing
+            """;
+
+    private final PanachePasskeyCeremonyRepository ceremonies;
+    private final PanachePasskeyCredentialRepository credentials;
+    private final EntityManager entityManager;
+
+    PasskeyRepositoryAdapter(PanachePasskeyCeremonyRepository ceremonies,
+            PanachePasskeyCredentialRepository credentials, EntityManager entityManager) {
+        this.ceremonies = ceremonies;
+        this.credentials = credentials;
+        this.entityManager = entityManager;
+    }
+
+    @Override
+    @Transactional
+    public boolean recordChallenge(String challenge, UUID userId, PasskeyCeremonyType type, Instant expiresAt) {
+        return entityManager.createNativeQuery(RECORD_CHALLENGE)
+                .setParameter("id", UUID.randomUUID())
+                .setParameter("userId", userId)
+                .setParameter("type", type.name())
+                .setParameter("challengeHash", hash(challenge))
+                .setParameter("expiresAt", expiresAt)
+                .executeUpdate() == 1;
+    }
+
+    @Override
+    @Transactional
+    public boolean consumeChallenge(String challenge, UUID userId, PasskeyCeremonyType type, Instant now) {
+        return ceremonies.update("usedAt = ?1 where challengeHash = ?2 and userId = ?3 and type = ?4"
+                + " and usedAt is null and expiresAt > ?1", now, hash(challenge), userId, type) == 1;
+    }
+
+    @Override
+    @Transactional
+    public boolean save(PasskeyCredential credential, Instant now) {
+        return entityManager.createNativeQuery(SAVE)
+                .setParameter("id", UUID.randomUUID())
+                .setParameter("userId", credential.userId())
+                .setParameter("credentialId", credential.credentialId())
+                .setParameter("aaguid", credential.aaguid())
+                .setParameter("publicKey", credential.publicKey())
+                .setParameter("algorithm", credential.algorithm())
+                .setParameter("counter", credential.counter())
+                .setParameter("createdAt", now)
+                .executeUpdate() == 1;
+    }
+
+    @Override
+    @Transactional
+    public Optional<PasskeyCredential> findByCredentialIdAcrossOwners(String credentialId) {
+        return credentials.find("credentialId", credentialId)
+                .firstResultOptional()
+                .map(PasskeyRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public List<PasskeyCredential> findByUserId(UUID userId) {
+        return credentials.find("userId = ?1 order by createdAt, id", userId)
+                .page(0, MAX_PER_USER)
+                .list()
+                .stream()
+                .map(PasskeyRepositoryAdapter::toDomain)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public boolean advanceCounter(UUID userId, String credentialId, long counter) {
+        return credentials.update("signatureCounter = ?1 where credentialId = ?2 and userId = ?3"
+                + " and (signatureCounter < ?1 or (signatureCounter = 0 and ?1 = 0))", counter, credentialId,
+                userId) == 1;
+    }
+
+    private static PasskeyCredential toDomain(PasskeyCredentialEntity entity) {
+        return new PasskeyCredential(entity.credentialId, entity.userId, entity.aaguid, entity.publicKey,
+                entity.algorithm, entity.signatureCounter);
+    }
+
+    private static String hash(String challenge) {
+        try {
+            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(sha256.digest(challenge.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is required by the Java platform", impossible);
+        }
+    }
+}

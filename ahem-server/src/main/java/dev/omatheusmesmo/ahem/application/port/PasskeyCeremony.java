@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.util.UUID;
+
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
@@ -11,9 +13,9 @@ import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
  */
 public interface PasskeyCeremony {
 
-    PasskeyOptions registrationOptions(String userName);
+    PasskeyOptions registrationOptions(UUID userId);
 
-    PasskeyOptions assertionOptions(String userName);
+    PasskeyOptions assertionOptions(UUID userId);
 
     /** Forgets the challenge the client holds, so that the next ceremony gets a new one. */
     void discardChallenge();
@@ -21,7 +23,7 @@ public interface PasskeyCeremony {
     /** The challenge an answer claims to sign. Nothing is verified yet. */
     String challengeOf(String clientDataJson);
 
-    PasskeyCredential verifyRegistration(String userName, PasskeyRegistrationAnswer answer);
+    PasskeyCredential verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer);
 
     /** Returns the stored credential that signed, with the counter the authenticator presented. */
     PasskeyCredential verifyAssertion(PasskeyAssertionAnswer answer);

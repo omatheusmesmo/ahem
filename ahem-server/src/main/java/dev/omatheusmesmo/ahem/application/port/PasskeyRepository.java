@@ -3,28 +3,36 @@ package dev.omatheusmesmo.ahem.application.port;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import dev.omatheusmesmo.ahem.domain.PasskeyCeremonyType;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 
 public interface PasskeyRepository {
 
+    int MAX_PER_USER = 20;
+
     /**
      * Records an issued challenge. A known one is accepted again, with the later expiry, only for the same user
      * and type while unused.
      */
-    boolean recordChallenge(String challenge, String userName, PasskeyCeremonyType type, Instant expiresAt);
+    boolean recordChallenge(String challenge, UUID userId, PasskeyCeremonyType type, Instant expiresAt);
 
     /** Uses up a recorded challenge: true at most once, and only for its user and type before it expires. */
-    boolean consumeChallenge(String challenge, String userName, PasskeyCeremonyType type, Instant now);
+    boolean consumeChallenge(String challenge, UUID userId, PasskeyCeremonyType type, Instant now);
 
-    /** Returns false when the credential id is already registered. */
-    boolean save(PasskeyCredential credential);
+    /** Returns false when the credential id is already registered, to this user or to another. */
+    boolean save(PasskeyCredential credential, Instant now);
 
-    Optional<PasskeyCredential> findByCredentialId(String credentialId);
+    /** For verification only: the caller checks the owner of what it gets. */
+    Optional<PasskeyCredential> findByCredentialIdAcrossOwners(String credentialId);
 
-    List<PasskeyCredential> findByUserName(String userName);
+    /** Oldest first, at most {@link #MAX_PER_USER}. */
+    List<PasskeyCredential> findByUserId(UUID userId);
 
-    /** Moves the counter forward. False when it is not greater than the stored one, unless both are zero. */
-    boolean advanceCounter(String credentialId, long counter);
+    /**
+     * Moves the counter of a credential of the user forward. False when there is no such credential or the counter
+     * is not greater than the stored one, unless both are zero.
+     */
+    boolean advanceCounter(UUID userId, String credentialId, long counter);
 }

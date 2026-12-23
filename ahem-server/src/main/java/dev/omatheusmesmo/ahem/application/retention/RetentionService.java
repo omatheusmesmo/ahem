@@ -67,7 +67,8 @@ public class RetentionService {
     private Duration retention(RetentionRule rule) {
         return switch (rule) {
             case AUDIT_EVENTS -> config.auditEvents();
-            case AUTHORIZATION_CODES, TOKENS, PENDING_AUTHORIZATIONS, WEB_SESSIONS -> config.expiredGrace();
+            case AUTHORIZATION_CODES, TOKENS, PENDING_AUTHORIZATIONS, WEB_SESSIONS, PASSKEY_CEREMONIES ->
+                config.expiredGrace();
             case REVOKED_GRANT_TOKENS, REVOKED_GRANTS, LAPSED_GRANTS -> config.revokedGrants();
             case UNUSED_CLIENTS -> config.unusedClientAge();
             case INVITATIONS -> config.invitations();

@@ -47,32 +47,28 @@ public class TestPasskeyResource {
     @POST
     @Path("/registration/options")
     public String registrationOptions() {
-        return passkeys.registrationOptions(userName());
+        return passkeys.registrationOptions(actor.userId());
     }
 
     @POST
     @Path("/registration")
     public PasskeyResponse register(@Valid @NotNull RegistrationRequest request) {
-        return PasskeyResponse.of(passkeys.register(userName(), new PasskeyRegistrationAnswer(request.id(),
+        return PasskeyResponse.of(passkeys.register(actor.userId(), new PasskeyRegistrationAnswer(request.id(),
                 request.rawId(), request.type(), request.clientDataJson(), request.attestationObject())));
     }
 
     @POST
     @Path("/assertion/options")
     public String assertionOptions() {
-        return passkeys.assertionOptions(userName());
+        return passkeys.assertionOptions(actor.userId());
     }
 
     @POST
     @Path("/assertion")
     public PasskeyResponse verify(@Valid @NotNull AssertionRequest request) {
-        return PasskeyResponse.of(passkeys.verify(userName(), new PasskeyAssertionAnswer(request.id(),
+        return PasskeyResponse.of(passkeys.verify(actor.userId(), new PasskeyAssertionAnswer(request.id(),
                 request.rawId(), request.type(), request.clientDataJson(), request.authenticatorData(),
                 request.signature(), request.userHandle())));
-    }
-
-    private String userName() {
-        return actor.userId().toString();
     }
 
     @JqMapped

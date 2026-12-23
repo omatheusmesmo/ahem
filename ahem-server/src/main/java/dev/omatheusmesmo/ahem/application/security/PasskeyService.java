@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.security;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -33,35 +34,39 @@ public class PasskeyService {
         this.clock = clock;
     }
 
-    public String registrationOptions(String userName) {
-        return record(ceremony.registrationOptions(userName), userName, PasskeyCeremonyType.REGISTRATION);
+    public String registrationOptions(UUID userId) {
+        return record(ceremony.registrationOptions(userId), userId, PasskeyCeremonyType.REGISTRATION);
     }
 
-    public String assertionOptions(String userName) {
-        return record(ceremony.assertionOptions(userName), userName, PasskeyCeremonyType.ASSERTION);
+    public String assertionOptions(UUID userId) {
+        return record(ceremony.assertionOptions(userId), userId, PasskeyCeremonyType.ASSERTION);
     }
 
-    public PasskeyCredential register(String userName, PasskeyRegistrationAnswer answer) {
-        consume(answer.clientDataJson(), userName, PasskeyCeremonyType.REGISTRATION);
-        PasskeyCredential credential = ceremony.verifyRegistration(userName, answer);
-        if (!passkeys.save(credential)) {
+    public PasskeyCredential register(UUID userId, PasskeyRegistrationAnswer answer) {
+        consume(answer.clientDataJson(), userId, PasskeyCeremonyType.REGISTRATION);
+        PasskeyCredential credential = ceremony.verifyRegistration(userId, answer);
+        if (passkeys.findByUserId(userId).size() >= PasskeyRepository.MAX_PER_USER) {
+            throw new DomainException(
+                    "No more than " + PasskeyRepository.MAX_PER_USER + " passkeys can be registered");
+        }
+        if (!passkeys.save(credential, clock.instant())) {
             throw new DomainException("This passkey is already registered");
         }
         return credential;
     }
 
-    public PasskeyCredential verify(String userName, PasskeyAssertionAnswer answer) {
-        consume(answer.clientDataJson(), userName, PasskeyCeremonyType.ASSERTION);
+    public PasskeyCredential verify(UUID userId, PasskeyAssertionAnswer answer) {
+        consume(answer.clientDataJson(), userId, PasskeyCeremonyType.ASSERTION);
         PasskeyCredential credential = ceremony.verifyAssertion(answer);
-        if (!credential.userName().equals(userName)
-                || !passkeys.advanceCounter(credential.credentialId(), credential.counter())) {
+        if (!credential.userId().equals(userId)
+                || !passkeys.advanceCounter(userId, credential.credentialId(), credential.counter())) {
             throw new DomainException("The passkey answer was refused");
         }
         return credential;
     }
 
-    private String record(PasskeyOptions options, String userName, PasskeyCeremonyType type) {
-        if (!passkeys.recordChallenge(options.challenge(), userName, type,
+    private String record(PasskeyOptions options, UUID userId, PasskeyCeremonyType type) {
+        if (!passkeys.recordChallenge(options.challenge(), userId, type,
                 clock.instant().plus(CHALLENGE_LIFETIME))) {
             ceremony.discardChallenge();
             throw new DomainException("The passkey ceremony has to start again");
@@ -69,8 +74,8 @@ public class PasskeyService {
         return options.json();
     }
 
-    private void consume(String clientDataJson, String userName, PasskeyCeremonyType type) {
-        if (!passkeys.consumeChallenge(ceremony.challengeOf(clientDataJson), userName, type, clock.instant())) {
+    private void consume(String clientDataJson, UUID userId, PasskeyCeremonyType type) {
+        if (!passkeys.consumeChallenge(ceremony.challengeOf(clientDataJson), userId, type, clock.instant())) {
             throw new DomainException("The passkey answer was refused");
         }
     }

@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.out.webauthn;
 
 import java.util.Base64;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -52,15 +53,16 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
     }
 
     @Override
-    public PasskeyOptions registrationOptions(String userName) {
+    public PasskeyOptions registrationOptions(UUID userId) {
+        String userName = userId.toString();
         PublicKeyCredentialCreationOptions options = webAuthn.getRegisterChallenge(userName, userName, request)
                 .await().indefinitely();
         return new PasskeyOptions(webAuthn.toJsonString(options), base64Url(options.getChallenge()));
     }
 
     @Override
-    public PasskeyOptions assertionOptions(String userName) {
-        PublicKeyCredentialRequestOptions options = webAuthn.getLoginChallenge(userName, request)
+    public PasskeyOptions assertionOptions(UUID userId) {
+        PublicKeyCredentialRequestOptions options = webAuthn.getLoginChallenge(userId.toString(), request)
                 .await().indefinitely();
         return new PasskeyOptions(webAuthn.toJsonString(options), base64Url(options.getChallenge()));
     }
@@ -84,7 +86,7 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
     }
 
     @Override
-    public PasskeyCredential verifyRegistration(String userName, PasskeyRegistrationAnswer answer) {
+    public PasskeyCredential verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer) {
         requireChallengeCookie();
         WebAuthnRegisterResponse response = new WebAuthnRegisterResponse();
         response.webAuthnId = answer.id();
@@ -92,7 +94,7 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
         response.webAuthnType = answer.type();
         response.webAuthnResponseClientDataJSON = answer.clientDataJson();
         response.webAuthnResponseAttestationObject = answer.attestationObject();
-        return verified(webAuthn.register(userName, response, request)
+        return verified(webAuthn.register(userId.toString(), response, request)
                 .map(PasskeyRecords::toDomain));
     }
 

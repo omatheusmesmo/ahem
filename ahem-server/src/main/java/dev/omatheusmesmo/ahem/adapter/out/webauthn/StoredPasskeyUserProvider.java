@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.out.webauthn;
 
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -25,14 +26,14 @@ public class StoredPasskeyUserProvider implements WebAuthnUserProvider {
 
     @Override
     public Uni<List<WebAuthnCredentialRecord>> findByUsername(String userName) {
-        return Uni.createFrom().item(() -> passkeys.findByUserName(userName).stream()
+        return Uni.createFrom().item(() -> passkeys.findByUserId(UUID.fromString(userName)).stream()
                 .map(PasskeyRecords::toExtension)
                 .toList());
     }
 
     @Override
     public Uni<WebAuthnCredentialRecord> findByCredentialId(String credentialId) {
-        return Uni.createFrom().item(() -> passkeys.findByCredentialId(credentialId)
+        return Uni.createFrom().item(() -> passkeys.findByCredentialIdAcrossOwners(credentialId)
                 .map(PasskeyRecords::toExtension)
                 .orElseThrow(() -> new DomainException("The passkey answer was refused")));
     }

@@ -1,64 +1,255 @@
 package dev.omatheusmesmo.ahem.application.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import dev.omatheusmesmo.ahem.adapter.out.persistence.ProvisionalPasskeyRepository;
 import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
+import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
+import dev.omatheusmesmo.ahem.application.port.RetentionRepository;
+import dev.omatheusmesmo.ahem.application.port.UserPurgeRepository;
+import dev.omatheusmesmo.ahem.application.retention.RetentionRule;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
+import dev.omatheusmesmo.ahem.domain.PasskeyCeremonyType;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
 import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
+import dev.omatheusmesmo.ahem.support.TestUsers;
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.test.junit.QuarkusTest;
 
+/** The ceremony is faked so that only what Ahem stores decides. The protocol is covered by PasskeyProbeTest. */
+@QuarkusTest
 class PasskeyServiceTest {
 
-    private static final PasskeyCredential OWNED_BY_ALICE = new PasskeyCredential("credential", "alice",
-            UUID.randomUUID(), "key", -7, 1);
+    private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
-    private final ProvisionalPasskeyRepository passkeys = new ProvisionalPasskeyRepository();
-    private final PasskeyService service = new PasskeyService(new AlwaysVerifies(), passkeys,
-            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    @Inject
+    PasskeyRepository passkeys;
+
+    @Inject
+    RetentionRepository retention;
+
+    @Inject
+    UserPurgeRepository purge;
+
+    @Inject
+    EntityManager entityManager;
+
+    private final FakeCeremony ceremony = new FakeCeremony();
+    private UUID alice;
+    private UUID mallory;
+    private PasskeyService service;
+
+    @BeforeEach
+    void users() {
+        alice = TestUsers.create("approver").id();
+        mallory = TestUsers.create("approver").id();
+        service = new PasskeyService(ceremony, passkeys, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void refusesACounterThatWasAlreadyPresentedBecauseItWasPersisted() {
+        PasskeyCredential credential = store(alice);
+        ceremony.signs(credential, 2);
+        service.assertionOptions(alice);
+        service.verify(alice, assertion(ceremony.issued));
+
+        assertEquals(2, passkeys.findByUserId(alice).getFirst().counter());
+        service.assertionOptions(alice);
+        PasskeyAssertionAnswer replayed = assertion(ceremony.issued);
+        assertThrows(DomainException.class, () -> service.verify(alice, replayed));
+    }
+
+    @Test
+    void usesAChallengeOnce() {
+        PasskeyCredential credential = store(alice);
+        service.assertionOptions(alice);
+        String challenge = ceremony.issued;
+        ceremony.signs(credential, 2);
+        service.verify(alice, assertion(challenge));
+        ceremony.signs(credential, 3);
+
+        assertThrows(DomainException.class, () -> service.verify(alice, assertion(challenge)));
+        assertFalse(passkeys.recordChallenge(challenge, alice, PasskeyCeremonyType.ASSERTION, NOW.plusSeconds(60)));
+    }
+
+    @Test
+    void givesAChallengeToOneOfTheConcurrentAnswers() {
+        String challenge = challenge();
+        passkeys.recordChallenge(challenge, alice, PasskeyCeremonyType.ASSERTION, NOW.plusSeconds(60));
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(4)) {
+            List<CompletableFuture<Boolean>> answers = IntStream.range(0, 8)
+                    .mapToObj(answer -> CompletableFuture.supplyAsync(() -> passkeys.consumeChallenge(challenge,
+                            alice, PasskeyCeremonyType.ASSERTION, NOW), executor))
+                    .toList();
+
+            assertEquals(1, answers.stream().map(CompletableFuture::join).filter(Boolean::booleanValue).count());
+        }
+    }
+
+    @Test
+    void refusesAnExpiredChallengeAndTheWrongKindOfCeremony() {
+        String challenge = challenge();
+        passkeys.recordChallenge(challenge, alice, PasskeyCeremonyType.ASSERTION, NOW.plusSeconds(60));
+
+        assertFalse(passkeys.consumeChallenge(challenge, alice, PasskeyCeremonyType.REGISTRATION, NOW));
+        assertFalse(passkeys.consumeChallenge(challenge, alice, PasskeyCeremonyType.ASSERTION, NOW.plusSeconds(60)));
+    }
+
+    @Test
+    void keepsAChallengeAsItsHash() {
+        String challenge = challenge();
+        passkeys.recordChallenge(challenge, alice, PasskeyCeremonyType.ASSERTION, NOW.plusSeconds(60));
+
+        String stored = QuarkusTransaction.requiringNew().call(() -> (String) entityManager
+                .createNativeQuery("select challenge_hash from passkey_ceremony where user_id = :user")
+                .setParameter("user", alice)
+                .getSingleResult());
+
+        assertEquals(64, stored.length());
+        assertFalse(stored.contains(challenge));
+    }
 
     @Test
     void refusesTheCredentialOfAnotherUserAndLeavesItsCounter() {
-        passkeys.save(OWNED_BY_ALICE);
-        service.assertionOptions("mallory");
+        PasskeyCredential credential = store(alice);
+        ceremony.signs(credential, 2);
+        service.assertionOptions(mallory);
+        PasskeyAssertionAnswer answer = assertion(ceremony.issued);
 
-        assertThrows(DomainException.class, () -> service.verify("mallory", assertion()));
-        assertEquals(1, passkeys.findByCredentialId("credential").orElseThrow().counter());
+        assertThrows(DomainException.class, () -> service.verify(mallory, answer));
+        assertFalse(passkeys.advanceCounter(mallory, credential.credentialId(), 5));
+        assertEquals(1, passkeys.findByUserId(alice).getFirst().counter());
+        assertTrue(passkeys.findByUserId(mallory).isEmpty());
     }
 
     @Test
     void refusesAChallengeIssuedToAnotherUser() {
-        passkeys.save(OWNED_BY_ALICE);
-        service.assertionOptions("mallory");
+        PasskeyCredential credential = store(alice);
+        ceremony.signs(credential, 2);
+        service.assertionOptions(mallory);
+        PasskeyAssertionAnswer answer = assertion(ceremony.issued);
 
-        assertThrows(DomainException.class, () -> service.verify("alice", assertion()));
+        assertThrows(DomainException.class, () -> service.verify(alice, answer));
+        assertFalse(passkeys.recordChallenge(ceremony.issued, alice, PasskeyCeremonyType.ASSERTION,
+                NOW.plusSeconds(60)));
     }
 
-    private static PasskeyAssertionAnswer assertion() {
-        return new PasskeyAssertionAnswer("credential", "credential", "public-key", "challenge", "data",
+    @Test
+    void doesNotHandACredentialIdOverToASecondUser() {
+        PasskeyCredential credential = store(alice);
+
+        assertFalse(passkeys.save(new PasskeyCredential(credential.credentialId(), mallory, credential.aaguid(),
+                "other", -7, 0), NOW));
+        assertEquals(alice, passkeys.findByCredentialIdAcrossOwners(credential.credentialId()).orElseThrow().userId());
+    }
+
+    @Test
+    void registersNoMoreThanTheLimit() {
+        IntStream.range(0, PasskeyRepository.MAX_PER_USER).forEach(index -> store(alice));
+        ceremony.signs(new PasskeyCredential("one-more-" + UUID.randomUUID(), alice, UUID.randomUUID(), "key", -7, 0),
+                0);
+        service.registrationOptions(alice);
+        PasskeyRegistrationAnswer answer = new PasskeyRegistrationAnswer("id", "id", "public-key", ceremony.issued,
+                "object");
+
+        assertThrows(DomainException.class, () -> service.register(alice, answer));
+        assertEquals(PasskeyRepository.MAX_PER_USER, passkeys.findByUserId(alice).size());
+    }
+
+    @Test
+    void retentionRemovesOnlyExpiredCeremonies() {
+        String expired = challenge();
+        String live = challenge();
+        passkeys.recordChallenge(expired, alice, PasskeyCeremonyType.ASSERTION, NOW.minus(Duration.ofDays(400)));
+        passkeys.recordChallenge(live, alice, PasskeyCeremonyType.ASSERTION, NOW.plusSeconds(60));
+
+        retention.delete(RetentionRule.PASSKEY_CEREMONIES, NOW.minus(Duration.ofDays(1)), NOW, 500);
+
+        assertEquals(1, ceremoniesOf(alice));
+        assertTrue(passkeys.consumeChallenge(live, alice, PasskeyCeremonyType.ASSERTION, NOW));
+    }
+
+    @Test
+    void deletingAUserRemovesTheirPasskeysAndCeremonies() {
+        PasskeyCredential credential = store(alice);
+        PasskeyCredential other = store(mallory);
+        service.assertionOptions(alice);
+        QuarkusTransaction.requiringNew().run(() -> entityManager
+                .createNativeQuery("update app_user set status = 'DELETING', disabled_at = now() where id = :user")
+                .setParameter("user", alice)
+                .executeUpdate());
+
+        assertTrue(purge.purge(alice));
+
+        assertTrue(passkeys.findByCredentialIdAcrossOwners(credential.credentialId()).isEmpty());
+        assertEquals(0, ceremoniesOf(alice));
+        assertTrue(passkeys.findByCredentialIdAcrossOwners(other.credentialId()).isPresent());
+    }
+
+    private PasskeyCredential store(UUID owner) {
+        PasskeyCredential credential = new PasskeyCredential("credential-" + UUID.randomUUID(), owner,
+                UUID.randomUUID(), "key", -7, 1);
+        assertTrue(passkeys.save(credential, NOW));
+        return credential;
+    }
+
+    private long ceremoniesOf(UUID user) {
+        return QuarkusTransaction.requiringNew().call(() -> ((Number) entityManager
+                .createNativeQuery("select count(*) from passkey_ceremony where user_id = :user")
+                .setParameter("user", user)
+                .getSingleResult()).longValue());
+    }
+
+    private static String challenge() {
+        return "challenge-" + UUID.randomUUID();
+    }
+
+    private static PasskeyAssertionAnswer assertion(String clientDataJson) {
+        return new PasskeyAssertionAnswer("credential", "credential", "public-key", clientDataJson, "data",
                 "signature", null);
     }
 
-    private static final class AlwaysVerifies implements PasskeyCeremony {
+    private static final class FakeCeremony implements PasskeyCeremony {
 
-        @Override
-        public PasskeyOptions registrationOptions(String userName) {
-            return new PasskeyOptions("{}", "challenge");
+        private String issued;
+        private PasskeyCredential signed;
+
+        void signs(PasskeyCredential credential, long counter) {
+            signed = new PasskeyCredential(credential.credentialId(), credential.userId(), credential.aaguid(),
+                    credential.publicKey(), credential.algorithm(), counter);
         }
 
         @Override
-        public PasskeyOptions assertionOptions(String userName) {
-            return new PasskeyOptions("{}", "challenge");
+        public PasskeyOptions registrationOptions(UUID userId) {
+            return issue();
+        }
+
+        @Override
+        public PasskeyOptions assertionOptions(UUID userId) {
+            return issue();
         }
 
         @Override
@@ -71,13 +262,18 @@ class PasskeyServiceTest {
         }
 
         @Override
-        public PasskeyCredential verifyRegistration(String userName, PasskeyRegistrationAnswer answer) {
-            return OWNED_BY_ALICE;
+        public PasskeyCredential verifyRegistration(UUID userId, PasskeyRegistrationAnswer answer) {
+            return signed;
         }
 
         @Override
         public PasskeyCredential verifyAssertion(PasskeyAssertionAnswer answer) {
-            return new PasskeyCredential("credential", "alice", OWNED_BY_ALICE.aaguid(), "key", -7, 2);
+            return signed;
+        }
+
+        private PasskeyOptions issue() {
+            issued = challenge();
+            return new PasskeyOptions("{}", issued);
         }
     }
 }

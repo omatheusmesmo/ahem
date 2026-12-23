@@ -104,6 +104,7 @@ The lines about a publication step or status, an account or a circuit breaker ha
 | `vault.rotated`, `vault.migrated` | `INFO` | `keyProvider`, `keyVersion`, `credentials` |
 | `vault.unavailable` | `WARN` | `keyProvider`, `accountId`, `credentialKind` |
 | `vault.decrypt_failed` | `ERROR` | `keyProvider`, `keyVersion`, `accountId`, `credentialKind`. The key of that version is wrong or missing. |
+| `passkey.refused` | `INFO` | `reason`. Only from the test builds for now: passkeys are not offered yet. |
 | `metrics.collected` | `INFO` | `publicationId`, `checkpointHours`, `outcome` |
 | `metrics.retry` | `WARN` | `publicationId`, `checkpointHours`, `attempt`, `nextAttemptAt`, `reason` |
 

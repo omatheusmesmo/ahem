@@ -5,12 +5,16 @@ import java.util.Base64;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import org.jboss.logging.Logger;
+import org.jboss.logging.Logger.Level;
 
 import com.webauthn4j.data.PublicKeyCredentialCreationOptions;
 import com.webauthn4j.data.PublicKeyCredentialRequestOptions;
 import com.webauthn4j.data.client.challenge.Challenge;
 import com.webauthn4j.util.exception.WebAuthnException;
 
+import dev.omatheusmesmo.ahem.application.logging.LogField;
+import dev.omatheusmesmo.ahem.application.logging.LogFields;
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
@@ -122,7 +126,10 @@ public class ExtensionPasskeyCeremony implements PasskeyCeremony {
     }
 
     private static DomainException refused(RuntimeException cause) {
-        LOG.infof("Passkey answer refused: %s: %s", cause.getClass().getSimpleName(), cause.getMessage());
+        LogFields.event("passkey.refused")
+                .and(LogField.REASON,
+                        cause.getClass().getSimpleName() + ": " + LogText.freeText(cause.getMessage()))
+                .log(LOG, Level.INFO, "A passkey answer was refused");
         return new DomainException("The passkey answer was refused");
     }
 

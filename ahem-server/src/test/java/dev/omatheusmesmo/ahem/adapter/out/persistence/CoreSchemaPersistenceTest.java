@@ -28,6 +28,8 @@ import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
@@ -40,11 +42,15 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkus.test.junit.QuarkusTest;
 
+@AcrossOwners
 @QuarkusTest
 class CoreSchemaPersistenceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-10T09:30:00Z");
     private static final Instant SLOT = Instant.parse("2026-12-20T15:00:00Z");
+
+    @Inject
+    OwnerScope ownerScope;
 
     @Inject
     SocialAccountRepository accounts;
@@ -178,7 +184,7 @@ class CoreSchemaPersistenceTest {
 
     private Publication saveWhenBothAreReady(CyclicBarrier bothReady, Publication publication) throws Exception {
         bothReady.await();
-        return publications.save(publication);
+        return ownerScope.actingAs(publication.ownerId(), () -> publications.save(publication));
     }
 
     private Publication storedDraft() {

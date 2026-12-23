@@ -11,6 +11,7 @@ import jakarta.inject.Inject;
 
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
@@ -26,18 +27,24 @@ class AccountLogTest {
     @Inject
     AccountService accounts;
 
+    @Inject
+    OwnerScope scope;
+
     @Test
     void lifeOfAConnectionIsLoggedWithoutTokensOrNames() {
         String suffix = UUID.randomUUID().toString();
         UUID owner = TestUsers.create("approver").id();
         CapturedLog log = CapturedLog.open();
         try {
-            SocialAccount account = accounts.upsertConnectedAccount(owner, null, Network.X,
-                    new OAuthIdentity("ext-" + suffix, "@handle-" + suffix, "Name " + suffix), tokens("first-" + suffix));
-            accounts.storeRefreshedTokens(account.id(), tokens("second-" + suffix));
-            accounts.markNeedsReauth(account.id());
-            accounts.markNeedsReauth(account.id());
-            accounts.delete(owner, account.id());
+            SocialAccount account = scope.actingAs(owner, () -> {
+                SocialAccount connected = accounts.upsertConnectedAccount(owner, null, Network.X,
+                        new OAuthIdentity("ext-" + suffix, "@handle-" + suffix, "Name " + suffix), tokens("first-" + suffix));
+                accounts.storeRefreshedTokens(connected.id(), tokens("second-" + suffix));
+                accounts.markNeedsReauth(connected.id());
+                accounts.markNeedsReauth(connected.id());
+                accounts.delete(owner, connected.id());
+                return connected;
+            });
 
             for (String event : List.of("account.connected", "account.refreshed", "account.needs_reauth",
                     "account.disconnected")) {

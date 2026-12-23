@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
 import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
@@ -30,8 +31,9 @@ class UiPasskeyStaleTest {
     void namesAPasskeyOfAnotherHostAndStillRemovesIt() {
         TestUser user = TestUsers.create("approver");
         UUID id = UUID.randomUUID();
-        passkeys.save(new Passkey(id, new PasskeyCredential("credential-" + id, user.id(), id, "key", -7, 0),
-                "Old", "old.example.com", Set.of(), Instant.now(), null));
+        Rows.across(() -> passkeys.save(new Passkey(id,
+                new PasskeyCredential("credential-" + id, user.id(), id, "key", -7, 0), "Old", "old.example.com",
+                Set.of(), Instant.now(), null)));
 
         String page = PasskeyWebSupport.page(user.signIn());
 

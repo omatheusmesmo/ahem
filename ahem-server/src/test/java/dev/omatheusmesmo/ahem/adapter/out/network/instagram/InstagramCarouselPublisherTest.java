@@ -30,6 +30,7 @@ import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import dev.omatheusmesmo.ahem.application.publishing.StepContext;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
@@ -41,6 +42,7 @@ import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.response.Response;
 
+@AcrossOwners
 @QuarkusTest
 @QuarkusTestResource(OAuthTestResource.class)
 @ConnectWireMock(restClient = "instagram-graph")

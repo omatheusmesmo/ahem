@@ -20,12 +20,14 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.port.ApiKeyRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.ApiKey;
 import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
+@AcrossOwners
 @QuarkusTest
 class ApiKeyServiceTest {
 

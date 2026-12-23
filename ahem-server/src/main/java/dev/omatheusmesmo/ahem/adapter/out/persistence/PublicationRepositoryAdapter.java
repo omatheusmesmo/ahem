@@ -26,6 +26,7 @@ import dev.omatheusmesmo.ahem.application.ConcurrentUpdateException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationSaved;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.MetricSource;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -117,6 +118,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
                 .map(PublicationRepositoryAdapter::toDomain);
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public Optional<Publication> findByIdAcrossOwners(UUID id) {
@@ -289,6 +291,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         return query.getResultList().stream().map(PublicationRepositoryAdapter::toDomain).toList();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public List<Publication> findPublishedDueForCheckpointAcrossOwners(int checkpointHours, Instant cutoff, int limit) {
@@ -394,6 +397,7 @@ class PublicationRepositoryAdapter implements PublicationRepository {
         return query.getSingleResult();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public int holdDueAcrossOwners(Instant now, String reason) {

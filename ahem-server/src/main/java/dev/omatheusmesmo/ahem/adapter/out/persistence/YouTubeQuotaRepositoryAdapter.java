@@ -10,6 +10,7 @@ import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeQuotaBucket;
 import dev.omatheusmesmo.ahem.application.port.YouTubeQuotaRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 
 @ApplicationScoped
 class YouTubeQuotaRepositoryAdapter implements YouTubeQuotaRepository {
@@ -42,9 +43,10 @@ class YouTubeQuotaRepositoryAdapter implements YouTubeQuotaRepository {
                 .executeUpdate();
     }
 
+    @AcrossOwners
     @Override
     @Transactional
-    public int usageFor(UUID accountId, LocalDate quotaDate, YouTubeQuotaBucket bucket) {
+    public int usageForAcrossOwners(UUID accountId, LocalDate quotaDate, YouTubeQuotaBucket bucket) {
         Object units = entityManager.createNativeQuery("""
                 select coalesce(sum(q.units_used), 0)
                 from youtube_quota_usage q

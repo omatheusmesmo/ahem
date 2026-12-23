@@ -21,6 +21,7 @@ import dev.omatheusmesmo.ahem.application.logging.LogFields;
 import dev.omatheusmesmo.ahem.application.port.CredentialRepository;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Secret;
@@ -100,6 +101,7 @@ public class EncryptedCredentialVault implements CredentialVault {
         log("vault.deleted", accountId, null, Level.INFO, "credentials deleted");
     }
 
+    @AcrossOwners
     @Override
     @Transactional
     public VaultRotation rotate() {
@@ -129,6 +131,7 @@ public class EncryptedCredentialVault implements CredentialVault {
         return new VaultRotation(active, reencrypted);
     }
 
+    @AcrossOwners
     @Transactional(TxType.REQUIRES_NEW)
     public void migrateOne(EncryptedCredential stored) {
         Instant now = clock.instant();

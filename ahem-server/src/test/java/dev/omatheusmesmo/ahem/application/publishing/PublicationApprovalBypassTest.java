@@ -31,6 +31,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -109,13 +110,14 @@ class PublicationApprovalBypassTest {
     @Test
     void composingLeavesADraftThatIsNeverPublishedByItself() {
         String slug = "bypass-" + UUID.randomUUID().toString().substring(0, 8);
-        series.create(Owners.admin(), slug, "Series", "UTC");
-        UUID postId = posts.create(Owners.admin(), slug, 1, "p1", "Post", null).id();
+        Rows.across(() -> series.create(Owners.admin(), slug, "Series", "UTC"));
+        UUID postId = Rows.across(() -> posts.create(Owners.admin(), slug, 1, "p1", "Post", null)).id();
         CompositionTarget target = new CompositionTarget(xAccountId, null, T0.plusSeconds(60), false, null, null, null,
                 null, null);
-        compositions.save(Owners.admin(),
-                new Composition(postId, null, "Post body", false, List.of(), List.of(target), null), null);
-        UUID composed = compositions.apply(Owners.admin(), postId, false).created().getFirst().publicationId();
+        Rows.across(() -> compositions.save(Owners.admin(),
+                new Composition(postId, null, "Post body", false, List.of(), List.of(target), null), null));
+        UUID composed = Rows.across(() -> compositions.apply(Owners.admin(), postId, false)).created().getFirst()
+                .publicationId();
 
         clock.fix(T0.plusSeconds(120));
 
@@ -125,8 +127,9 @@ class PublicationApprovalBypassTest {
 
     UUID insertAccount(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@test-" + id, "Test Account",
-                AccountStatus.ACTIVE, T0, T0));
+        Rows.across(
+                () -> accounts.save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@test-" + id, "Test Account",
+                        AccountStatus.ACTIVE, T0, T0)));
         return id;
     }
 
@@ -136,7 +139,7 @@ class PublicationApprovalBypassTest {
                 List.of(new PublicationItem(UUID.randomUUID(), 0, "Title", "Post body")), T0)
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0);
-        publications.save(scheduled);
+        Rows.across(() -> publications.save(scheduled));
         return pubId;
     }
 
@@ -144,12 +147,12 @@ class PublicationApprovalBypassTest {
         if (accountId == null) {
             return;
         }
-        QuarkusTransaction.requiringNew().run(() -> {
+        Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
             entityManager.createNativeQuery("delete from publication where account_id = :accountId")
                     .setParameter("accountId", accountId).executeUpdate();
             entityManager.createNativeQuery("delete from social_account where id = :accountId")
                     .setParameter("accountId", accountId).executeUpdate();
-        });
+        }));
     }
 
     public static final class UnapprovedAllowedProfile implements QuarkusTestProfile {

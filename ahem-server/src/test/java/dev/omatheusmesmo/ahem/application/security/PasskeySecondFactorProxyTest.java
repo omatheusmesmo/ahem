@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyIdentity;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -35,8 +36,8 @@ class PasskeySecondFactorProxyTest {
                 Optional.of(new ProxyIdentity(Optional.of(mallory.email()), Optional.empty()))).isEmpty();
 
         assertTrue(refused);
-        assertEquals(0, QuarkusTransaction.requiringNew()
-                .call(() -> users.findById(alice.id()).orElseThrow().failedAttempts()));
+        assertEquals(0, Rows.across(() -> QuarkusTransaction.requiringNew()
+                .call(() -> users.findById(alice.id()).orElseThrow().failedAttempts())));
         assertTrue(ApiKeys.asAdmin().queryParam("size", 100)
                 .when().get("/api/v1/admin/audit")
                 .then().statusCode(200)

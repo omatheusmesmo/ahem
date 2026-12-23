@@ -22,6 +22,7 @@ import dev.omatheusmesmo.ahem.application.port.MediaStore;
 import dev.omatheusmesmo.ahem.application.port.MediaVariantRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import dev.omatheusmesmo.ahem.domain.MediaVariant;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -32,6 +33,8 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
 
     private static final Logger LOG = Logger.getLogger(HmacPublicMediaLinks.class);
 
+    private final OwnerScope ownerScope;
+
     private final byte[] signingKey;
     private final PublicMediaConfig config;
     private final PublicMediaAddress address;
@@ -41,8 +44,10 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
     private final MediaStore store;
     private final MediaVariantRepository variants;
 
-    public HmacPublicMediaLinks(PublicMediaConfig config, PublicMediaAddress address, Clock clock, MediaAssetRepository assets,
-            PublicationRepository publications, MediaStore store, MediaVariantRepository variants) {
+    public HmacPublicMediaLinks(PublicMediaConfig config, PublicMediaAddress address, Clock clock,
+            MediaAssetRepository assets, PublicationRepository publications, MediaStore store,
+            MediaVariantRepository variants, OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.signingKey = config.signingKey().map(PublicMediaToken::keyBytes)
                 .orElseThrow(PublicMediaToken::missingKey);
         this.config = config;
@@ -104,6 +109,10 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         if (!clock.instant().isBefore(claims.expiresAt())) {
             return Optional.empty();
         }
+        return ownerScope.actingAs(claims.ownerId(), () -> resolve(claims));
+    }
+
+    private Optional<Resolved> resolve(Claims claims) {
         Optional<Publication> publication = publications.findById(claims.ownerId(), claims.publicationId());
         if (publication.isEmpty() || publication.get().status() != PublicationStatus.PUBLISHING) {
             return Optional.empty();

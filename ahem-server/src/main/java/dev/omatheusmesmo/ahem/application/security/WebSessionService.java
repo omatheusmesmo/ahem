@@ -18,6 +18,7 @@ import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.WebSessionRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.WebSession;
 
@@ -32,13 +33,17 @@ public class WebSessionService {
     static final int MAX_ADDRESS = 64;
     static final int MAX_USER_AGENT = 200;
 
+    private final OwnerScope ownerScope;
+
     private final WebSessionRepository sessions;
     private final WebSecurityConfig config;
     private final AuditService audit;
     private final Clock clock;
 
     public WebSessionService(WebSessionRepository sessions, WebSecurityConfig config, AuditService audit,
-            Clock clock) {
+            Clock clock,
+            OwnerScope ownerScope) {
+        this.ownerScope = ownerScope;
         this.sessions = sessions;
         this.config = config;
         this.audit = audit;
@@ -53,9 +58,12 @@ public class WebSessionService {
     public void open(UUID token, AppUser user, Instant stepUpAt, String clientAddress, String userAgent) {
         Instant now = clock.instant();
         String address = address(clientAddress);
-        sessions.create(new WebSession(UUID.randomUUID(), hash(token), user.id(), user.sessionVersion(), now, now,
-                expiry(now, now), address, address, userAgent(userAgent), stepUpAt,
-                stepUpAt == null ? null : address, null));
+        ownerScope.actingAs(user.id(), () -> {
+            sessions.create(new WebSession(UUID.randomUUID(), hash(token), user.id(), user.sessionVersion(), now, now,
+                    expiry(now, now), address, address, userAgent(userAgent), stepUpAt,
+                    stepUpAt == null ? null : address, null));
+            return null;
+        });
     }
 
     /**

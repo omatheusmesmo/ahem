@@ -21,6 +21,7 @@ import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthTokenRepository;
 import dev.omatheusmesmo.ahem.application.retention.RetentionConfig;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.OAuthAuthorizationCode;
 import dev.omatheusmesmo.ahem.domain.OAuthClient;
@@ -215,6 +216,7 @@ public class OAuthAuthorizationServerService {
         return plaintextCode;
     }
 
+    @AcrossOwners
     @Transactional
     public IssuedTokens exchangeAuthorizationCode(
             String code,
@@ -266,6 +268,7 @@ public class OAuthAuthorizationServerService {
         return mintTokenPair(grant, owner, 1, now);
     }
 
+    @AcrossOwners
     @Transactional
     public IssuedTokens refreshTokens(String refreshToken, String clientId) {
         if (!OAuthTokenSecret.isRefreshTokenFormat(refreshToken)) {
@@ -296,6 +299,7 @@ public class OAuthAuthorizationServerService {
         return mintTokenPair(grant, owner, stored.generation() + 1, now);
     }
 
+    @AcrossOwners
     @Transactional
     public Optional<AuthenticatedGrant> authenticateAccessToken(String secret) {
         if (!OAuthTokenSecret.isAccessTokenFormat(secret)) {
@@ -317,6 +321,7 @@ public class OAuthAuthorizationServerService {
         return grant;
     }
 
+    @AcrossOwners
     @Transactional
     public void revokeToken(String token, String clientId) {
         if (token == null || token.isBlank()) {

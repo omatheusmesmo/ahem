@@ -32,6 +32,7 @@ import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -81,7 +82,7 @@ class InstagramTokenRefreshTest {
     void cleanAccounts() {
         clock.reset();
         for (UUID id : createdAccounts) {
-            accountService.delete(Owners.admin(), id);
+            Rows.across(() -> accountService.delete(Owners.admin(), id));
         }
     }
 
@@ -95,24 +96,30 @@ class InstagramTokenRefreshTest {
 
         refreshService.refreshExpiringTokens();
 
-        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
-        assertEquals(refreshed, vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
-        assertEquals(refreshed, vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
+        assertEquals(AccountStatus.ACTIVE,
+                Rows.across(() -> accountRepository.findById(Owners.admin(), accountId)).orElseThrow().status());
+        assertEquals(refreshed,
+                Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal());
+        assertEquals(refreshed,
+                Rows.across(() -> vault.read(accountId, CredentialKind.REFRESH_TOKEN)).orElseThrow().secret().reveal());
     }
 
     @Test
     void skipsATokenYoungerThan24Hours() {
         clock.fix(ISSUED);
         UUID accountId = seedAccount(ISSUED.plus(Duration.ofDays(3)));
-        String original = vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal();
+        String original = Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal();
         stubRefresh("ig-should-not-replace-" + accountId);
         clock.fix(ISSUED.plus(Duration.ofHours(2)));
 
         refreshService.refreshExpiringTokens();
 
-        assertEquals(AccountStatus.ACTIVE, accountRepository.findById(Owners.admin(), accountId).orElseThrow().status());
-        assertEquals(original, vault.read(accountId, CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
-        assertEquals(original, vault.read(accountId, CredentialKind.REFRESH_TOKEN).orElseThrow().secret().reveal());
+        assertEquals(AccountStatus.ACTIVE,
+                Rows.across(() -> accountRepository.findById(Owners.admin(), accountId)).orElseThrow().status());
+        assertEquals(original,
+                Rows.across(() -> vault.read(accountId, CredentialKind.ACCESS_TOKEN)).orElseThrow().secret().reveal());
+        assertEquals(original,
+                Rows.across(() -> vault.read(accountId, CredentialKind.REFRESH_TOKEN)).orElseThrow().secret().reveal());
     }
 
     @Test
@@ -125,27 +132,34 @@ class InstagramTokenRefreshTest {
                                 """.formatted(externalId))));
         UUID owner = TestUsers.create("approver").id();
         Instant pastedAt = Instant.now();
-        SocialAccount account = pastedTokens.connect(owner, Network.INSTAGRAM, Secret.of("ig-pasted-token"));
+        SocialAccount account = Rows.across(
+                () -> pastedTokens.connect(owner, Network.INSTAGRAM, Secret.of("ig-pasted-token")));
         try {
-            Instant assumed = vault.read(account.id(), CredentialKind.ACCESS_TOKEN).orElseThrow().expiresAt();
+            Instant assumed = Rows.across(() -> vault.read(account.id(), CredentialKind.ACCESS_TOKEN)).orElseThrow()
+                    .expiresAt();
             assertTrue(Duration.between(pastedAt.plus(Duration.ofDays(7)), assumed).abs().toMinutes() < 5);
             assertEquals(AccountHealthStatus.HEALTHY,
-                    accountService.expiry(owner, PageRequest.first(10)).getFirst().healthStatus());
+                    Rows.across(() -> accountService.expiry(owner, PageRequest.first(10))).getFirst().healthStatus());
             String refreshed = "ig-renewed-" + account.id();
             stubRefresh(refreshed);
 
             refreshService.refreshExpiringTokens();
             assertEquals("ig-pasted-token",
-                    vault.read(account.id(), CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+                    Rows.across(() -> vault.read(account.id(), CredentialKind.ACCESS_TOKEN)).orElseThrow().secret()
+                            .reveal());
 
             clock.fix(pastedAt.plus(Duration.ofHours(25)));
             refreshService.refreshExpiringTokens();
 
             assertEquals(refreshed,
-                    vault.read(account.id(), CredentialKind.ACCESS_TOKEN).orElseThrow().secret().reveal());
+                    Rows.across(() -> vault.read(account.id(), CredentialKind.ACCESS_TOKEN)).orElseThrow().secret()
+                            .reveal());
         } finally {
             clock.reset();
-            accountService.delete(owner, account.id());
+            Rows.across(() -> {
+                accountService.delete(owner, account.id());
+                return null;
+            });
         }
     }
 
@@ -159,11 +173,12 @@ class InstagramTokenRefreshTest {
 
     private UUID seedAccount(Instant expiresAt) {
         UUID id = UUID.randomUUID();
-        accountRepository.save(new SocialAccount(id, Owners.admin(), Network.INSTAGRAM, "ext-" + id, "@ig-" + id, "Instagram",
-                AccountStatus.ACTIVE, ISSUED, ISSUED));
+        Rows.across(() -> accountRepository
+                .save(new SocialAccount(id, Owners.admin(), Network.INSTAGRAM, "ext-" + id, "@ig-" + id, "Instagram",
+                        AccountStatus.ACTIVE, ISSUED, ISSUED)));
         Secret token = Secret.of("ig-stored-" + id);
-        vault.store(id, CredentialKind.ACCESS_TOKEN, token, expiresAt);
-        vault.store(id, CredentialKind.REFRESH_TOKEN, token, expiresAt);
+        Rows.across(() -> vault.store(id, CredentialKind.ACCESS_TOKEN, token, expiresAt));
+        Rows.across(() -> vault.store(id, CredentialKind.REFRESH_TOKEN, token, expiresAt));
         createdAccounts.add(id);
         return id;
     }

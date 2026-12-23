@@ -20,6 +20,7 @@ import org.postgresql.Driver;
 import dev.omatheusmesmo.ahem.application.port.ImageTranscoder;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
 
@@ -27,8 +28,6 @@ import io.quarkus.test.junit.mockito.InjectSpy;
 class InstagramImageVariantPersistenceTest {
 
     private static final String URL = "quarkus.datasource.jdbc.url";
-    private static final String USERNAME = "quarkus.datasource.username";
-    private static final String PASSWORD = "quarkus.datasource.password";
 
     @InjectSpy
     ImageTranscoder transcoder;
@@ -93,8 +92,8 @@ class InstagramImageVariantPersistenceTest {
     private long countVariants(UUID assetId) throws SQLException {
         Config config = ConfigProvider.getConfig();
         Properties credentials = new Properties();
-        credentials.setProperty("user", config.getValue(USERNAME, String.class));
-        credentials.setProperty("password", config.getValue(PASSWORD, String.class));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         try (Connection db = new Driver().connect(config.getValue(URL, String.class), credentials);
                 PreparedStatement query = db.prepareStatement(
                         "select count(*) from media_variant where asset_id = ? and variant_name = 'jpeg'")) {

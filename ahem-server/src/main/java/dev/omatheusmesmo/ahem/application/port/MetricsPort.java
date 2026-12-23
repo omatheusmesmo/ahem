@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
 
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.domain.MetricValues;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -31,13 +32,13 @@ public interface MetricsPort {
 
         record Unavailable(String reason) implements CollectResult {
             public Unavailable {
-                Objects.requireNonNull(reason, "reason");
+                reason = LogText.storedReason(Objects.requireNonNull(reason, "reason"));
             }
         }
 
         record Retryable(String reason, Duration retryAfter) implements CollectResult {
             public Retryable {
-                Objects.requireNonNull(reason, "reason");
+                reason = LogText.storedReason(Objects.requireNonNull(reason, "reason"));
             }
 
             public Retryable(String reason) {

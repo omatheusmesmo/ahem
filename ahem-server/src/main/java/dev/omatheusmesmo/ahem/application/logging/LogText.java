@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Makes text safe to log.
+ * Makes text safe to log, and to keep as the reason of a failure.
  */
 public final class LogText {
 
@@ -12,6 +12,7 @@ public final class LogText {
 
     private static final int MAX_FREE_TEXT = 300;
     private static final int MAX_FREE_TEXT_INPUT = 4000;
+    private static final int MAX_STORED_REASON = 1000;
     private static final Pattern BODY = Pattern.compile("[{<].*", Pattern.DOTALL);
     private static final Pattern URL = Pattern.compile("(?i)(https?://[^/\\s\"'?#]++)[^\\s\"']++");
     private static final Pattern OPAQUE = Pattern.compile("[A-Za-z0-9_+/=-]{40,}+");
@@ -65,6 +66,15 @@ public final class LogText {
         safe = URL.matcher(safe).replaceAll("$1/" + MASK);
         safe = OPAQUE.matcher(redact(safe)).replaceAll(MASK);
         return truncate(safe, MAX_FREE_TEXT);
+    }
+
+    /**
+     * For the reason of a failure, which is kept and shown to the user: one line of at most 1000 characters (and the
+     * mark that it was cut), without what looks like a credential and without long opaque values.
+     */
+    public static String storedReason(String value) {
+        String safe = printable(truncate(value, MAX_FREE_TEXT_INPUT));
+        return truncate(OPAQUE.matcher(redact(safe)).replaceAll(MASK), MAX_STORED_REASON);
     }
 
     public static String truncate(String value, int maxLength) {

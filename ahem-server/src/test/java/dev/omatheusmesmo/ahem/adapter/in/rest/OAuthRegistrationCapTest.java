@@ -17,6 +17,7 @@ import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.Test;
 import org.postgresql.Driver;
 
+import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
@@ -91,8 +92,8 @@ class OAuthRegistrationCapTest {
     private Connection database() throws SQLException {
         Map<String, String> datasource = datasource();
         Properties credentials = new Properties();
-        credentials.setProperty("user", datasource.get(USERNAME));
-        credentials.setProperty("password", datasource.get(PASSWORD));
+        credentials.setProperty("user", SecurityTestResource.OWNER_DB_USER);
+        credentials.setProperty("password", SecurityTestResource.OWNER_DB_PASSWORD);
         return new Driver().connect(datasource.get(URL), credentials);
     }
 }

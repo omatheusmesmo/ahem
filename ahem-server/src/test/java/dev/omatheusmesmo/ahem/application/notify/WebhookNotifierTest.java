@@ -27,6 +27,7 @@ import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationDispatcher;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
+import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -55,6 +56,9 @@ class WebhookNotifierTest {
     WireMockServer webhookServer;
 
     @Inject
+    OwnerScope ownerScope;
+
+    @Inject
     PublicationDispatcher dispatcher;
 
     @Inject
@@ -80,8 +84,11 @@ class WebhookNotifierTest {
         fakePublisher.reset();
         clock.fix(T0);
         accountId = UUID.randomUUID();
-        accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId, "@hook-" + accountId,
-                "Webhook Account", AccountStatus.ACTIVE, T0, T0));
+        ownerScope
+                .actingAs(Owners.admin(),
+                        () -> accounts.save(new SocialAccount(accountId, Owners.admin(), Network.X, "ext-" + accountId,
+                                "@hook-" + accountId,
+                                "Webhook Account", AccountStatus.ACTIVE, T0, T0)));
     }
 
     @AfterEach
@@ -89,11 +96,14 @@ class WebhookNotifierTest {
         clock.reset();
         fakePublisher.reset();
         if (accountId != null) {
-            QuarkusTransaction.requiringNew().run(() -> {
-                entityManager.createNativeQuery("delete from publication where account_id = :accountId")
-                        .setParameter("accountId", accountId).executeUpdate();
-                entityManager.createNativeQuery("delete from social_account where id = :accountId")
-                        .setParameter("accountId", accountId).executeUpdate();
+            ownerScope.actingAs(Owners.admin(), () -> {
+                QuarkusTransaction.requiringNew().run(() -> {
+                    entityManager.createNativeQuery("delete from publication where account_id = :accountId")
+                            .setParameter("accountId", accountId).executeUpdate();
+                    entityManager.createNativeQuery("delete from social_account where id = :accountId")
+                            .setParameter("accountId", accountId).executeUpdate();
+                });
+                return null;
             });
         }
     }
@@ -152,7 +162,7 @@ class WebhookNotifierTest {
                 .scheduledFor(T0, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)
                 .transitionTo(PublicationStatus.APPROVED, T0);
-        publications.save(pub);
+        ownerScope.actingAs(Owners.admin(), () -> publications.save(pub));
         return pubId;
     }
 }

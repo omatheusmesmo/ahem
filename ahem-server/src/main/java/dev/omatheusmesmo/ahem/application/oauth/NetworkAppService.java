@@ -17,6 +17,7 @@ import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedCl
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
 import dev.omatheusmesmo.ahem.application.port.NetworkAppRepository;
+import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
 import dev.omatheusmesmo.ahem.application.vault.SealedValue;
@@ -163,6 +164,7 @@ public class NetworkAppService {
      * @param sourceProvider only secrets of this provider, or null for all of them
      * @return how many were moved
      */
+    @AcrossOwners
     public int reencrypt(String sourceProvider) {
         int count = 0;
         for (NetworkApp app : apps.listAcrossOwners()) {
@@ -173,6 +175,7 @@ public class NetworkAppService {
         return count;
     }
 
+    @AcrossOwners
     public long countNeedingReencryption(String sourceProvider) {
         return apps.listAcrossOwners().stream()
                 .filter(app -> apps.findSecret(app.ownerId(), app.id())

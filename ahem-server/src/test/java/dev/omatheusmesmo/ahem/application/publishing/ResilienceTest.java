@@ -51,6 +51,7 @@ import dev.omatheusmesmo.ahem.support.FakePublisher;
 import dev.omatheusmesmo.ahem.support.FakePublisher.RecordedCall;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -135,7 +136,7 @@ class ResilienceTest {
 
         Publication current = publications.findByIdAcrossOwners(pubId).orElseThrow();
         assertEquals(PublicationStatus.PUBLISHING, current.status());
-        PublicationStep step0 = steps.findByPublication(Owners.admin(), pubId).get(0);
+        PublicationStep step0 = Rows.across(() -> steps.findByPublication(Owners.admin(), pubId)).get(0);
         assertEquals(PublicationStepStatus.WAITING, step0.status());
         assertEquals(1, step0.attempts());
         assertNotNull(step0.lastError());
@@ -274,16 +275,16 @@ class ResilienceTest {
             assertEquals(1, running.get(5, TimeUnit.SECONDS));
         }
 
-        List<PublicationStep> midSteps = steps.findByPublication(Owners.admin(), pubId);
+        List<PublicationStep> midSteps = Rows.across(() -> steps.findByPublication(Owners.admin(), pubId));
         assertEquals(PublicationStepStatus.DONE, midSteps.get(0).status());
         assertEquals(PublicationStepStatus.DONE, midSteps.get(1).status());
         assertEquals(PublicationStepStatus.PENDING, midSteps.get(2).status());
         assertEquals(PublicationStatus.PUBLISHING, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
 
-        Object lockedUntil = QuarkusTransaction.requiringNew().call(() -> entityManager
+        Object lockedUntil = Rows.across(() -> QuarkusTransaction.requiringNew().call(() -> entityManager
                 .createNativeQuery("select locked_until from publication where id = :id")
                 .setParameter("id", pubId)
-                .getSingleResult());
+                .getSingleResult()));
         assertNull(lockedUntil);
 
         dispatcher.resumeDispatching();
@@ -325,16 +326,17 @@ class ResilienceTest {
     }
 
     private Object leaseHolder(UUID pubId) {
-        return QuarkusTransaction.requiringNew().call(() -> entityManager
+        return Rows.across(() -> QuarkusTransaction.requiringNew().call(() -> entityManager
                 .createNativeQuery("select locked_by from publication where id = :id")
                 .setParameter("id", pubId)
-                .getSingleResult());
+                .getSingleResult()));
     }
 
     private UUID insertAccount(Network network) {
         UUID id = UUID.randomUUID();
-        accounts.save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@res-" + id, "Resilience Account",
-                AccountStatus.ACTIVE, T0, T0));
+        Rows.across(() -> accounts
+                .save(new SocialAccount(id, Owners.admin(), network, "ext-" + id, "@res-" + id, "Resilience Account",
+                        AccountStatus.ACTIVE, T0, T0)));
         return id;
     }
 
@@ -345,17 +347,17 @@ class ResilienceTest {
                 .scheduledFor(scheduledAt, T0)
                 .transitionTo(PublicationStatus.SCHEDULED, T0)
                 .transitionTo(PublicationStatus.APPROVED, T0);
-        publications.save(pub);
+        Rows.across(() -> publications.save(pub));
         return pubId;
     }
 
     private void deleteAccountData(UUID targetAccountId) {
-        QuarkusTransaction.requiringNew().run(() -> {
+        Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
             entityManager.createNativeQuery("delete from publication where account_id = :accountId")
                     .setParameter("accountId", targetAccountId).executeUpdate();
             entityManager.createNativeQuery("delete from social_account where id = :accountId")
                     .setParameter("accountId", targetAccountId).executeUpdate();
-        });
+        }));
     }
 
     public static final class ResilienceTestProfile implements QuarkusTestProfile {

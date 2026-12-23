@@ -53,6 +53,7 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Rows;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -111,7 +112,7 @@ class PublishingGracePeriodTest {
         wiremock.resetMappings();
         wiremock.resetRequests();
         clock.fix(T0);
-        accountId = seedAccount();
+        accountId = Rows.across(this::seedAccount);
         wiremock.register(post(urlEqualTo("/2/oauth2/token"))
                 .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
@@ -129,14 +130,14 @@ class PublishingGracePeriodTest {
 
     @AfterEach
     void restore() {
-        QuarkusTransaction.requiringNew().run(() -> {
+        Rows.across(() -> QuarkusTransaction.requiringNew().run(() -> {
             for (String table : List.of("publication", "credential")) {
                 entityManager.createNativeQuery("delete from " + table + " where account_id = :id")
                         .setParameter("id", accountId).executeUpdate();
             }
             entityManager.createNativeQuery("delete from social_account where id = :id")
                     .setParameter("id", accountId).executeUpdate();
-        });
+        }));
         clock.reset();
     }
 
@@ -287,13 +288,13 @@ class PublishingGracePeriodTest {
     void aCancellationReadBeforeTheRunCannotOverwriteIt() {
         UUID id = save(scheduled(T0.plusSeconds(3600)));
         act(id, "publish-now");
-        Publication readBeforeTheRun = publications.findById(Owners.admin(), id).orElseThrow();
+        Publication readBeforeTheRun = Rows.across(() -> publications.findById(Owners.admin(), id)).orElseThrow();
         clock.advance(GRACE);
         assertSent(id);
 
         Publication cancellation = readBeforeTheRun.transitionTo(PublicationStatus.CANCELLED, clock.instant());
 
-        assertThrows(ConcurrentUpdateException.class, () -> publications.save(cancellation));
+        assertThrows(ConcurrentUpdateException.class, () -> Rows.across(() -> publications.save(cancellation)));
         assertEquals(PublicationStatus.PUBLISHED, status(id));
     }
 
@@ -303,11 +304,11 @@ class PublishingGracePeriodTest {
         act(id, "publish-now");
         clock.advance(Duration.ofSeconds(30));
 
-        String window = views.detail(Owners.admin(), id, Set.of("approver")).cancelWindow();
+        String window = Rows.across(() -> views.detail(Owners.admin(), id, Set.of("approver"))).cancelWindow();
         assertEquals("Goes out in 1 min 30 s, at 07:02:00 (America/Sao_Paulo).", window);
 
         clock.advance(GRACE);
-        assertNull(views.detail(Owners.admin(), id, Set.of("approver")).cancelWindow());
+        assertNull(Rows.across(() -> views.detail(Owners.admin(), id, Set.of("approver"))).cancelWindow());
     }
 
     private void act(UUID id, String operation) {
@@ -331,13 +332,13 @@ class PublishingGracePeriodTest {
     }
 
     private long dueAlerts(UUID id) {
-        return QuarkusTransaction.requiringNew().call(() -> entityManager
+        return Rows.across(() -> QuarkusTransaction.requiringNew().call(() -> entityManager
                 .createQuery("""
                         select count(e) from AuditEventEntity e
                         where e.action = 'PUBLICATION_APPROVED_DUE' and e.target = :target
                         """, Long.class)
                 .setParameter("target", id.toString())
-                .getSingleResult());
+                .getSingleResult()));
     }
 
     private Publication scheduled(Instant slot) {
@@ -348,17 +349,17 @@ class PublishingGracePeriodTest {
     }
 
     private UUID save(Publication publication) {
-        return publications.save(publication).id();
+        return Rows.across(() -> publications.save(publication)).id();
     }
 
     private PublicationStatus status(UUID id) {
-        return publications.findById(Owners.admin(), id).orElseThrow().status();
+        return Rows.across(() -> publications.findById(Owners.admin(), id)).orElseThrow().status();
     }
 
     private Object lockedBy(UUID id) {
-        return QuarkusTransaction.requiringNew().call(() -> entityManager
+        return Rows.across(() -> QuarkusTransaction.requiringNew().call(() -> entityManager
                 .createNativeQuery("select locked_by from publication where id = :id")
-                .setParameter("id", id).getSingleResult());
+                .setParameter("id", id).getSingleResult()));
     }
 
     private UUID seedAccount() {

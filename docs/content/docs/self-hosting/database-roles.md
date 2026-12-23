@@ -25,6 +25,30 @@ The rights on `audit_event`, `purge_audit_events` and `flyway_schema_history` ar
 
 The server migrates its own database, so its process holds the owner password too. Two roles stop SQL that goes through the server's connection pool. They do not stop someone who can run code in the server's process or read its environment. Keeping the server's [network](/docs/self-hosting/network-isolation/) and container restricted still matters.
 
+## Row level security between users
+
+Every table with rows of a user has [row level security](https://www.postgresql.org/docs/18/ddl-rowsecurity.html), enabled and forced. In each transaction the server tells PostgreSQL which user it acts for, and PostgreSQL shows and accepts only that user's rows, even if a query of the server forgets to filter by owner. A transaction that names no user sees none. An instance administrator also reaches the user list, sessions, keys, grants, invitations, limits and the audit log of others, never their accounts, publications, media or passkeys. Background jobs run as the user each piece of work belongs to; only maintenance that exists to cross users (claiming due publications, retention and media cleanup, vault rotation, media relocation, storage totals, connection expiry warnings, the YouTube reconfirmation) reaches every user's rows.
+
+It is a guard against mistakes in the server, not against someone who can run their own SQL: the settings are ordinary ones that any session can change.
+
+Whether it applies depends on the role the server connects with. PostgreSQL never applies it to superusers or roles with `BYPASSRLS`:
+
+| Installation | Row level security |
+| --- | --- |
+| Two roles | In effect. |
+| One role, Compose | **Not in effect**: `POSTGRES_USER` is a superuser. The server logs a warning at startup. Set the two roles below to turn it on. |
+| One role that owns the tables and is not a superuser | In effect, also for the owner. |
+
+Nothing has to be done on upgrade: no data moves and migrations still see every row.
+
+**Backups with an owner that is not a superuser** (for example a managed database): `pg_dump` stops with `query would be affected by row-level security policy`. Dump as a superuser or a role with `BYPASSRLS`, or keep the owner and declare that the dump crosses users:
+
+```shell
+PGOPTIONS="-c ahem.across_owners=on" pg_dump --enable-row-security --format=custom --file=ahem.dump ahem
+```
+
+The same setting is needed to read rows in `psql` as such a role: `SET ahem.across_owners = 'on';`. The Compose backup commands run as `POSTGRES_USER`, a superuser, and need no change.
+
 ## New installation
 
 Set both values in `deploy/.env` before the first start:

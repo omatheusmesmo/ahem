@@ -9,6 +9,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -50,6 +51,9 @@ public class PubScheduleCommand extends AhemCommand {
     @Option(name = "yes", hasValue = false, description = "With --approve, skip the interactive confirmation prompt")
     boolean yes;
 
+    @Option(name = YouTubeApproval.OPTION, description = "With --approve, " + YouTubeApproval.DESCRIPTION)
+    String madeForKids;
+
     @Override
     protected GlobalOptions options() {
         return options;
@@ -57,19 +61,21 @@ public class PubScheduleCommand extends AhemCommand {
 
     @Override
     protected void run(Session session) throws CliException {
-        if (!approve && (force || yes)) {
-            throw CliException.usage("--force and --yes are only used with --approve");
+        if (!approve && (force || yes || madeForKids != null)) {
+            throw CliException.usage("--force, --yes and --made-for-kids are only used with --approve");
         }
         Console console = System.console();
-        if (approve && !yes && (console == null || !console.isTerminal())) {
+        boolean tty = console != null && console.isTerminal();
+        if (approve && !yes && !tty) {
             throw CliException.usage("Refusing to approve without a TTY; pass --yes to confirm");
         }
+        YouTubeApproval youTube = YouTubeApproval.of(madeForKids);
         UUID publicationId = PubCommand.parseId(id);
         ZoneId validatedZone = zone == null || zone.isBlank() ? null : PubCommand.parseZone(zone);
         String zoneId = validatedZone == null ? null : validatedZone.getId();
         PublicationScheduleRequest request = parseSchedule(at, zoneId);
         ZoneId displayZone = validatedZone == null ? ZoneOffset.UTC : validatedZone;
-        if (approve && !confirmApproval(session, console, publicationId, displayZone)) {
+        if (approve && !confirmApproval(session, console, youTube, publicationId, displayZone)) {
             Map<String, Object> aborted = new LinkedHashMap<>();
             aborted.put("scheduled", false);
             aborted.put("approved", false);
@@ -81,15 +87,17 @@ public class PubScheduleCommand extends AhemCommand {
         session.output().print(PubCommand.fields(scheduled, displayZone, options.table()));
     }
 
-    private boolean confirmApproval(Session session, Console console, UUID publicationId, ZoneId zone)
-            throws CliException {
+    private boolean confirmApproval(Session session, Console console, YouTubeApproval youTube, UUID publicationId,
+            ZoneId zone) throws CliException {
         PublicationResponse preview = session.api().call(session.settings(),
                 (api, auth) -> api.publication(auth, publicationId));
         System.err.println(preview.network()
                 + "  " + preview.format()
                 + "  new time " + at.strip() + (this.zone == null || this.zone.isBlank() ? "" : " " + this.zone)
                 + "  ai=" + (preview.aiGenerated() ? "yes" : "no")
+                + YouTubeApproval.label(preview)
                 + "  " + PubCommand.preview(preview));
+        youTube.review(List.of(preview), console != null && console.isTerminal());
         if (yes) {
             return true;
         }

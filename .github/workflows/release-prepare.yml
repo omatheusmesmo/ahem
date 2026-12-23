@@ -4,8 +4,8 @@ name: Prepare Release
 # When a PR updating .github/project.yml is merged into main and release.current-version is a
 # non-SNAPSHOT version, it bumps the Maven POMs, creates and pushes an annotated v<version> tag (the
 # tag holds the version commit), triggers Perform Release for the tag and pushes a branch with the
-# next SNAPSHOT version. A maintainer opens that pull request: a pull request opened with the workflow
-# token would not run CI. A manual run is a dry run that pushes and triggers nothing.
+# next SNAPSHOT version. A maintainer opens that pull request: the CI runs of a pull request opened with
+# the workflow token wait for a manual approval. A manual run is a dry run that pushes and triggers nothing.
 
 on:
   pull_request:

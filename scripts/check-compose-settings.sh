@@ -50,6 +50,7 @@ expectation() {
         AHEM_MCP_IMAGE) echo '.services["ahem-mcp"].image == $v' ;;
         AHEM_MCP_MAX_HEAP) echo '.services["ahem-mcp"].command == ["-Xmx" + $v]' ;;
         AHEM_MCP_PORT) echo '(.services["ahem-mcp"].ports[0].published | tostring) == $v' ;;
+        AHEM_TRACING_*) echo "[.services.ahem, .services[\"ahem-mcp\"]] | all(.environment.$1 == \$v)" ;;
         AHEM_MCP_ALLOW_APPROVAL | AHEM_MCP_PUBLIC_BASE_URL) echo ".services[\"ahem-mcp\"].environment.$1 == \$v" ;;
         *) echo ".services.ahem.environment.$1 == \$v" ;;
     esac
@@ -122,8 +123,8 @@ leaked="$(jq -r '.services.ahem.environment | to_entries[]
 [[ -z $leaked ]] || fail "the server receives $leaked"
 holders="$(jq -r '.services.ahem.environment | to_entries[] | select(.value == "probe-POSTGRES_PASSWORD") | .key' <<<"$stack")"
 [[ $holders == AHEM_DB_MIGRATION_PASSWORD ]] || fail "the database owner password is in: ${holders:-nothing}"
-jq -e '.services["ahem-mcp"].environment | keys == ["AHEM_MCP_ALLOW_APPROVAL", "AHEM_MCP_API_URL", "AHEM_MCP_PUBLIC_BASE_URL", "AHEM_MCP_SERVER_URL"]' \
-    <<<"$stack" >/dev/null || fail 'the MCP server receives more than its own four settings'
+jq -e '.services["ahem-mcp"].environment | keys | map(select(startswith("AHEM_TRACING_") | not)) == ["AHEM_MCP_ALLOW_APPROVAL", "AHEM_MCP_API_URL", "AHEM_MCP_PUBLIC_BASE_URL", "AHEM_MCP_SERVER_URL"]' \
+    <<<"$stack" >/dev/null || fail 'the MCP server receives more than its own four settings and those of tracing'
 
 if ((failures > 0)); then
     printf '%d check(s) failed\n' "$failures" >&2

@@ -8,7 +8,7 @@ Ahem is a self-hosted social publishing service: a REST API, an MCP server, a we
 
 - Java 25, Maven wrapper (`./mvnw`), Quarkus 4.0 through `io.quarkus.platform:quarkus-bom` and `quarkus-mcp-server-bom` (version property `quarkus.platform.version` in the parent POM).
 - Never pin a version the platform BOM already manages. The only exceptions are build tools the BOM does not manage (`quarkus-ide-config`, plugin versions) and plugin dependencies, which cannot see `dependencyManagement` (`javaparser-core` for `impsort`, kept equal to the BOM version). The `aesh-processor` annotation processor path of `ahem-cli` also names a version (`aesh.version`), kept equal to the BOM version because the code it generates runs against the BOM-managed `aesh`.
-- Modules: `ahem-api` (shared records, no Quarkus runtime dependency, indexed with `jandex-maven-plugin`), `ahem-kit` (pure Java, no Quarkus), `ahem-password` (pure Java Argon2id PHC core and password policy shared by `ahem-server` and `ahem-cli`, no Quarkus, indexed with `jandex-maven-plugin`), `ahem-client` (proxy credentials, proxy token command, proxy refusal detection and the REST endpoints shared by `ahem-cli` and `ahem-mcp`, no Quarkus, Jackson or jjq, indexed with `jandex-maven-plugin`), `ahem-vault-spi` (pure Java `KeyProvider` port and exceptions, indexed with `jandex-maven-plugin`), `ahem-vault-transit` (optional HashiCorp Vault / OpenBao Transit key provider included only with `-Pvault-transit`, zero Jackson), `ahem-server` (the Quarkus application, `jjq`-based), `ahem-cli` (Quarkus command mode, `jjq`-based), `ahem-mcp` (standalone Quarkus MCP server using `quarkus-mcp-server-http` + Jackson until `quarkiverse/quarkus-mcp-server#1210` allows coexisting with `jjq-quarkus`).
+- Modules: `ahem-api` (shared records, no Quarkus runtime dependency, indexed with `jandex-maven-plugin`), `ahem-kit` (pure Java, no Quarkus), `ahem-password` (pure Java Argon2id PHC core and password policy shared by `ahem-server` and `ahem-cli`, no Quarkus, indexed with `jandex-maven-plugin`), `ahem-client` (proxy credentials, proxy token command, proxy refusal detection and the REST endpoints shared by `ahem-cli` and `ahem-mcp`, no Quarkus, Jackson or jjq, indexed with `jandex-maven-plugin`), `ahem-tracing` (`quarkus-opentelemetry` for `ahem-server` and `ahem-mcp` and the allow list of what a span may carry, indexed with `jandex-maven-plugin`), `ahem-vault-spi` (pure Java `KeyProvider` port and exceptions, indexed with `jandex-maven-plugin`), `ahem-vault-transit` (optional HashiCorp Vault / OpenBao Transit key provider included only with `-Pvault-transit`, zero Jackson), `ahem-server` (the Quarkus application, `jjq`-based), `ahem-cli` (Quarkus command mode, `jjq`-based), `ahem-mcp` (standalone Quarkus MCP server using `quarkus-mcp-server-http` + Jackson until `quarkiverse/quarkus-mcp-server#1210` allows coexisting with `jjq-quarkus`).
 - Base package `dev.omatheusmesmo.ahem`, groupId `dev.omatheusmesmo`.
 
 ## Commands
@@ -89,6 +89,7 @@ Ports and adapters inside `ahem-server`. Packages under `dev.omatheusmesmo.ahem`
 - `adapter.out.persistence`: Hibernate ORM and database access.
 - `adapter.out.network.<network>`: one package per social network.
 - `adapter.out.media`: media handling.
+- `adapter.out.telemetry`: trace spans of our own and trace propagation.
 - `adapter.out.webauthn`: the Quarkus WebAuthn extension behind the `PasskeyCeremony` port (ADR 0007).
 - `adapter.out.notify`: outbound webhooks and security alerts.
 - `adapter.out.proxyassertion`: signing keys of the identity-aware proxy.
@@ -192,6 +193,8 @@ Every dependency choice must work in a native executable.
 - `LogFields.run` and `call` restore the previous fields. `bind` is only for the context of an HTTP request. MDC lives in the Vert.x context of the request, which its virtual thread keeps; a thread of our own executors has none, so set the fields inside the task.
 - Never log a URL: log the host and the path template. Every REST client registers `OutboundRequestLoggingFilter`, which does that and writes `{url}` for a method that takes its address as `@Url`. `WebhookRestClient` is the exception: a user chooses its address, so nothing of it is logged. Text from a provider or a library goes through `LogText`. `LogRedactionFilter` on the console handler is a safety net, not a permission.
 - Do not turn on `quarkus.http.access-log` or `quarkus.http-problem.logging`: both write the raw path, which holds public media tokens. `RequestLogFilter` and `ProblemLog` replace them.
+
+- Tracing is off unless `AHEM_TRACING_ENABLED=true`, at run time (`quarkus.otel.sdk.disabled`), so one image serves both. The server reads `traceparent` and never sends it on (`InboundOnlyPropagation`); `ahem-mcp` sends it to the server. A span leaves the process only through `RedactingSpanExporter` (`ahem-tracing`), an allow list: a new attribute is added there on purpose, never a path, query, header, message or anything a caller wrote. A test reads what the collector received.
 
 ## Persistence rules
 

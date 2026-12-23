@@ -111,7 +111,7 @@ stub() {
 }
 
 # X OAuth + Publishing + Metrics stubs
-stub '{"request":{"method":"POST","urlPath":"/2/oauth2/token"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"access_token":"x-access-token","refresh_token":"x-refresh-token","expires_in":7200,"scope":"tweet.read tweet.write users.read offline.access","token_type":"bearer"}}}'
+stub '{"request":{"method":"POST","urlPath":"/2/oauth2/token","basicAuthCredentials":{"username":"e2e-x-client","password":"e2e-x-secret"}},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"access_token":"x-access-token","refresh_token":"x-refresh-token","expires_in":7200,"scope":"tweet.read tweet.write users.read offline.access","token_type":"bearer"}}}'
 stub '{"request":{"method":"GET","urlPath":"/2/users/me"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":{"id":"x-user-1","username":"e2e_x","name":"E2E X"}}}}'
 stub '{"request":{"method":"POST","urlPath":"/2/tweets"},"response":{"status":201,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":{"id":"1900000000000000001","text":"ok"}}}}'
 stub '{"request":{"method":"GET","urlPathPattern":"/2/tweets.*"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"data":[{"id":"1900000000000000001","public_metrics":{"impression_count":1500,"like_count":45,"reply_count":6,"retweet_count":14,"bookmark_count":15},"non_public_metrics":{"impression_count":1500,"user_profile_clicks":18,"url_link_clicks":9}}]}}}'
@@ -654,6 +654,22 @@ if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
   mcp_pid=""
   log "MCP session verified"
 fi
+
+log "Deleting the second user with the native CLI"
+second_id=$(docker exec -e "PGPASSWORD=$pg_password" "$pg_cid" \
+  psql -tA -h 127.0.0.1 -U ahem -d ahem -c "select id from app_user where username = 'e2e-second'")
+"$cli_bin" admin users delete "$second_id" --yes > "$tmp_dir/first.out"
+grep -q '"deleted":' "$tmp_dir/first.out" || fail_isolation "admin users delete did not answer"
+for attempt in $(seq 1 90); do
+  "$cli_bin" admin users list > "$tmp_dir/first.out"
+  grep -q 'e2e-second' "$tmp_dir/first.out" || break
+  [ "$attempt" -lt 90 ] || fail_isolation "the second user was not deleted"
+  sleep 2
+done
+if as_second whoami > "$tmp_dir/second.out" 2>&1; then
+  fail_isolation "the key of a deleted user still works"
+fi
+grep -q '"status":401' "$tmp_dir/second.out" || fail_isolation "expected HTTP 401 for the key of a deleted user"
 
 if [ -n "$admin_hash" ]; then
   log "Verifying Web UI login and calendar page"

@@ -67,7 +67,7 @@ Access decides who may open the owner web UI. Create one self-hosted application
 
 Leave **Require Access protection** (block every hostname that has no Access application) off for this setup. Its exemptions apply per hostname, not per path, and this hostname has public paths.
 
-Important: today Ahem has a single web user. Every person on the allow list passes Access and then signs in with the same Ahem account. Per-person accounts are tracked in issue #85. Until then, invite only people you would trust with the whole owner UI. With the proxy assertion bound to your address, the other people on the list cannot sign in at all.
+Access only decides who reaches the sign-in page: each person still needs their own Ahem account ([Users and invitations](/docs/self-hosting/users/)). When Ahem [verifies the Access assertion](/docs/self-hosting/public-access/#verify-the-access-assertion-at-the-origin), put the address each person was invited with in the allow list, because their sign-in is bound to it.
 
 ## Step 4: Edge rules
 

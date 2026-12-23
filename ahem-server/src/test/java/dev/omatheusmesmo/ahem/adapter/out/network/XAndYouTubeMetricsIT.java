@@ -75,6 +75,7 @@ class XAndYouTubeMetricsIT {
         String ytChannelId = "UC_metrics_it_" + UUID.randomUUID();
 
         wiremock.register(post(urlPathEqualTo("/2/oauth2/token"))
+                .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                         .withBody("{\"access_token\":\"x-it-access\",\"expires_in\":7200,"
                                 + "\"refresh_token\":\"x-it-refresh\",\"refresh_token_expires_in\":2592000}")));
@@ -286,8 +287,6 @@ class XAndYouTubeMetricsIT {
                     "quarkus.arc.exclude-types",
                     "dev.omatheusmesmo.ahem.support.FakeMetricsPort,dev.omatheusmesmo.ahem.support.FakePublisher,dev.omatheusmesmo.ahem.support.FakeOAuthProvider,dev.omatheusmesmo.ahem.support.FakeNonRefreshableOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramAccountHealthEnricher,dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramCarouselPublisher",
                     "ahem.networks.x.enabled", "true",
-                    "ahem.networks.x.client-id", "fake-x-client",
-                    "ahem.networks.x.client-secret", "fake-x-secret",
                     "ahem.networks.youtube.enabled", "true",
                     "ahem.networks.youtube.client-id", "fake-google-client",
                     "ahem.networks.youtube.client-secret", "fake-google-secret",

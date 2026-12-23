@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
+import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -92,6 +93,43 @@ class AdminUsersCommandsTest {
         assertTrue(ok(run(launcher, "admin", "users", "list")).contains("\"username\":\"bob\""));
         assertTrue(ok(run(launcher, "admin", "users", "disable", ID, "--totp", "123456")).contains(ID));
         assertTrue(ok(run(launcher, "admin", "users", "enable", ID)).contains(ID));
+    }
+
+    @Test
+    void deletesAUserAndTellsWhetherItIsStillRunning(QuarkusMainLauncher launcher) {
+        answer(get(urlPathEqualTo("/api/v1/admin/users")),
+                "[{\"id\":\"" + ID + "\",\"username\":\"bob\",\"status\":\"DELETING\"}]");
+        wiremock.stubFor(delete(urlPathEqualTo("/api/v1/admin/users/" + ID))
+                .withHeader("X-Ahem-Totp", equalTo("123456"))
+                .willReturn(aResponse().withStatus(204)));
+        wiremock.stubFor(delete(urlPathEqualTo("/api/v1/admin/users/" + ID))
+                .withHeader("X-Ahem-Totp", equalTo("654321"))
+                .willReturn(aResponse().withStatus(202)));
+
+        LaunchResult done = run(launcher, "admin", "users", "delete", ID, "--yes", "--totp", "123456");
+        String running = ok(run(launcher, "admin", "users", "delete", ID, "--yes", "--totp", "654321"));
+
+        assertTrue(ok(done).contains("\"deleted\":true"), done::getOutput);
+        assertTrue(done.getErrorOutput().contains("cannot be undone"), done::getErrorOutput);
+        assertTrue(running.contains("\"deleted\":false"), running);
+        assertTrue(running.contains("DELETING"), running);
+        assertTrue(ok(run(launcher, "admin", "users", "list")).contains("\"status\":\"DELETING\""));
+    }
+
+    @Test
+    void doesNotDeleteWithoutConfirmationAndReportsARefusal(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(delete(urlPathEqualTo("/api/v1/admin/users/" + ID)).willReturn(aResponse().withStatus(409)
+                .withHeader("Content-Type", "application/problem+json")
+                .withBody("{\"title\":\"Conflict\",\"status\":409,\"detail\":\"You cannot delete your own user\"}")));
+
+        LaunchResult unconfirmed = run(launcher, "admin", "users", "delete", ID);
+
+        assertEquals(2, unconfirmed.exitCode(), unconfirmed::getErrorOutput);
+        assertTrue(unconfirmed.getErrorOutput().contains("--yes"), unconfirmed::getErrorOutput);
+        wiremock.verify(0, deleteRequestedFor(anyUrl()));
+        LaunchResult refused = run(launcher, "admin", "users", "delete", ID, "--yes");
+        assertEquals(1, refused.exitCode(), refused::getErrorOutput);
+        assertTrue(refused.getErrorOutput().contains("You cannot delete your own user"), refused::getErrorOutput);
     }
 
     @Test

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.github.tomakehurst.wiremock.client.BasicCredentials;
 import com.github.tomakehurst.wiremock.client.WireMock;
 
 import dev.omatheusmesmo.ahem.application.media.MediaService;
@@ -338,7 +339,8 @@ class XPublisherTest {
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
         assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
-        wiremock.verify(postRequestedFor(urlEqualTo("/2/oauth2/token")));
+        wiremock.verify(postRequestedFor(urlEqualTo("/2/oauth2/token"))
+                .withBasicAuth(new BasicCredentials(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)));
     }
 
     @Test
@@ -346,6 +348,7 @@ class XPublisherTest {
         UUID pubId = insertSingleItem(null, "Hello", false);
         wiremock.register(post(urlPathEqualTo("/2/tweets")).willReturn(aResponse().withStatus(401)));
         wiremock.register(post(urlEqualTo("/2/oauth2/token"))
+                .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
                 .willReturn(aResponse().withStatus(400).withBody("{\"error\":\"invalid_grant\"}")));
 
         assertEquals(1, dispatcher.dispatchDue("x-test"));
@@ -436,6 +439,7 @@ class XPublisherTest {
 
     private void stubTokenRefresh() {
         wiremock.register(post(urlEqualTo("/2/oauth2/token"))
+                .withBasicAuth(OAuthTestResource.X_CLIENT_ID, OAuthTestResource.X_CLIENT_SECRET)
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                         .withBody("""
                                 {"access_token":"rotated-access","expires_in":7200,

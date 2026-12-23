@@ -53,6 +53,9 @@ public class SocialAccountEntity extends PanacheEntityBase {
     @Column(name = "updated_at", nullable = false)
     public Instant updatedAt;
 
+    @Column(name = "expiry_warned_for")
+    public Instant expiryWarnedFor;
+
     @Column(name = "granted_scopes")
     public String grantedScopes;
 }

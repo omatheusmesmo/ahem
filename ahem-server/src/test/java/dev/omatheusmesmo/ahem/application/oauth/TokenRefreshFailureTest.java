@@ -45,6 +45,7 @@ import dev.omatheusmesmo.ahem.support.CapturedLog;
 import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.TestUsers;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -232,6 +233,28 @@ class TokenRefreshFailureTest {
             assertFalse(log.text().contains("refresh-" + accountId), log.text());
         } finally {
             log.close();
+        }
+    }
+
+    @Test
+    void missingDeveloperAppAsksForANewConnection() {
+        clock.reset();
+        UUID owner = TestUsers.create("approver").id();
+        clock.fix(T0);
+        UUID accountId = UUID.randomUUID();
+        accounts.save(new SocialAccount(accountId, owner, Network.X, "ext-" + accountId, "@handle-" + accountId, "Test",
+                AccountStatus.ACTIVE, T0, T0));
+        vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of("access-" + accountId),
+                T0.plus(Duration.ofMinutes(5)));
+        vault.store(accountId, CredentialKind.REFRESH_TOKEN, Secret.of("refresh-" + accountId),
+                T0.plus(Duration.ofDays(30)));
+        try {
+            assertThrows(NetworkNotConfiguredException.class, () -> refresher.refresh(accountId, access(accountId)));
+
+            assertStatus(accountId, AccountStatus.NEEDS_REAUTH);
+            wiremock.verifyThat(0, refreshOf(accountId));
+        } finally {
+            accountService.delete(owner, accountId);
         }
     }
 

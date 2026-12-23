@@ -67,6 +67,8 @@ public class AccountTokenRefresher {
      * @param used the access token the caller read, or null when the account had none
      * @return false when the account has to be connected again and nothing was refreshed
      * @throws TokenRefusedException when the network refused the grant, after the account was marked
+     * @throws NetworkNotConfiguredException when the developer app that connected the account is gone, after the
+     *         account was marked
      * @throws TokenRefreshDeferredException when the refresh failed for a reason that may pass; the
      *         account keeps its status
      */
@@ -115,11 +117,11 @@ public class AccountTokenRefresher {
             tokens = provider.refresh(apps.requireForAccount(account), refreshToken.get().secret());
         } catch (KeyProviderUnavailableException unavailable) {
             throw unavailable;
-        } catch (TokenRefusedException refused) {
-            logFailure(account, refused.getClass().getSimpleName(), null);
+        } catch (TokenRefusedException | NetworkNotConfiguredException unusable) {
+            logFailure(account, unusable.getClass().getSimpleName(), null);
             accountService.markNeedsReauth(accountId);
             backoff.clear(accountId);
-            return new Outcome(false, refused);
+            return new Outcome(false, unusable);
         } catch (RuntimeException failure) {
             Duration asked = failure instanceof TokenRefreshDeferredException later ? later.retryAfter() : null;
             Duration wait = backoff.failed(accountId, asked);

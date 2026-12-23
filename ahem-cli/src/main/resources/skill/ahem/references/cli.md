@@ -96,4 +96,4 @@ Record manual metrics only with numbers the human gave you.
 
 ## Commands that need the human
 
-`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem sessions revoke`, `ahem lockdown`, `ahem auth set` and `ahem auth login` are for the human to run. An authenticator code (`--totp`) is theirs alone: never ask for it.
+`ahem pub approve`, `ahem pub publish-now`, `ahem pub retry`, `ahem accounts connect`, `ahem accounts connect-token`, `ahem accounts remove`, `ahem keys create`, `ahem keys revoke`, `ahem sessions revoke`, `ahem lockdown`, `ahem auth set` and `ahem auth login` are for the human to run. An authenticator code (`--totp`) is theirs alone: never ask for it.

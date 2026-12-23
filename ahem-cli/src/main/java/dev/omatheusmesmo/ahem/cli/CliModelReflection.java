@@ -58,6 +58,7 @@ import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonGroupResponse;
 import dev.omatheusmesmo.ahem.api.MetricsComparisonResponse;
 import dev.omatheusmesmo.ahem.api.NetworkRulesResponse;
+import dev.omatheusmesmo.ahem.api.PastedTokenRequest;
 import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.ProblemResponse;
 import dev.omatheusmesmo.ahem.api.ProblemViolation;
@@ -114,6 +115,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         CompositionProblem.class,
         InfoResponse.class,
         KitAccountRequest.class,
+        PastedTokenRequest.class,
         KitCompositionFindingResponse.class,
         KitCompositionRequest.class,
         KitCompositionTargetRequest.class,

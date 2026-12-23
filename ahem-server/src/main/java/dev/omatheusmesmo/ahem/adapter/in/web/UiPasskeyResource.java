@@ -32,8 +32,9 @@ import io.quarkus.qute.TemplateInstance;
 import io.vertx.ext.web.RoutingContext;
 
 /**
- * Adds and removes the passkeys of the signed-in user, never of another one. The page of the registration ceremony
- * is the only one served with a script (see the content security policy in the application properties).
+ * Adds and removes the passkeys of the signed-in user and turns their passkey only setting on and off, never those
+ * of another user. The page of the registration ceremony is the only one here served with a script (see the content security
+ * policy in the application properties).
  */
 @RolesAllowed(Roles.READER)
 @Path("/ui/security/passkeys")
@@ -139,8 +140,47 @@ public class UiPasskeyResource {
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(SECURITY_PAGE);
         }
-        int sessionVersion = passkeys.remove(session.userId(), id, requester());
+        int sessionVersion;
+        try {
+            sessionVersion = passkeys.remove(session.userId(), id, requester());
+        } catch (DomainException refused) {
+            return UiWebFlash.redirect(SECURITY_PAGE, UiNotice.PASSKEY_LAST_KEPT);
+        }
         return keepingSession(session, sessionVersion, UiNotice.PASSKEY_REMOVED);
+    }
+
+    @POST
+    @Path("/only/enable")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response enablePasskeyOnly(@FormParam("csrf-token") String csrfToken) {
+        csrf.require(routingContext, csrfToken);
+        WebSessionInfo session = stepUp.currentSession();
+        if (!session.totpEnrolled()) {
+            return UiWebFlash.redirect(SECURITY_PAGE, UiNotice.PASSKEY_ONLY_REFUSED);
+        }
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp(SECURITY_PAGE);
+        }
+        int sessionVersion;
+        try {
+            sessionVersion = passkeys.enablePasskeyOnly(session.userId(), requester());
+        } catch (DomainException refused) {
+            return UiWebFlash.redirect(SECURITY_PAGE, UiNotice.PASSKEY_ONLY_REFUSED);
+        }
+        return keepingSession(session, sessionVersion, UiNotice.PASSKEY_ONLY_ON);
+    }
+
+    @POST
+    @Path("/only/disable")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response disablePasskeyOnly(@FormParam("csrf-token") String csrfToken) {
+        csrf.require(routingContext, csrfToken);
+        WebSessionInfo session = stepUp.currentSession();
+        if (!stepUp.isWebStepUpFresh()) {
+            return UiSecurityResource.redirectToStepUp(SECURITY_PAGE);
+        }
+        int sessionVersion = passkeys.disablePasskeyOnly(session.userId(), requester());
+        return keepingSession(session, sessionVersion, UiNotice.PASSKEY_ONLY_OFF);
     }
 
     private PasskeyService.Requester requester() {

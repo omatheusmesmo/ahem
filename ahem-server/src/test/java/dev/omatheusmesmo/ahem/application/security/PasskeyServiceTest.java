@@ -35,6 +35,7 @@ import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.PasskeyCeremony;
 import dev.omatheusmesmo.ahem.application.port.PasskeyRepository;
+import dev.omatheusmesmo.ahem.application.port.RecoveryCodeRepository;
 import dev.omatheusmesmo.ahem.application.port.RetentionRepository;
 import dev.omatheusmesmo.ahem.application.port.UserPurgeRepository;
 import dev.omatheusmesmo.ahem.application.retention.RetentionRule;
@@ -76,6 +77,9 @@ class PasskeyServiceTest {
 
     @Inject
     AuditService audit;
+
+    @Inject
+    RecoveryCodeRepository recoveryCodes;
 
     private final FakeCeremony ceremony = new FakeCeremony();
     private UUID alice;
@@ -332,9 +336,32 @@ class PasskeyServiceTest {
         assertTrue(passkeys.findByCredentialIdAcrossOwners(other.credentialId()).isPresent());
     }
 
+    @Test
+    void refusesPasskeyOnlyWithoutARecoveryCode() {
+        store(alice);
+        QuarkusTransaction.requiringNew().run(() -> recoveryCodes.deleteByUserId(alice));
+
+        assertThrows(DomainException.class, () -> service.enablePasskeyOnly(alice, REQUESTER));
+        assertFalse(service.isPasskeyOnly(alice));
+    }
+
+    @Test
+    void whilePasskeyOnlyIsOnOnlyAPasskeyThatNoLongerWorksMayBeTheLastToGo() {
+        store(alice);
+        UUID id = passkeys.findByUserId(alice).getFirst().id();
+        service.enablePasskeyOnly(alice, REQUESTER);
+
+        assertThrows(DomainException.class, () -> service.remove(alice, id, REQUESTER));
+        assertEquals(1, passkeys.findByUserId(alice).size());
+        service(Optional.of("https://other.example.com")).remove(alice, id, REQUESTER);
+
+        assertTrue(passkeys.findByUserId(alice).isEmpty());
+        assertTrue(service.isPasskeyOnly(alice));
+    }
+
     private PasskeyService service(Optional<String> origin) {
         return new PasskeyService(ceremony, passkeys, Clock.fixed(NOW, ZoneOffset.UTC),
-                new PasskeyOrigin(() -> origin, ConfigProvider.getConfig()), accounts, audit);
+                new PasskeyOrigin(() -> origin, ConfigProvider.getConfig()), accounts, audit, recoveryCodes);
     }
 
     private PasskeyCredential store(UUID owner) {

@@ -55,6 +55,9 @@
   {#else}
   <p class="ui-muted">To connect with your own developer app, add it below.</p>
   {/if}
+  <label>Redirect URL to register in your developer app
+    <input type="text" readonly value="{panel.callbackUrl}">
+  </label>
   <details class="network-setup">
     <summary>{#if panel.ownClientId}Change{#else}Add{/if} your developer app</summary>
     <form method="post" action="/ui/accounts/app">
@@ -62,7 +65,6 @@
       <input type="hidden" name="network" value="{panel.network}">
       <label>Client id <input type="text" name="clientId" required maxlength="512" autocomplete="off"></label>
       <label>Client secret <input type="password" name="clientSecret" required maxlength="2048" autocomplete="new-password"></label>
-      <p class="ui-muted">The redirect URL to register is {panel.callbackPath} under the public address of this server.</p>
       <button type="submit">Save</button>
     </form>
   </details>

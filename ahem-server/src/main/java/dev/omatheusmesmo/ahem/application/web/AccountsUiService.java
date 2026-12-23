@@ -62,7 +62,7 @@ public class AccountsUiService {
                     .orElse(null);
             Setup setup = administrator ? setup(network) : null;
             panels.add(new NetworkPanel(network, connectEnabled, instanceApp, ownClientId,
-                    "/oauth/callback/" + NetworkClientSettings.slug(network), setup, byNetwork.get(network)));
+                    NetworkClientSettings.callbackUrl(oauthConfig, network), setup, byNetwork.get(network)));
         }
         return new Page(panels);
     }
@@ -98,7 +98,7 @@ public class AccountsUiService {
     }
 
     public record NetworkPanel(Network network, boolean connectEnabled, boolean instanceApp, String ownClientId,
-            String callbackPath, Setup setup, List<AccountCard> accounts) {
+            String callbackUrl, Setup setup, List<AccountCard> accounts) {
     }
 
     /** What an instance administrator still has to do: names only, never a configured value. */

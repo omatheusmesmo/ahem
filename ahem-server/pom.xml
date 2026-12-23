@@ -282,5 +282,65 @@
                 </dependency>
             </dependencies>
         </profile>
+        <profile>
+            <!-- Runs the tests in three JVMs. Every test profile restarts the application inside the
+                 test JVM and the classes of the earlier start are not all released, so one JVM for the
+                 whole suite outgrows the memory of a CI runner. Together the three executions select
+                 the same classes as the default one. -->
+            <id>test-slices</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>default-test</id>
+                                <configuration>
+                                    <excludes>
+                                        <exclude>**/adapter/**</exclude>
+                                    </excludes>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>web-and-outbound-adapters</id>
+                                <goals>
+                                    <goal>test</goal>
+                                </goals>
+                                <configuration>
+                                    <includes>
+                                        <include>**/adapter/in/web/**/Test*.java</include>
+                                        <include>**/adapter/in/web/**/*Test.java</include>
+                                        <include>**/adapter/in/web/**/*Tests.java</include>
+                                        <include>**/adapter/in/web/**/*TestCase.java</include>
+                                        <include>**/adapter/out/**/Test*.java</include>
+                                        <include>**/adapter/out/**/*Test.java</include>
+                                        <include>**/adapter/out/**/*Tests.java</include>
+                                        <include>**/adapter/out/**/*TestCase.java</include>
+                                    </includes>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>other-adapters</id>
+                                <goals>
+                                    <goal>test</goal>
+                                </goals>
+                                <configuration>
+                                    <includes>
+                                        <include>**/adapter/**/Test*.java</include>
+                                        <include>**/adapter/**/*Test.java</include>
+                                        <include>**/adapter/**/*Tests.java</include>
+                                        <include>**/adapter/**/*TestCase.java</include>
+                                    </includes>
+                                    <excludes>
+                                        <exclude>**/adapter/in/web/**</exclude>
+                                        <exclude>**/adapter/out/**</exclude>
+                                    </excludes>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 </project>

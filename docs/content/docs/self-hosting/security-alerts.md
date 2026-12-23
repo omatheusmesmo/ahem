@@ -49,6 +49,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `REPEATED_LOGIN_FAILURES` | Failed sign-ins reach the threshold within the window, counted over all accounts and addresses. Once per window. |
 | `LOGIN_NEW_ADDRESS` | A sign-in succeeds from an address with no successful sign-in of that user within the lookback. |
 | `TOTP_ENROLLED`, `TOTP_REPLACED` | A second factor is enrolled or replaced. |
+| `PASSKEY_REGISTERED`, `PASSKEY_REMOVED` | A passkey is added to an account or removed from it. |
 | `RECOVERY_CODE_USED` | A recovery code signs in or passes a step-up. |
 | `API_KEY_CREATED`, `API_KEY_REVOKED` | An API key is created or revoked. |
 | `OAUTH_APPROVER_GRANTED` | The consent page grants `approver` to an OAuth client. |

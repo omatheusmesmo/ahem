@@ -16,6 +16,46 @@
   {/if}
 </section>
 <section class="ui-panel">
+  <h2>Passkeys</h2>
+  <p class="ui-muted">Signing in with a passkey is not available yet: you can register one and remove it. Adding or removing one signs out your other sessions.</p>
+  {#if passkeys.isEmpty()}
+  <p>No passkey is registered.</p>
+  {#else}
+  <table class="ui-table">
+    <thead>
+      <tr><th>Name</th><th>Host</th><th>Transports</th><th>Added</th><th>Last used</th><th><span class="visually-hidden">Action</span></th></tr>
+    </thead>
+    <tbody>
+      {#for row in passkeys}
+      <tr>
+        <td data-label="Name">{row.label}</td>
+        <td data-label="Host">{row.host}{#if row.stale} <strong>(another address: this passkey no longer works)</strong>{/if}</td>
+        <td data-label="Transports">{row.transports}</td>
+        <td data-label="Added"><span class="ui-when">{row.createdAt.minute}</span></td>
+        <td data-label="Last used">{#if row.lastUsedAt}<span class="ui-when">{row.lastUsedAt.minute}</span>{#else}never{/if}</td>
+        <td class="ui-cell-action">
+          <form method="post" action="/ui/security/passkeys/{row.id}/remove">
+            <input type="hidden" name="csrf-token" value="{csrfToken}">
+            <button type="submit" class="ui-button-quiet">Remove</button>
+          </form>
+        </td>
+      </tr>
+      {/for}
+    </tbody>
+  </table>
+  {/if}
+  {#if !passkeyOrigin}
+  <p class="ui-muted">Passkeys are not set up on this server: the administrator sets <code>AHEM_SECURITY_PASSKEYS_ORIGIN</code>.</p>
+  {#else if !totpEnabled}
+  <p class="ui-muted">Enrol an authenticator app before you add a passkey.</p>
+  {#else}
+  <form method="post" action="/ui/security/passkeys/register">
+    <input type="hidden" name="csrf-token" value="{csrfToken}">
+    <button type="submit" class="ui-button-secondary">Add a passkey</button>
+  </form>
+  {/if}
+</section>
+<section class="ui-panel">
   <h2>Sessions</h2>
   <p class="ui-muted">Where you are signed in. Signing out another session needs a fresh second factor.</p>
   <table class="ui-table">

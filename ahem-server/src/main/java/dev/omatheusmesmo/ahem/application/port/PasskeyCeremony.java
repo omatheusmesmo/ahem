@@ -1,7 +1,9 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.util.List;
 import java.util.UUID;
 
+import dev.omatheusmesmo.ahem.domain.Passkey;
 import dev.omatheusmesmo.ahem.domain.PasskeyAssertionAnswer;
 import dev.omatheusmesmo.ahem.domain.PasskeyCredential;
 import dev.omatheusmesmo.ahem.domain.PasskeyOptions;
@@ -14,7 +16,10 @@ import dev.omatheusmesmo.ahem.domain.PasskeyRegistrationAnswer;
  */
 public interface PasskeyCeremony {
 
-    PasskeyOptions registrationOptions(UUID userId);
+    /**
+     * The options name the account, carry its id as the user handle and exclude the credentials it already has.
+     */
+    PasskeyOptions registrationOptions(UUID userId, String accountName, List<Passkey> registered);
 
     PasskeyOptions assertionOptions(UUID userId);
 

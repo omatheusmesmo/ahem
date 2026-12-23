@@ -17,7 +17,6 @@ import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
-import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -34,6 +33,7 @@ import dev.omatheusmesmo.ahem.api.ApiKeyCreateRequest;
 import dev.omatheusmesmo.ahem.api.ApiKeyCreatedResponse;
 import dev.omatheusmesmo.ahem.api.ApiKeyResponse;
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.ApiKeyService;
 import dev.omatheusmesmo.ahem.application.security.CreatedApiKey;
@@ -108,7 +108,7 @@ public class ApiKeyResource {
             stepUp.requireRestStepUp(totpCode);
         }
         if (!apiKeys.revoke(currentActor.userId(), id)) {
-            throw new NotFoundException("There is no API key " + id);
+            throw new ResourceNotFoundException("There is no API key " + id);
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         audit.record(actor.actor(), actor.actorType(), "API_KEY_REVOKED", id.toString(), "SUCCESS",

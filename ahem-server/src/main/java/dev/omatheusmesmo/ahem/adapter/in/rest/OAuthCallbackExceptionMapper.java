@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ext.Provider;
 
+import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthCallbackException;
 import io.quarkiverse.httpproblem.ExceptionMapperBase;
 import io.quarkiverse.httpproblem.HttpProblem;
@@ -18,7 +19,7 @@ public class OAuthCallbackExceptionMapper extends ExceptionMapperBase<OAuthCallb
 
     @Override
     protected HttpProblem toProblem(OAuthCallbackException exception) {
-        return HttpProblem.builder().withStatus(400).withTitle("Bad Request")
+        return ProblemType.OAUTH_CALLBACK_FAILED.problem()
                 .withDetail(exception.getMessage()).build();
     }
 }

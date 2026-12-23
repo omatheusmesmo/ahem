@@ -109,7 +109,7 @@ class VaultRotationTest {
                         .then()
                         .statusCode(409)
                         .contentType("application/problem+json")
-                        .body("title", equalTo("Conflict"))
+                        .body("title", equalTo("Vault key missing"))
                         .body("detail", containsString("ahem.vault.keys." + REMOVED_KEY_VERSION))
                         .body("detail", not(containsString(SecurityTestResource.VAULT_KEY_1)));
             } finally {

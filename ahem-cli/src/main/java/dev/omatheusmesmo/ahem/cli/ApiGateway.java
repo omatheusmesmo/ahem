@@ -183,9 +183,10 @@ public class ApiGateway {
         String title = connection.proxy().redact(problem.title());
         String detail = connection.proxy().redact(detailOf(problem));
         if (StepUpRequiredCliException.PROBLEM_TYPE.equals(problem.type())) {
-            return new StepUpRequiredCliException(status, title, detail, problem.instance());
+            return new StepUpRequiredCliException(status, title, detail, problem.instance(),
+                    problem.errorId());
         }
-        return new CliException(exitCode, status, title, detail, problem.instance());
+        return new CliException(exitCode, status, title, detail, problem.instance(), problem.errorId());
     }
 
     private static String readBody(Response response) {

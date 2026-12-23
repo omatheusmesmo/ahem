@@ -84,8 +84,9 @@ class PublishedLinkWebTest {
                     + ", ?, ?, 'Links', 'UTC')", seeded.series, slug);
             execute(db, "insert into post (id, series_id, ordinal, slug, title) values (?, ?, 1, 'p1', 'Linked post')",
                     seeded.post, seeded.series);
-            execute(db, "insert into social_account (id, network, external_id, handle, display_name, status, "
-                    + "created_at, updated_at) values (?, 'LINKEDIN', ?, ?, 'Links', 'ACTIVE', ?, ?)",
+            execute(db, "insert into social_account (owner_user_id, id, network, external_id, handle, display_name, "
+                    + "status, created_at, updated_at) values (" + OWNER
+                    + ", ?, 'LINKEDIN', ?, ?, 'Links', 'ACTIVE', ?, ?)",
                     seeded.account, "ext-" + slug, "@" + slug, now, now);
             execute(db, "insert into publication (owner_user_id, id, post_id, account_id, network, format, status, "
                     + "scheduled_at, published_at, permalink, ai_generated, version, created_at, updated_at) values ("

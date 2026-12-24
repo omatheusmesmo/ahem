@@ -171,7 +171,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 
 `ahem pub retry <publication-id>` queues a failed publication again. It needs the `approver` role, and nothing is retried unless a person asks for it. Publishing continues from the step that failed.
 
-For an Instagram Reel that failed while Instagram was processing the video, the retry creates a new media container and uploads the video again, because Instagram never finishes a failed one. Fix the cause first, for example a public address that Meta cannot reach. A Reel that Instagram refused as spam is not sent again. See [Retrying a failed Instagram post](/docs/networks/instagram/#retrying-a-failed-post).
+For an Instagram Reel that failed while Instagram was processing the video, the retry creates a new media container and Instagram downloads the video from Ahem again, because Instagram never finishes a failed one. Fix the cause first, for example a public address that Meta cannot reach. A Reel that Instagram refused as spam is not sent again. See [Retrying a failed Instagram post](/docs/networks/instagram/#retrying-a-failed-post).
 
 ## LinkedIn text and image posts
 

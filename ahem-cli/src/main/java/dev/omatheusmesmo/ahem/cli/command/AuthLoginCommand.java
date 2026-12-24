@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.aesh.command.CommandDefinition;
@@ -118,6 +119,21 @@ public class AuthLoginCommand extends DefaultAccountCommand {
         fields.put("clientId", registration.clientId());
         fields.put("file", session.store().configFile().toString());
         session.output().print(fields);
+        grantedRoleNotice(requestedRole, grantedRole).ifPresent(System.err::println);
+    }
+
+    /**
+     * The server may grant another role than the one asked for (the consent page decides), and the stored
+     * token then fails later on the first command that needs the missing role. Saying so at sign-in is the
+     * only moment the cause is obvious.
+     */
+    static Optional<String> grantedRoleNotice(String requestedRole, String grantedRole) {
+        if (requestedRole.equals(grantedRole)) {
+            return Optional.empty();
+        }
+        return Optional.of("Warning: you asked for " + requestedRole + " and the server granted " + grantedRole
+                + ". To get " + requestedRole + ", run 'ahem auth login --role=" + requestedRole
+                + "' again and select " + requestedRole + " on the consent page before you authorize.");
     }
 
     private static String normalizeRole(String raw) throws CliException {

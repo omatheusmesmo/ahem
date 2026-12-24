@@ -269,6 +269,8 @@
                     <plugin>
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
+                            <!-- @{argLine} is the JaCoCo agent that prepare-agent sets: without it only the Quarkus tests are measured. -->
+                            <argLine>@{argLine} ${ahem.test.jvm-args} ${test.jvm.heap-args}</argLine>
                             <systemPropertyVariables>
                                 <quarkus.jacoco.reuse-data-file>true</quarkus.jacoco.reuse-data-file>
                                 <quarkus.jacoco.report>false</quarkus.jacoco.report>

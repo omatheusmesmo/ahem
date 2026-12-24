@@ -93,6 +93,24 @@ class ConnectGuidanceWebTest {
         assertFalse(html.contains(BASE_URL), html);
     }
 
+    @Test
+    void aBlockMeantForOneNetworkShowsOnThatPanelOnly() {
+        String html = given().cookie(TestUsers.SESSION_COOKIE, TestUsers.create("approver").signIn())
+                .when().get("/ui/accounts")
+                .then().statusCode(200).extract().asString();
+        String instagram = panel(html, "INSTAGRAM");
+        String youTube = panel(html, "YOUTUBE");
+        String linkedIn = panel(html, "LINKEDIN");
+
+        assertTrue(instagram.contains("API setup with unified login"), instagram);
+        assertTrue(instagram.contains("name=\"configurationId\""), instagram);
+        assertTrue(youTube.contains("YouTube API use disclosures:"), youTube);
+        assertFalse(youTube.contains("configurationId"), youTube);
+        assertFalse(linkedIn.contains("configurationId"), linkedIn);
+        assertFalse(instagram.contains("YouTube API use disclosures:"), instagram);
+        assertFalse(linkedIn.contains("YouTube API use disclosures:"), linkedIn);
+    }
+
     static String panel(String html, String network) {
         Matcher panel = Pattern.compile("id=\"network-" + network + "\"(.*?)</section>", Pattern.DOTALL).matcher(html);
         assertTrue(panel.find(), html);

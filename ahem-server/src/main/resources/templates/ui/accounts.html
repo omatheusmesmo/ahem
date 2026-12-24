@@ -91,7 +91,7 @@
   <p class="ui-muted">To connect with your own developer app, add it below.</p>
   {/if}
   <p>Create your app in the <a href="{panel.portal.url}" rel="noopener">{panel.portal.name}</a> (<a href="{config:property('ahem.info.docs-url')}/docs/networks/{panel.guide}/" rel="noopener">setup guide</a>), register the redirect URL below, then save its client id and client secret here. No restart is needed.</p>
-  {#if panel.network == 'INSTAGRAM'}
+  {#if panel.instagram}
   <p>With <strong>API setup with unified login</strong>, save the Meta app ID, the Meta app secret and the configuration id. With <strong>API setup with Instagram login</strong>, save the Instagram app ID and secret and leave the configuration id empty.</p>
   {/if}
   <label>Redirect URL to register in your developer app
@@ -105,7 +105,7 @@
       <input type="hidden" name="network" value="{panel.network}">
       <label>Client id <input type="text" name="clientId" required maxlength="512" autocomplete="off"></label>
       <label>Client secret <input type="password" name="clientSecret" required maxlength="2048" autocomplete="new-password"></label>
-      {#if panel.network == 'INSTAGRAM'}
+      {#if panel.instagram}
       <label>Configuration id (unified login only) <input type="text" name="configurationId" maxlength="512" autocomplete="off"></label>
       {/if}
       <button type="submit">Save</button>
@@ -134,7 +134,7 @@
     <p><a href="{config:property('ahem.info.docs-url')}/docs/networks/{panel.guide}/" rel="noopener">Setup guide for {panel.network.human}</a></p>
   </details>
   {/if}
-  {#if panel.network == 'YOUTUBE'}
+  {#if panel.youTube}
   <div class="youtube-disclosure">
     <p>YouTube API use disclosures:</p>
     <ul class="ui-list">

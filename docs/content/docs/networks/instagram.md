@@ -16,7 +16,7 @@ Ahem connects to a professional (Business or Creator) Instagram account and publ
 
 Source: [Migrate to the Instagram API with Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/migration-guide) (checked 2026-12-24). **API setup with Facebook login** is marked obsolete in the dashboard and Ahem does not support it.
 
-The reference sections were verified against the official Meta / Instagram documentation on 2026-12-17 and 2026-12-19 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md), [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md), and [ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md). Unified login was added from the documentation read on 2026-12-24 and has not yet been run against a real Meta app. Meta's dashboard changes often: if a label differs, follow the official page.
+The reference sections were verified against the official Meta / Instagram documentation on 2026-12-17 and 2026-12-19 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md), [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md), and [ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md). Unified login was added from the documentation read on 2026-12-24. Its short path (a pasted token) connected a real account through a real Meta app that day; its OAuth path has not been run against one yet. Meta's dashboard changes often: if a label differs, follow the official page.
 
 ## TL;DR
 
@@ -73,6 +73,16 @@ Ahem first asks Instagram login whether it knows the token and, when it does not
 2. In the step **Configure your app**, enter it under **Redirect URL** and press **Save**.
 3. Copy the **Meta app ID** and the **app secret** (**App settings** > **Basic**). These are not the Instagram app ID and secret.
 4. In Ahem, save them with the configuration id (see [Give Ahem the credentials](#give-ahem-the-credentials)), then [authorize](#authorize).
+
+The dashboard shows three numbers that look alike, and only two of them go into Ahem:
+
+| Number | Where the dashboard shows it | Field in Ahem |
+| --- | --- | --- |
+| Meta app ID | **App settings** > **Basic**, and in the address of the dashboard after `/apps/` | **Client id** |
+| Configuration ID | Under the name of the configuration, in **API setup with unified login** | **Configuration id** |
+| The number next to the Instagram account | The step **Generate access tokens** | None: Ahem finds the account itself |
+
+A token generated in the dashboard is not the app secret. It goes into **Paste a token from the Meta App Dashboard**, and then no app is saved at all.
 
 Ahem builds the login address itself (`https://www.facebook.com/dialog/oauth` with `config_id`), so you do not paste the **Login URL** that the dashboard shows. It exchanges the code at `graph.facebook.com` from the server.
 
@@ -139,6 +149,8 @@ Before it sends you to Instagram, the Accounts page checks the address of the se
 | Instagram could not finish the request right now. | Wait a few minutes and connect again. |
 | Instagram accepted the sign-in but refused to say which account it is. | Grant every permission and check that the app has access to the account: a role on the Meta app for Instagram login, the business portfolio for unified login. Then connect again. |
 | The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
+
+If the page of Instagram itself says **Invalid platform app**, before any sign-in, Ahem used Instagram login with an app that is not an Instagram app: the developer app was saved without a configuration id, or with another number as its client id. Remove the app in the Instagram panel, save the Meta app ID, the Meta app secret and the configuration id, and connect again. The sign-in page then opens at `facebook.com`. This one was seen with a real Meta app.
 
 A pasted token that is not accepted shows a message on the Accounts page instead: **Nothing was connected.** It says whether the token was refused, was not pasted alone, or belongs to a personal account. Generate a new token and paste it again. Errors that appear later are in [Common errors and what Ahem shows](#common-errors-and-what-ahem-shows).
 

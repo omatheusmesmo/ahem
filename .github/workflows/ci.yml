@@ -50,9 +50,25 @@ jobs:
           fi
           ./mvnw -B -Pcoverage org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
 
-  integration-tests:
+  integration-shards-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check that every integration test belongs to exactly one shard
+        run: python3 -I .github/scripts/check-it-shards.py
+
+  integration-shard:
+    needs: integration-shards-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The it-shard-<name> profiles of ahem-server/pom.xml.
+        shard: [web, rest, security, others]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -73,15 +89,38 @@ jobs:
             m2-${{ runner.os }}-${{ runner.arch }}-
       # The passkey probe is compiled in for the CI builds only, so that PasskeyProbeIT runs the ceremonies (#324).
       - name: Package and run the integration tests against the packaged applications
-        run: ./mvnw -B verify -Dahem.skipUnitTests=true -Dahem.test.passkey-probe.enabled=true
+        # Only the others shard builds the whole reactor, so the integration tests of the other modules run once.
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          modules=()
+          if [ "$SHARD" != others ]; then
+            modules=(-pl ahem-server -am)
+          fi
+          ./mvnw -B verify "${modules[@]}" "-Pit-shard-$SHARD" -Dahem.skipUnitTests=true -Dahem.test.passkey-probe.enabled=true
       - name: Save the Maven repository
-        if: success() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.m2.outputs.cache-hit != 'true'
+        if: success() && matrix.shard == 'others' && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.m2.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.m2/repository
             ~/.m2/wrapper
           key: ${{ steps.m2.outputs.cache-primary-key }}
+
+  integration-tests:
+    needs: [integration-shards-check, integration-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every shard to succeed
+        env:
+          SHARDS_CHECK: ${{ needs.integration-shards-check.result }}
+          SHARDS: ${{ needs.integration-shard.result }}
+        run: |
+          echo "integration-shards-check: $SHARDS_CHECK, integration-shard: $SHARDS"
+          [ "$SHARDS_CHECK" = success ] && [ "$SHARDS" = success ]
 
   verify:
     needs: [unit-tests, integration-tests]

@@ -108,7 +108,7 @@ Set `AHEM_FOOTPRINT_UPLOAD_TEST=true` to include the 300 MiB streaming upload pe
 
 ```shell
 cp deploy/.env.example deploy/.env
-# edit deploy/.env: POSTGRES_PASSWORD, AHEM_SESSION_ENCRYPTION_KEY, AHEM_VAULT_KEYS_1, AHEM_BOOTSTRAP_API_KEY, AHEM_ADMIN_PASSWORD_HASH and AHEM_PUBLIC_MEDIA_SIGNING_KEY
+# edit deploy/.env: POSTGRES_PASSWORD, AHEM_DB_RUNTIME_PASSWORD, AHEM_SESSION_ENCRYPTION_KEY, AHEM_VAULT_KEYS_1, AHEM_BOOTSTRAP_API_KEY, AHEM_ADMIN_PASSWORD_HASH and AHEM_PUBLIC_MEDIA_SIGNING_KEY
 docker compose -f deploy/compose.yaml up -d
 curl -H "Authorization: Bearer $AHEM_BOOTSTRAP_API_KEY" http://localhost:8080/api/v1/info
 ```

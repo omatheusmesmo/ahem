@@ -30,6 +30,9 @@ AHEM_SESSION_ENCRYPTION_KEY="$(openssl rand -base64 32)"
 AHEM_PUBLIC_MEDIA_SIGNING_KEY="$(openssl rand -base64 32)"
 AHEM_VAULT_KEYS_1="$(openssl rand -base64 32)"
 AHEM_PUBLIC_BASE_URL=https://ahem.example.com
+AHEM_DB_RUNTIME_USER=ahem_app
+AHEM_DB_RUNTIME_PASSWORD="$(openssl rand -hex 16)"
+export AHEM_DB_RUNTIME_USER AHEM_DB_RUNTIME_PASSWORD
 export POSTGRES_PASSWORD AHEM_SESSION_ENCRYPTION_KEY AHEM_PUBLIC_MEDIA_SIGNING_KEY AHEM_VAULT_KEYS_1 AHEM_PUBLIC_BASE_URL
 
 compose up -d postgres ahem
@@ -60,6 +63,25 @@ wait_for_healthy() {
 }
 
 wait_for_healthy
+
+database_sql() {
+    compose exec -T postgres psql -v ON_ERROR_STOP=1 -U ahem -d ahem -Atc "$1"
+}
+
+# Every client connection over the network is the server's: psql above uses the local socket.
+connected="$(database_sql "select string_agg(distinct r.rolname || ' ' || r.rolsuper || ' ' || r.rolbypassrls, ',')
+    from pg_stat_activity a join pg_roles r on r.oid = a.usesysid
+    where a.datname = current_database() and a.client_addr is not null")"
+if [ "$connected" != "ahem_app false false" ]; then
+    printf 'FAILED: the server must connect as ahem_app, neither superuser nor BYPASSRLS, got: %s\n' "$connected" >&2
+    exit 1
+fi
+owned="$(database_sql "select count(*) from pg_class where relowner = 'ahem_app'::regrole")"
+if [ "$owned" != "0" ]; then
+    printf 'FAILED: the runtime role owns %s relations\n' "$owned" >&2
+    exit 1
+fi
+printf 'ok: the server connects as a runtime role that row level security applies to\n'
 
 docker pull -q "$probe_image" >/dev/null
 

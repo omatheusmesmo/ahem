@@ -272,7 +272,7 @@ jobs:
           export AHEM_MCP_IMAGE="$IMAGE"
           export AHEM_MCP_PORT="18081"
           # Compose interpolates the whole file, so the required variables of the other services need a value.
-          POSTGRES_PASSWORD="smoke-$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
           AHEM_SESSION_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)"
           AHEM_PUBLIC_MEDIA_SIGNING_KEY="$(head -c 32 /dev/urandom | base64)"
           export POSTGRES_PASSWORD AHEM_SESSION_ENCRYPTION_KEY AHEM_PUBLIC_MEDIA_SIGNING_KEY

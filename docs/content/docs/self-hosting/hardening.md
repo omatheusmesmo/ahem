@@ -16,6 +16,8 @@ description: What the container stack locks down, what an attacker who controls 
 | `no-new-privileges`, process and memory limits | yes | yes |
 | Network | outbound network and the internal one | internal network only |
 
+The `database-role` service, which runs for a few seconds before each start of the server, has the limits of `postgres` with 64 MB of memory and only the internal network.
+
 The `ahem-mcp` image is built the same way as the server image and has the same container limits.
 
 The server image holds the executable, the libraries it loads (from Red Hat UBI 10), the fonts for image conversion, CA certificates, two accounts and a health check program. It keeps the list of the RPM packages those files come from, so image scanners still report vulnerabilities in them.

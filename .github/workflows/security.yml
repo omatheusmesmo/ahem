@@ -24,7 +24,7 @@ env:
   ZIZMOR_IMAGE: ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
   HADOLINT_IMAGE: hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569
   TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
-  AHEM_IMAGE: ghcr.io/omatheusmesmo/ahem:dev@sha256:1b29288f495b9d0a3e64a18b7e24a45e4bcc543617834e58ec7667040149949b
+  AHEM_IMAGE: ghcr.io/omatheusmesmo/ahem:dev@sha256:0f8f6bb1278d78403271cc75838d4792efa147328df0a5fb233506e5d0eb5d3a
   ALPINE_IMAGE: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
 
 jobs:
@@ -98,6 +98,8 @@ jobs:
         run: bash scripts/check-compose-overlay.sh
       - name: Check that every setting of the example environment file reaches its container
         run: bash scripts/check-compose-settings.sh
+      - name: Check the runtime database role on a new and on an upgraded database
+        run: bash scripts/check-database-roles.sh
 
   overlay-isolation:
     name: Cloudflare Tunnel overlay keeps Ahem off the host

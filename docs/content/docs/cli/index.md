@@ -7,7 +7,21 @@ description: Install, configure and use the ahem command line client.
 
 ## Install
 
-Each release has `ahem-cli-<version>-linux-<arch>.tar.gz` with a `.sha256` file next to it. Download both from the [releases page](https://github.com/omatheusmesmo/ahem/releases), check the archive and put the binary on your `PATH`:
+One command downloads the archive for your architecture, checks its SHA-256 and puts `ahem` in `~/.local/bin`:
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash
+```
+
+It installs the latest release. Until `0.1.0` is published there is none, so ask for the rolling `dev` pre-release, built from every push to `main`:
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- dev
+```
+
+A version number in place of `dev` installs that release, and `INSTALL_DIR` changes the directory. The script needs `curl`, `python3` and `sha256sum`. Read [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) before piping it into a shell, as with any script from the network.
+
+To do the same by hand: each release has `ahem-cli-<version>-linux-<arch>.tar.gz` with a `.sha256` file next to it. Download both from the [releases page](https://github.com/omatheusmesmo/ahem/releases), check the archive and put the binary on your `PATH`:
 
 ```shell
 sha256sum -c ahem-cli-<version>-linux-<arch>.tar.gz.sha256
@@ -15,8 +29,6 @@ tar -xzf ahem-cli-<version>-linux-<arch>.tar.gz ahem
 install -m 0755 ahem ~/.local/bin/ahem
 ahem version --verbose
 ```
-
-The script [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) does the same steps. With the argument `dev` it installs the rolling `dev` pre-release, built from every push to `main`.
 
 ## Configure
 

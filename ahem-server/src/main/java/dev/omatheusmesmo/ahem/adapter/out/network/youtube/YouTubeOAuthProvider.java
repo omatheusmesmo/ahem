@@ -19,6 +19,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.youtube.GoogleOAuthApiClient.T
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.ChannelItem;
 import dev.omatheusmesmo.ahem.adapter.out.network.youtube.YouTubeApiClient.ChannelsResponse;
 import dev.omatheusmesmo.ahem.application.network.youtube.YouTubeNetworkConfig;
+import dev.omatheusmesmo.ahem.application.oauth.ConnectionFailure;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
@@ -121,7 +122,8 @@ public class YouTubeOAuthProvider implements OAuthProviderPort {
     public OAuthIdentity fetchIdentity(Secret accessToken) {
         ChannelsResponse response = youtubeApi.channels("Bearer " + accessToken.reveal(), "snippet", true);
         if (response == null || response.items() == null || response.items().isEmpty()) {
-            throw new OAuthProviderException("YouTube did not return a channel for the authorized account");
+            throw new OAuthProviderException("YouTube did not return a channel for the authorized account",
+                    ConnectionFailure.NO_CHANNEL);
         }
         ChannelItem channel = response.items().getFirst();
         if (channel == null || channel.id() == null || channel.id().isBlank()) {

@@ -5,5 +5,8 @@
 {#if page.callbackUrl}
 <p><code class="network-callback">{page.callbackUrl}</code></p>
 {/if}
+{#if page.guide}
+<p><a href="{config:property('ahem.info.docs-url')}/docs/networks/{page.guide}/" rel="noopener">Setup guide for {page.network}</a></p>
+{/if}
 <p><a href="/ui/accounts">Back to Accounts</a></p>
 {/include}

@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
 import dev.omatheusmesmo.ahem.application.oauth.ConnectionFailure;
+import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings;
 import dev.omatheusmesmo.ahem.domain.Network;
 
 /**
@@ -8,8 +9,9 @@ import dev.omatheusmesmo.ahem.domain.Network;
  * written here; nothing comes from the address of the request.
  *
  * @param callbackUrl the address to register, or null when it has nothing to do with the cause
+ * @param guide the page of the network in the documentation, or null when the page needs no link to it
  */
-public record ConnectionFailurePage(String network, String cause, String fix, String callbackUrl) {
+public record ConnectionFailurePage(String network, String cause, String fix, String callbackUrl, String guide) {
 
     static ConnectionFailurePage of(ConnectionFailure failure, Network network, String callbackUrl) {
         String name = switch (network) {
@@ -24,10 +26,10 @@ public record ConnectionFailurePage(String network, String cause, String fix, St
             case REDIRECT_MISMATCH -> new ConnectionFailurePage(name,
                     name + " refused the callback address. It may differ from the one registered in your developer"
                             + " app, or the authorization code expired.",
-                    "Register exactly this address in the developer app, then connect again:", callbackUrl);
+                    "Register exactly this address in the developer app, then connect again:", callbackUrl, null);
             case APP_NOT_ALLOWED -> new ConnectionFailurePage(name,
                     "Your developer app is not allowed to do this: its type or its products do not match.",
-                    appFix(network), callbackUrl);
+                    appFix(network), callbackUrl, null);
             case BAD_CLIENT_CREDENTIALS -> page(name, name + " did not accept the client id and client secret.",
                     "Copy both again from the developer portal and save them, then connect again.");
             case CODE_EXPIRED -> page(name, "The authorization code expired or was already used.",
@@ -37,17 +39,43 @@ public record ConnectionFailurePage(String network, String cause, String fix, St
             case PERSONAL_ACCOUNT -> page(name, "This Instagram account is personal.",
                     "In the Instagram app, open Settings and activity, then Account type and tools, switch to a"
                             + " professional account (Creator or Business) and connect again.");
+            case IDENTITY_REFUSED -> guided(name, network,
+                    name + " accepted the sign-in but refused to say which account it is.", identityFix(network));
+            case API_NOT_ENABLED -> guided(name, network,
+                    name + " accepted the sign-in but refused to say which account it is: the YouTube Data API v3 is"
+                            + " not enabled for the Google Cloud project of the app.",
+                    "Enable it in the API Library of that project, wait a minute and connect again.");
+            case NO_CHANNEL -> guided(name, network,
+                    name + " accepted the sign-in, but the account you signed in with has no channel.",
+                    "Create a channel for it, or sign in with the account that owns the channel, then connect"
+                            + " again.");
             case NETWORK_UNAVAILABLE -> page(name, name + " could not finish the request right now.",
                     "Wait a few minutes and connect again.");
             case UNKNOWN -> new ConnectionFailurePage(name, "The connection did not finish.",
                     "Start it again from the Accounts page. If it fails again, check that the developer app has this"
                             + " callback address:",
-                    callbackUrl);
+                    callbackUrl, null);
         };
     }
 
     private static ConnectionFailurePage page(String network, String cause, String fix) {
-        return new ConnectionFailurePage(network, cause, fix, null);
+        return new ConnectionFailurePage(network, cause, fix, null, null);
+    }
+
+    private static ConnectionFailurePage guided(String name, Network network, String cause, String fix) {
+        return new ConnectionFailurePage(name, cause, fix, null, NetworkClientSettings.slug(network));
+    }
+
+    private static String identityFix(Network network) {
+        return switch (network) {
+            case X -> "Check the app, its access and its credits in the X Developer Console, then connect again.";
+            case LINKEDIN -> "This usually means that the app lacks the product Sign In with LinkedIn using OpenID"
+                    + " Connect. Add it, then connect again.";
+            case INSTAGRAM -> "This usually means that the account was not added to the Meta app, or a permission was"
+                    + " not granted. Check both, then connect again.";
+            case YOUTUBE -> "This usually means that the YouTube Data API v3 is not enabled for the Google Cloud"
+                    + " project of the app, or that the Google Account has no channel. Check both, then connect again.";
+        };
     }
 
     private static String appFix(Network network) {

@@ -40,6 +40,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingEnrolme
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
+import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
 import dev.omatheusmesmo.ahem.application.port.WebSessionRepository;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.AppUserService.TotpEnrolment;
@@ -91,6 +92,7 @@ public class UiSecurityResource {
     private final WebSessionService sessions;
     private final PasskeyService passkeys;
     private final PasskeyOrigin passkeyOrigin;
+    private final PasswordHashBusyPage busyPage;
 
     @Inject
     UiSecurityResource(
@@ -112,7 +114,9 @@ public class UiSecurityResource {
             LockdownService lockdown,
             WebSessionService sessions,
             PasskeyService passkeys,
-            PasskeyOrigin passkeyOrigin) {
+            PasskeyOrigin passkeyOrigin,
+            PasswordHashBusyPage busyPage) {
+        this.busyPage = busyPage;
         this.passkeys = passkeys;
         this.passkeyOrigin = passkeyOrigin;
         this.sessions = sessions;
@@ -282,6 +286,8 @@ public class UiSecurityResource {
         Optional<TotpEnrolmentConfirmation> confirmed;
         try {
             confirmed = users.confirmTotpEnrolment(session.userId(), secret, code, clientAddress);
+        } catch (PasswordHashBusyException busy) {
+            return busyPage.response(clientAddress);
         } finally {
             Arrays.fill(secret, (byte) 0);
         }

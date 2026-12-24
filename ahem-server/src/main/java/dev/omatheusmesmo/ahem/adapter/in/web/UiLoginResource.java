@@ -23,9 +23,6 @@ import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.ProxyAssertionFilter;
-import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
-import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter;
-import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitService;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingChallenge;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionInfo;
@@ -49,7 +46,6 @@ import io.vertx.ext.web.RoutingContext;
 public class UiLoginResource {
 
     private static final Duration CHALLENGE_TTL = Duration.ofMinutes(5);
-    private static final long BUSY_RETRY_AFTER_SECONDS = 5L;
 
     private final Template login;
     private final Template loginTotp;
@@ -61,8 +57,7 @@ public class UiLoginResource {
     private final WebSecurityConfig config;
     private final Clock clock;
     private final RoutingContext routingContext;
-    private final RateLimitService limits;
-    private final RateLimitResponseWriter writer;
+    private final PasswordHashBusyPage busyPage;
     private final WebSessionService sessions;
 
     @Inject
@@ -77,8 +72,7 @@ public class UiLoginResource {
             WebSecurityConfig config,
             Clock clock,
             RoutingContext routingContext,
-            RateLimitService limits,
-            RateLimitResponseWriter writer,
+            PasswordHashBusyPage busyPage,
             WebSessionService sessions) {
         this.sessions = sessions;
         this.login = login;
@@ -91,8 +85,7 @@ public class UiLoginResource {
         this.config = config;
         this.clock = clock;
         this.routingContext = routingContext;
-        this.limits = limits;
-        this.writer = writer;
+        this.busyPage = busyPage;
     }
 
     @GET
@@ -124,7 +117,7 @@ public class UiLoginResource {
             result = users.verifyPassword(username, passwordChars, clientAddress,
                     ProxyAssertionFilter.identity(routingContext));
         } catch (PasswordHashBusyException busy) {
-            return busyResponse(clientAddress);
+            return busyPage.response(clientAddress);
         } finally {
             Arrays.fill(passwordChars, '\0');
         }
@@ -147,15 +140,6 @@ public class UiLoginResource {
             case ENROLMENT_REQUIRED -> issueSession(result.user(), null, false, "/ui/security/totp", secure);
             case AUTHENTICATED -> issueSession(result.user(), null, false, safeRedirect(savedRedirect()), secure);
         };
-    }
-
-    private Response busyResponse(String clientAddress) {
-        limits.auditRefusal(RateLimitBuckets.PASSWORD_HASH, "web", clientAddress);
-        return Response.status(Response.Status.TOO_MANY_REQUESTS)
-                .header("Retry-After", BUSY_RETRY_AFTER_SECONDS)
-                .type(MediaType.TEXT_HTML)
-                .entity(writer.uiPage(RateLimitBuckets.PASSWORD_HASH, BUSY_RETRY_AFTER_SECONDS))
-                .build();
     }
 
     @GET

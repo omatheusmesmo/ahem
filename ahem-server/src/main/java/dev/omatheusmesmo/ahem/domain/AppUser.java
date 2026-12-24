@@ -103,11 +103,6 @@ public record AppUser(
         return lockedUntil != null && lockedUntil.isAfter(now);
     }
 
-    public AppUser withFailedAttempt(int nextAttempts, Instant nextLockedUntil, Instant now) {
-        return new AppUser(id, username, passwordHash, totpProvider, totpSecretEnc, totpSecretNonce, totpKeyVersion,
-                totpEnabled, totpLastStep, sessionVersion, nextAttempts, nextLockedUntil, createdAt, now, account);
-    }
-
     public AppUser withLoginSucceeded(Long nextTotpLastStep, Instant now) {
         return new AppUser(id, username, passwordHash, totpProvider, totpSecretEnc, totpSecretNonce, totpKeyVersion,
                 totpEnabled, nextTotpLastStep != null ? nextTotpLastStep : totpLastStep, sessionVersion, 0, null,

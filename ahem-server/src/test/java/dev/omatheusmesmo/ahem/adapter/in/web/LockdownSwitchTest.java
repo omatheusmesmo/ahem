@@ -17,10 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -80,6 +81,8 @@ class LockdownSwitchTest {
     private static final String REDIRECT_URI = "http://127.0.0.1:8765/callback";
     private static final String VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     private static final String CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    private static final String RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final int RECOVERY_CODE_LENGTH = 12;
     private static final Pattern NEW_KEY = Pattern.compile("<code class=\"ui-secret\">(ahm_[A-Za-z0-9_-]+)</code>");
 
     @Inject
@@ -301,7 +304,9 @@ class LockdownSwitchTest {
     }
 
     private String mintRecoveryCode() {
-        String code = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+        String code = ThreadLocalRandom.current().ints(RECOVERY_CODE_LENGTH, 0, RECOVERY_ALPHABET.length())
+                .mapToObj(index -> String.valueOf(RECOVERY_ALPHABET.charAt(index)))
+                .collect(Collectors.joining());
         AppUser admin = users.bootstrapAdmin().orElseThrow();
         recoveryCodes.save(new RecoveryCode(UUID.randomUUID(), admin.id(), hasher.hash(code.toCharArray()), null,
                 Instant.now()));

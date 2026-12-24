@@ -28,6 +28,7 @@ import dev.omatheusmesmo.ahem.application.limits.Limits;
 import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.limits.Usage;
 import dev.omatheusmesmo.ahem.application.network.x.XNetworkPricingConfig;
+import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
 import dev.omatheusmesmo.ahem.application.security.AppUserService;
 import dev.omatheusmesmo.ahem.application.security.UserAdminService;
 import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
@@ -70,6 +71,7 @@ public class UiSettingsResource {
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
     private final WebSessionCodec codec;
+    private final PasswordHashBusyPage busyPage;
 
     @Inject
     UiSettingsResource(
@@ -85,7 +87,9 @@ public class UiSettingsResource {
             AuditActorResolver actorResolver,
             UiCsrf csrf,
             RoutingContext routingContext,
-            WebSessionCodec codec) {
+            WebSessionCodec codec,
+            PasswordHashBusyPage busyPage) {
+        this.busyPage = busyPage;
         this.template = template;
         this.settings = settings;
         this.pricing = pricing;
@@ -206,6 +210,8 @@ public class UiSettingsResource {
                         actor.clientAddress());
             } catch (DomainException refused) {
                 return refused(refused.getMessage());
+            } catch (PasswordHashBusyException busy) {
+                return busyPage.response(actor.clientAddress());
             } finally {
                 Arrays.fill(old, '\0');
                 Arrays.fill(chosen, '\0');

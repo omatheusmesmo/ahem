@@ -5,6 +5,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
+import java.util.function.Supplier;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -16,7 +17,8 @@ import dev.omatheusmesmo.ahem.password.Argon2idPhc;
 
 /**
  * Server adapter of the {@link PasswordHasher} port. The hashing itself lives in the shared
- * {@code ahem-core} module (also used by the CLI); this class bounds how many verifications run at once.
+ * {@code ahem-core} module (also used by the CLI); this class bounds how many hashes, for new passwords and for
+ * verifications alike, run or wait at once.
  */
 @ApplicationScoped
 public class Argon2idPasswordHasher implements PasswordHasher {
@@ -42,11 +44,11 @@ public class Argon2idPasswordHasher implements PasswordHasher {
     }
 
     public String hash(char[] password) {
-        return phc.hash(password);
+        return bounded(() -> phc.hash(password));
     }
 
     public String hash(char[] password, int memoryKb, int iterations, int parallelism) {
-        return phc.hash(password, memoryKb, iterations, parallelism);
+        return bounded(() -> phc.hash(password, memoryKb, iterations, parallelism));
     }
 
     public boolean isValidPhcHash(String encoded) {
@@ -62,26 +64,35 @@ public class Argon2idPasswordHasher implements PasswordHasher {
             return false;
         }
         Argon2idPhc.Parsed parsed = parsedOptional.get();
+        try {
+            return bounded(() -> matches(password, parsed));
+        } finally {
+            parsed.clear();
+        }
+    }
+
+    private boolean matches(char[] password, Argon2idPhc.Parsed parsed) {
+        byte[] actual = phc.derive(password, parsed);
+        try {
+            return MessageDigest.isEqual(parsed.hash(), actual);
+        } finally {
+            Arrays.fill(actual, (byte) 0);
+        }
+    }
+
+    private <T> T bounded(Supplier<T> work) {
         if (!admitted.tryAcquire()) {
-            Arrays.fill(parsed.salt(), (byte) 0);
-            Arrays.fill(parsed.hash(), (byte) 0);
             throw new PasswordHashBusyException();
         }
         boolean acquired = false;
-        byte[] actual = null;
         try {
             permits.acquire();
             acquired = true;
-            actual = phc.derive(password, parsed);
-            return MessageDigest.isEqual(parsed.hash(), actual);
+            return work.get();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return false;
+            throw new PasswordHashBusyException();
         } finally {
-            if (actual != null) {
-                Arrays.fill(actual, (byte) 0);
-            }
-            parsed.clear();
             if (acquired) {
                 permits.release();
             }

@@ -28,9 +28,6 @@ import jakarta.ws.rs.core.Response;
 
 import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressResolver;
-import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
-import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitResponseWriter;
-import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitService;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec;
 import dev.omatheusmesmo.ahem.adapter.in.security.WebSessionCodec.PendingAccount;
 import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
@@ -57,7 +54,6 @@ import io.vertx.ext.web.RoutingContext;
 public class UiInvitationResource {
 
     private static final Duration PENDING_TTL = Duration.ofMinutes(10);
-    private static final long BUSY_RETRY_AFTER_SECONDS = 5L;
 
     private final Template accept;
     private final Template enrol;
@@ -68,8 +64,7 @@ public class UiInvitationResource {
     private final WebSessionCodec codec;
     private final Clock clock;
     private final RoutingContext routingContext;
-    private final RateLimitService limits;
-    private final RateLimitResponseWriter writer;
+    private final PasswordHashBusyPage busyPage;
 
     @Inject
     UiInvitationResource(
@@ -82,8 +77,7 @@ public class UiInvitationResource {
             WebSessionCodec codec,
             Clock clock,
             RoutingContext routingContext,
-            RateLimitService limits,
-            RateLimitResponseWriter writer) {
+            PasswordHashBusyPage busyPage) {
         this.accept = accept;
         this.enrol = enrol;
         this.done = done;
@@ -93,8 +87,7 @@ public class UiInvitationResource {
         this.codec = codec;
         this.clock = clock;
         this.routingContext = routingContext;
-        this.limits = limits;
-        this.writer = writer;
+        this.busyPage = busyPage;
     }
 
     @GET
@@ -128,7 +121,7 @@ public class UiInvitationResource {
         } catch (DomainException refused) {
             return rejected(token, username, displayName, fieldOf(refused), refused.getMessage());
         } catch (PasswordHashBusyException busy) {
-            return busyResponse();
+            return busyPage.response(ClientAddressResolver.resolve(routingContext.request()));
         } finally {
             Arrays.fill(secret, '\0');
         }
@@ -166,7 +159,7 @@ public class UiInvitationResource {
             return rejected(token, account.username(), account.displayName(), fieldOf(refused),
                     refused.getMessage());
         } catch (PasswordHashBusyException busy) {
-            return busyResponse();
+            return busyPage.response(ClientAddressResolver.resolve(routingContext.request()));
         }
         if (recoveryCodes.isEmpty()) {
             return Response.ok(enrolment(token, account, true)).build();
@@ -205,16 +198,6 @@ public class UiInvitationResource {
                 "Unusable invitation", InvitationService.ACCEPT_PATH, null).errorId();
         return Response.status(Response.Status.NOT_FOUND).type(MediaType.TEXT_HTML)
                 .entity(unusable.data("errorId", errorId))
-                .build();
-    }
-
-    private Response busyResponse() {
-        limits.auditRefusal(RateLimitBuckets.PASSWORD_HASH, "web",
-                ClientAddressResolver.resolve(routingContext.request()));
-        return Response.status(Response.Status.TOO_MANY_REQUESTS)
-                .header("Retry-After", BUSY_RETRY_AFTER_SECONDS)
-                .type(MediaType.TEXT_HTML)
-                .entity(writer.uiPage(RateLimitBuckets.PASSWORD_HASH, BUSY_RETRY_AFTER_SECONDS))
                 .build();
     }
 

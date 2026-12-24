@@ -25,6 +25,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.PublishingAuth;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.FinalizeResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.InitializeRequest;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.InitializeResponse;
+import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.MediaData;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.ProcessingInfo;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XMediaApiClient.StatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XPublishingApiClient.CreateTweetRequest;
@@ -155,7 +156,7 @@ public class XPublisher implements PublisherPort {
                 String id = init.data().id();
                 uploadSegments(authorization, id, mediaFile, asset.sizeBytes());
                 FinalizeResponse finalized = mediaApi.finalizeUpload(authorization, id);
-                return new UploadOutcome(id, finalized.processingInfo());
+                return new UploadOutcome(id, MediaData.processingOf(finalized.data()));
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);
             }
@@ -172,13 +173,12 @@ public class XPublisher implements PublisherPort {
     private StepResult pollProcessing(UUID accountId, String mediaId, String state) {
         StepResult polled = auth.call(accountId, authorization -> {
             StatusResponse status = mediaApi.status(authorization, "STATUS", mediaId);
-            ProcessingInfo info = status.processingInfo();
+            ProcessingInfo info = MediaData.processingOf(status.data());
             if (info == null || "succeeded".equalsIgnoreCase(info.state())) {
                 return StepResult.Done.of(mediaId);
             }
             if ("failed".equalsIgnoreCase(info.state())) {
-                String reason = info.error() != null ? info.error() : "X media processing failed";
-                return new StepResult.Fatal(reason);
+                return new StepResult.Fatal("X media processing failed");
             }
             long seconds = info.checkAfterSecs() == null ? 5L : info.checkAfterSecs();
             return new StepResult.Wait(Duration.ofSeconds(seconds),

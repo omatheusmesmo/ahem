@@ -342,10 +342,8 @@ public class UiPublicationResource {
             return refusedSchedule(422, id, localDateTime, refused.getMessage(), false);
         } catch (CalendarViolationException violation) {
             return refusedSchedule(409, id, localDateTime, violation.getMessage(), true);
-        } catch (PreconditionFailedException stale) {
+        } catch (PreconditionFailedException | ConcurrentUpdateException stale) {
             return refusedSchedule(409, id, localDateTime, STALE, false);
-        } catch (ConcurrentUpdateException stale) {
-            throw changedMeanwhile(id);
         }
     }
 

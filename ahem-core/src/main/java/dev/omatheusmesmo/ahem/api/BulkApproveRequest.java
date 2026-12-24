@@ -19,5 +19,5 @@ public record BulkApproveRequest(
         OffsetDateTime from,
         OffsetDateTime to,
         Boolean force,
-        @NotNull @Size(max = 500, message = "must have at most {max} entries") List<@NotNull @Valid ReviewedPublication> reviewed) {
+        @NotNull(message = "is required") @Size(max = 500, message = "must have at most {max} entries") List<@NotNull(message = "is required") @Valid ReviewedPublication> reviewed) {
 }

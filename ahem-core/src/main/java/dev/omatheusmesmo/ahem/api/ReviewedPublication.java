@@ -8,6 +8,6 @@ import jakarta.validation.constraints.NotNull;
  * A publication as the person approving it was shown it: its id and the version of that moment.
  */
 public record ReviewedPublication(
-        @NotNull UUID id,
-        @NotNull Long version) {
+        @NotNull(message = "is required") UUID id,
+        @NotNull(message = "is required") Long version) {
 }

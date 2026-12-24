@@ -153,7 +153,7 @@ class AdminUsersCommandsTest {
     @Test
     void sendsTheClientSecretFromAFileAndNeverPrintsIt(QuarkusMainLauncher launcher) {
         answer(put(urlPathEqualTo("/api/v1/me/network-apps/x")).withRequestBody(
-                equalToJson("{\"clientId\":\"my-client\",\"clientSecret\":\"made-up-secret\"}")), APP);
+                equalToJson("{\"clientId\":\"my-client\",\"clientSecret\":\"made-up-secret\",\"configurationId\":null}")), APP);
         answer(get(urlPathEqualTo("/api/v1/me/network-apps")), "[" + APP + "]");
         wiremock.stubFor(delete(urlPathEqualTo("/api/v1/me/network-apps/x"))
                 .willReturn(aResponse().withStatus(204)));

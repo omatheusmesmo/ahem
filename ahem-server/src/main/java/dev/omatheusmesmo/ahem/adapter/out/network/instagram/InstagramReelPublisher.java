@@ -63,6 +63,7 @@ public class InstagramReelPublisher implements PublisherPort {
     private final MediaVariantService variants;
     private final PublicMediaLinks publicMediaLinks;
     private final Clock clock;
+    private final InstagramFetchHint fetchHint;
 
     InstagramReelPublisher(
             InstagramGraphApiResponseHandler errors,
@@ -70,13 +71,15 @@ public class InstagramReelPublisher implements PublisherPort {
             InstagramPublishingGate gate,
             MediaVariantService variants,
             PublicMediaLinks publicMediaLinks,
-            Clock clock) {
+            Clock clock,
+            InstagramFetchHint fetchHint) {
         this.errors = errors;
         this.config = config;
         this.gate = gate;
         this.variants = variants;
         this.publicMediaLinks = publicMediaLinks;
         this.clock = clock;
+        this.fetchHint = fetchHint;
     }
 
     @Override
@@ -214,7 +217,8 @@ public class InstagramReelPublisher implements PublisherPort {
             case "FINISHED" -> StepResult.Done.appendSteps(creationStep.externalRef(), status,
                     List.of(action(Kind.PUBLISH_REEL, action.cycle())));
             case "PUBLISHED" -> confirmPublished(context, action, igUserId, access);
-            case "ERROR" -> InstagramFailedContainer.failure(containerFailure(response.status()), response.status());
+            case "ERROR" -> fetchHint.failure(containerFailure(response.status()), response.status(),
+                    context.publication().id(), creationStep.updatedAt());
             case "EXPIRED" -> expiredContainer(context, creationStep, action);
             default -> new StepResult.Fatal("Instagram returned an unsupported Reel container status");
         };

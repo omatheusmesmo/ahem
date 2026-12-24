@@ -45,16 +45,19 @@ public class InstagramCarouselPublisher implements PublisherPort {
     private final InstagramPublishingGate gate;
     private final InstagramFeedPublishing feed;
     private final Clock clock;
+    private final InstagramFetchHint fetchHint;
 
     InstagramCarouselPublisher(
             InstagramNetworkConfig config,
             InstagramPublishingGate gate,
             InstagramFeedPublishing feed,
-            Clock clock) {
+            Clock clock,
+            InstagramFetchHint fetchHint) {
         this.config = config;
         this.gate = gate;
         this.feed = feed;
         this.clock = clock;
+        this.fetchHint = fetchHint;
     }
 
     @Override
@@ -203,8 +206,8 @@ public class InstagramCarouselPublisher implements PublisherPort {
             case "IN_PROGRESS" -> new StepResult.Wait(CONTAINER_POLL_INTERVAL, status);
             case "FINISHED" -> StepResult.Done.appendSteps(containerId, status,
                     List.of(nextAfterPolling(context.publication(), action)));
-            case "ERROR" -> InstagramFailedContainer.failure("Instagram container processing failed",
-                    response.status());
+            case "ERROR" -> fetchHint.failure("Instagram container processing failed", response.status(),
+                    context.publication().id(), creationStep.updatedAt());
             case "EXPIRED" -> expiredContainer(context, creationStep, containerId, action);
             default -> new StepResult.Fatal("Instagram returned an unsupported container status");
         };

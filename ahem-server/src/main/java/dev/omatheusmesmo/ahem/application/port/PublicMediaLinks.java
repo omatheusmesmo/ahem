@@ -33,6 +33,12 @@ public interface PublicMediaLinks {
     Optional<ServedPublicMedia> open(String token, String clientAddress);
 
     /**
+     * Whether no file of this publication was requested, as far as this instance can tell since {@code since}.
+     * {@code false} when it cannot tell, for example because it started after {@code since}.
+     */
+    boolean neverRequested(UUID publicationId, Instant since);
+
+    /**
      * Checks the signature and the expiry of a token only. It reads no database row and no file, so it is
      * safe on the event loop, where the pre-authentication rate limit runs. A token of a publication that is
      * no longer {@code PUBLISHING} is still valid here and is answered by {@link #open(String, String)}.

@@ -26,6 +26,9 @@ public interface OAuthConfig {
 
         Optional<String> clientSecret();
 
+        /** A login configuration of the app. Only Instagram reads it: with one, it connects with Unified Login. */
+        Optional<String> configurationId();
+
         SharedApp sharedApp();
     }
 

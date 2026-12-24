@@ -15,8 +15,6 @@ import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 
-import org.eclipse.microprofile.rest.client.inject.RestClient;
-
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaDetailsResponse;
@@ -38,7 +36,6 @@ import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
-import dev.omatheusmesmo.ahem.domain.Secret;
 
 @ApplicationScoped
 @Priority(0)
@@ -60,7 +57,6 @@ public class InstagramReelPublisher implements PublisherPort {
     private static final Duration RECENT_MEDIA_LOOKBACK = Duration.ofMinutes(5);
     private static final Duration RECENT_MEDIA_LOOKAHEAD = Duration.ofMinutes(5);
 
-    private final InstagramGraphApiClient graphApi;
     private final InstagramGraphApiResponseHandler errors;
     private final InstagramNetworkConfig config;
     private final InstagramPublishingGate gate;
@@ -69,14 +65,12 @@ public class InstagramReelPublisher implements PublisherPort {
     private final Clock clock;
 
     InstagramReelPublisher(
-            @RestClient InstagramGraphApiClient graphApi,
             InstagramGraphApiResponseHandler errors,
             InstagramNetworkConfig config,
             InstagramPublishingGate gate,
             MediaVariantService variants,
             PublicMediaLinks publicMediaLinks,
             Clock clock) {
-        this.graphApi = graphApi;
         this.errors = errors;
         this.config = config;
         this.gate = gate;
@@ -112,22 +106,22 @@ public class InstagramReelPublisher implements PublisherPort {
         }
 
         return gate.withAccount(publication, "Instagram Reel configuration is invalid",
-                (igUserId, accessToken) -> executeAction(context, parsed.get(), igUserId, accessToken));
+                (igUserId, access) -> executeAction(context, parsed.get(), igUserId, access));
     }
 
     private StepResult executeAction(StepContext context, InstagramReelStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         return switch (action.kind()) {
-            case CHECK_QUOTA -> checkQuota(context.publication(), action, igUserId, accessToken);
-            case CREATE_REEL -> createReel(context.publication(), action, igUserId, accessToken);
-            case POLL_REEL -> pollContainer(context, action, igUserId, accessToken);
-            case PUBLISH_REEL -> publish(context, action, igUserId, accessToken);
-            case PERMALINK -> permalink(context, action, accessToken);
+            case CHECK_QUOTA -> checkQuota(context.publication(), action, igUserId, access);
+            case CREATE_REEL -> createReel(context.publication(), action, igUserId, access);
+            case POLL_REEL -> pollContainer(context, action, igUserId, access);
+            case PUBLISH_REEL -> publish(context, action, igUserId, access);
+            case PERMALINK -> permalink(context, action, access);
         };
     }
 
     private StepResult checkQuota(Publication publication, InstagramReelStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         if (publication.items().size() != 1 || primaryVideo(publication).isEmpty()) {
             return new StepResult.Fatal("An Instagram Reel must contain one item with one primary video");
         }
@@ -141,12 +135,12 @@ public class InstagramReelPublisher implements PublisherPort {
                     "Instagram Reel poll interval must be greater than zero and at most one minute");
         }
 
-        return gate.quotaRefusal(igUserId, accessToken).orElseGet(() -> StepResult.Done.appendSteps(null,
+        return gate.quotaRefusal(igUserId, access).orElseGet(() -> StepResult.Done.appendSteps(null,
                 "QUOTA_AVAILABLE", List.of(action(Kind.CREATE_REEL, action.cycle()))));
     }
 
     private StepResult createReel(Publication publication, InstagramReelStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         UUID videoId = primaryVideo(publication).orElseThrow().mediaAssetId();
         String videoUrl = publicMediaLinks.issue(publication.ownerId(), videoId, publication.id(), MEDIA_URL_TTL).url()
                 .toString();
@@ -158,12 +152,12 @@ public class InstagramReelPublisher implements PublisherPort {
         String pollAction = action(Kind.POLL_REEL, action.cycle());
 
         if (!publication.aiGenerated()) {
-            return created(createWithoutAiLabel(igUserId, videoUrl, caption, coverUrl, thumbOffset, accessToken),
+            return created(createWithoutAiLabel(igUserId, videoUrl, caption, coverUrl, thumbOffset, access),
                     pollAction, "CREATED");
         }
         try {
-            MediaContainerResponse response = graphApi.createAiReel(config.apiVersion(), igUserId, REEL_MEDIA_TYPE,
-                    videoUrl, caption, config.shareToFeed(), coverUrl, thumbOffset, true, accessToken.reveal());
+            MediaContainerResponse response = access.api().createAiReel(config.apiVersion(), igUserId, REEL_MEDIA_TYPE,
+                    videoUrl, caption, config.shareToFeed(), coverUrl, thumbOffset, true, access.token());
             return created(response, pollAction, "CREATED");
         } catch (WebApplicationException failure) {
             InstagramGraphApiResponseHandler.Failure apiFailure = errors.inspect(failure);
@@ -171,19 +165,19 @@ public class InstagramReelPublisher implements PublisherPort {
                 return errors.toStepResult(apiFailure);
             }
             MediaContainerResponse fallback = createWithoutAiLabel(igUserId, videoUrl, caption, coverUrl, thumbOffset,
-                    accessToken);
+                    access);
             return created(fallback, pollAction, AI_LABEL_FALLBACK_STATE);
         }
     }
 
     private MediaContainerResponse createWithoutAiLabel(String igUserId, String videoUrl, String caption,
-            String coverUrl, Long thumbOffset, Secret accessToken) {
-        return graphApi.createReel(config.apiVersion(), igUserId, REEL_MEDIA_TYPE, videoUrl, caption,
-                config.shareToFeed(), coverUrl, thumbOffset, accessToken.reveal());
+            String coverUrl, Long thumbOffset, InstagramAccess access) {
+        return access.api().createReel(config.apiVersion(), igUserId, REEL_MEDIA_TYPE, videoUrl, caption,
+                config.shareToFeed(), coverUrl, thumbOffset, access.token());
     }
 
     private StepResult pollContainer(StepContext context, InstagramReelStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         String createAction = action(Kind.CREATE_REEL, action.cycle());
         PublicationStep creationStep = completedStep(context, createAction);
         if (creationStep == null || creationStep.externalRef() == null) {
@@ -200,8 +194,8 @@ public class InstagramReelPublisher implements PublisherPort {
             return new StepResult.NeedsAttention("Instagram Reel processing exceeded the five-minute limit");
         }
 
-        ContainerStatusResponse response = graphApi.containerStatus(
-                config.apiVersion(), creationStep.externalRef(), CONTAINER_STATUS_FIELDS, accessToken.reveal());
+        ContainerStatusResponse response = access.api().containerStatus(
+                config.apiVersion(), creationStep.externalRef(), CONTAINER_STATUS_FIELDS, access.token());
         if (response == null || response.statusCode() == null) {
             return new StepResult.Retryable("Instagram Reel processing status was unavailable");
         }
@@ -214,7 +208,7 @@ public class InstagramReelPublisher implements PublisherPort {
                     : new StepResult.NeedsAttention("Instagram Reel processing exceeded the five-minute limit");
             case "FINISHED" -> StepResult.Done.appendSteps(creationStep.externalRef(), status,
                     List.of(action(Kind.PUBLISH_REEL, action.cycle())));
-            case "PUBLISHED" -> confirmPublished(context, action, igUserId, accessToken);
+            case "PUBLISHED" -> confirmPublished(context, action, igUserId, access);
             case "ERROR" -> new StepResult.Fatal(containerFailure(response.status()));
             case "EXPIRED" -> expiredContainer(context, creationStep, action);
             default -> new StepResult.Fatal("Instagram returned an unsupported Reel container status");
@@ -222,9 +216,9 @@ public class InstagramReelPublisher implements PublisherPort {
     }
 
     private StepResult confirmPublished(StepContext context, InstagramReelStepAction action, String igUserId,
-            Secret accessToken) {
-        RecentMediaResponse recent = graphApi.recentMedia(
-                config.apiVersion(), igUserId, RECENT_MEDIA_FIELDS, RECENT_MEDIA_LIMIT, accessToken.reveal());
+            InstagramAccess access) {
+        RecentMediaResponse recent = access.api().recentMedia(
+                config.apiVersion(), igUserId, RECENT_MEDIA_FIELDS, RECENT_MEDIA_LIMIT, access.token());
         if (recent == null || recent.data() == null) {
             return new StepResult.NeedsAttention("Instagram reports the Reel as published but its media could not be verified");
         }
@@ -269,15 +263,15 @@ public class InstagramReelPublisher implements PublisherPort {
     }
 
     private StepResult publish(StepContext context, InstagramReelStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         Publication publication = context.publication();
         String containerId = completedRef(context, action(Kind.CREATE_REEL, action.cycle()));
         if (containerId == null) {
             return new StepResult.Fatal("An Instagram Reel publish container reference is missing");
         }
 
-        RecentMediaResponse recent = graphApi.recentMedia(
-                config.apiVersion(), igUserId, RECENT_MEDIA_FIELDS, RECENT_MEDIA_LIMIT, accessToken.reveal());
+        RecentMediaResponse recent = access.api().recentMedia(
+                config.apiVersion(), igUserId, RECENT_MEDIA_FIELDS, RECENT_MEDIA_LIMIT, access.token());
         if (recent == null || recent.data() == null) {
             return new StepResult.NeedsAttention("Instagram could not confirm whether this Reel already exists");
         }
@@ -307,8 +301,8 @@ public class InstagramReelPublisher implements PublisherPort {
                     "Instagram returned a full recent-media page; review the account before retrying");
         }
 
-        MediaContainerResponse response = graphApi.publishMedia(
-                config.apiVersion(), igUserId, containerId, accessToken.reveal());
+        MediaContainerResponse response = access.api().publishMedia(
+                config.apiVersion(), igUserId, containerId, access.token());
         if (response == null || response.id() == null || response.id().isBlank()) {
             return new StepResult.NeedsAttention(
                     "Instagram may have published the Reel without returning its ID; review before retrying");
@@ -316,14 +310,14 @@ public class InstagramReelPublisher implements PublisherPort {
         return published(response.id(), action.cycle());
     }
 
-    private StepResult permalink(StepContext context, InstagramReelStepAction action, Secret accessToken) {
+    private StepResult permalink(StepContext context, InstagramReelStepAction action, InstagramAccess access) {
         Publication publication = context.publication();
         String mediaId = publication.externalId();
         if (mediaId == null || mediaId.isBlank()) {
             return new StepResult.NeedsAttention("Instagram published Reel ID is missing; review the account");
         }
-        MediaDetailsResponse response = graphApi.mediaDetails(
-                config.apiVersion(), mediaId, PERMALINK_FIELDS, accessToken.reveal());
+        MediaDetailsResponse response = access.api().mediaDetails(
+                config.apiVersion(), mediaId, PERMALINK_FIELDS, access.token());
         if (response == null || response.permalink() == null || response.permalink().isBlank()) {
             return new StepResult.Retryable("Instagram has not returned the Reel permalink yet");
         }

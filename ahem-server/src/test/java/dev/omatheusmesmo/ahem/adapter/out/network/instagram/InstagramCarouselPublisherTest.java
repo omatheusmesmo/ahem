@@ -302,7 +302,9 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
 
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of(
+            return Map.of("quarkus.rest-client.instagram-unified.url",
+                    "http://localhost:${quarkus.wiremock.devservices.port}/unified",
+
                     "quarkus.arc.exclude-types",
                     "dev.omatheusmesmo.ahem.support.FakePublisher,dev.omatheusmesmo.ahem.support.FakeOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.x.XPublisher,dev.omatheusmesmo.ahem.adapter.out.network.linkedin.LinkedInOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthProvider,dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramAccountHealthEnricher",
                     "ahem.scheduler.max-waits", "100",

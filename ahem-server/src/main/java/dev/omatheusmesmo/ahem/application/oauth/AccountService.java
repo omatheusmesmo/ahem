@@ -321,7 +321,7 @@ public class AccountService {
         Instant accessExpiresAt = access.map(Credential::expiresAt).orElse(null);
         Instant refreshExpiresAt = refresh.map(Credential::expiresAt).orElse(null);
         OAuthProviderPort provider = providers.get(account.network());
-        RefreshPolicy policy = provider != null ? provider.refreshPolicy() : null;
+        RefreshPolicy policy = provider != null ? provider.refreshPolicy(account) : null;
         return computeHealth(account, access.isPresent(), accessExpiresAt, refresh.isPresent(), refreshExpiresAt,
                 policy, config.oauth().warningWindow(), now);
     }

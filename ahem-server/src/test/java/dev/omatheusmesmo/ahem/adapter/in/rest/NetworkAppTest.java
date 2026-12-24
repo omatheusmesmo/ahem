@@ -25,6 +25,25 @@ class NetworkAppTest {
     private static final String PATH = "/api/v1/me/network-apps/x";
 
     @Test
+    void onlyAnInstagramAppKeepsAConfigurationId() {
+        TestUser user = TestUsers.create("approver");
+        String token = user.authorize("approver").accessToken();
+        Map<String, String> app = Map.of("clientId", "meta-app-id", "clientSecret", "made-up-secret",
+                "configurationId", "made-up-config-id");
+
+        withBearer(token).header("X-Ahem-Totp", user.freshCode()).contentType("application/json").body(app)
+                .when().put(PATH)
+                .then().statusCode(422);
+        withBearer(token).header("X-Ahem-Totp", user.freshCode()).contentType("application/json").body(app)
+                .when().put("/api/v1/me/network-apps/instagram")
+                .then().statusCode(200)
+                .body("configurationId", equalTo("made-up-config-id"));
+        withBearer(token).when().get("/api/v1/me/network-apps")
+                .then().statusCode(200)
+                .body("find { it.network == 'instagram' }.configurationId", equalTo("made-up-config-id"));
+    }
+
+    @Test
     void eachUserKeepsTheirOwnDeveloperAppAndTheSecretNeverComesBack() {
         TestUser first = TestUsers.create("approver");
         TestUser second = TestUsers.create("approver");

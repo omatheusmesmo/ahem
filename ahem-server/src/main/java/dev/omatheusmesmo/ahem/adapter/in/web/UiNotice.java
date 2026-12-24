@@ -35,8 +35,8 @@ enum UiNotice {
             + " a secret while it checks you."),
     APP_REMOVED("Developer app removed."),
     APP_INCOMPLETE("Give both the client id and the client secret."),
-    APP_MALFORMED("Nothing was saved. A client id or a client secret has no spaces or special characters inside:"
-            + " copy each one again from the developer portal."),
+    APP_MALFORMED("Nothing was saved. A client id, client secret or configuration id has no spaces or special"
+            + " characters inside: copy each one again from the developer portal."),
     APP_IN_USE_ON_SAVE("Disconnect the accounts that use this app before changing its client id."),
     APP_IN_USE_ON_DELETE("Disconnect the accounts that use this app before removing it."),
     INVITATION_REVOKED("Invitation revoked."),

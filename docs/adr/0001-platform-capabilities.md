@@ -223,6 +223,25 @@ Consequence for Ahem:
 - #19: model re-authorization every 60 days. Use a refresh token when the token response contains one (partner apps), otherwise report `reauthRequiredBy`.
 - The LinkedIn approach for documents depends on the single live check above. Plan the first connection as a test with a throwaway PDF.
 
+## Instagram API with Unified Login (added 2026-12-24)
+
+Read on 2026-12-24, all under `https://developers.facebook.com/documentation/instagram-platform/`.
+
+| Claim | Source |
+|-------|--------|
+| New apps cannot set up the Instagram API with Instagram Login. Existing integrations keep working and there is no end date. | `instagram-api-with-instagram-login/migration-guide` |
+| Unified Login needs a business portfolio that owns the app, no Facebook Page, and is built on Facebook Login for Business. | `instagram-api-with-unified-login/get-started` |
+| Login: `https://www.facebook.com/dialog/oauth` with `client_id` (Meta app ID), `config_id`, `redirect_uri`, `response_type=code`. | same page |
+| Code exchange: `GET https://graph.facebook.com/v27.0/oauth/access_token` with the Meta app ID and secret. The result is a Business Integration System User access token. | `instagram-api-with-unified-login/authentication` |
+| Its expiry depends on the configuration. Refresh is the Business Integration System User token API, which needs `business_management` and `appsecret_proof`. | same page; `documentation/facebook-login/facebook-login-for-business` |
+| `GET /me/assigned_instagram_accounts` lists the shared accounts. The id equals the `user_id` of Instagram Login. | `get-started` and the migration guide |
+| Publishing and insights use the same paths on `graph.facebook.com`, with `instagram_basic`, `instagram_content_publish` and `instagram_manage_insights`. | `content-publishing`, `insights` |
+| The dashboard generates a token for an account added as Instagram Tester. | `get-started`, step 2 |
+
+Not confirmed: a live connection with a real app; the lifetime a dashboard token has; whether the code exchange of the redirect dialog needs `redirect_uri` (the Unified Login page omits it, the manual login flow page requires it, Ahem sends it).
+
+Consequence for Ahem: a developer app with a configuration id uses Unified Login. Ahem does not renew that token and asks the user to reconnect when it ends.
+
 ## Decisions
 
 1. Use `is_ai_generated=true` for Instagram Reels and `containsSyntheticMedia` for YouTube when the publication is flagged `aiGenerated`; keep manual tasks (#27) only as a fallback. The flag is an explicit parameter of each publication, `false` by default, and it is never inferred from the network or the format (maintainer decision, 2026-12-17).

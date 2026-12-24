@@ -8,6 +8,7 @@ import dev.omatheusmesmo.ahem.application.oauth.OAuthTokens;
 import dev.omatheusmesmo.ahem.application.oauth.RefreshPolicy;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Secret;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 /**
  * Network-specific OAuth 2.0 flow details. Implementations are discovered via CDI {@code @All}.
@@ -24,7 +25,17 @@ public interface OAuthProviderPort {
 
     OAuthIdentity fetchIdentity(Secret accessToken);
 
+    /** The identity right after a code exchange, for a provider that needs more of the answer than the token. */
+    default OAuthIdentity fetchIdentity(OAuthTokens tokens) {
+        return fetchIdentity(tokens.accessToken());
+    }
+
     RefreshPolicy refreshPolicy();
+
+    /** The policy for one account, for a provider whose accounts do not all renew the same way. */
+    default RefreshPolicy refreshPolicy(SocialAccount account) {
+        return refreshPolicy();
+    }
 
     /**
      * Revokes the tokens at the network, where it supports that. Either token may be null.
@@ -40,7 +51,7 @@ public interface OAuthProviderPort {
     }
 
     /** What to store for a pasted token, for a provider that {@link #acceptsPastedToken() accepts} one. */
-    default OAuthTokens pastedTokens(Secret token) {
+    default OAuthTokens pastedTokens(Secret token, OAuthIdentity identity) {
         throw new UnsupportedOperationException("No pasted token for " + network());
     }
 

@@ -22,6 +22,7 @@ import dev.omatheusmesmo.ahem.application.vault.KeyProviderCryptoException;
 import dev.omatheusmesmo.ahem.application.vault.KeyProviderLookup;
 import dev.omatheusmesmo.ahem.application.vault.SealedValue;
 import dev.omatheusmesmo.ahem.domain.AppUser;
+import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.NetworkApp;
 import dev.omatheusmesmo.ahem.domain.Secret;
@@ -59,6 +60,22 @@ public class NetworkAppService {
 
     @Transactional
     public NetworkApp save(UUID ownerId, Network network, String clientId, Secret clientSecret) {
+        return save(ownerId, network, clientId, clientSecret, null);
+    }
+
+    /**
+     * @param configurationId the login configuration of the app, or null or blank for none
+     * @throws DomainException when the network has no login configurations
+     */
+    @Transactional
+    public NetworkApp save(UUID ownerId, Network network, String clientId, Secret clientSecret,
+            String configurationId) {
+        String newConfigurationId = configurationId == null || configurationId.isBlank() ? null
+                : configurationId.strip();
+        if (newConfigurationId != null && network != Network.INSTAGRAM) {
+            throw new DomainException(
+                    "Only an Instagram developer app has a configuration id");
+        }
         Instant now = clock.instant();
         Optional<NetworkApp> existing = apps.findByNetwork(ownerId, network);
         String newClientId = clientId.strip();
@@ -68,7 +85,7 @@ public class NetworkAppService {
                     + " accounts that use this app before changing its client id");
         }
         NetworkApp app = new NetworkApp(existing.map(NetworkApp::id).orElseGet(UUID::randomUUID), ownerId, network,
-                newClientId, existing.map(NetworkApp::createdAt).orElse(now), now);
+                newClientId, newConfigurationId, existing.map(NetworkApp::createdAt).orElse(now), now);
         byte[] plaintext = clientSecret.reveal().strip().getBytes(StandardCharsets.UTF_8);
         try {
             apps.save(app, seal(app, plaintext));
@@ -211,7 +228,7 @@ public class NetworkAppService {
         byte[] plaintext = decrypt(app, stored);
         try {
             return new ResolvedClientCredentials(app.clientId(),
-                    Secret.of(new String(plaintext, StandardCharsets.UTF_8)), false);
+                    Secret.of(new String(plaintext, StandardCharsets.UTF_8)), false, app.configurationId());
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }

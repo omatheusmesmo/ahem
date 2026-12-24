@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -27,9 +28,9 @@ class RestWebhookSender implements WebhookSender {
     }
 
     /**
-     * A refused delivery is logged here with the status of the answer, and still thrown. The callers log only the class
-     * of a failure, because its message can hold the address, and the status is what tells a wrong address from a body
-     * the endpoint does not take.
+     * A refused delivery is logged here with the status of the answer, and one that got no answer with the class of
+     * its root cause. Both are still thrown. The callers log only the class of a failure, because its message can hold
+     * the address, and the status is what tells a wrong address from a body the endpoint does not take.
      */
     @Override
     public void send(URI target, String eventType, String signatureHeader, String jsonBody) {
@@ -43,6 +44,18 @@ class RestWebhookSender implements WebhookSender {
             int status = refused.getResponse().getStatus();
             LOG.warnf("Webhook endpoint returned HTTP %d for event %s", status, eventType);
             throw refused;
+        } catch (ProcessingException failed) {
+            String cause = rootCause(failed).getClass().getSimpleName();
+            LOG.warnf("Webhook delivery got no answer for event %s: %s", eventType, cause);
+            throw failed;
         }
+    }
+
+    private static Throwable rootCause(Throwable failure) {
+        Throwable cause = failure;
+        while (cause.getCause() != null && cause.getCause() != cause) {
+            cause = cause.getCause();
+        }
+        return cause;
     }
 }

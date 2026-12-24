@@ -85,11 +85,11 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 
 Delivery never delays or fails the request that caused the event. It is attempted once. When the queue is full the alert is dropped, a warning is logged and `droppedAlerts` of later alerts counts it since the start of the server. Alerts still queued when the server stops are lost, and the counters reset on restart. The audit log and the log lines keep every event regardless.
 
-When the endpoint refuses a delivery, the server log has a warning with the status it answered and the event, for example `Webhook endpoint returned HTTP 400 for event security.alert`, next to the line that names the alert that was not delivered. A `400` usually means the endpoint does not take the body (for Discord, check the `/slack` suffix below), a `401` or a `404` that the address is wrong. A delivery that got no answer (a timeout, a refused connection) has only the second line. The address of the webhook is never logged.
+When the endpoint refuses a delivery, the server log has a warning with the status it answered and the event, for example `Webhook endpoint returned HTTP 400 for event security.alert`, next to the line that names the alert that was not delivered. A `400` usually means the endpoint does not take the body (for Discord, check the `/slack` suffix below), a `401` or a `404` that the address is wrong. A delivery that got no answer (a timeout, a refused connection) has `Webhook delivery got no answer for event security.alert: <cause>` instead, where the cause is the class of the failure. The address of the webhook is never logged.
 
 ## Send the webhook to a chat or push service
 
-These follow the documentation of each service. They were not tried against the live services.
+These follow the documentation of each service. The Discord one was tried against the live service; the others were not.
 
 - **Slack and compatible services.** A [Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks) needs a JSON body with `text`, which both the alerts and the publication notifications have: use its URL as `AHEM_NOTIFY_WEBHOOK_URL`. Slack does not document what it does with the other fields.
 - **Discord.** Add `/slack` to the Discord webhook URL to use its [Slack-compatible endpoint](https://docs.discord.com/developers/resources/webhook).

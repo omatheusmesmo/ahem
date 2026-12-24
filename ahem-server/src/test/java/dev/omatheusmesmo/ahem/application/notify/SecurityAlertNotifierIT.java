@@ -63,6 +63,9 @@ class SecurityAlertNotifierIT {
                 assertEquals(WebhookNotifier.sign(WebhookTestResource.SECRET, body),
                         found.get().getHeader("X-Ahem-Signature-256"));
                 assertEquals(SecurityTestResource.ADMIN_USERNAME, JqValues.parse(body).getField("actorUser").asText());
+                JqValue card = JqValues.parse(body).getField("attachments").getElement(0);
+                assertEquals(Severity.ATTENTION.colour(), card.getField("color").asText());
+                assertEquals("Who", card.getField("fields").getElement(0).getField("title").asText());
                 return;
             }
             Thread.sleep(100);

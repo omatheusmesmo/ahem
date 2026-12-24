@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -34,6 +35,8 @@ import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.WebhookTestResource;
+import io.hyperfoil.tools.jjq.value.JqValue;
+import io.hyperfoil.tools.jjq.value.JqValues;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 
@@ -81,6 +84,12 @@ class ExpiryWarningTest {
         List<String> sent = warningsFor(account);
         assertEquals(1, sent.size());
         assertTrue(sent.getFirst().contains("\"event\":\"account.connection_expiring\""), sent.getFirst());
+        JqValue json = JqValues.parse(sent.getFirst());
+        assertTrue(json.getField("text").asText().startsWith("The connection to LinkedIn expires on "),
+                sent.getFirst());
+        assertFalse(json.getField("text").asText().contains("@warned"), sent.getFirst());
+        JqValue handle = json.getField("attachments").getElement(0).getField("fields").getElement(0);
+        assertEquals("`@warned`", handle.getField("value").asText());
 
         Rows.across(() -> vault.store(account, CredentialKind.ACCESS_TOKEN, Secret.of("li-renewed"),
                 Instant.now().plus(Duration.ofDays(4))));

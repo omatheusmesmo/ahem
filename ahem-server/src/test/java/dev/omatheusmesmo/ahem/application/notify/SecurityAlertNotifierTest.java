@@ -169,13 +169,35 @@ class SecurityAlertNotifierTest {
                 request.getHeader("X-Ahem-Signature-256"));
         JqValue json = JqValues.parse(body);
         assertEquals(SecurityAlertNotifier.EVENT_NAME, json.getField("event").asText());
-        assertEquals("Ahem security alert: " + alert + " from " + ADDRESS, json.getField("text").asText());
+        AlertNotice notice = AlertNotice.valueOf(alert);
+        assertEquals(notice.sentence() + " from " + ADDRESS, json.getField("text").asText());
+        JqValue card = json.getField("attachments").getElement(0);
+        assertEquals(notice.severity().colour(), card.getField("color").asText());
+        assertEquals(notice.title(), card.getField("title").asText());
         assertEquals(action, json.getField("action").asText());
         assertEquals(actor, json.getField("actor").asText());
         assertEquals("web", json.getField("actorType").asText());
         assertEquals(target, json.getField("target").asText());
         assertEquals("SUCCESS", json.getField("outcome").asText());
         assertEquals(ADDRESS, json.getField("clientAddress").asText());
+    }
+
+    @Test
+    void anUntrustedActorIsOnlyShownAsACodeSpanInAField() {
+        nextWindow();
+        String actor = "@everyone <!channel> " + UUID.randomUUID();
+
+        AuditEvent event = record(actor, "API_KEY_CREATED", "key-id");
+
+        JqValue json = JqValues.parse(await("API_KEY_CREATED", event).getBodyAsString());
+        assertEquals("An API key was created from " + ADDRESS, json.getField("text").asText());
+        JqValue card = json.getField("attachments").getElement(0);
+        assertFalse(card.getField("title").asText().contains("@everyone"));
+        assertFalse(card.getField("text").asText().contains("@everyone"));
+        JqValue who = card.getField("fields").getElement(0);
+        assertEquals("Who", who.getField("title").asText());
+        assertEquals(ChatText.code(actor), who.getField("value").asText());
+        assertTrue(who.getField("short").booleanValue());
     }
 
     @Test

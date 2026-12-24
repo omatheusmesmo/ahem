@@ -4,6 +4,16 @@ description: Review, approve, schedule and follow your publications in the brows
 ---
 
 The web UI is at `/ui/` on your server. Sign in with your username, password and second factor: a code from your authenticator app, a recovery code or a [passkey](/docs/self-hosting/passkeys/#sign-in-with-a-passkey).
+
+## TL;DR
+
+1. Open `/ui/` on your server and sign in with your password and second factor.
+2. Choose **New post**, fill in the title and the series, and choose **Create post**.
+3. Write the text, tick the accounts and choose **Create drafts**.
+4. Open each publication and set the date and time under **Reschedule**.
+5. Choose **Schedule and approve** (`approver`), or **Update schedule** (`editor`).
+6. To approve what somebody else scheduled, open it from **Publications** and choose **Approve**.
+
 What you can do depends on your role. Each role includes the ones before it:
 
 | Role | Can |

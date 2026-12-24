@@ -5,6 +5,14 @@ description: The format, the fields, the events and the levels of the server log
 
 The server writes its log to the output of the container, one event per line, as JSON. Read it with `docker compose -f deploy/compose.yaml logs ahem`, or let any collector that reads container logs pick it up. In development mode the same events are plain text.
 
+## TL;DR
+
+1. Read the log: `docker compose -f deploy/compose.yaml logs ahem`.
+2. To find one failed request, search for its `requestId` (the `errorId` of the error).
+3. To see what happened to a publication, [follow its `publicationId`](#follow-one-publication).
+4. For more detail, set `QUARKUS_LOG_CATEGORY__DEV_OMATHEUSMESMO_AHEM__LEVEL=DEBUG` for a while.
+5. Optional: set `AHEM_TRACING_ENABLED=true` and `AHEM_TRACING_ENDPOINT` to send [traces](#traces).
+
 ## Format
 
 An event looks like this (shown wrapped):

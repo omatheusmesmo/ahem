@@ -5,6 +5,13 @@ description: Keep one profile per account, and check which account a key belongs
 
 ## Get a key
 
+## TL;DR
+
+1. Save the API key in a file only you can read, such as `~/.config/ahem/me.key`.
+2. Run `ahem config profile set me --server https://ahem.example.com --api-key-file ~/.config/ahem/me.key`.
+3. Run `ahem whoami --profile me` to see who the key belongs to.
+4. Add `--profile me` to a command, or set `AHEM_PROFILE=me`.
+
 Every user creates API keys under their own account, and a key is shown only when it is created. Put it in an environment variable or in a file that only you can read:
 
 ```bash

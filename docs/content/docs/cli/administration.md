@@ -5,6 +5,15 @@ description: Administer users and invitations, and manage your own developer app
 
 ## Instance administrators
 
+## TL;DR
+
+1. To manage users, use a credential of an instance administrator.
+2. Invite: `ahem admin invitations create --email friend@example.com --role editor`, and send the link right away.
+3. List users with `ahem admin users list`; `disable`, `enable` or `delete` one by id.
+4. Store your developer app: `ahem me network-apps set x --client-id <client-id> --client-secret-file ~/x-secret`.
+5. Change your settings, for example `ahem me settings set --x-monthly-budget 10`.
+6. When asked for an authenticator code, type it, or pass `--totp`.
+
 These commands need a credential of an instance administrator.
 
 ```bash

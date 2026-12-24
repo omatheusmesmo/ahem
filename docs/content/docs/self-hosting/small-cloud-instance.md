@@ -7,6 +7,15 @@ Ahem runs on a small `linux/arm64` virtual machine the same way it runs on a boa
 [Self-hosting](/docs/self-hosting/) and use the published images. Do not build the native image on the
 instance. This page lists what is different in the cloud.
 
+## TL;DR
+
+1. To keep the data on its own disk, point Docker's data directory at it before the first start.
+2. Follow [Self-hosting](/docs/self-hosting/) with the published images. Do not build on the instance.
+3. Keep `AHEM_HTTP_BIND=127.0.0.1` and open no inbound port for Ahem.
+4. Reach the web UI through a tunnel, a VPN or SSH port forwarding.
+5. Back up away from the instance, and keep the vault keys somewhere else.
+6. Set a budget alert at your provider.
+
 ## One volume for the database and the media
 
 `deploy/compose.yaml` keeps the database in the named volume `ahem-postgres` and the media in the named

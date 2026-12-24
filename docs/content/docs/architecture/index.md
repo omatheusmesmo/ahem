@@ -5,6 +5,11 @@ description: How Ahem is put together.
 
 Ahem is one core with several ways in. `ahem-server` holds the data and does the publishing. It serves the REST API and the web UI. The `ahem` CLI and the `ahem-mcp` server are clients of the REST API: they run as separate processes and authenticate with a bearer token, such as an API key.
 
+## TL;DR
+
+- This page explains how Ahem is put together, for contributors and the curious. You do not need it to run Ahem.
+- Start with [Modules](#modules). To support another network, go to [Adding a network](#adding-a-network).
+
 ## Modules
 
 | Module | Contents |

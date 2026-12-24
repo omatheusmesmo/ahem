@@ -13,6 +13,12 @@ DRAFT -> SCHEDULED -> APPROVED -> PUBLISHING -> PUBLISHED
 
 `DRAFT`, `SCHEDULED` and `APPROVED` can also be cancelled.
 
+## TL;DR
+
+- This page says what each status of a publication means, and who can do what in it.
+- Start with the table in [What you can do](#what-you-can-do).
+- With the default settings, nothing is sent before somebody approves it.
+
 ## What you can do
 
 | Status | Meaning | Editor | Approver also |

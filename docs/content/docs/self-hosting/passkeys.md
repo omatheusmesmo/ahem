@@ -7,6 +7,15 @@ description: Sign in and confirm actions with a passkey, register and remove the
 
 A passkey is a second factor beside [TOTP](/docs/self-hosting/#second-factor-and-step-up) in the web UI. It does not replace your password, and it does not replace the authenticator app: you choose at each step which of the two to use.
 
+## TL;DR
+
+1. Set `AHEM_SECURITY_PASSKEYS_ORIGIN` to the address where your browser opens the web UI.
+2. Enrol an authenticator app, if you have not, and keep the recovery codes.
+3. On the **Security** page, choose **Add a passkey**.
+4. Give it a name and choose **Create passkey**.
+5. To sign in, enter your password, then choose **Use a passkey** and **Use passkey**.
+6. Optional: choose **Turn passkey only on** to refuse authenticator codes.
+
 A browser uses a passkey only on the address it was made for, so a fake sign-in page cannot relay it. A code can still be asked for and relayed by such a page, so, as long as Ahem accepts your codes, a passkey protects you only when you use it and are wary of a page that asks for a code instead. [Passkey only](#passkey-only) makes Ahem refuse them.
 
 ## Add or remove a passkey

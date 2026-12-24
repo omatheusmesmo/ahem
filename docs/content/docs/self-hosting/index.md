@@ -5,6 +5,15 @@ description: Running Ahem on your own hardware.
 
 Ahem runs as a native executable in a container alongside PostgreSQL 18. It is sized for an Orange Pi 5 (`linux/arm64`, 8 GB RAM) that also hosts other services, and it runs just as well on `linux/amd64`.
 
+## TL;DR
+
+1. On Linux, run `curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install.sh | bash`, or do [Step 1](#step-1-copy-the-environment-file) and [Step 2](#step-2-generate-secrets-and-vault-keys) by hand.
+2. Set `AHEM_PUBLIC_BASE_URL` in your `.env` file to the address you open Ahem at.
+3. Start the stack: `docker compose -f deploy/compose.yaml up -d` (after the installer: `docker compose up -d` inside `~/ahem`).
+4. Check readiness: `docker compose -f deploy/compose.yaml exec ahem /work/healthcheck && echo ready` (after the installer, without `-f deploy/compose.yaml`).
+5. [Create your own API keys](#step-4-create-api-keys-and-retire-the-bootstrap-key), then revoke the bootstrap key.
+6. [Back up](#backups-and-restore) the database, the `/data` volume and your secrets together.
+
 If you plan to connect Instagram, or you need OAuth callbacks reachable from outside your LAN, also read [Public access](/docs/self-hosting/public-access/). For developer app setup on each social network, see [Networks](/docs/networks/).
 
 ## Prerequisites

@@ -18,6 +18,12 @@ Every error of the REST API is an `application/problem+json` document (RFC 9457)
 
 `type` is stable, so scripts can rely on it. `title` is fixed for a type. `detail` is about this request and its wording can change.
 
+## TL;DR
+
+- This page lists the errors of the REST API, for people and scripts that got one.
+- Look up its `type` under [Types of Ahem](#types-of-ahem).
+- To see why it happened, [search the log](#find-the-failure-in-the-log) for its `errorId`.
+
 ## Find the failure in the log
 
 The `errorId` is the id of the request, the same as in the `X-Request-Id` response header. In the log it is the field `requestId`. The server writes one `request.problem` line that says why the request failed, and the other lines of the request have the id too. A client error is logged at `INFO`, a 500 at `ERROR` and the other server errors at `WARN`, both with the stack trace when there is one.

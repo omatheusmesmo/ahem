@@ -17,6 +17,12 @@ my-series/
     1-linkedin-post/       post.txt  image-1.png  alt-1.txt
 ```
 
+## TL;DR
+
+- This page describes the folder layout Ahem imports, for anyone who prepares a series of posts as files.
+- Start with [Folders](#folders) and [Publication kinds](#publication-kinds).
+- To bring a kit in, see [Import](#import).
+
 ## Folders
 
 - The name of the series folder is the slug of the series.

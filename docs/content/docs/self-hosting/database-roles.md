@@ -5,6 +5,14 @@ description: Give the running server a PostgreSQL role that cannot change the sc
 
 With one role, the server owns its tables. A flaw that lets someone run SQL through it, such as an injection bug, then lets them drop tables, create functions and rewrite the audit log. With two roles, the owner runs the migrations at startup and the server connects as a role that can only read and write rows.
 
+## TL;DR
+
+1. In `deploy/.env`, set `AHEM_DB_RUNTIME_USER=ahem_app`.
+2. Set `AHEM_DB_RUNTIME_PASSWORD` to the output of `openssl rand -base64 32`.
+3. On an [existing installation](#existing-installation), first back up and take the new `deploy/compose.yaml` and `deploy/postgres/10-runtime-role.sh`.
+4. Run `docker compose -f deploy/compose.yaml up -d`.
+5. Without Compose, [create the role with SQL](#without-compose) and give the server both sets of credentials.
+
 `deploy/compose.yaml` sets up both roles. A new installation needs the runtime role; a database from before this keeps starting with one role until you set it.
 
 ## What each role can do

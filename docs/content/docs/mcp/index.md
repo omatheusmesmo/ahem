@@ -5,6 +5,14 @@ description: Connect an agent to Ahem through the Model Context Protocol.
 
 `ahem-mcp` is a Model Context Protocol server over Streamable HTTP. It gives an agent tools to prepare and schedule publications through the REST API of your Ahem server.
 
+## TL;DR
+
+1. [Run `ahem-mcp`](/docs/self-hosting/#run-the-mcp-server) next to your server.
+2. Add it to your client: `claude mcp add --transport http ahem http://localhost:8081/mcp`.
+3. Run `/mcp`, choose `ahem`, authenticate, and choose `editor` or `reader` on the consent page.
+4. For a client without OAuth, create an `editor` [API key](#connect-with-an-api-key) and send it as a header.
+5. Approve in the web UI or the CLI: the agent cannot, unless you turn [approval](#approval) on.
+
 It is a separate process because its MCP library needs a JSON library (Jackson) that the Ahem server cannot have on its classpath. It holds no data and no credential of its own: each request carries the client's `Authorization` header, which is passed on to the server.
 
 ## Run it
@@ -33,13 +41,16 @@ The endpoint speaks plain HTTP and takes a bearer credential. Keep it on `127.0.
 
 ## Connect with OAuth
 
-This is the first way to connect a client that supports it: you sign in from the browser and no key is copied into a configuration file. Add the server without a header:
+This is the first way to connect a client that supports it: you sign in from the browser and no key is copied into a configuration file.
 
-```shell
-claude mcp add --transport http ahem http://localhost:8081/mcp
-```
+1. Add the server without a header:
 
-Then run `/mcp`, choose `ahem` and authenticate. The browser opens the Ahem consent page. Choose `editor` or `reader`.
+   ```shell
+   claude mcp add --transport http ahem http://localhost:8081/mcp
+   ```
+
+2. Run `/mcp`, choose `ahem` and authenticate. The browser opens the Ahem consent page.
+3. Choose `editor` or `reader`.
 
 `ahem-mcp` accepts OAuth access tokens of the Ahem server and publishes `/.well-known/oauth-protected-resource`, which names `AHEM_MCP_SERVER_URL` as the authorization server.
 

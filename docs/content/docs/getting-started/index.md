@@ -5,6 +5,15 @@ description: First steps with Ahem.
 
 This page goes from a fresh checkout to one approved publication. Each step links to the page with the details.
 
+## TL;DR
+
+1. On Linux, run `curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install.sh | bash` ([read the script](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install.sh) first).
+2. Start the stack with the commands the installer prints.
+3. Open `http://localhost:8080/ui/` and sign in with your administrator user name and password. A second factor is required by default.
+4. Follow the page of your [network](/docs/networks/) and save its client id and secret on the **Accounts** page.
+5. Choose **New post**, create it, write the text, tick the account and choose **Create drafts**.
+6. Open the publication, set the time under **Reschedule** and choose **Schedule and approve**.
+
 ## 1. Start the server
 
 On Linux with Docker Compose v2, `curl` and `openssl`, one command installs the stack into `~/ahem`:
@@ -39,11 +48,16 @@ Each network needs your own developer app: follow its page under [Networks](/doc
 
 ## 4. Publish your first post from the browser
 
-After connecting an account, choose **Write your first post** on the dashboard, or **New post** in the
-navigation. Give it a title and create it in a new series. On the composer, write the text, tick the
-account and choose **Create drafts**. Open the publication from the result, set the date and time under
-**Reschedule** and choose **Schedule and approve**. The server publishes it
-at that time. To send it at once, choose **Publish now** on the draft instead.
+After connecting an account:
+
+1. Choose **Write your first post** on the dashboard, or **New post** in the navigation.
+2. Give it a title and create it in a new series.
+3. On the composer, write the text, tick the account and choose **Create drafts**.
+4. Open the publication from the result.
+5. Set the date and time under **Reschedule**.
+6. Choose **Schedule and approve**. The server publishes it at that time.
+
+To send it at once, choose **Publish now** on the draft instead.
 [Write a new post](/docs/web-ui/#write-a-new-post) has the details.
 
 ## 5. Publish through the CLI

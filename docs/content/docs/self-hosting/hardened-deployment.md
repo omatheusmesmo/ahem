@@ -5,6 +5,15 @@ description: Let invited people reach your Ahem through a Cloudflare Tunnel and 
 
 This page sets up Ahem on a machine at home so that you can reach it from anywhere, and a few people you invite can reach the owner web UI. Nothing listens on a public port of your network. An outbound connector from `cloudflared` keeps a tunnel open to Cloudflare, and Cloudflare sends only the paths listed below to Ahem.
 
+## TL;DR
+
+1. Add your domain to Cloudflare and open Zero Trust.
+2. [Create the tunnel](#step-2-create-a-locally-managed-tunnel) with `cloudflared tunnel create ahem` and write `deploy/cloudflared/config.yml`.
+3. [Create the Access application](#step-3-cloudflare-access-application-for-the-owner-ui) with an allow list and the two public paths.
+4. Add the [edge rules](#step-4-edge-rules), at least the rate limit on the login forms.
+5. Set `AHEM_PUBLIC_BASE_URL` and run `docker compose -f deploy/compose.yaml -f deploy/compose.cloudflared.yaml up -d`.
+6. In a private window, open `https://ahem.example.com/ui/login`: Access asks for your email, then Ahem asks you to sign in.
+
 The setup is the Compose overlay `deploy/compose.cloudflared.yaml`. The project tests the network layout in continuous integration: Ahem publishes no host port, and an Ahem container started through the overlay answers only on the private network. The tunnel, Access and the edge rules are not tested by the project yet. The last section lists exactly what is checked.
 
 ## What changes

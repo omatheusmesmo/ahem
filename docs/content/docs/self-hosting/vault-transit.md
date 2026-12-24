@@ -5,6 +5,15 @@ description: Optional external key management with HashiCorp Vault or OpenBao Tr
 
 By default, Ahem encrypts OAuth tokens and admin TOTP secrets in PostgreSQL with AES-256-GCM using keys from configuration (`ahem.vault.provider=config`, loaded via `AHEM_VAULT_KEYS_<version>` or `AHEM_VAULT_KEYS_<version>_FILE` Docker secrets).
 
+## TL;DR
+
+1. Check that you [need it](#when-to-use-vault-transit-and-when-not-to): for your own accounts on a small board, you do not.
+2. Build with `./mvnw -B verify -Dahem.vault.transit.enabled=true`.
+3. Enable Transit: `bao secrets enable transit`, then `bao write -f transit/keys/ahem type=aes256-gcm96`.
+4. Set `AHEM_VAULT_PROVIDER=vault-transit`, `AHEM_VAULT_TRANSIT_URL` and the AppRole id and secret.
+5. Restart Ahem and check that readiness passes.
+6. To move existing rows, call [the migration endpoint](#migrating-between-config-and-vault-transit).
+
 For deployments that require external key custody, Ahem offers an optional `vault-transit` key provider backed by the HashiCorp Vault or OpenBao Transit secrets engine. Key material never leaves Vault or OpenBao: Ahem sends plaintext and per-row associated data over HTTP and stores only the returned `vault:v<N>:...` ciphertext.
 
 ## When to use Vault Transit (and when not to)

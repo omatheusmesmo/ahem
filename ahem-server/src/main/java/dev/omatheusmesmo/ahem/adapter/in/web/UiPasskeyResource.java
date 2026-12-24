@@ -78,6 +78,9 @@ public class UiPasskeyResource {
     public Response start(@FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return UiSecurityResource.redirectToLogin();
+        }
         if (!session.totpEnrolled()) {
             return UiWebFlash.redirect(SECURITY_PAGE, UiNotice.PASSKEY_NEEDS_TOTP);
         }
@@ -111,6 +114,9 @@ public class UiPasskeyResource {
             @FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return UiSecurityResource.redirectToLogin();
+        }
         if (!session.totpEnrolled()) {
             return UiWebFlash.redirect(SECURITY_PAGE, UiNotice.PASSKEY_NEEDS_TOTP);
         }
@@ -137,6 +143,9 @@ public class UiPasskeyResource {
     public Response remove(@PathParam("id") UUID id, @FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return UiSecurityResource.redirectToLogin();
+        }
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(SECURITY_PAGE);
         }
@@ -155,6 +164,9 @@ public class UiPasskeyResource {
     public Response enablePasskeyOnly(@FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return UiSecurityResource.redirectToLogin();
+        }
         if (!session.totpEnrolled()) {
             return UiWebFlash.redirect(SECURITY_PAGE, UiNotice.PASSKEY_ONLY_REFUSED);
         }
@@ -176,6 +188,9 @@ public class UiPasskeyResource {
     public Response disablePasskeyOnly(@FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return UiSecurityResource.redirectToLogin();
+        }
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp(SECURITY_PAGE);
         }

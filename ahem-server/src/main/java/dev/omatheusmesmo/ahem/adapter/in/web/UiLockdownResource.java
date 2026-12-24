@@ -131,6 +131,9 @@ public class UiLockdownResource {
             }
         }
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return Response.seeOther(URI.create("/ui/login?lockdown=1")).build();
+        }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
         int held = lockdown.lift(session.userId(), session.sessionVersion(), actor.actor(), actor.clientAddress());
         Optional<CreatedApiKey> recovery = apiKeys.createIfNoActiveAdmin(session.userId(), RECOVERY_KEY_NAME);

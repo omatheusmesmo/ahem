@@ -51,7 +51,7 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
    "footer":"Ahem","ts":1797861791,"mrkdwn_in":["fields"]}]}
 ```
 
-`text` is one sentence from a fixed list, followed by the address, for example "An API key was created from 203.0.113.9" or "A user signed in from 203.0.113.9, an address not seen recently". An alert of the server itself, such as `STORAGE_LOW`, has no address. An alert you added through `AHEM_NOTIFY_ALERTS_ACTIONS` that has no sentence reads `Ahem security alert: NAME from <address>`. Treat `actor`, `target` and `title` as untrusted text.
+`text` is one sentence from a fixed list, followed by the address, for example "An API key was created from 203.0.113.9" or "A user signed in from 203.0.113.9, an address not seen recently". A connected account is named by its network when it belongs to an instance administrator, for example "An Instagram account was connected from 203.0.113.9" (see [Which account was connected](#which-account-was-connected)). An alert of the server itself, such as `STORAGE_LOW`, has no address. An alert you added through `AHEM_NOTIFY_ALERTS_ACTIONS` that has no sentence reads `Ahem security alert: NAME from <address>`. Treat `actor`, `target` and `title` as untrusted text.
 
 ### What you see in Discord and Slack
 
@@ -59,13 +59,32 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
 
 1. The sentence of `text` appears as the message.
 2. Below it is a card with a coloured bar at the side. Red (cherry) means danger, such as a lock down or repeated failed sign-ins. Yellow (honey) means something to check. Green (menthol) means good news, such as a lock down that was lifted.
-3. The card has a short title and small labelled values: who, the owner of the key when that is someone else, the address, the target, the network and title of a publication, and when. A publication notification shows the network, a link to the published post, or the reason of a failure.
+3. The card has a short title and small labelled values: who, the owner of the key when that is someone else, the address, the target, the network and title of a publication, the network and handle of a connected account, and when. A publication notification shows the network, a link to the published post, or the reason of a failure.
 4. The title is a link to the audit page. For a publication notification it opens the publication instead, and for an expiring connection the Accounts page.
 5. The footer says Ahem and shows the time of the event.
 
 The title is a link only when `AHEM_PUBLIC_BASE_URL` is the address you open Ahem at. While it keeps its default, `http://localhost:8080`, there is no link and `title_link` is left out.
 
 ntfy and other services that only read `text` show the sentence alone.
+
+### Which account was connected
+
+An `ACCOUNT_CONNECTED` alert for an account of an instance administrator says which one it is. The sentence names the network, and the card has these fields:
+
+| Field | Value |
+| --- | --- |
+| Who | The actor, such as `admin` or `oauth-callback`. |
+| Owner | The owner of the API key or OAuth grant that acted, when one did. |
+| Address | The client address. |
+| Network | `Instagram`, `LinkedIn`, `X` or `YouTube`. |
+| Account | The handle of the account. |
+| When | The time of the event, in UTC. |
+
+The card has no Target field then, because the account id says nothing to a reader. The `target` property of the JSON body still carries it, and the handle is never part of the sentence.
+
+For an account of any other user the alert does not say which network or account it is: the sentence reads "A social account was connected from <address>" and the card shows the account id as Target.
+
+An `ACCOUNT_DISCONNECTED` alert also shows the id only. The account is already deleted when the alert is sent, so Ahem can no longer read its network or handle.
 
 ### Untrusted values
 
@@ -89,7 +108,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `RECOVERY_CODE_USED` | A recovery code signs in or passes a step-up. |
 | `API_KEY_CREATED`, `API_KEY_REVOKED` | An API key is created or revoked. |
 | `OAUTH_APPROVER_GRANTED` | The consent page grants `approver` to an OAuth client. |
-| `ACCOUNT_DISCONNECTED` | A social account is disconnected. |
+| `ACCOUNT_DISCONNECTED` | A social account is disconnected. The alert shows its id, not its name. |
 | `VAULT_ROTATED`, `VAULT_MIGRATED` | The vault is rotated or migrated. |
 | `SIGN_OUT_EVERYWHERE` | Every web session of a user is ended. |
 | `LOCKDOWN_ENTERED`, `LOCKDOWN_LIFTED` | A [lock down](/docs/self-hosting/compromised/) starts or is lifted. |
@@ -100,7 +119,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `PUBLICATION_PUBLISH_NOW` | Publish now is requested. |
 | `PUBLICATION_APPROVED_DUE` | A publication is approved after its scheduled time, or less than the grace period before it, so it goes out once the [cancel window](/docs/self-hosting/#cancel-window) ends. One alert per publication, also in a bulk approval. |
 | `KIT_IMPORTED` | A content kit is imported (a dry run is not). |
-| `ACCOUNT_CONNECTED` | A social account is connected. The actor is `oauth-callback`: the network redirect does not say who started the connection. |
+| `ACCOUNT_CONNECTED` | A social account is connected. See [which account was connected](#which-account-was-connected). The actor is `oauth-callback`: the network redirect does not say who started the connection. |
 | `STEP_UP_NEW_ADDRESS` | A step-up succeeds from an address with no successful sign-in or step-up of that user within the lookback. |
 | `STORAGE_LOW` | The free space of the media volume drops below twice `AHEM_MEDIA_MIN_FREE_SPACE`. Once, until it has been above three times the reserve. The `actor` is `system` and there is no address. |
 

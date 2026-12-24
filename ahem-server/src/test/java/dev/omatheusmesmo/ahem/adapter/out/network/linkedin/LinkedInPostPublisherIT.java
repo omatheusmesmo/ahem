@@ -39,6 +39,7 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.Versions;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -124,7 +125,7 @@ class LinkedInPostPublisherIT {
                 .when().post("/api/v1/publications/" + id + "/schedule")
                 .then().statusCode(200);
         ApiKeys.withKey(ApiKeys.secretWith("approver"))
-                .when().post("/api/v1/publications/" + id + "/approve")
+                .when().post(Versions.approvePath(id))
                 .then().statusCode(200);
         makeDue(UUID.fromString(id));
         awaitFinished(id);

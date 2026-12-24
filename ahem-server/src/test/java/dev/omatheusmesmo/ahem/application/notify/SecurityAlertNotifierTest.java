@@ -72,6 +72,7 @@ import dev.omatheusmesmo.ahem.support.Rows;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
+import dev.omatheusmesmo.ahem.support.Versions;
 import dev.omatheusmesmo.ahem.support.WebhookTestResource;
 import io.hyperfoil.tools.jjq.value.JqValue;
 import io.hyperfoil.tools.jjq.value.JqValues;
@@ -259,7 +260,7 @@ class SecurityAlertNotifierTest {
         UUID publication = publication(title, text, Instant.now().minusSeconds(60));
 
         ApiKeys.asAdmin()
-                .when().post("/api/v1/publications/" + publication + operation)
+                .when().post("/api/v1/publications/" + publication + operation + "version=" + Versions.of(publication))
                 .then().statusCode(200);
 
         LoggedRequest request = awaitMatching(json -> alert.equals(json.getField("alert").asText())
@@ -275,8 +276,8 @@ class SecurityAlertNotifierTest {
 
     static Stream<Arguments> outwardOperations() {
         return Stream.of(
-                Arguments.of("PUBLICATION_PUBLISH_NOW", "/publish-now"),
-                Arguments.of("PUBLICATION_APPROVED_DUE", "/approve?force=true"));
+                Arguments.of("PUBLICATION_PUBLISH_NOW", "/publish-now?"),
+                Arguments.of("PUBLICATION_APPROVED_DUE", "/approve?force=true&"));
     }
 
     @Test
@@ -286,7 +287,7 @@ class SecurityAlertNotifierTest {
 
         ApiKeys.asAdmin()
                 .contentType(ContentType.JSON)
-                .body(Map.of("ids", List.of(due, later), "force", true))
+                .body(Map.of("ids", List.of(due, later), "force", true, "reviewed", Versions.reviewed(due, later)))
                 .when().post("/api/v1/publications/approve")
                 .then().statusCode(200);
 

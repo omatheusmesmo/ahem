@@ -82,6 +82,10 @@ the Made for Kids setting and asks you to tick that you reviewed it.
 To approve several at once, tick them in the list and choose **Approve selected**. Check the next page,
 then **Approve all**. If one of them cannot be approved, none is.
 
+What you approve is what the page showed. When someone else, or an agent, changes a publication after you
+opened it, **Approve**, **Publish now**, **Approve all** and **Schedule and approve** refuse and change nothing:
+reload the page, read it again and approve again.
+
 ### Calendar errors
 
 When a calendar rule of the series reports an error for the publication, approval stops and shows the

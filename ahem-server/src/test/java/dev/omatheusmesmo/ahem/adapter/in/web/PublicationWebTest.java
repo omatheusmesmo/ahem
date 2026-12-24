@@ -171,6 +171,7 @@ class PublicationWebTest {
         given().cookie(SESSION_COOKIE, session)
                 .queryParam("id", publication.id())
                 .queryParam("action", "approve")
+                .queryParam("version", publications.findByIdAcrossOwners(publication.id()).orElseThrow().version())
                 .when().get("/ui/publication/confirm")
                 .then()
                 .statusCode(200)
@@ -210,6 +211,7 @@ class PublicationWebTest {
         given().cookie(SESSION_COOKIE, session)
                 .queryParam("id", publication.id())
                 .queryParam("action", "approve")
+                .queryParam("version", publications.findByIdAcrossOwners(publication.id()).orElseThrow().version())
                 .when().get("/ui/publication/confirm")
                 .then()
                 .statusCode(200)
@@ -245,17 +247,63 @@ class PublicationWebTest {
 
         assertThrows(
                 CalendarViolationException.class,
-                () -> publicationService.approve(Owners.admin(), second.id(), false));
+                () -> publicationService.approve(Owners.admin(), second.id(), false, second.version()));
         assertEquals(PublicationStatus.SCHEDULED, publications.findByIdAcrossOwners(second.id()).orElseThrow().status());
 
         String session = login();
         given().cookie(SESSION_COOKIE, session)
                 .queryParam("id", second.id())
                 .queryParam("action", "approve")
+                .queryParam("version", publications.findByIdAcrossOwners(second.id()).orElseThrow().version())
                 .when().get("/ui/publication/confirm")
                 .then()
                 .statusCode(200)
                 .body(containsString("Confirm approve"));
+    }
+
+    @Test
+    void approvingAVersionThatIsNoLongerShownChangesNothing() {
+        String slug = "ui-stale-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        UUID xAccount = accounts.save(new SocialAccount(UUID.randomUUID(), Owners.admin(), Network.X, "ext-" + slug, "@st",
+                "Stale", AccountStatus.ACTIVE, now, now)).id();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), Owners.admin(), slug, "Stale series",
+                ZoneId.of(Series.DEFAULT_TIMEZONE)));
+        Post post = posts.save(Owners.admin(), new Post(UUID.randomUUID(), series.id(), 1, "p1", "Stale headline",
+                LocalDate.now().plusDays(1)));
+        Publication publication = publications.save(scheduledX(post.id(), xAccount, "Body", now));
+        long shown = publications.findByIdAcrossOwners(publication.id()).orElseThrow().version();
+        publicationService.update(Owners.admin(), publication.id(), shown, null, null,
+                List.of(new PublicationItem(UUID.randomUUID(), 0, null, "Changed by someone else")));
+        String session = login();
+        String csrf = WebStepUpSupport.csrfFrom(session, "/ui/publication?id=" + publication.id());
+
+        for (String action : List.of("approve", "publish_now")) {
+            given().cookie(SESSION_COOKIE, session)
+                    .queryParam("id", publication.id())
+                    .queryParam("action", action)
+                    .queryParam("version", shown)
+                    .when().get("/ui/publication/confirm")
+                    .then().statusCode(409);
+            given().redirects().follow(false)
+                    .cookie(SESSION_COOKIE, session)
+                    .formParam("csrf-token", csrf)
+                    .formParam("id", publication.id().toString())
+                    .formParam("action", action)
+                    .formParam("version", Long.toString(shown))
+                    .when().post("/ui/publication")
+                    .then().statusCode(409);
+        }
+        given().redirects().follow(false)
+                .cookie(SESSION_COOKIE, session)
+                .formParam("csrf-token", csrf)
+                .formParam("id", publication.id().toString())
+                .formParam("reviewed", publication.id() + ":" + shown)
+                .when().post("/ui/publications/bulk-approve")
+                .then().statusCode(409);
+
+        assertEquals(PublicationStatus.SCHEDULED,
+                publications.findByIdAcrossOwners(publication.id()).orElseThrow().status());
     }
 
     @Test

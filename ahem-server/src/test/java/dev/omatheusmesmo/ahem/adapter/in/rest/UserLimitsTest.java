@@ -88,7 +88,10 @@ class UserLimitsTest {
         schedule(token, second, day.plusDays(1), 200);
 
         setLimits(user, Map.of("publicationsPerDay", 0));
-        withBearer(token).when().post("/api/v1/publications/" + first + "/approve").then().statusCode(200);
+        Number version = withBearer(token).when().get("/api/v1/publications/" + first).then().statusCode(200)
+                .extract().path("version");
+        withBearer(token).when().post("/api/v1/publications/" + first + "/approve?version=" + version)
+                .then().statusCode(200);
         withBearer(token).when().get("/api/v1/publications/" + second).then().statusCode(200)
                 .body("status", equalTo("SCHEDULED"));
     }

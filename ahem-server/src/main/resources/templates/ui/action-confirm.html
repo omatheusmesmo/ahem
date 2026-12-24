@@ -23,6 +23,9 @@
   <input type="hidden" name="csrf-token" value="{csrfToken}">
   <input type="hidden" name="id" value="{page.id}">
   <input type="hidden" name="action" value="{action}">
+  {#if version != null}
+  <input type="hidden" name="version" value="{version}">
+  {/if}
   {#if calendarBlocked}
   <button type="submit" name="force" value="true">Confirm with calendar override</button>
   {#else}

@@ -43,6 +43,27 @@ PostgreSQL sits on an internal Compose network with no route out, and only `ahem
 
 On a single-board computer with small eMMC or SD storage, bind-mount `/data` (or configure Docker's data root) onto an SSD or NVMe drive. Large video uploads and multipart staging files are streamed from disk, so keeping `/data` off slow flash avoids wear and out-of-space failures.
 
+## One-command install
+
+On Linux, `deploy/install.sh` does steps 1 and 2 below. Read [the script](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install.sh) before you pipe it into a shell.
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install.sh | bash
+```
+
+It needs Docker with Docker Compose v2, `curl` and `openssl`, and it:
+
+- copies the Compose files, the database role script and `.env.example` into `~/ahem` (`AHEM_HOME` names another directory, `AHEM_REF` another branch or tag).
+- writes `~/ahem/.env` with mode `600`: new database, session, vault and media signing secrets, a bootstrap API key and the hash of the administrator password, which it asks for twice. None of them is printed, and the password itself is not stored.
+- hashes the password with the `ahem` CLI. Without one on the `PATH` it downloads the CLI into a temporary directory, which needs `python3`, and removes it afterwards.
+- prints how to start the stack. To start it at once, end the command with `| bash -s -- --start`.
+
+Without a terminal, set `AHEM_ADMIN_PASSWORD_FILE` to a file that holds the password, on the `bash` side of the pipe.
+
+Running it again replaces the Compose files and `.env.example` with those of the chosen ref and leaves `.env` as it is, so keep your own changes in an override file. It refuses to write a new `.env` while the database volume of an earlier installation exists.
+
+With this install, run the `docker compose` commands of these pages inside `~/ahem`, without `-f deploy/compose.yaml`. Steps 3 and 4 apply as written otherwise. `AHEM_PUBLIC_BASE_URL` stays `http://localhost:8080` until you edit `.env`.
+
 ## Step 1: Copy the environment file
 
 Copy `deploy/.env.example` to `deploy/.env`. The `.env` file is ignored by git and must never be committed.
@@ -56,7 +77,10 @@ cp deploy/.env.example deploy/.env
 Generate each required secret separately and paste the values into `deploy/.env`:
 
 ```shell
-# Database password
+# Database owner password
+openssl rand -base64 32
+
+# Database runtime role password
 openssl rand -base64 32
 
 # Bootstrap admin API key (must start with ahm_)
@@ -115,14 +139,13 @@ A private network name such as a Tailscale HTTPS name (`https://<machine>.<tailn
 Edit `deploy/.env` with at least these required values:
 
 - `POSTGRES_PASSWORD`
+- `AHEM_DB_RUNTIME_PASSWORD` (the password of the role the server connects with, see [Database roles](/docs/self-hosting/database-roles/))
 - `AHEM_BOOTSTRAP_API_KEY`
 - `AHEM_ADMIN_PASSWORD_HASH`
 - `AHEM_SESSION_ENCRYPTION_KEY`
 - `AHEM_VAULT_KEYS_1`
 - `AHEM_PUBLIC_MEDIA_SIGNING_KEY`
 - `AHEM_PUBLIC_BASE_URL`
-
-Recommended before the first start: set `AHEM_DB_RUNTIME_USER` and `AHEM_DB_RUNTIME_PASSWORD`, so the running server cannot change the schema or rewrite the audit log ([Database roles](/docs/self-hosting/database-roles/)).
 
 Then start Ahem and PostgreSQL:
 
@@ -189,6 +212,7 @@ Ahem separates authentication mechanisms by path:
   | `/ui/login`, `/ui/login.html`, `/ui/login/totp`, `/ui/j_security_check`, `/ui/session-expired` | Sign-in |
   | `/ui/invitation`, `/ui/invitation/confirm` | Accepting an [invitation](/docs/self-hosting/users/) |
   | `/ui/assets/*`, `/_static/*` | Style sheets, fonts, images and scripts of those pages |
+  | `/` | The bare address, which only redirects a browser to the web UI |
 
   Anonymous requests are still rate limited on the sensitive ones: see [Rate limits](/docs/self-hosting/public-access/#rate-limits).
 - `/api/*` and `/q/openapi` accept only a bearer token: an API key (`Authorization: Bearer ahm_...`) or an access token of the built-in OAuth server. The server has no `/mcp`: that path belongs to the separate [MCP server](#run-the-mcp-server), which takes the same credentials.
@@ -246,7 +270,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `POSTGRES_DB` | `ahem` | PostgreSQL database name used by Compose. |
 | `POSTGRES_USER` | `ahem` | PostgreSQL user name used by Compose. |
 | `POSTGRES_PASSWORD` | required | PostgreSQL password. |
-| `AHEM_DB_RUNTIME_USER`, `AHEM_DB_RUNTIME_PASSWORD` | empty | Compose only. A second role for the running server, so `POSTGRES_USER` only migrates. See [Database roles](/docs/self-hosting/database-roles/). |
+| `AHEM_DB_RUNTIME_USER`, `AHEM_DB_RUNTIME_PASSWORD` | `ahem_app` in `.env.example`, password required | Compose only. The role of the running server, so `POSTGRES_USER` only migrates. Only an installation from before it may leave both unset. See [Database roles](/docs/self-hosting/database-roles/). |
 | `AHEM_DB_MIGRATION_USER`, `AHEM_DB_MIGRATION_PASSWORD` | datasource user | Owner credentials for the migrations. Compose sets them when a runtime role is named. Set both or neither. |
 | `AHEM_BOOTSTRAP_API_KEY` | empty | Registered as `admin` only when no API key exists yet. Must start with `ahm_`. |
 | `AHEM_ADMIN_USERNAME` | `admin` | Web UI username. |
@@ -640,6 +664,8 @@ This repository's Renovate configuration does not update `deploy/.env`, so move 
    ```shell
    docker compose -f deploy/compose.yaml up -d ahem
    ```
+
+   With a `compose.yaml` of this release, `database-role` runs first. An installation with one database role keeps working and can [switch to two](/docs/self-hosting/database-roles/#existing-installation).
 
 4. Watch startup logs and confirm readiness:
 

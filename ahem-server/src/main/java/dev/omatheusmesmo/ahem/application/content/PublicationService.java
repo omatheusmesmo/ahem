@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -178,20 +179,26 @@ public class PublicationService {
      * Schedules and approves in one transaction, so a refused approval leaves nothing scheduled. It follows the
      * same rules as {@link #schedule} and {@link #approve}. The caller checks the approver role.
      *
-     * @param expectedVersion the version the person reviewed, or null when the caller has none to compare
+     * @param reviewedVersion the version the person was shown; without it nothing is approved
      */
     @Transactional
     public PublicationDetail scheduleAndApprove(UUID ownerId, UUID id, Instant explicitInstant,
-            LocalDateTime localDateTime, String zone, boolean force, Long expectedVersion) {
-        if (expectedVersion != null) {
-            requireVersion(requirePublication(ownerId, id), expectedVersion);
-        }
+            LocalDateTime localDateTime, String zone, boolean force, Long reviewedVersion) {
+        requireReviewed(requirePublication(ownerId, id), reviewedVersion);
         schedule(ownerId, id, explicitInstant, localDateTime, zone);
-        return approve(ownerId, id, force);
+        return approveCurrent(ownerId, id, force);
     }
 
+    /**
+     * Approves the publication only while it is still at the version the person was shown.
+     */
     @Transactional
-    public PublicationDetail approve(UUID ownerId, UUID id, boolean force) {
+    public PublicationDetail approve(UUID ownerId, UUID id, boolean force, Long reviewedVersion) {
+        requireReviewed(requirePublication(ownerId, id), reviewedVersion);
+        return approveCurrent(ownerId, id, force);
+    }
+
+    private PublicationDetail approveCurrent(UUID ownerId, UUID id, boolean force) {
         Publication current = requirePublication(ownerId, id);
         calendar.assertApprovable(current, force);
         Instant now = clock.instant();
@@ -230,9 +237,10 @@ public class PublicationService {
     }
 
     @Transactional
-    public PublicationDetail publishNow(UUID ownerId, UUID id) {
+    public PublicationDetail publishNow(UUID ownerId, UUID id, Long reviewedVersion) {
         lockdown.requirePublishingAllowed();
         Publication current = requirePublication(ownerId, id);
+        requireReviewed(current, reviewedVersion);
         Instant now = clock.instant();
         Publication saved = saveWithinDailyLimit(current, current.publishNow(now));
         return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
@@ -240,7 +248,7 @@ public class PublicationService {
 
     @Transactional
     public BulkApproval bulkApprove(UUID ownerId, List<UUID> ids, String seriesSlug, Instant from, Instant to,
-            boolean force) {
+            boolean force, Map<UUID, Long> reviewedVersions) {
         boolean hasIds = ids != null && !ids.isEmpty();
         boolean hasSeries = seriesSlug != null && !seriesSlug.isBlank();
         if (hasIds == hasSeries) {
@@ -251,6 +259,7 @@ public class PublicationService {
         if (hasIds) {
             for (UUID id : ids) {
                 Publication current = requirePublication(ownerId, id);
+                requireReviewed(current, reviewedVersions.get(id));
                 calendar.assertApprovable(current, force);
                 approved.add(saveWithinDailyLimit(current, current.transitionTo(PublicationStatus.APPROVED, now)));
             }
@@ -260,6 +269,7 @@ public class PublicationService {
                 .orElseThrow(() -> new ResourceNotFoundException("There is no series " + seriesSlug));
         List<Publication> candidates = publications.findScheduledForBulkApprove(ownerId, seriesSlug, from, to,
                 BULK_APPROVE_LIMIT);
+        candidates.forEach(candidate -> requireReviewed(candidate, reviewedVersions.get(candidate.id())));
         calendar.assertSeriesBulkApprovable(ownerId, seriesSlug,
                 candidates.stream().map(Publication::id).toList(),
                 force);
@@ -277,6 +287,12 @@ public class PublicationService {
     private Publication requirePublication(UUID ownerId, UUID id) {
         return publications.findById(ownerId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("There is no publication " + id));
+    }
+
+    private static void requireReviewed(Publication publication, Long reviewedVersion) {
+        if (reviewedVersion == null || !reviewedVersion.equals(publication.version())) {
+            throw ConcurrentUpdateException.changedSinceReview(publication.id());
+        }
     }
 
     private static void requireVersion(Publication publication, long expectedVersion) {

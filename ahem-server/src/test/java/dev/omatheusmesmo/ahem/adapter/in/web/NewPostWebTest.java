@@ -81,7 +81,7 @@ class NewPostWebTest {
         assertTrue(draft.contains("LinkedIn post"), draft);
         assertTrue(draft.contains("status-DRAFT\">Draft</span>"), draft);
         assertTrue(draft.contains("<dt>Scheduled</dt><dd class=\"ui-when\">2031-03-04 09:00 (Europe/Lisbon)</dd>"), draft);
-        assertFalse(draft.contains("action=approve\""), draft);
+        assertFalse(draft.contains("action=approve"), draft);
         assertTrue(draft.contains(">Schedule and approve</button>"), draft);
         editor.post("/ui/publication/schedule", Map.of("id", publication, "localDateTime", "2031-03-04T09:00",
                 "version", version(draft)))
@@ -128,7 +128,7 @@ class NewPostWebTest {
 
         String scheduled = editor.get("/ui/publication?id=" + publication);
         assertTrue(scheduled.contains("status-SCHEDULED\">Scheduled</span>"), scheduled);
-        assertFalse(scheduled.contains("action=approve\""), scheduled);
+        assertFalse(scheduled.contains("action=approve"), scheduled);
         assertEquals(List.of(), approvalsOf(publication));
     }
 

@@ -105,12 +105,13 @@ class OwnerScopingTest {
                         .body(Map.of("aiGenerated", true)).patch(base + id),
                 id -> asB().contentType("application/json")
                         .body(Map.of("scheduledAt", future())).post(base + id + "/schedule"),
-                id -> asB().post(base + id + "/approve"),
+                id -> asB().post(base + id + "/approve?version=0"),
                 id -> asB().post(base + id + "/unapprove"),
                 id -> asB().post(base + id + "/cancel"),
                 id -> asB().post(base + id + "/retry"),
-                id -> asB().post(base + id + "/publish-now"),
-                id -> asB().contentType("application/json").body(Map.of("ids", List.of(id)))
+                id -> asB().post(base + id + "/publish-now?version=0"),
+                id -> asB().contentType("application/json")
+                        .body(Map.of("ids", List.of(id), "reviewed", List.of(Map.of("id", id, "version", 0))))
                         .post("/api/v1/publications/approve"),
                 id -> asB().get(base + id + "/metrics"),
                 id -> asB().post(base + id + "/metrics/collect"),
@@ -365,7 +366,7 @@ class OwnerScopingTest {
             secrets.forEach(secret -> assertFalse(body.contains(secret), path + " shows " + secret));
         }
         asB().header("X-Ahem-Totp", actors.b().freshCode()).contentType("application/json")
-                .body(Map.of("series", a.slug()))
+                .body(Map.of("series", a.slug(), "reviewed", List.of()))
                 .post("/api/v1/publications/approve").then().statusCode(200).body("count", equalTo(0));
         asA().get("/api/v1/publications/" + a.publicationId()).then().statusCode(200)
                 .body("status", equalTo("SCHEDULED"));

@@ -71,7 +71,7 @@ class LockdownIT {
                 .body("active", equalTo(true))
                 .body("enteredBy", equalTo("written-by-sql"));
         ApiKeys.asAdmin()
-                .when().post("/api/v1/publications/" + UUID.randomUUID() + "/publish-now")
+                .when().post("/api/v1/publications/" + UUID.randomUUID() + "/publish-now?version=0")
                 .then().statusCode(409)
                 .body("type", equalTo("urn:ahem:problem:lockdown-active"));
         given().when().get(readiness).then().statusCode(200).body("status", equalTo("UP"));

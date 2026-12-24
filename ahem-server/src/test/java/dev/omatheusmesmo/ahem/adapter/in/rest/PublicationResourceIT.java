@@ -18,6 +18,7 @@ import org.postgresql.Driver;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.Versions;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.restassured.http.ContentType;
@@ -98,7 +99,7 @@ class PublicationResourceIT {
                     .body("status", equalTo("SCHEDULED"));
 
             ApiKeys.withKey(approverKey)
-                    .when().post("/api/v1/publications/" + pubId + "/approve")
+                    .when().post(Versions.approvePath(pubId))
                     .then()
                     .statusCode(200)
                     .body("status", equalTo("APPROVED"));

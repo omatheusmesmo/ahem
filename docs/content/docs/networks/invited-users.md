@@ -5,6 +5,13 @@ description: What to do after somebody invites you to their Ahem instance.
 
 Somebody runs an Ahem instance and sent you an invitation link. Your publications, media, accounts and developer apps are yours: the other users, the administrator included, do not see them through the application. Whoever runs the server can read its database and files ([Users and invitations](/docs/self-hosting/users/)).
 
+## TL;DR
+
+1. Open the invitation link, choose a username and a passphrase of at least 20 characters, add Ahem to your authenticator app and store the 10 recovery codes.
+2. LinkedIn: press **Connect LinkedIn** on the **Accounts** page, if the administrator shares their app.
+3. X, YouTube and Instagram: create your own developer app with the guide of each network and enter it on the **Accounts** page.
+4. Nobody else sees your accounts, publications or apps through the application.
+
 ## Accept the invitation
 
 1. Open the link. It works once and expires (seven days by default). Fill **Username** and **Password (a long passphrase)**, at least 20 characters, repeat it and press **Continue**.

@@ -1,7 +1,7 @@
 """Hooks of zap-baseline.py (--hook), run inside the ZAP container by scripts/zap-stack-checks.sh.
 
-zap-baseline.py starts its spider at the root of the site, whatever path the target has. Ahem denies the
-root to everyone, so the spider would never read a page.
+zap-baseline.py starts its spider at the root of the site, whatever path the target has. The root of
+Ahem only redirects to the web UI, so the spider is pointed at the page under scan.
 """
 
 import os

@@ -5,6 +5,14 @@ description: Developer app setup for each supported network.
 
 Ahem connects to each social network using your own developer app and OAuth credentials. Enter the client id and secret on the **Accounts** page of the web UI, where they are stored encrypted, or give the server a default app with environment variables (`AHEM_NETWORKS_<NETWORK>_*`). Never put them in the repository.
 
+## TL;DR
+
+1. Open **Accounts** in Ahem at the address of the instance and confirm your second factor when asked.
+2. Pick a network and follow its guide: [LinkedIn](/docs/networks/linkedin/), [YouTube](/docs/networks/youtube/), [X](/docs/networks/x/), [Instagram](/docs/networks/instagram/). Each one starts with the short version.
+3. In the developer portal of the network, register the redirect URL that the panel shows.
+4. Back in Ahem, **Add your developer app**, **Save**, then **Continue to ... authorization**.
+5. Invited to somebody's instance? Start at [Connect your accounts as an invited user](/docs/networks/invited-users/).
+
 ## Compare the networks
 
 | Network | Setup effort | Cost | Upkeep | Address the instance needs |
@@ -102,6 +110,14 @@ When the end of a connection that only you can renew is closer than `AHEM_OAUTH_
 ```
 
 A connection the network ended ahead of its date (a revoked permission, for example) gets no warning in advance: the account asks for a new connection when Ahem finds out.
+
+## Before you fill a form
+
+Three things stop most first attempts, on every network:
+
+- **Open Ahem at the address of the redirect URL.** The sign-in cookie belongs to one address. If you saved the app at another one (a private network name, for example), the browser comes back from the network without your session.
+- **The second factor comes first.** When your last check is older than 15 minutes, **Save** and **Connect with the token** answer with **Confirm your identity**. After the code is accepted the form is empty and nothing was saved: Ahem does not keep a secret across the redirect. Enter the values again.
+- **The network has to be on.** When the page names `AHEM_NETWORKS_<NETWORK>_ENABLED`, the administrator turns the network on and restarts the server before anything else works.
 
 ## Connecting an account
 

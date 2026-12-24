@@ -37,21 +37,29 @@ public class McpApprovalTools {
             UUID publicationId = support.parseRequiredUuid(id, "id");
             String suppliedHash = support.requireNonBlank(confirmationHash, "confirmationHash");
             String auth = support.authorizationHeader();
-            Optional<ToolResponse> stale = refuseStaleConfirmation(auth, publicationId, suppliedHash);
-            if (stale.isPresent()) {
-                return stale.get();
+            Optional<PublicationResponse> confirmed = confirmedPublication(auth, publicationId, suppliedHash);
+            if (confirmed.isEmpty()) {
+                return staleConfirmation();
             }
-            PublicationResponse approved = support.call(() -> serverClient.approvePublication(auth, publicationId, force));
+            long version = confirmed.get().version();
+            PublicationResponse approved = support
+                    .call(() -> serverClient.approvePublication(auth, publicationId, version, force));
             return support.ok(support.toDetail(approved, ZoneId.of("UTC")));
         });
     }
 
-    Optional<ToolResponse> refuseStaleConfirmation(String auth, UUID publicationId, String suppliedHash) {
+    /**
+     * The publication the confirmation hash was computed from, or empty when it changed since then. Its version
+     * goes with the approval, so the server refuses a change made between this read and the approval.
+     */
+    Optional<PublicationResponse> confirmedPublication(String auth, UUID publicationId, String suppliedHash) {
         PublicationResponse current = support.call(() -> serverClient.getPublication(auth, publicationId));
-        if (ApprovalConfirmationHash.matches(ApprovalConfirmationHash.compute(current), suppliedHash)) {
-            return Optional.empty();
-        }
-        return Optional.of(ToolResponse.error(
-                "Confirmation hash is stale or does not match the current publication state. Call get_publication again, show the full preview (and YouTube ToS Sec 9.1 notice when applicable) to the human, and obtain explicit confirmation before retrying."));
+        return Optional.of(current)
+                .filter(found -> ApprovalConfirmationHash.matches(ApprovalConfirmationHash.compute(found), suppliedHash));
+    }
+
+    static ToolResponse staleConfirmation() {
+        return ToolResponse.error(
+                "Confirmation hash is stale or does not match the current publication state. Call get_publication again, show the full preview (and YouTube ToS Sec 9.1 notice when applicable) to the human, and obtain explicit confirmation before retrying.");
     }
 }

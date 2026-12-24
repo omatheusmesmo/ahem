@@ -89,16 +89,18 @@ public class McpScheduleTool {
                 return ToolResponse.error(APPROVAL_DISABLED);
             }
             String auth = support.authorizationHeader();
+            Long reviewedVersion = null;
             if (approve) {
                 String suppliedHash = support.requireNonBlank(text(args, "confirmationHash"), "confirmationHash");
-                Optional<ToolResponse> stale = approvalTools.refuseStaleConfirmation(auth, publicationId,
+                Optional<PublicationResponse> confirmed = approvalTools.confirmedPublication(auth, publicationId,
                         suppliedHash);
-                if (stale.isPresent()) {
-                    return stale.get();
+                if (confirmed.isEmpty()) {
+                    return McpApprovalTools.staleConfirmation();
                 }
+                reviewedVersion = confirmed.get().version();
             }
             PublicationScheduleRequest request = new PublicationScheduleRequest(explicit, local, zone,
-                    approve ? Boolean.TRUE : null, null);
+                    approve ? Boolean.TRUE : null, null, reviewedVersion);
             try {
                 PublicationResponse scheduled = support
                         .call(() -> serverClient.schedulePublication(auth, publicationId, request));

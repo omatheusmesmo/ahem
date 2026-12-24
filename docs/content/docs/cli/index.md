@@ -7,7 +7,21 @@ description: Install, configure and use the ahem command line client.
 
 ## Install
 
-Each release has `ahem-cli-<version>-linux-<arch>.tar.gz` with a `.sha256` file next to it. Download both from the [releases page](https://github.com/omatheusmesmo/ahem/releases), check the archive and put the binary on your `PATH`:
+One command downloads the archive for your architecture, checks its SHA-256 and puts `ahem` in `~/.local/bin`:
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash
+```
+
+It installs the latest release. Until `0.1.0` is published there is none, so ask for the rolling `dev` pre-release, built from every push to `main`:
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- dev
+```
+
+A version number in place of `dev` installs that release, and `INSTALL_DIR` changes the directory. The script needs `curl`, `python3` and `sha256sum`. Read [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) before piping it into a shell, as with any script from the network.
+
+To do the same by hand: each release has `ahem-cli-<version>-linux-<arch>.tar.gz` with a `.sha256` file next to it. Download both from the [releases page](https://github.com/omatheusmesmo/ahem/releases), check the archive and put the binary on your `PATH`:
 
 ```shell
 sha256sum -c ahem-cli-<version>-linux-<arch>.tar.gz.sha256
@@ -15,8 +29,6 @@ tar -xzf ahem-cli-<version>-linux-<arch>.tar.gz ahem
 install -m 0755 ahem ~/.local/bin/ahem
 ahem version --verbose
 ```
-
-The script [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) does the same steps. With the argument `dev` it installs the rolling `dev` pre-release, built from every push to `main`.
 
 ## Configure
 
@@ -150,9 +162,14 @@ A key or a sign-in never does more than the role of the [user](/docs/self-hostin
 `approver` role, and, like `ahem pub approve`, asks for confirmation on a terminal and needs `--yes`
 without one.
 
-`ahem pub approve` and `ahem pub publish-now` take only publication ids: the server works on the current
-version of each one and refuses, with a conflict, a change that raced with another. After the output they
-write one line on stderr that says what happened and how to stop it, so stdout stays machine readable.
+`ahem pub approve` approves the version of each publication that its summary showed, and `ahem pub schedule
+--approve` does the same. When a publication changed in between, for example because an agent edited it over
+MCP, the server refuses with a conflict and approves nothing: run the command again and look at the new
+summary. With `--series`, a publication that joined the series after the summary is refused the same way.
+
+`ahem pub publish-now` takes a publication that is already approved. For a draft or a scheduled one, approve it
+with `ahem pub approve` first. Both commands write one line on stderr after the output that says what happened
+and how to stop it, so stdout stays machine readable.
 
 ## YouTube publications
 

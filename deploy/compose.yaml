@@ -5,8 +5,10 @@
 #
 # Every secret comes from deploy/.env, which is never committed, or from a mounted file named by a
 # <NAME>_FILE variable (see "Secrets from files only" in the hardened deployment page).
-# Setting AHEM_DB_RUNTIME_USER splits the database access in two roles: POSTGRES_USER owns the schema and runs
-# the migrations, the server connects as the runtime role that deploy/postgres/10-runtime-role.sh creates.
+# The database has two roles: POSTGRES_USER owns the schema and runs the migrations, the server connects as the
+# runtime role AHEM_DB_RUNTIME_USER, which row level security applies to. The database-role service creates that
+# role with deploy/postgres/10-runtime-role.sh before the server starts. A database from before this has one role
+# until the two AHEM_DB_RUNTIME_* values are set.
 # PostgreSQL sits on the internal network only, so it has no route out. Ahem also joins the default network,
 # the only one with a way out. The optional MCP server joins only that one, to reach Ahem. Its subnet is fixed so that the LAN blocking rules of
 # docs/content/docs/self-hosting/network-isolation.md can name it.
@@ -255,6 +257,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      database-role:
+        condition: service_completed_successfully
     # The image has no shell. The server writes only to the /data volume and to /tmp.
     read_only: true
     tmpfs:
@@ -304,7 +308,7 @@ services:
     pids_limit: 128
 
   postgres:
-    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    image: &postgres-image postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     restart: unless-stopped
     logging: *logging
     # Starting as the postgres user (uid 999), the entry point needs no capability. A new named volume gets
@@ -322,7 +326,7 @@ services:
       - maintenance_work_mem=32MB
       - -c
       - effective_cache_size=256MB
-    environment:
+    environment: &database-environment
       POSTGRES_DB: ${POSTGRES_DB:-ahem}
       POSTGRES_USER: ${POSTGRES_USER:-ahem}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
@@ -351,6 +355,32 @@ services:
       - no-new-privileges:true
     mem_limit: 512m
     pids_limit: 128
+
+  # Runs before every start of the server and exits: it creates the runtime role on a database that does not have
+  # it yet and applies a changed password. It refuses a new database without a runtime role.
+  database-role:
+    image: *postgres-image
+    restart: "no"
+    logging: *logging
+    user: postgres
+    entrypoint: ["bash", "/scripts/10-runtime-role.sh", "--ensure"]
+    environment: *database-environment
+    volumes:
+      - ./postgres:/scripts:ro
+    networks:
+      - backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 32
 
 volumes:
   ahem-data:

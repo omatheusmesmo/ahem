@@ -19,7 +19,7 @@ Ahem connects to each social network using your own developer app and OAuth cred
 | --- | --- | --- | --- | --- |
 | [X](/docs/networks/x/) | One app, one confidential client, credits and a spending limit. | Pay per use: $0.015 a post, $0.200 a post with a URL ([pricing](https://docs.x.com/x-api/getting-started/pricing), checked 2026-12-23). | Keep credits in the account. Ahem renews the connection. | A callback address: `https`, or `http://127.0.0.1` ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23). |
 | [LinkedIn](/docs/networks/linkedin/) | A LinkedIn Page, a privacy policy, a logo and two self-serve products. | No price is named for the self-serve products ([Getting access](https://learn.microsoft.com/en-us/linkedin/shared/authentication/getting-access), checked 2026-12-22). | Reconnect every 60 days. | A callback address in `https` ([OAuth flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow), checked 2026-12-23). |
-| [Instagram](/docs/networks/instagram/) | A professional account and a Meta app. Pasting a token needs no redirect URL and no app secret. | No price is named on the pages read ([overview](https://developers.facebook.com/docs/instagram-platform/overview), checked 2026-12-22). | Ahem renews the token. Meta may withdraw a permission unused for 28 days ([Platform Terms](https://developers.facebook.com/terms/), section 7.e.iii, checked 2026-12-22). | A public `https` address for `/public/media/`. OAuth also needs an `https` callback address; a pasted token does not. |
+| [Instagram](/docs/networks/instagram/) | A professional account and a Meta app (unified login also needs a business portfolio). Pasting a token needs no redirect URL and no app secret. | No price is named on the pages read ([overview](https://developers.facebook.com/docs/instagram-platform/overview), checked 2026-12-22). | Ahem renews an Instagram login token; a unified login token lasts as its configuration says. Meta may withdraw a permission unused for 28 days ([Platform Terms](https://developers.facebook.com/terms/), section 7.e.iii, checked 2026-12-22). | A public `https` address for `/public/media/`. OAuth also needs an `https` callback address; a pasted token does not. |
 | [YouTube](/docs/networks/youtube/) | A Google Cloud project in Personal mode, the API enabled and one OAuth client. | No price is named; uploads count against a default quota ([Quota](https://developers.google.com/youtube/v3/determine_quota_cost), checked 2026-12-17). | Ahem renews the connection. Google ends it after 6 months unused ([OAuth 2.0](https://developers.google.com/identity/protocols/oauth2), checked 2026-12-22). | A callback address: `https` with a host name, or `http` on the same machine ([Web server](https://developers.google.com/identity/protocols/oauth2/web-server), checked 2026-12-22). |
 
 A callback address is only followed by your browser. How long each connection lasts is under [When a connection ends](#when-a-connection-ends). Invited to somebody's instance? See [Connect your accounts as an invited user](/docs/networks/invited-users/).
@@ -100,14 +100,32 @@ When the end of a connection that only you can renew is closer than `AHEM_OAUTH_
 ```json
 {
   "event": "account.connection_expiring",
-  "text": "Ahem: the connection of @you on linkedin expires on 2027-02-20. Reconnect it on the Accounts page.",
+  "text": "The connection to LinkedIn expires on 2027-02-20. Reconnect it on the Accounts page.",
   "accountId": "0c1f6f0e-5a8a-4a57-9a3b-6f6f6c0d2b11",
   "network": "LINKEDIN",
   "handle": "@you",
   "expiresAt": "2027-02-20T10:00:00Z",
-  "occurredAt": "2027-02-13T10:05:00Z"
+  "occurredAt": "2027-02-13T10:05:00Z",
+  "attachments": [
+    {
+      "color": "#efa51c",
+      "title": "Connection expiring",
+      "title_link": "https://ahem.example.com/ui/accounts",
+      "fields": [
+        { "title": "Account", "value": "`@you`", "short": true },
+        { "title": "Network", "value": "LinkedIn", "short": true },
+        { "title": "Expires", "value": "2027-02-20", "short": true },
+        { "title": "When", "value": "2027-02-13 10:05 UTC", "short": true }
+      ],
+      "footer": "Ahem",
+      "ts": 1802513100,
+      "mrkdwn_in": ["fields"]
+    }
+  ]
 }
 ```
+
+`attachments` is the card that Slack and Discord show: read [What you see in Discord and Slack](/docs/self-hosting/security-alerts/#what-you-see-in-discord-and-slack).
 
 A connection the network ended ahead of its date (a revoked permission, for example) gets no warning in advance: the account asks for a new connection when Ahem finds out.
 

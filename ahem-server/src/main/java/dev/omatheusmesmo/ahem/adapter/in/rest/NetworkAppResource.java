@@ -65,7 +65,7 @@ public class NetworkAppResource {
         Network network = NetworkPathParser.parse(rawNetwork);
         stepUp.requireRestStepUp(totpCode);
         NetworkApp saved = apps.save(currentActor.userId(), network, request.clientId(),
-                Secret.of(request.clientSecret()));
+                Secret.of(request.clientSecret()), request.configurationId());
         record("NETWORK_APP_SAVED", network);
         return toResponse(saved);
     }
@@ -91,7 +91,7 @@ public class NetworkAppResource {
     }
 
     private static NetworkAppResponse toResponse(NetworkApp app) {
-        return new NetworkAppResponse(NetworkClientSettings.slug(app.network()), app.clientId(), app.createdAt(),
-                app.updatedAt());
+        return new NetworkAppResponse(NetworkClientSettings.slug(app.network()), app.clientId(),
+                app.configurationId(), app.createdAt(), app.updatedAt());
     }
 }

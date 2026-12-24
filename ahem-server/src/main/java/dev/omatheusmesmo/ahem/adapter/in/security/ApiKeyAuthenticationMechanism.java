@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
+import java.util.Optional;
 import java.util.Set;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -16,6 +17,7 @@ import io.quarkus.vertx.http.runtime.security.HttpAuthenticationMechanism;
 import io.quarkus.vertx.http.runtime.security.HttpCredentialTransport;
 import io.quarkus.vertx.http.runtime.security.HttpSecurityUtils;
 import io.smallrye.mutiny.Uni;
+import io.vertx.core.Future;
 import io.vertx.ext.web.RoutingContext;
 
 /**
@@ -37,8 +39,11 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
 
     private final JqMapper json;
 
-    public ApiKeyAuthenticationMechanism(JqMapper json) {
+    private final RateLimitFilter rateLimits;
+
+    public ApiKeyAuthenticationMechanism(JqMapper json, RateLimitFilter rateLimits) {
         this.json = json;
+        this.rateLimits = rateLimits;
     }
 
     @Override
@@ -61,10 +66,14 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
 
     /**
      * Requests that never reach a REST resource (and so no exception mapper) still get their 401 as a
-     * problem document.
+     * problem document, or the 429 refusal when the instance has answered too many of them.
      */
     @Override
     public Uni<Boolean> sendChallenge(RoutingContext context) {
+        Optional<Future<Void>> refused = rateLimits.refuseUnauthorized(context);
+        if (refused.isPresent()) {
+            return Uni.createFrom().completionStage(refused.get().toCompletionStage()).replaceWith(true);
+        }
         ProblemDocument problem = ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, "Unauthorized", 401,
                 UNAUTHENTICATED, context.normalizedPath(), null);
         context.response().setStatusCode(401).putHeader("WWW-Authenticate", "Bearer")

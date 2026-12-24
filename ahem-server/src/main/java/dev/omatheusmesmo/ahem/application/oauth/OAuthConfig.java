@@ -10,7 +10,9 @@ import io.smallrye.config.WithDefault;
 @ConfigMapping(prefix = "ahem")
 public interface OAuthConfig {
 
-    @WithDefault("http://localhost:8080")
+    String DEFAULT_PUBLIC_BASE_URL = "http://localhost:8080";
+
+    @WithDefault(DEFAULT_PUBLIC_BASE_URL)
     String publicBaseUrl();
 
     Map<String, NetworkClientConfig> networks();
@@ -25,6 +27,9 @@ public interface OAuthConfig {
         Optional<String> clientId();
 
         Optional<String> clientSecret();
+
+        /** A login configuration of the app. Only Instagram reads it: with one, it connects with Unified Login. */
+        Optional<String> configurationId();
 
         SharedApp sharedApp();
     }

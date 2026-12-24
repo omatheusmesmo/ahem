@@ -1,11 +1,14 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
+import java.util.Optional;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import io.quarkus.vertx.http.runtime.filters.Filters;
+import io.vertx.core.Future;
 import io.vertx.ext.web.RoutingContext;
 
 /**
@@ -34,6 +37,8 @@ public class RateLimitFilter {
     private static final String PUBLIC_MEDIA_PREFIX = "/public/media/";
     private static final String UI_PREFIX = "/ui/";
     private static final String API_PREFIX = "/api/";
+    private static final String GUARDED = "ahem.rate-limit.unauthorized-guarded";
+    private static final String REFUSED = "ahem.rate-limit.unauthorized-refused";
 
     private final RateLimitService limits;
     private final RateLimitResponseWriter writer;
@@ -96,23 +101,47 @@ public class RateLimitFilter {
     }
 
     /**
-     * Refuses an address that has used up its unauthorized responses before any credential is looked up,
-     * and counts the 401 responses that this request produces.
+     * Refuses an address that has used up its unauthorized responses before any credential is looked up, and
+     * counts the 401 responses that this request produces.
+     * <p>
+     * The whole-instance budget does not refuse up front: a few addresses sending bad tokens could keep it empty
+     * and shut out the valid keys of everyone. A request goes on to authentication, and only one that would end in
+     * 401 is answered with the 429 instead ({@link #refuseUnauthorized}). An invalid credential then costs one
+     * SHA-256 and one indexed lookup, never a password hash, and still counts against its address, which is
+     * refused before authentication once its own budget is used up.
      */
     private void guardUnauthorized(RoutingContext context, String address) {
-        long wait = Math.max(
-                limits.waitIfExhausted(RateLimitBuckets.API_401, address),
-                limits.waitIfExhausted(RateLimitBuckets.API_401_INSTANCE, RateLimitBuckets.INSTANCE_KEY));
+        long wait = limits.waitIfExhausted(RateLimitBuckets.API_401, address);
         if (wait > 0) {
             refuse(context, RateLimitBuckets.API_401, wait);
             return;
         }
+        context.put(GUARDED, Boolean.TRUE);
         context.addEndHandler(ignored -> countUnauthorized(context, address));
         context.next();
     }
 
+    /**
+     * Answers the request with the 429 refusal in place of the 401 challenge when the whole-instance budget of
+     * 401 responses is used up.
+     *
+     * @return the writing of the refusal, which can end after an audit row is stored on a worker thread, or empty
+     *         when the challenge has to be written
+     */
+    Optional<Future<Void>> refuseUnauthorized(RoutingContext context) {
+        if (context.get(GUARDED) == null) {
+            return Optional.empty();
+        }
+        long wait = limits.waitIfExhausted(RateLimitBuckets.API_401_INSTANCE, RateLimitBuckets.INSTANCE_KEY);
+        if (wait == 0) {
+            return Optional.empty();
+        }
+        context.put(REFUSED, Boolean.TRUE);
+        return Optional.of(refuse(context, RateLimitBuckets.API_401, wait));
+    }
+
     private void countUnauthorized(RoutingContext context, String address) {
-        if (context.response().getStatusCode() == 401) {
+        if (context.response().getStatusCode() == 401 || context.get(REFUSED) != null) {
             limits.consume(RateLimitBuckets.API_401, address);
             limits.consume(RateLimitBuckets.API_401_INSTANCE, RateLimitBuckets.INSTANCE_KEY);
         }
@@ -150,18 +179,21 @@ public class RateLimitFilter {
      * worker thread first, because it needs a transaction, and the 429 is sent after the row is written. The
      * response is written back on the event loop.
      */
-    private void refuse(RoutingContext context, String bucket, long retryAfterSeconds) {
+    private Future<Void> refuse(RoutingContext context, String bucket, long retryAfterSeconds) {
         String actorType = context.normalizedPath().startsWith(UI_PREFIX) ? "web" : "api";
         String address = ClientAddressResolver.resolve(context.request());
         RateLimitService.RefusalAudit decision = limits.claimAuditWindow(bucket, address);
         if (decision == RateLimitService.RefusalAudit.NONE) {
             writer.reject(context, bucket, retryAfterSeconds);
-            return;
+            return Future.succeededFuture();
         }
-        context.vertx().executeBlocking(() -> {
+        return context.vertx().executeBlocking(() -> {
             limits.recordRefusal(decision, bucket, "anonymous", actorType, address);
             return null;
-        }).onComplete(ignored -> writer.reject(context, bucket, retryAfterSeconds));
+        }).transform(ignored -> {
+            writer.reject(context, bucket, retryAfterSeconds);
+            return Future.succeededFuture();
+        });
     }
 
     private static boolean isAnonymousUiPage(String path) {

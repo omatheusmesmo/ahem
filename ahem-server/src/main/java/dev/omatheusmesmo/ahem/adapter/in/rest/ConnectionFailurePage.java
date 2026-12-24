@@ -84,8 +84,8 @@ public record ConnectionFailurePage(String network, String cause, String fix, St
                     + " 2.0 with read and write access, and register this callback address:";
             case LINKEDIN -> "Add the products Sign In with LinkedIn using OpenID Connect and Share on LinkedIn to the"
                     + " app, and register this callback address:";
-            case INSTAGRAM -> "Use a Meta app with the Instagram product and Instagram business login, add your account"
-                    + " to it, and register this callback address:";
+            case INSTAGRAM -> "Use a Meta app with the Instagram use case. With Instagram business login, add your account"
+                    + " to it; with unified login, check the configuration id. Register this callback address:";
             case YOUTUBE -> "Use an OAuth client of type Web application with the YouTube Data API enabled, and"
                     + " register this callback address:";
         };

@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +28,7 @@ import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.security.FailureWindowLimiter;
+import dev.omatheusmesmo.ahem.application.task.AgendaLanguage;
 import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
@@ -78,12 +80,16 @@ public class SecurityAlertNotifier {
             .compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final int MAX_QUEUE_CAPACITY = 10_000;
     private static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(2);
+    private static final String AUDIT_PAGE = "/ui/audit";
+    private static final String UNKNOWN_ALERT_TITLE = "Security alert";
+    private static final String SYSTEM_ACTOR = "system";
     private static final Logger LOG = Logger.getLogger(SecurityAlertNotifier.class);
 
     private final OwnerScope ownerScope;
 
     private final NotifyConfig config;
     private final SignedWebhook webhook;
+    private final ChatCards cards;
     private final AuditEventRepository events;
     private final AppUserRepository users;
     private final PublicationRepository publications;
@@ -92,13 +98,14 @@ public class SecurityAlertNotifier {
     private final ThreadPoolExecutor delivery;
     private final AtomicLong dropped = new AtomicLong();
 
-    public SecurityAlertNotifier(NotifyConfig config, SignedWebhook webhook, AuditEventRepository events,
+    public SecurityAlertNotifier(NotifyConfig config, SignedWebhook webhook, ChatCards cards, AuditEventRepository events,
             AppUserRepository users, PublicationRepository publications, PostRepository posts, Clock clock,
             OwnerScope ownerScope) {
         this.ownerScope = ownerScope;
         validate(config.alerts());
         this.config = config;
         this.webhook = webhook;
+        this.cards = cards;
         this.events = events;
         this.users = users;
         this.publications = publications;
@@ -208,24 +215,56 @@ public class SecurityAlertNotifier {
 
     private SecurityAlertPayload payload(String alert, AuditEvent event) {
         String address = event.clientAddress();
-        String from = address != null && ADDRESS.matcher(address).matches() ? address : "an unknown address";
         Optional<Publication> publication = operatorPublication(event);
+        String actor = event.exportedActor();
+        String owner = ownerOf(event);
+        String target = targetOf(event);
+        String title = publication.map(found -> titleOf(found, event)).orElse(null);
+        Optional<AlertNotice> notice = AlertNotice.of(alert);
+        String text = textOf(alert, notice, event);
+        List<ChatAttachment> attachments = cards.card(
+                notice.map(AlertNotice::severity).orElse(Severity.ATTENTION),
+                notice.map(AlertNotice::title).orElse(UNKNOWN_ALERT_TITLE),
+                AUDIT_PAGE,
+                event.at(),
+                ChatField.untrusted("Who", actor),
+                Objects.equals(owner, actor) ? null : ChatField.untrusted("Owner", owner),
+                ChatField.untrusted("Address", address),
+                ChatField.untrusted("Target", target),
+                publication.map(found -> ChatField.trusted("Network",
+                        AgendaLanguage.EN.networkLabel(found.network()))).orElse(null),
+                ChatField.untrusted("Publication", title));
         return new SecurityAlertPayload(
                 EVENT_NAME,
                 alert,
-                "Ahem security alert: " + alert + " from " + from,
+                text,
                 event.id().toString(),
                 event.action(),
-                event.exportedActor(),
+                actor,
                 event.actorType(),
-                ownerOf(event),
-                targetOf(event),
+                owner,
+                target,
                 publicationId(event),
-                publication.map(found -> titleOf(found, event)).orElse(null),
+                title,
                 event.outcome(),
                 address,
                 event.at(),
-                dropped.get());
+                dropped.get(),
+                attachments);
+    }
+
+    /**
+     * Catalogue wording and a validated address, nothing else. An event of the server itself has no address to name.
+     */
+    private static String textOf(String alert, Optional<AlertNotice> notice, AuditEvent event) {
+        String address = event.clientAddress();
+        String from = address != null && ADDRESS.matcher(address).matches() ? address : "an unknown address";
+        if (notice.isEmpty()) {
+            return "Ahem security alert: " + alert + " from " + from;
+        }
+        return address == null && SYSTEM_ACTOR.equals(event.actorType())
+                ? notice.get().sentence()
+                : notice.get().sentenceFrom(from);
     }
 
     private static UUID publicationOf(AuditEvent event) {

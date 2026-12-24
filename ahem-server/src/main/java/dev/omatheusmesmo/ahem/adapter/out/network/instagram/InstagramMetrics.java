@@ -17,7 +17,6 @@ import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 
-import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.InsightEntry;
@@ -55,9 +54,9 @@ public class InstagramMetrics implements MetricsPort {
     private static final BigDecimal MILLIS_PER_SECOND = BigDecimal.valueOf(1000);
     private static final int WATCH_SECONDS_SCALE = 2;
 
-    private final InstagramGraphApiClient graphApi;
     private final InstagramGraphApiResponseHandler errors;
     private final InstagramNetworkConfig config;
+    private final InstagramGraphs graphs;
     private final CredentialVault vault;
     private final SocialAccountRepository accounts;
     private final AccountService accountService;
@@ -65,17 +64,17 @@ public class InstagramMetrics implements MetricsPort {
     private final Clock clock;
 
     InstagramMetrics(
-            @RestClient InstagramGraphApiClient graphApi,
             InstagramGraphApiResponseHandler errors,
             InstagramNetworkConfig config,
+            InstagramGraphs graphs,
             CredentialVault vault,
             SocialAccountRepository accounts,
             AccountService accountService,
             AccountTokenRefresher refresher,
             Clock clock) {
-        this.graphApi = graphApi;
         this.errors = errors;
         this.config = config;
+        this.graphs = graphs;
         this.vault = vault;
         this.accounts = accounts;
         this.accountService = accountService;
@@ -126,40 +125,41 @@ public class InstagramMetrics implements MetricsPort {
                     "No Instagram insights metrics configured for " + publication.format().name());
         }
 
-        return fetchInsights(publication, mediaId, requestedMetrics, credential.secret());
+        return fetchInsights(publication, mediaId, requestedMetrics,
+                graphs.access(account, credential.secret()));
     }
 
     private CollectResult fetchInsights(
             Publication publication,
             String mediaId,
             List<String> requestedMetrics,
-            Secret accessToken) {
+            InstagramAccess access) {
         InsightsResponse response;
         String droppedMetric = null;
         try {
-            response = graphApi.insights(
+            response = access.api().insights(
                     config.apiVersion(),
                     mediaId,
                     String.join(",", requestedMetrics),
-                    accessToken.reveal());
+                    access.token());
         } catch (WebApplicationException failure) {
             InstagramGraphApiResponseHandler.Failure inspected = errors.inspect(failure);
             Optional<String> rejected = inspected.rejectedMetric(requestedMetrics);
             if (rejected.isEmpty() || requestedMetrics.size() <= 1) {
-                return handleApiFailure(publication.accountId(), accessToken, inspected);
+                return handleApiFailure(publication.accountId(), access.secret(), inspected);
             }
             droppedMetric = rejected.get();
             List<String> reducedMetrics = removeMetric(requestedMetrics, droppedMetric);
             LOG.warnf("Instagram insights rejected metric '%s' for publication %s (media %s); retrying once without it",
                     droppedMetric, publication.id(), mediaId);
             try {
-                response = graphApi.insights(
+                response = access.api().insights(
                         config.apiVersion(),
                         mediaId,
                         String.join(",", reducedMetrics),
-                        accessToken.reveal());
+                        access.token());
             } catch (WebApplicationException retryFailure) {
-                return handleApiFailure(publication.accountId(), accessToken, errors.inspect(retryFailure));
+                return handleApiFailure(publication.accountId(), access.secret(), errors.inspect(retryFailure));
             } catch (RuntimeException retryFailure) {
                 return new CollectResult.Retryable("Instagram Graph API insights request failed");
             }

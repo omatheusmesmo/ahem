@@ -14,8 +14,6 @@ import java.util.UUID;
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 
-import org.eclipse.microprofile.rest.client.inject.RestClient;
-
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramCarouselStepAction.Kind;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
@@ -31,7 +29,6 @@ import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
-import dev.omatheusmesmo.ahem.domain.Secret;
 
 @ApplicationScoped
 @Priority(0)
@@ -45,19 +42,16 @@ public class InstagramCarouselPublisher implements PublisherPort {
     private static final Duration CONTAINER_POLL_INTERVAL = Duration.ofSeconds(2);
     private static final Duration CONTAINER_RESUME_AGE = Duration.ofHours(23);
 
-    private final InstagramGraphApiClient graphApi;
     private final InstagramNetworkConfig config;
     private final InstagramPublishingGate gate;
     private final InstagramFeedPublishing feed;
     private final Clock clock;
 
     InstagramCarouselPublisher(
-            @RestClient InstagramGraphApiClient graphApi,
             InstagramNetworkConfig config,
             InstagramPublishingGate gate,
             InstagramFeedPublishing feed,
             Clock clock) {
-        this.graphApi = graphApi;
         this.config = config;
         this.gate = gate;
         this.feed = feed;
@@ -91,24 +85,24 @@ public class InstagramCarouselPublisher implements PublisherPort {
         }
 
         return gate.withAccount(publication, "Instagram public media configuration is invalid",
-                (igUserId, accessToken) -> executeAction(context, parsed.get(), igUserId, accessToken));
+                (igUserId, access) -> executeAction(context, parsed.get(), igUserId, access));
     }
 
     private StepResult executeAction(StepContext context, InstagramCarouselStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         return switch (action.kind()) {
-            case CHECK_QUOTA -> checkQuota(context.publication(), action, igUserId, accessToken);
-            case CREATE_CHILD -> createChild(context.publication(), action, igUserId, accessToken);
-            case POLL_CHILD, POLL_SINGLE, POLL_CAROUSEL -> pollContainer(context, action, igUserId, accessToken);
-            case CREATE_SINGLE -> createSingle(context.publication(), action, igUserId, accessToken);
-            case CREATE_CAROUSEL -> createCarousel(context, action, igUserId, accessToken);
-            case PUBLISH_SINGLE, PUBLISH_CAROUSEL -> publish(context, action, igUserId, accessToken);
-            case PERMALINK -> feed.permalink(context.publication(), accessToken);
+            case CHECK_QUOTA -> checkQuota(context.publication(), action, igUserId, access);
+            case CREATE_CHILD -> createChild(context.publication(), action, igUserId, access);
+            case POLL_CHILD, POLL_SINGLE, POLL_CAROUSEL -> pollContainer(context, action, igUserId, access);
+            case CREATE_SINGLE -> createSingle(context.publication(), action, igUserId, access);
+            case CREATE_CAROUSEL -> createCarousel(context, action, igUserId, access);
+            case PUBLISH_SINGLE, PUBLISH_CAROUSEL -> publish(context, action, igUserId, access);
+            case PERMALINK -> feed.permalink(context.publication(), access);
         };
     }
 
     private StepResult checkQuota(Publication publication, InstagramCarouselStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         if (publication.items().size() != 1) {
             return new StepResult.Fatal("An Instagram image publication must contain one content item");
         }
@@ -117,7 +111,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("An Instagram image publication must contain one to ten images");
         }
 
-        Optional<StepResult> refusal = gate.quotaRefusal(igUserId, accessToken);
+        Optional<StepResult> refusal = gate.quotaRefusal(igUserId, access);
         if (refusal.isPresent()) {
             return refusal.get();
         }
@@ -130,7 +124,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
     }
 
     private StepResult createChild(Publication publication, InstagramCarouselStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         List<PublicationItemMedia> slides = slides(publication);
         if (action.slidePosition() >= slides.size()) {
             return new StepResult.Fatal("Instagram carousel slide position is invalid");
@@ -138,14 +132,14 @@ public class InstagramCarouselPublisher implements PublisherPort {
         UUID assetId = slides.get(action.slidePosition()).mediaAssetId();
         String imageUrl = feed.publicImageUrl(publication.ownerId(), assetId, publication.id());
         MediaContainerResponse response = publication.aiGenerated()
-                ? graphApi.createAiCarouselChild(config.apiVersion(), igUserId, imageUrl, true, true,
-                        accessToken.reveal())
-                : graphApi.createCarouselChild(config.apiVersion(), igUserId, imageUrl, true, accessToken.reveal());
+                ? access.api().createAiCarouselChild(config.apiVersion(), igUserId, imageUrl, true, true,
+                        access.token())
+                : access.api().createCarouselChild(config.apiVersion(), igUserId, imageUrl, true, access.token());
         return created(response, action(Kind.POLL_CHILD, action.cycle(), action.slidePosition()));
     }
 
     private StepResult createSingle(Publication publication, InstagramCarouselStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         List<PublicationItemMedia> slides = slides(publication);
         if (slides.size() != 1) {
             return new StepResult.Fatal("An Instagram single-image post must contain exactly one image");
@@ -153,14 +147,14 @@ public class InstagramCarouselPublisher implements PublisherPort {
         String imageUrl = feed.publicImageUrl(publication.ownerId(), slides.getFirst().mediaAssetId(), publication.id());
         String caption = publication.items().getFirst().text();
         MediaContainerResponse response = publication.aiGenerated()
-                ? graphApi.createAiSingleImage(config.apiVersion(), igUserId, imageUrl, caption, true,
-                        accessToken.reveal())
-                : graphApi.createSingleImage(config.apiVersion(), igUserId, imageUrl, caption, accessToken.reveal());
+                ? access.api().createAiSingleImage(config.apiVersion(), igUserId, imageUrl, caption, true,
+                        access.token())
+                : access.api().createSingleImage(config.apiVersion(), igUserId, imageUrl, caption, access.token());
         return created(response, action(Kind.POLL_SINGLE, action.cycle()));
     }
 
     private StepResult createCarousel(StepContext context, InstagramCarouselStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         Publication publication = context.publication();
         List<PublicationItemMedia> slides = slides(publication);
         if (slides.size() < 2 || slides.size() > MAX_SLIDES) {
@@ -178,15 +172,15 @@ public class InstagramCarouselPublisher implements PublisherPort {
         String caption = publication.items().getFirst().text();
         String joinedChildren = String.join(",", children);
         MediaContainerResponse response = publication.aiGenerated()
-                ? graphApi.createAiCarousel(config.apiVersion(), igUserId, CAROUSEL_MEDIA_TYPE, joinedChildren,
-                        caption, true, accessToken.reveal())
-                : graphApi.createCarousel(config.apiVersion(), igUserId, CAROUSEL_MEDIA_TYPE, joinedChildren,
-                        caption, accessToken.reveal());
+                ? access.api().createAiCarousel(config.apiVersion(), igUserId, CAROUSEL_MEDIA_TYPE, joinedChildren,
+                        caption, true, access.token())
+                : access.api().createCarousel(config.apiVersion(), igUserId, CAROUSEL_MEDIA_TYPE, joinedChildren,
+                        caption, access.token());
         return created(response, action(Kind.POLL_CAROUSEL, action.cycle()));
     }
 
     private StepResult pollContainer(StepContext context, InstagramCarouselStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         Kind createKind = switch (action.kind()) {
             case POLL_CHILD -> Kind.CREATE_CHILD;
             case POLL_SINGLE -> Kind.CREATE_SINGLE;
@@ -201,8 +195,8 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("An Instagram media container reference is missing");
         }
         String containerId = creationStep.externalRef();
-        ContainerStatusResponse response = graphApi.containerStatus(
-                config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS, accessToken.reveal());
+        ContainerStatusResponse response = access.api().containerStatus(
+                config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS, access.token());
         if (response == null || response.statusCode() == null) {
             return new StepResult.Retryable("Instagram container status was unavailable");
         }
@@ -247,7 +241,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
     }
 
     private StepResult publish(StepContext context, InstagramCarouselStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         Publication publication = context.publication();
         Kind containerKind = action.kind() == Kind.PUBLISH_SINGLE ? Kind.CREATE_SINGLE : Kind.CREATE_CAROUSEL;
         String containerId = completedRef(context, action(containerKind, action.cycle()));
@@ -255,7 +249,7 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("An Instagram publish container reference is missing");
         }
 
-        return feed.publishOnce(igUserId, accessToken, containerId, publication.items().getFirst().text(),
+        return feed.publishOnce(igUserId, access, containerId, publication.items().getFirst().text(),
                 readyAt(context, action), mediaId -> published(mediaId, action.cycle()));
     }
 

@@ -216,7 +216,7 @@ public class OAuthService {
     private OAuthIdentity fetchIdentity(OAuthProviderPort provider, OAuthPending pending, OAuthTokens tokens) {
         Network network = pending.network();
         try {
-            return provider.fetchIdentity(tokens.accessToken());
+            return provider.fetchIdentity(tokens);
         } catch (OAuthProviderException failure) {
             if (failure.failure() != ConnectionFailure.NO_CHANNEL) {
                 throw failure;

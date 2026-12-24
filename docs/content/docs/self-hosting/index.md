@@ -372,7 +372,7 @@ A bare number is read as seconds: write `P7D`, not `7`.
 
 ### Login lockout
 
-Password failures of a user with TOTP are throttled per username and client address. After `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` failures from one address, that address is refused for that username for `AHEM_SECURITY_LOCKOUT_DURATION`. The correct password from another address still reaches the second factor, so an anonymous client cannot hold the owner's login closed. Second-factor failures (the login code or passkey, and web step-up) and password failures of a user without TOTP lock the account for `AHEM_SECURITY_LOCKOUT_DURATION`. REST step-up failures (`X-Ahem-Totp`) are counted per API key or OAuth grant and refuse only that credential, so a locked web login never blocks an API key. Responses never reveal whether a username exists or is throttled, and every failed sign-in pauses for the same `AHEM_SECURITY_LOCKOUT_BASE_DELAY`.
+Password failures of a user with TOTP are throttled per username and client address. After `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` failures from one address, that address is refused for that username for `AHEM_SECURITY_LOCKOUT_DURATION`. The correct password from another address still reaches the second factor, so an anonymous client cannot hold the owner's login closed. Second-factor failures (the login code or passkey, and web step-up) and password failures of a user without TOTP lock the account for `AHEM_SECURITY_LOCKOUT_DURATION`. REST step-up failures (`X-Ahem-Totp`) are counted per API key or OAuth grant and refuse only that credential, so a locked web login never blocks an API key. Responses never reveal whether a username exists or is throttled, and every failed sign-in pauses for the same `AHEM_SECURITY_LOCKOUT_BASE_DELAY`. A recovery code that cannot be checked because the server is busy hashing counts as a failure too: try again, and note that the attempt counts towards the lock.
 
 The client address is the connection peer. When a trusted reverse proxy or tunnel is configured for proxy forwarding, it is the address that proxy appends to `X-Forwarded-For`, never a value the client supplied. Read [Public access](/docs/self-hosting/public-access/) before you enable forwarding. Throttle state is kept in memory, is bounded, and resets when the server restarts.
 
@@ -428,6 +428,7 @@ Per-network variables are documented in detail in the individual network guides 
 | `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | [LinkedIn](/docs/networks/linkedin/) |
 | `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | [LinkedIn](/docs/networks/linkedin/) |
 | `AHEM_NETWORKS_INSTAGRAM_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [Instagram](/docs/networks/instagram/) |
+| `AHEM_NETWORKS_INSTAGRAM_CONFIGURATION_ID` | empty | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_API_VERSION` | `v27.0` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_SCOPES` | `instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_SHARE_TO_FEED` | `true` | [Instagram](/docs/networks/instagram/) |

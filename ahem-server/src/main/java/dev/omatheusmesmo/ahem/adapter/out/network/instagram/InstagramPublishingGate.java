@@ -7,8 +7,6 @@ import java.util.function.BiFunction;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 
-import org.eclipse.microprofile.rest.client.inject.RestClient;
-
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.PublishingLimitEntry;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.PublishingLimitResponse;
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
@@ -21,7 +19,6 @@ import dev.omatheusmesmo.ahem.domain.Credential;
 import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Publication;
-import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 /**
@@ -33,7 +30,7 @@ class InstagramPublishingGate {
 
     private static final String QUOTA_FIELDS = "quota_usage,config";
 
-    private final InstagramGraphApiClient graphApi;
+    private final InstagramGraphs graphs;
     private final InstagramGraphApiResponseHandler errors;
     private final InstagramNetworkConfig config;
     private final CredentialVault vault;
@@ -41,13 +38,13 @@ class InstagramPublishingGate {
     private final Clock clock;
 
     InstagramPublishingGate(
-            @RestClient InstagramGraphApiClient graphApi,
+            InstagramGraphs graphs,
             InstagramGraphApiResponseHandler errors,
             InstagramNetworkConfig config,
             CredentialVault vault,
             SocialAccountRepository accounts,
             Clock clock) {
-        this.graphApi = graphApi;
+        this.graphs = graphs;
         this.errors = errors;
         this.config = config;
         this.vault = vault;
@@ -56,7 +53,7 @@ class InstagramPublishingGate {
     }
 
     StepResult withAccount(Publication publication, String invalidConfiguration,
-            BiFunction<String, Secret, StepResult> action) {
+            BiFunction<String, InstagramAccess, StepResult> action) {
         SocialAccount account = accounts.findById(publication.ownerId(), publication.accountId()).orElse(null);
         if (account == null || account.status() != AccountStatus.ACTIVE || account.externalId() == null
                 || account.externalId().isBlank()) {
@@ -69,7 +66,7 @@ class InstagramPublishingGate {
         }
 
         try {
-            return action.apply(account.externalId(), credential.secret());
+            return action.apply(account.externalId(), graphs.access(account, credential.secret()));
         } catch (WebApplicationException failure) {
             return errors.toStepResult(failure);
         } catch (ImageTranscodingUnavailableException unavailable) {
@@ -85,9 +82,9 @@ class InstagramPublishingGate {
         }
     }
 
-    Optional<StepResult> quotaRefusal(String igUserId, Secret accessToken) {
-        PublishingLimitResponse response = graphApi.contentPublishingLimit(
-                config.apiVersion(), igUserId, QUOTA_FIELDS, accessToken.reveal());
+    Optional<StepResult> quotaRefusal(String igUserId, InstagramAccess access) {
+        PublishingLimitResponse response = access.api().contentPublishingLimit(
+                config.apiVersion(), igUserId, QUOTA_FIELDS, access.token());
         PublishingLimitEntry entry = response == null || response.data() == null || response.data().isEmpty()
                 ? null
                 : response.data().getFirst();

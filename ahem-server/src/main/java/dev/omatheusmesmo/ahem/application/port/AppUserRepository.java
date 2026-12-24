@@ -14,6 +14,16 @@ public interface AppUserRepository {
 
     Optional<AppUser> findById(UUID id);
 
+    /**
+     * Counts one failed sign-in or step-up, atomically and in its own transaction, so that parallel failures each
+     * count and the count stays when the caller rolls back. An expired lock starts a new window. The user is locked
+     * until {@code lockedUntil} when the new count reaches {@code maxAttempts}. A caller that already wrote the row
+     * of this user in its own transaction would wait for itself.
+     *
+     * @return the number of failures in the current window, this one included
+     */
+    int countFailedAttempt(UUID id, Instant now, int maxAttempts, Instant lockedUntil);
+
     /** The user, locked for writing until the transaction ends. */
     Optional<AppUser> lockForUpdate(UUID id);
 

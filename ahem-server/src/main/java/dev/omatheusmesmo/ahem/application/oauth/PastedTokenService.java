@@ -48,7 +48,7 @@ public class PastedTokenService {
         }
         OAuthProviderPort provider = providers.require(network);
         OAuthIdentity identity = identify(provider, slug, token);
-        return accounts.upsertConnectedAccount(ownerId, null, network, identity, provider.pastedTokens(token));
+        return accounts.upsertConnectedAccount(ownerId, null, network, identity, provider.pastedTokens(token, identity));
     }
 
     private static OAuthIdentity identify(OAuthProviderPort provider, String slug, Secret token) {

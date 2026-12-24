@@ -15,7 +15,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 class UiSecurityResourceSessionTest {
 
     private final UiSecurityResource resource = new UiSecurityResource(null, null, null, null, null, null, null, null,
-            mock(StepUpGuard.class), mock(UiCsrf.class), null, null, null, null, null, null, null, null, null);
+            mock(StepUpGuard.class), mock(UiCsrf.class), null, null, null, null, null, null, null, null, null, null);
 
     @Test
     void signingOutOneSessionWithoutAWebSessionGoesToTheSignInPage() {

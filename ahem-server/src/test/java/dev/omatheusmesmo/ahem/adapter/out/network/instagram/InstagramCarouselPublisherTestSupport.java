@@ -218,6 +218,10 @@ abstract class InstagramCarouselPublisherTestSupport {
     }
 
     UUID createReelPublication(String caption, boolean aiGenerated, UUID videoId, UUID coverId) {
+        return createReelPublication(caption, aiGenerated, videoId, coverId, T0);
+    }
+
+    UUID createReelPublication(String caption, boolean aiGenerated, UUID videoId, UUID coverId, Instant due) {
         List<PublicationItemMedia> attachments = new ArrayList<>();
         attachments.add(new PublicationItemMedia(videoId, 0, MediaRole.PRIMARY));
         if (coverId != null) {
@@ -226,10 +230,10 @@ abstract class InstagramCarouselPublisherTestSupport {
         UUID id = UUID.randomUUID();
         PublicationItem item = new PublicationItem(UUID.randomUUID(), 0, null, caption, attachments);
         Publication publication = Publication.draft(id, Owners.admin(), null, accountId, PublicationFormat.INSTAGRAM_REEL,
-                aiGenerated, List.of(item), T0)
-                .scheduledFor(T0, T0)
-                .transitionTo(PublicationStatus.SCHEDULED, T0)
-                .transitionTo(PublicationStatus.APPROVED, T0);
+                aiGenerated, List.of(item), due)
+                .scheduledFor(due, due)
+                .transitionTo(PublicationStatus.SCHEDULED, due)
+                .transitionTo(PublicationStatus.APPROVED, due);
         publications.save(publication);
         return id;
     }

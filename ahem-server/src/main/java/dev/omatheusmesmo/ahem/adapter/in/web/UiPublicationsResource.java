@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -131,16 +132,18 @@ public class UiPublicationsResource {
     public Response bulkApprove(
             @FormParam("id") List<String> ids,
             @FormParam("force") String force,
+            @FormParam("reviewed") List<String> reviewed,
             @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
         List<UUID> publicationIds = UiInput.parse(() -> PublicationUiService.parseIds(ids.toArray(String[]::new)));
+        Map<UUID, Long> reviewedVersions = UiInput.parse(() -> PublicationUiService.parseReviewed(reviewed));
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/publications/bulk-confirm?" + idQuery(publicationIds));
         }
         boolean forced = force != null && force.equals("true");
         try {
             BulkApproval approval = publicationsService.bulkApprove(currentActor.userId(), publicationIds, null, null, null,
-                    forced);
+                    forced, reviewedVersions);
             AuditActorResolver.ActorInfo actor = actorResolver.current();
             audit.record(actor.actor(), actor.actorType(), "PUBLICATION_BULK_APPROVED",
                     "count=" + publicationIds.size(), "SUCCESS", actor.clientAddress());

@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.aesh.command.CommandDefinition;
@@ -75,19 +76,30 @@ public class PubScheduleCommand extends AhemCommand {
         String zoneId = validatedZone == null ? null : validatedZone.getId();
         PublicationScheduleRequest request = parseSchedule(at, zoneId);
         ZoneId displayZone = validatedZone == null ? ZoneOffset.UTC : validatedZone;
-        if (approve && !confirmApproval(session, console, youTube, publicationId, displayZone)) {
+        Optional<PublicationResponse> confirmed = approve
+                ? confirmApproval(session, console, youTube, publicationId, displayZone)
+                : Optional.empty();
+        if (approve && confirmed.isEmpty()) {
             Map<String, Object> aborted = new LinkedHashMap<>();
             aborted.put("scheduled", false);
             aborted.put("approved", false);
             session.output().print(aborted);
             return;
         }
+        PublicationScheduleRequest body = withVersion(request,
+                confirmed.map(PublicationResponse::version).orElse(null));
         PublicationResponse scheduled = session.api().call(session.settings(),
-                (api, auth) -> api.schedulePublication(auth, publicationId, request));
+                (api, auth) -> api.schedulePublication(auth, publicationId, body));
         session.output().print(PubCommand.fields(scheduled, displayZone, options.table()));
     }
 
-    private boolean confirmApproval(Session session, Console console, YouTubeApproval youTube, UUID publicationId,
+    private static PublicationScheduleRequest withVersion(PublicationScheduleRequest request, Long version) {
+        return new PublicationScheduleRequest(request.scheduledAt(), request.localDateTime(), request.zone(),
+                request.approve(), request.force(), version);
+    }
+
+    private Optional<PublicationResponse> confirmApproval(Session session, Console console, YouTubeApproval youTube,
+            UUID publicationId,
             ZoneId zone) throws CliException {
         PublicationResponse preview = session.api().call(session.settings(),
                 (api, auth) -> api.publication(auth, publicationId));
@@ -99,14 +111,14 @@ public class PubScheduleCommand extends AhemCommand {
                 + "  " + PubCommand.preview(preview));
         youTube.review(List.of(preview), console != null && console.isTerminal());
         if (yes) {
-            return true;
+            return Optional.of(preview);
         }
         String answer = console.readLine("Schedule and approve this publication? [y/N]: ");
         if (answer == null) {
-            return false;
+            return Optional.empty();
         }
         String normalized = answer.strip().toLowerCase(Locale.ROOT);
-        return "y".equals(normalized) || "yes".equals(normalized);
+        return "y".equals(normalized) || "yes".equals(normalized) ? Optional.of(preview) : Optional.empty();
     }
 
     private PublicationScheduleRequest parseSchedule(String raw, String zone) throws CliException {
@@ -115,19 +127,19 @@ public class PubScheduleCommand extends AhemCommand {
         }
         String value = raw.strip();
         try {
-            return new PublicationScheduleRequest(OffsetDateTime.parse(value), null, zone, approve, force);
+            return new PublicationScheduleRequest(OffsetDateTime.parse(value), null, zone, approve, force, null);
         } catch (DateTimeParseException ignored) {
         }
         try {
             return new PublicationScheduleRequest(Instant.parse(value).atOffset(ZoneOffset.UTC), null, zone,
-                    approve, force);
+                    approve, force, null);
         } catch (DateTimeParseException ignored) {
         }
         LocalDateTime local = parseLocal(value);
         if (local == null) {
             throw CliException.usage("Invalid timestamp for --at: " + raw);
         }
-        return new PublicationScheduleRequest(null, local, zone, approve, force);
+        return new PublicationScheduleRequest(null, local, zone, approve, force, null);
     }
 
     static LocalDateTime parseLocal(String value) {

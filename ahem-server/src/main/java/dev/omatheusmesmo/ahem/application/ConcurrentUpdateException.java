@@ -14,6 +14,17 @@ public class ConcurrentUpdateException extends RuntimeException {
         this.id = id;
     }
 
+    private ConcurrentUpdateException(UUID id, String message) {
+        super(message);
+        this.id = id;
+    }
+
+    /** An approval of a publication that is no longer the version the person was shown. */
+    public static ConcurrentUpdateException changedSinceReview(UUID id) {
+        return new ConcurrentUpdateException(id, "Publication " + id + " changed after it was shown, so nothing was"
+                + " approved. Look at it again, then approve.");
+    }
+
     public UUID id() {
         return id;
     }

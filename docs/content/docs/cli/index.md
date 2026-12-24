@@ -150,9 +150,14 @@ A key or a sign-in never does more than the role of the [user](/docs/self-hostin
 `approver` role, and, like `ahem pub approve`, asks for confirmation on a terminal and needs `--yes`
 without one.
 
-`ahem pub approve` and `ahem pub publish-now` take only publication ids: the server works on the current
-version of each one and refuses, with a conflict, a change that raced with another. After the output they
-write one line on stderr that says what happened and how to stop it, so stdout stays machine readable.
+`ahem pub approve` approves the version of each publication that its summary showed, and `ahem pub schedule
+--approve` does the same. When a publication changed in between, for example because an agent edited it over
+MCP, the server refuses with a conflict and approves nothing: run the command again and look at the new
+summary. With `--series`, a publication that joined the series after the summary is refused the same way.
+
+`ahem pub publish-now` takes a publication that is already approved. For a draft or a scheduled one, approve it
+with `ahem pub approve` first. Both commands write one line on stderr after the output that says what happened
+and how to stop it, so stdout stays machine readable.
 
 ## YouTube publications
 

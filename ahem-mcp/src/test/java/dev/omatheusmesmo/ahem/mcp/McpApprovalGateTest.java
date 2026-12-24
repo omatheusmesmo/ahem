@@ -70,6 +70,7 @@ class McpApprovalGateTest {
 
         wiremock.register(post(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/approve"))
                 .withHeader("Authorization", equalTo("Bearer " + APPROVER_KEY))
+                .withQueryParam("version", equalTo("1"))
                 .willReturn(aResponse()
                         .withHeader("Content-Type", "application/json")
                         .withBody(publicationJson("APPROVED"))));
@@ -204,7 +205,8 @@ class McpApprovalGateTest {
         }
 
         wiremock.verify(1, postRequestedFor(urlPathEqualTo(SCHEDULE_PATH))
-                .withRequestBody(matchingJsonPath("$[?(@.approve == true)]")));
+                .withRequestBody(matchingJsonPath("$[?(@.approve == true)]"))
+                .withRequestBody(matchingJsonPath("$[?(@.version == 1)]")));
         wiremock.verify(0, postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/approve")));
     }
 

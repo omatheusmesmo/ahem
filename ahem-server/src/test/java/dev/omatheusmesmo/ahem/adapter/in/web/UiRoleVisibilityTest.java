@@ -74,7 +74,7 @@ class UiRoleVisibilityTest {
         List<String> pages = List.of("/ui/dashboard", "/ui/tasks?series=" + slug,
                 "/ui/calendar?series=" + slug + "&month=2028-03", "/ui/metrics?series=" + slug, "/ui/publications",
                 "/ui/publication?id=" + scheduled.id(), "/ui/publication/confirm?id=" + scheduled.id()
-                        + "&action=approve",
+                        + "&action=approve&version=" + scheduled.version(),
                 "/ui/publications/bulk-confirm?id=" + scheduled.id(), "/ui/accounts", "/ui/access", "/ui/security",
                 "/ui/settings", "/ui/agenda?series=" + slug);
         String session = user.signIn();

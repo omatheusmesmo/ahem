@@ -21,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,6 +36,7 @@ import dev.omatheusmesmo.ahem.api.BulkApproveRequest;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.ReviewedPublication;
 import dev.omatheusmesmo.ahem.api.YouTubeNotice;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.test.junit.main.LaunchResult;
@@ -435,7 +437,10 @@ class PubCommandsTest {
         assertEquals(0, result.exitCode(), result::getErrorOutput);
         assertTrue(result.getErrorOutput().contains("2031-01-01T12:00:00Z"), result::getErrorOutput);
         var requests = wiremock.findAll(postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule")));
-        assertTrue(MAPPER.fromJson(requests.getFirst().getBodyAsString(), PublicationScheduleRequest.class).approve());
+        PublicationScheduleRequest sent = MAPPER.fromJson(requests.getFirst().getBodyAsString(),
+                PublicationScheduleRequest.class);
+        assertTrue(sent.approve());
+        assertEquals(1L, sent.version());
     }
 
     @Test
@@ -469,6 +474,7 @@ class PubCommandsTest {
                         .withBody(pubJson(PUB_ID, "SCHEDULED", true, 2, longText))));
         wiremock.stubFor(post(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/approve"))
                 .withQueryParam("force", equalTo("true"))
+                .withQueryParam("version", equalTo("2"))
                 .willReturn(aResponse().withHeader("Content-Type", "application/json")
                         .withBody(pubJson(PUB_ID, "APPROVED", true, 3, longText))));
 
@@ -507,6 +513,7 @@ class PubCommandsTest {
         BulkApproveRequest bulkBody = MAPPER.fromJson(bulkRequests.getFirst().getBodyAsString(),
                 BulkApproveRequest.class);
         assertEquals("launch-log", bulkBody.series());
+        assertEquals(List.of(new ReviewedPublication(UUID.fromString(PUB_ID), 2L)), bulkBody.reviewed());
 
         stubProblem("POST", "/api/v1/publications/" + PUB_ID + "/approve", 403, "Forbidden");
         assertEquals(3, launcher.launch("pub", "approve", "--server", server, "--api-key", "ahm_test",
@@ -514,9 +521,38 @@ class PubCommandsTest {
     }
 
     @Test
+    void publishNowRefusesAPublicationThatNobodyApproved(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, pubJson(PUB_ID, "SCHEDULED", false, 2, "Body"));
+
+        LaunchResult result = launchPub(launcher, "publish-now", PUB_ID);
+
+        assertEquals(2, result.exitCode(), result::getErrorOutput);
+        assertTrue(result.getErrorOutput().contains("ahem pub approve " + PUB_ID), result::getErrorOutput);
+        wiremock.verify(0, postRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void approveTellsTheHumanToLookAgainWhenThePublicationChanged(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, pubJson(PUB_ID, "SCHEDULED", false, 2, "Body"));
+        String path = "/api/v1/publications/" + PUB_ID + "/approve";
+        wiremock.stubFor(post(urlPathEqualTo(path))
+                .willReturn(aResponse().withStatus(409)
+                        .withHeader("Content-Type", "application/problem+json")
+                        .withBody("{\"type\":\"urn:ahem:problem:concurrent-update\","
+                                + "\"title\":\"Changed by someone else\",\"status\":409,"
+                                + "\"detail\":\"Look at it again, then approve.\",\"instance\":\"" + path + "\"}")));
+
+        LaunchResult result = launchPub(launcher, "approve", PUB_ID, "--yes");
+
+        assertEquals(1, result.exitCode(), result::getErrorOutput);
+        assertTrue(result.getErrorOutput().contains("Look at it again"), result::getErrorOutput);
+    }
+
+    @Test
     void transitionCommandsSendExpectedRequestsAndReportFailures(QuarkusMainLauncher launcher) {
         String[] actions = { "unapprove", "cancel", "retry", "publish-now" };
         String[] statuses = { "SCHEDULED", "CANCELLED", "APPROVED", "PUBLISHING" };
+        stubPublication(PUB_ID, pubJson(PUB_ID, "APPROVED", false, 4, "Body"));
         for (int i = 0; i < actions.length; i++) {
             String path = "/api/v1/publications/" + PUB_ID + "/" + actions[i];
             wiremock.stubFor(post(urlPathEqualTo(path))
@@ -528,6 +564,7 @@ class PubCommandsTest {
             assertEquals(statuses[i], MAPPER.fromJson(ok.getOutput(), Pub.class).status());
             wiremock.verify(1, postRequestedFor(urlPathEqualTo(path)));
             if ("publish-now".equals(actions[i])) {
+                wiremock.verify(1, postRequestedFor(urlPathEqualTo(path)).withQueryParam("version", equalTo("4")));
                 assertTrue(ok.getErrorOutput().contains("Publish now accepted"), ok::getErrorOutput);
                 assertTrue(ok.getErrorOutput().contains("ahem pub cancel " + PUB_ID), ok::getErrorOutput);
             }

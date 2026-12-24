@@ -54,6 +54,7 @@ import dev.omatheusmesmo.ahem.support.MutableClock;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.Rows;
+import dev.omatheusmesmo.ahem.support.Versions;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -220,7 +221,7 @@ class PublishingGracePeriodTest {
 
         ApiKeys.asAdmin()
                 .contentType("application/json")
-                .body(Map.of("ids", List.of(near, ahead), "force", true))
+                .body(Map.of("ids", List.of(near, ahead), "force", true, "reviewed", Versions.reviewed(near, ahead)))
                 .when().post("/api/v1/publications/approve")
                 .then().statusCode(200);
 
@@ -312,8 +313,13 @@ class PublishingGracePeriodTest {
     }
 
     private void act(UUID id, String operation) {
+        String path = switch (operation) {
+            case "publish-now" -> Versions.publishNowPath(id);
+            case "approve?force=true" -> Versions.approvePath(id) + "&force=true";
+            default -> "/api/v1/publications/" + id + "/" + operation;
+        };
         ApiKeys.asAdmin()
-                .when().post("/api/v1/publications/" + id + "/" + operation)
+                .when().post(path)
                 .then().statusCode(200);
     }
 

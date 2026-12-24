@@ -151,6 +151,7 @@ public interface AhemServerClient extends IdentityApi, CompositionApi {
     PublicationResponse approvePublication(
             @HeaderParam("Authorization") String authorization,
             @PathParam("id") UUID id,
+            @QueryParam("version") long version,
             @QueryParam("force") boolean force);
 
     @POST

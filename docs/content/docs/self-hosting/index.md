@@ -43,6 +43,27 @@ PostgreSQL sits on an internal Compose network with no route out, and only `ahem
 
 On a single-board computer with small eMMC or SD storage, bind-mount `/data` (or configure Docker's data root) onto an SSD or NVMe drive. Large video uploads and multipart staging files are streamed from disk, so keeping `/data` off slow flash avoids wear and out-of-space failures.
 
+## One-command install
+
+On Linux, `deploy/install.sh` does steps 1 and 2 below. Read [the script](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install.sh) before you pipe it into a shell.
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install.sh | bash
+```
+
+It needs Docker with Docker Compose v2, `curl` and `openssl`, and it:
+
+- copies the Compose files, the database role script and `.env.example` into `~/ahem` (`AHEM_HOME` names another directory, `AHEM_REF` another branch or tag).
+- writes `~/ahem/.env` with mode `600`: new database, session, vault and media signing secrets, a bootstrap API key and the hash of the administrator password, which it asks for twice. None of them is printed, and the password itself is not stored.
+- hashes the password with the `ahem` CLI. Without one on the `PATH` it downloads the CLI into a temporary directory, which needs `python3`, and removes it afterwards.
+- prints how to start the stack. To start it at once, end the command with `| bash -s -- --start`.
+
+Without a terminal, set `AHEM_ADMIN_PASSWORD_FILE` to a file that holds the password, on the `bash` side of the pipe.
+
+Running it again replaces the Compose files and `.env.example` with those of the chosen ref and leaves `.env` as it is, so keep your own changes in an override file. It refuses to write a new `.env` while the database volume of an earlier installation exists.
+
+With this install, run the `docker compose` commands of these pages inside `~/ahem`, without `-f deploy/compose.yaml`. Steps 3 and 4 apply as written otherwise. `AHEM_PUBLIC_BASE_URL` stays `http://localhost:8080` until you edit `.env`.
+
 ## Step 1: Copy the environment file
 
 Copy `deploy/.env.example` to `deploy/.env`. The `.env` file is ignored by git and must never be committed.

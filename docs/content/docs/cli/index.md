@@ -9,7 +9,7 @@ description: Install, configure and use the ahem command line client.
 
 1. Install the `dev` build (there is no release yet): `curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- dev`.
 2. Run `ahem config set server https://ahem.example.com` with your own address.
-3. Run `ahem auth login --role editor`, or `ahem auth set` to store an API key.
+3. Run `ahem auth login --role editor`, or `ahem auth set` to store an API key. To approve from the CLI, [sign in as approver](#sign-in-as-approver).
 4. Run `ahem auth check`.
 5. Run `ahem --help` to list the commands.
 6. For an agent, run `ahem skill install`.
@@ -56,6 +56,21 @@ The consent page in the browser decides the role, and it can grant another one t
 `ahem config set` accepts `server`, `output` (`json` or `table`), `pretty`, `no-color` and `default-series`. A server behind an identity-aware proxy needs extra headers: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).
 
 To act as more than one user from the same computer, or to see whom a key belongs to, see [Profiles and whoami](/docs/cli/profiles/).
+
+### Sign in as approver
+
+Approving, publishing now and retrying need the `approver` role, and your user must have it.
+
+1. Run `ahem auth login --role approver`. The browser opens the consent page.
+2. Select `approver`. It is never preselected.
+3. Choose **Authorize**.
+
+If you use an authenticator app and have not verified in the last few minutes (15 by default), the page asks for that first and grants nothing yet:
+
+1. Choose **Verify with your authenticator and continue**, and verify.
+2. You return to the consent page. Select `approver` and choose **Authorize**.
+
+To grant a lower role instead, choose **Choose another role**. The command prints the granted `role`: check that it says `approver`.
 
 ## Help
 

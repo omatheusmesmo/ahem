@@ -1,11 +1,10 @@
 {#include ui/auth title='Authorize client'}
 <h1 class="ui-title">Authorize client</h1>
 <p class="tagline"><strong>{clientName}</strong> requests access to your Ahem server.</p>
-{#if stepUpMessage}
-<p class="ui-alert" role="alert">{stepUpMessage}</p>
-{/if}
 {#if stepUpUrl}
-<p><a href="{stepUpUrl}">Verify with your authenticator and continue</a></p>
+<p class="ui-note" role="status">Nothing is granted yet. Approver needs a fresh authenticator check. After it you come back here: select approver, then authorize.</p>
+<p><a class="ui-button" href="{stepUpUrl}">Verify with your authenticator and continue</a></p>
+<p><a href="{chooseRoleUrl}">Choose another role</a></p>
 {/if}
 {#if nonLoopback}
 <p class="ui-alert" role="alert">This client will receive the authorization code at <strong>{redirectHost}</strong>. Only continue if you trust this host.</p>
@@ -26,6 +25,7 @@
   <input type="hidden" name="code_challenge" value="{codeChallenge}">
   <input type="hidden" name="code_challenge_method" value="{codeChallengeMethod}">
   <input type="hidden" name="resource" value="{resource}">
+  {#if !stepUpUrl}
   <fieldset class="ui-panel">
     <legend>Granted role</legend>
     {#if notice}
@@ -40,6 +40,7 @@
   </fieldset>
   <p>Outward publishing still requires explicit human approval. Approver grants only enable approval endpoints where configured.</p>
   <button type="submit" name="decision" value="approve">Authorize</button>
+  {/if}
   <button type="submit" name="decision" value="deny" class="ui-button-secondary">Deny</button>
 </form>
 {/include}

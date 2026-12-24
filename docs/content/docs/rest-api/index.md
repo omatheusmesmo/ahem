@@ -57,6 +57,26 @@ The answer is `201 Created` with the series:
 
 The slug takes lowercase letters, digits and hyphens. Sending the same request again answers `409`.
 
+## Media, tasks, agenda and metrics
+
+These are the endpoints behind the CLI and the web UI. The OpenAPI document has the full list.
+
+| Call | What it does |
+| --- | --- |
+| `POST /api/v1/media` | Upload a file (multipart). The same content of one user is stored once. |
+| `GET /api/v1/media?sha256=` | Find a file by its hash. |
+| `GET /api/v1/media/{id}/content` | The bytes. One satisfiable `Range` gets a `206`, anything else the whole file. |
+| `POST /api/v1/media/{id}/variants/jpeg` | Prepare the JPEG that Instagram needs. |
+| `DELETE /api/v1/media/{id}` | Remove an unused file. |
+| `GET /api/v1/tasks` | Manual follow-up steps and publications that need attention. |
+| `POST /api/v1/tasks/{id}/complete`, `.../dismiss` | Close a task. |
+| `GET /api/v1/series/{slug}/agenda?lang=pt` | The agenda of a series (`pt` or `en`), as JSON, or as Markdown with `Accept: text/markdown`. |
+| `GET /api/v1/publications/{id}/metrics` | The numbers of one publication. `POST .../collect` asks the network again, `PUT .../manual` stores numbers you type. |
+| `GET /api/v1/series/{slug}/metrics`, `.../metrics.csv` | The numbers of a series. |
+| `GET /api/v1/series/{slug}/metrics/compare?by=linkedin_format` | Compare by `linkedin_format`, `network` or `format`. |
+
+Numbers per 1,000 (such as `saves_per_1000`) are computed by Ahem, not reported by a network.
+
 ## Problem responses
 
 An error is a `application/problem+json` document (RFC 9457) with `type`, `title`, `status` and

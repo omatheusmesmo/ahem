@@ -343,8 +343,8 @@
             </build>
         </profile>
         <!-- The integration tests in four parts, one per job of the integration-shard matrix of CI. Without
-             one of these profiles every integration test runs. .github/scripts/check-it-shards.py fails
-             the build when a class is in no part or in two. -->
+             one of these profiles every integration test runs. IntegrationShardsTest fails the build when
+             a class is in no part or in two. -->
         <profile>
             <id>it-shard-web</id>
             <build>

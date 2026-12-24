@@ -50,18 +50,7 @@ jobs:
           fi
           ./mvnw -B -Pcoverage org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
 
-  integration-shards-check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Check that every integration test belongs to exactly one shard
-        run: python3 -I .github/scripts/check-it-shards.py
-
   integration-shard:
-    needs: integration-shards-check
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -108,7 +97,7 @@ jobs:
           key: ${{ steps.m2.outputs.cache-primary-key }}
 
   integration-tests:
-    needs: [integration-shards-check, integration-shard]
+    needs: integration-shard
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -116,11 +105,10 @@ jobs:
     steps:
       - name: Require every shard to succeed
         env:
-          SHARDS_CHECK: ${{ needs.integration-shards-check.result }}
           SHARDS: ${{ needs.integration-shard.result }}
         run: |
-          echo "integration-shards-check: $SHARDS_CHECK, integration-shard: $SHARDS"
-          [ "$SHARDS_CHECK" = success ] && [ "$SHARDS" = success ]
+          echo "integration-shard: $SHARDS"
+          [ "$SHARDS" = success ]
 
   verify:
     needs: [unit-tests, integration-tests]

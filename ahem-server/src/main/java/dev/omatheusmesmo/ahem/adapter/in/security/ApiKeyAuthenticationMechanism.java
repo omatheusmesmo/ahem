@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
+import java.util.Optional;
 import java.util.Set;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -16,6 +17,7 @@ import io.quarkus.vertx.http.runtime.security.HttpAuthenticationMechanism;
 import io.quarkus.vertx.http.runtime.security.HttpCredentialTransport;
 import io.quarkus.vertx.http.runtime.security.HttpSecurityUtils;
 import io.smallrye.mutiny.Uni;
+import io.vertx.core.Future;
 import io.vertx.ext.web.RoutingContext;
 
 /**
@@ -68,8 +70,9 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
      */
     @Override
     public Uni<Boolean> sendChallenge(RoutingContext context) {
-        if (rateLimits.refuseUnauthorized(context)) {
-            return Uni.createFrom().item(true);
+        Optional<Future<Void>> refused = rateLimits.refuseUnauthorized(context);
+        if (refused.isPresent()) {
+            return Uni.createFrom().completionStage(refused.get().toCompletionStage()).replaceWith(true);
         }
         ProblemDocument problem = ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, "Unauthorized", 401,
                 UNAUTHENTICATED, context.normalizedPath(), null);

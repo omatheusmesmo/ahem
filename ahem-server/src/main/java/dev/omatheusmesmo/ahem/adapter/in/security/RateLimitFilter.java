@@ -1,11 +1,14 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
+import java.util.Optional;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import io.quarkus.vertx.http.runtime.filters.Filters;
+import io.vertx.core.Future;
 import io.vertx.ext.web.RoutingContext;
 
 /**
@@ -122,19 +125,19 @@ public class RateLimitFilter {
      * Answers the request with the 429 refusal in place of the 401 challenge when the whole-instance budget of
      * 401 responses is used up.
      *
-     * @return whether the request was answered, so that no challenge must be written
+     * @return the writing of the refusal, which can end after an audit row is stored on a worker thread, or empty
+     *         when the challenge has to be written
      */
-    boolean refuseUnauthorized(RoutingContext context) {
+    Optional<Future<Void>> refuseUnauthorized(RoutingContext context) {
         if (context.get(GUARDED) == null) {
-            return false;
+            return Optional.empty();
         }
         long wait = limits.waitIfExhausted(RateLimitBuckets.API_401_INSTANCE, RateLimitBuckets.INSTANCE_KEY);
         if (wait == 0) {
-            return false;
+            return Optional.empty();
         }
         context.put(REFUSED, Boolean.TRUE);
-        refuse(context, RateLimitBuckets.API_401, wait);
-        return true;
+        return Optional.of(refuse(context, RateLimitBuckets.API_401, wait));
     }
 
     private void countUnauthorized(RoutingContext context, String address) {
@@ -176,18 +179,21 @@ public class RateLimitFilter {
      * worker thread first, because it needs a transaction, and the 429 is sent after the row is written. The
      * response is written back on the event loop.
      */
-    private void refuse(RoutingContext context, String bucket, long retryAfterSeconds) {
+    private Future<Void> refuse(RoutingContext context, String bucket, long retryAfterSeconds) {
         String actorType = context.normalizedPath().startsWith(UI_PREFIX) ? "web" : "api";
         String address = ClientAddressResolver.resolve(context.request());
         RateLimitService.RefusalAudit decision = limits.claimAuditWindow(bucket, address);
         if (decision == RateLimitService.RefusalAudit.NONE) {
             writer.reject(context, bucket, retryAfterSeconds);
-            return;
+            return Future.succeededFuture();
         }
-        context.vertx().executeBlocking(() -> {
+        return context.vertx().executeBlocking(() -> {
             limits.recordRefusal(decision, bucket, "anonymous", actorType, address);
             return null;
-        }).onComplete(ignored -> writer.reject(context, bucket, retryAfterSeconds));
+        }).transform(ignored -> {
+            writer.reject(context, bucket, retryAfterSeconds);
+            return Future.succeededFuture();
+        });
     }
 
     private static boolean isAnonymousUiPage(String path) {

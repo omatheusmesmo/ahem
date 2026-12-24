@@ -5,6 +5,14 @@ description: What the container stack locks down, what an attacker who controls 
 
 `deploy/compose.yaml` assumes that the server process could one day be taken over, and limits what that process can do. This page says what the limits are, where they stop and what they cost.
 
+## TL;DR
+
+1. Use `deploy/compose.yaml` as it is: it applies the [container limits](#what-the-stack-locks-down).
+2. [Block your home network](#block-the-local-network) with firewall rules on the host.
+3. To debug, run `docker compose logs ahem`: the server image has no shell.
+4. [Verify the images](#verify-the-images) before you pin them.
+5. On an existing installation, back up and then follow [Upgrade an existing installation](#upgrade-an-existing-installation).
+
 ## What the stack locks down
 
 | Measure | `ahem` | `postgres` |

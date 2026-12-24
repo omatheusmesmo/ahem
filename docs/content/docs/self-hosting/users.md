@@ -5,6 +5,15 @@ description: Invite people you trust, choose what they may do, and disable them.
 
 One Ahem instance can have several users. There is no public sign-up and Ahem sends no e-mail: an administrator creates an invitation and passes the link along. [Letting other people use your instance](/docs/self-hosting/other-people/) has the steps and what changes for you, and [Connect your accounts as an invited user](/docs/networks/invited-users/) is the page to send them.
 
+## TL;DR
+
+1. Set `AHEM_PUBLIC_BASE_URL`: the invitation link is built from it.
+2. Enrol a second factor in the web UI, if you have not.
+3. Open **Users**, enter the e-mail address and the role, and choose **Create invitation**.
+4. Copy the link and send it to the person. It is shown once.
+5. To set [limits](#limits) or change a role, open the user on the **Users** page.
+6. To cut somebody off, [disable](#disable) or [delete](#delete) them there.
+
 **Read this first.** Series, posts, publications, media, tasks and metrics belong to one user, and nobody else can see or change them, the administrator included (through the application; whoever runs the server can read its database and files). **Social accounts have an owner too**: nobody else sees them or publishes to them. Users with the `approver` role connect their own, through a developer app of their own (below). Publications they had approved for a shared account are not sent: they move to needs attention.
 
 The daily publishing limit and the YouTube quota belong to the account at the network, so they are shared by users who connected the same one. Each user has their own X budget and their own notification webhook (below).

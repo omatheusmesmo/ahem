@@ -5,6 +5,14 @@ description: The audit log lines, the security alerts sent to the notify webhook
 
 The audit log is kept in the database and read through `/ui/audit`, `GET /api/v1/admin/audit`, `ahem audit` and MCP. Two things keep it useful when the database cannot be trusted: a copy of every event in the server log, and alerts sent out as things happen.
 
+## TL;DR
+
+1. Set `AHEM_NOTIFY_WEBHOOK_URL` to the address that should receive the alerts.
+2. Set `AHEM_NOTIFY_WEBHOOK_SECRET` so that each request is signed.
+3. For Slack, Discord or ntfy, shape the URL as in [Send the webhook to a chat or push service](#send-the-webhook-to-a-chat-or-push-service).
+4. Read the audit log at `/ui/audit` or with `ahem audit`.
+5. Optional: [ban addresses with CrowdSec](#ban-addresses-with-crowdsec), only once `clientAddress` is the visitor and not your proxy.
+
 ## Audit log lines
 
 Every audit event is written as one log line in the category `ahem.audit`, with the message `audit event` and the values in the `mdc` object of the production JSON format. A line looks like this (shown wrapped, with the other standard fields left out):

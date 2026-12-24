@@ -5,6 +5,14 @@ description: What changes when you invite others, in particular when you share y
 
 This page is for the person who runs the instance. Invite only people you trust: you run the server, so you can read what they store. [Users and invitations](/docs/self-hosting/users/) has roles, limits, disabling and deleting.
 
+## TL;DR
+
+1. Let the person reach the web UI at `AHEM_PUBLIC_BASE_URL`, over a private network or a tunnel with a sign-in.
+2. On the **Users** page, fill **E-mail address** and **Role**, and choose **Create invitation**.
+3. Pass the link along.
+4. Send them [Connect your accounts as an invited user](/docs/networks/invited-users/).
+5. Before you [share your LinkedIn app](#share-your-linkedin-app), change its description and publish a user agreement and a privacy policy.
+
 ## Let them reach the instance
 
 Invited users need the web UI, at the same address as `AHEM_PUBLIC_BASE_URL`: the invitation link is built from it, and finishing a connection needs their sign-in there. Do not publish the whole server on the internet ([Public access](/docs/self-hosting/public-access/)). Two ways to let them in:

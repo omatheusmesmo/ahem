@@ -5,6 +5,14 @@ description: Expose only the public media gateway and the OAuth callback.
 
 Instagram downloads images and Reel videos from an https URL while Ahem is publishing. Those URLs are signed, last 15 minutes by default (`AHEM_PUBLIC_MEDIA_TTL`), and stop working when the publication leaves `PUBLISHING`. Reel video and optional cover links use a 25-hour lifetime so Meta can finish processing after Ahem submits the container. Responses send `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`.
 
+## TL;DR
+
+1. Generate a key with `openssl rand -base64 32` and set it as `AHEM_PUBLIC_MEDIA_SIGNING_KEY`.
+2. Publish only `/public/media/` and `/oauth/callback/`, with a [Cloudflare Tunnel](#cloudflare-tunnel) or a [reverse proxy](#reverse-proxy).
+3. Set `AHEM_PUBLIC_BASE_URL` to that `https` address, or `AHEM_PUBLIC_MEDIA_BASE_URL` when you open Ahem at another one.
+4. If you turn on proxy forwarding, trust only your proxy's [address](#which-address-to-trust).
+5. For Instagram, set `AHEM_NETWORKS_INSTAGRAM_ENABLED=true`.
+
 Prepare a JPEG from a PNG slide with the authenticated `POST /api/v1/media/{id}/variants/jpeg` endpoint. Ahem stores the result as a content-addressed variant and the signed `jpeg` link serves it without changing the original asset. Reel cover images are converted and cached automatically as a separate JPEG variant, preserving portrait covers such as 9:16. Set `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` (default `#FFFFFF`) and `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` (default `0.92`) to tune both conversions.
 
 The server itself stays on loopback (`AHEM_HTTP_BIND=127.0.0.1`). A reverse proxy or an outbound tunnel publishes exactly two prefixes:

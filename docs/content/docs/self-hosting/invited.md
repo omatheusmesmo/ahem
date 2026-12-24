@@ -5,6 +5,15 @@ description: Get a key, configure a CLI profile and connect an MCP client to an 
 
 Ask the person who runs the instance for two addresses: the server, and the MCP server if they run one. The examples use `https://ahem.example.com` and `https://ahem.example.com/mcp`.
 
+## TL;DR
+
+1. Open the invitation link, choose a user name and a password, and enrol an authenticator app.
+2. Run `ahem auth login --server https://ahem.example.com --role editor`.
+3. Run `ahem keys create --name laptop --roles editor` and save the key in a file only you can read.
+4. Run `ahem config profile set laptop --server https://ahem.example.com --api-key-file ~/.config/ahem/laptop.key`.
+5. Point your MCP client at `https://ahem.example.com/mcp` and call the `whoami` tool.
+6. [Connect your accounts](/docs/networks/invited-users/) to LinkedIn, X, YouTube or Instagram.
+
 ## Your account
 
 Open the invitation link, choose a user name and a password, and enrol an authenticator app: the steps are in [Accept the invitation](/docs/networks/invited-users/#accept-the-invitation). What you do is limited by the role you were invited with: `reader`, `editor` (drafts and schedules) or `approver` (approves and publishes, and connects accounts). You see only your own accounts and content, and the other users, the administrator included, do not see them through the application. Whoever runs the server can read its database and files.

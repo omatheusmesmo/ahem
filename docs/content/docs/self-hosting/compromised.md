@@ -5,6 +5,15 @@ description: Lock Ahem down, check what happened, and get back to publishing.
 
 Use this when a session, an API key or an agent may be in someone else's hands. A lock down stops the damage in one step. It does not tell you what happened, and it does not undo what was already published.
 
+## TL;DR
+
+1. Lock down: **Security**, then **Lock down**, or run `ahem lockdown` with an admin key.
+2. Read the [audit log](/docs/self-hosting/security-alerts/) for actions you did not take.
+3. Revoke unknown API keys on **Access** and unknown passkeys on **Security**.
+4. Change your password and enrol your authenticator again if somebody else may know them.
+5. Look through the publications approved for a later time.
+6. Lift the lock down in the web UI: **Security**, then **Lock down**.
+
 ## 1. Lock down
 
 Pick whichever is closest:

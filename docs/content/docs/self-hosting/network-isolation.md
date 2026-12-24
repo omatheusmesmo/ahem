@@ -5,6 +5,14 @@ description: Which networks the containers join, where Ahem connects to, and how
 
 If someone ever takes over the server container through a flaw in a dependency or a parser, the network decides what they can reach next. The Compose file limits what one container can reach from another. Your firewall has to do the rest, because Compose cannot express "the internet but not my home network".
 
+## TL;DR
+
+1. Read the [outbound destinations](#outbound-destinations) of what you enable.
+2. On an earlier stack, [remove the containers and networks once](#upgrading-an-existing-stack). Do not add `-v`.
+3. In the [firewall rules](#block-the-home-network), replace `192.168.1.1` with your DNS resolver.
+4. Load them as root, with `iptables` or with `nftables`.
+5. [Check the result](#check-the-result): your router reports `blocked` and `api.x.com` reports `reachable`.
+
 ## What the Compose file does
 
 | Network | Members | Way out |

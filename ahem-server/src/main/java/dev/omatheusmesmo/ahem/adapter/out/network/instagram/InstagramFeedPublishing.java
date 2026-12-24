@@ -11,8 +11,6 @@ import java.util.function.Function;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
-import org.eclipse.microprofile.rest.client.inject.RestClient;
-
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaDetailsResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.RecentMedia;
@@ -23,7 +21,6 @@ import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import dev.omatheusmesmo.ahem.application.publishing.StepResult;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.Publication;
-import dev.omatheusmesmo.ahem.domain.Secret;
 
 /**
  * The feed post calls shared by the image and carousel publishers: the public JPEG link, the
@@ -39,17 +36,14 @@ class InstagramFeedPublishing {
     private static final Duration RECENT_MEDIA_LOOKBACK = Duration.ofMinutes(5);
     private static final Duration RECENT_MEDIA_LOOKAHEAD = Duration.ofMinutes(5);
 
-    private final InstagramGraphApiClient graphApi;
     private final InstagramNetworkConfig config;
     private final MediaVariantService variants;
     private final PublicMediaLinks publicMediaLinks;
 
     InstagramFeedPublishing(
-            @RestClient InstagramGraphApiClient graphApi,
             InstagramNetworkConfig config,
             MediaVariantService variants,
             PublicMediaLinks publicMediaLinks) {
-        this.graphApi = graphApi;
         this.config = config;
         this.variants = variants;
         this.publicMediaLinks = publicMediaLinks;
@@ -67,10 +61,10 @@ class InstagramFeedPublishing {
      * Publishes a finished container unless a recent media with the same caption shows that an
      * earlier attempt already did.
      */
-    StepResult publishOnce(String igUserId, Secret accessToken, String containerId, String caption,
+    StepResult publishOnce(String igUserId, InstagramAccess access, String containerId, String caption,
             Instant publishAttemptAt, Function<String, StepResult> published) {
-        RecentMediaResponse recent = graphApi.recentMedia(
-                config.apiVersion(), igUserId, RECENT_MEDIA_FIELDS, RECENT_MEDIA_LIMIT, accessToken.reveal());
+        RecentMediaResponse recent = access.api().recentMedia(
+                config.apiVersion(), igUserId, RECENT_MEDIA_FIELDS, RECENT_MEDIA_LIMIT, access.token());
         if (recent == null || recent.data() == null) {
             return new StepResult.NeedsAttention("Instagram could not confirm whether this publication already exists");
         }
@@ -98,8 +92,8 @@ class InstagramFeedPublishing {
                     "Instagram returned a full recent-media page; review the account before retrying");
         }
 
-        MediaContainerResponse response = graphApi.publishMedia(
-                config.apiVersion(), igUserId, containerId, accessToken.reveal());
+        MediaContainerResponse response = access.api().publishMedia(
+                config.apiVersion(), igUserId, containerId, access.token());
         if (response == null || response.id() == null || response.id().isBlank()) {
             return new StepResult.NeedsAttention(
                     "Instagram may have published the media without returning its ID; review before retrying");
@@ -107,13 +101,13 @@ class InstagramFeedPublishing {
         return published.apply(response.id());
     }
 
-    StepResult permalink(Publication publication, Secret accessToken) {
+    StepResult permalink(Publication publication, InstagramAccess access) {
         String mediaId = publication.externalId();
         if (mediaId == null || mediaId.isBlank()) {
             return new StepResult.NeedsAttention("Instagram published media ID is missing; review the account");
         }
-        MediaDetailsResponse response = graphApi.mediaDetails(
-                config.apiVersion(), mediaId, PERMALINK_FIELDS, accessToken.reveal());
+        MediaDetailsResponse response = access.api().mediaDetails(
+                config.apiVersion(), mediaId, PERMALINK_FIELDS, access.token());
         if (response == null || response.permalink() == null || response.permalink().isBlank()) {
             return new StepResult.Retryable("Instagram has not returned the publication permalink yet");
         }

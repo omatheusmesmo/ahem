@@ -12,8 +12,6 @@ import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 
-import org.eclipse.microprofile.rest.client.inject.RestClient;
-
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.ContainerStatusResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphApiClient.MediaContainerResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramImageStepAction.Kind;
@@ -29,7 +27,6 @@ import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
-import dev.omatheusmesmo.ahem.domain.Secret;
 
 /**
  * Publishes one image with a caption: one container without a {@code media_type}, then one
@@ -48,7 +45,6 @@ public class InstagramImagePublisher implements PublisherPort {
     private static final Duration CONTAINER_MAX_PROCESSING_TIME = Duration.ofMinutes(5);
     private static final Duration CONTAINER_RESUME_AGE = Duration.ofHours(23);
 
-    private final InstagramGraphApiClient graphApi;
     private final InstagramGraphApiResponseHandler errors;
     private final InstagramNetworkConfig config;
     private final InstagramPublishingGate gate;
@@ -56,13 +52,11 @@ public class InstagramImagePublisher implements PublisherPort {
     private final Clock clock;
 
     InstagramImagePublisher(
-            @RestClient InstagramGraphApiClient graphApi,
             InstagramGraphApiResponseHandler errors,
             InstagramNetworkConfig config,
             InstagramPublishingGate gate,
             InstagramFeedPublishing feed,
             Clock clock) {
-        this.graphApi = graphApi;
         this.errors = errors;
         this.config = config;
         this.gate = gate;
@@ -96,32 +90,32 @@ public class InstagramImagePublisher implements PublisherPort {
             return new StepResult.Fatal("Instagram image publisher received an incompatible publication");
         }
         return gate.withAccount(publication, "Instagram public media configuration is invalid",
-                (igUserId, accessToken) -> executeAction(context, parsed.get(), igUserId, accessToken));
+                (igUserId, access) -> executeAction(context, parsed.get(), igUserId, access));
     }
 
     private StepResult executeAction(StepContext context, InstagramImageStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         return switch (action.kind()) {
-            case CHECK_QUOTA -> checkQuota(context.publication(), action, igUserId, accessToken);
-            case CREATE_IMAGE -> createImage(context.publication(), action, igUserId, accessToken);
-            case POLL_IMAGE -> pollContainer(context, action, accessToken);
-            case PUBLISH_IMAGE -> publish(context, action, igUserId, accessToken);
-            case PERMALINK -> permalink(context, action, accessToken);
+            case CHECK_QUOTA -> checkQuota(context.publication(), action, igUserId, access);
+            case CREATE_IMAGE -> createImage(context.publication(), action, igUserId, access);
+            case POLL_IMAGE -> pollContainer(context, action, access);
+            case PUBLISH_IMAGE -> publish(context, action, igUserId, access);
+            case PERMALINK -> permalink(context, action, access);
         };
     }
 
     private StepResult checkQuota(Publication publication, InstagramImageStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         if (image(publication).isEmpty()) {
             return new StepResult.Fatal("An Instagram image post must contain exactly one image; "
                     + "attach one PNG or JPEG image");
         }
-        return gate.quotaRefusal(igUserId, accessToken).orElseGet(() -> StepResult.Done.appendSteps(null,
+        return gate.quotaRefusal(igUserId, access).orElseGet(() -> StepResult.Done.appendSteps(null,
                 "QUOTA_AVAILABLE", List.of(action(Kind.CREATE_IMAGE, action.cycle()))));
     }
 
     private StepResult createImage(Publication publication, InstagramImageStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         String imageUrl = feed.publicImageUrl(publication.ownerId(), image(publication).orElseThrow().mediaAssetId(),
                 publication.id());
         String caption = publication.items().getFirst().text();
@@ -129,7 +123,7 @@ public class InstagramImagePublisher implements PublisherPort {
         String pollAction = action(Kind.POLL_IMAGE, action.cycle());
         Boolean aiGenerated = publication.aiGenerated() ? Boolean.TRUE : null;
         try {
-            return created(createContainer(igUserId, imageUrl, caption, altText, aiGenerated, accessToken),
+            return created(createContainer(igUserId, imageUrl, caption, altText, aiGenerated, access),
                     pollAction, "CREATED");
         } catch (WebApplicationException failure) {
             InstagramGraphApiResponseHandler.Failure apiFailure = errors.inspect(failure);
@@ -137,7 +131,7 @@ public class InstagramImagePublisher implements PublisherPort {
                 return refusal(apiFailure);
             }
             try {
-                return created(createContainer(igUserId, imageUrl, caption, altText, null, accessToken),
+                return created(createContainer(igUserId, imageUrl, caption, altText, null, access),
                         pollAction, AI_LABEL_FALLBACK_STATE);
             } catch (WebApplicationException fallbackFailure) {
                 return refusal(errors.inspect(fallbackFailure));
@@ -157,15 +151,16 @@ public class InstagramImagePublisher implements PublisherPort {
         }
         if (result instanceof StepResult.NeedsAttention attention && !failure.isTokenError()) {
             return new StepResult.NeedsAttention(attention.reason()
-                    + ". Grant instagram_business_content_publish to the app and reconnect the account");
+                    + ". Grant instagram_business_content_publish (instagram_content_publish with Unified Login)"
+                    + " to the app and reconnect the account");
         }
         return result;
     }
 
     private MediaContainerResponse createContainer(String igUserId, String imageUrl, String caption, String altText,
-            Boolean aiGenerated, Secret accessToken) {
-        return graphApi.createImagePost(config.apiVersion(), igUserId, imageUrl, caption, altText, aiGenerated,
-                accessToken.reveal());
+            Boolean aiGenerated, InstagramAccess access) {
+        return access.api().createImagePost(config.apiVersion(), igUserId, imageUrl, caption, altText, aiGenerated,
+                access.token());
     }
 
     private StepResult created(MediaContainerResponse response, String pollAction, String state) {
@@ -175,14 +170,14 @@ public class InstagramImagePublisher implements PublisherPort {
         return StepResult.Done.appendSteps(response.id(), state, List.of(pollAction));
     }
 
-    private StepResult pollContainer(StepContext context, InstagramImageStepAction action, Secret accessToken) {
+    private StepResult pollContainer(StepContext context, InstagramImageStepAction action, InstagramAccess access) {
         PublicationStep creationStep = completedStep(context, action(Kind.CREATE_IMAGE, action.cycle()));
         if (creationStep == null || creationStep.externalRef() == null) {
             return new StepResult.Fatal("An Instagram media container reference is missing");
         }
         String containerId = creationStep.externalRef();
-        ContainerStatusResponse response = graphApi.containerStatus(
-                config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS, accessToken.reveal());
+        ContainerStatusResponse response = access.api().containerStatus(
+                config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS, access.token());
         if (response == null || response.statusCode() == null) {
             return new StepResult.Retryable("Instagram container status was unavailable");
         }
@@ -218,7 +213,7 @@ public class InstagramImagePublisher implements PublisherPort {
     }
 
     private StepResult publish(StepContext context, InstagramImageStepAction action, String igUserId,
-            Secret accessToken) {
+            InstagramAccess access) {
         PublicationStep creationStep = completedStep(context, action(Kind.CREATE_IMAGE, action.cycle()));
         if (creationStep == null || creationStep.externalRef() == null) {
             return new StepResult.Fatal("An Instagram publish container reference is missing");
@@ -226,7 +221,7 @@ public class InstagramImagePublisher implements PublisherPort {
         PublicationStep pollStep = completedStep(context, action(Kind.POLL_IMAGE, action.cycle()));
         Instant readyAt = pollStep == null ? context.publication().updatedAt() : pollStep.updatedAt();
         try {
-            return feed.publishOnce(igUserId, accessToken, creationStep.externalRef(),
+            return feed.publishOnce(igUserId, access, creationStep.externalRef(),
                     context.publication().items().getFirst().text(), readyAt,
                     mediaId -> new StepResult.Done(mediaId, "PUBLISHED", mediaId, null,
                             List.of(action(Kind.PERMALINK, action.cycle()))));
@@ -235,8 +230,8 @@ public class InstagramImagePublisher implements PublisherPort {
         }
     }
 
-    private StepResult permalink(StepContext context, InstagramImageStepAction action, Secret accessToken) {
-        StepResult result = feed.permalink(context.publication(), accessToken);
+    private StepResult permalink(StepContext context, InstagramImageStepAction action, InstagramAccess access) {
+        StepResult result = feed.permalink(context.publication(), access);
         PublicationStep creationStep = completedStep(context, action(Kind.CREATE_IMAGE, action.cycle()));
         if (result instanceof StepResult.Done done && creationStep != null
                 && AI_LABEL_FALLBACK_STATE.equals(creationStep.state())) {

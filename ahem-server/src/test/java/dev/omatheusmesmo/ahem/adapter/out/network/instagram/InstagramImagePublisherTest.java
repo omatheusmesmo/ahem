@@ -116,6 +116,34 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
     }
 
     @Test
+    void anAccountOfUnifiedLoginPublishesOnGraphFacebookCom() {
+        UUID publicationId = createImagePublication("Unified post", false, uploadImage(14), null);
+        UUID accountId = publications.findByIdAcrossOwners(publicationId).orElseThrow().accountId();
+        accounts.save(accounts.findByIdAcrossOwners(accountId).orElseThrow()
+                .withGrantedScopes("instagram_basic", T0));
+        String unified = "/unified";
+        wiremock.register(get(urlPathEqualTo(unified + QUOTA_PATH))
+                .willReturn(response(200, "{\"data\":[{\"quota_usage\":0,\"config\":{\"quota_total\":100}}]}")));
+        wiremock.register(post(urlPathEqualTo(unified + MEDIA_PATH))
+                .willReturn(response(200, "{\"id\":\"unified-container\"}")));
+        wiremock.register(get(urlPathEqualTo(unified + VERSION + "/unified-container"))
+                .willReturn(response(200, "{\"status_code\":\"FINISHED\"}")));
+        wiremock.register(get(urlPathEqualTo(unified + MEDIA_PATH))
+                .willReturn(response(200, "{\"data\":[]}")));
+        wiremock.register(post(urlPathEqualTo(unified + PUBLISH_PATH))
+                .willReturn(response(200, "{\"id\":\"unified-media\"}")));
+        wiremock.register(get(urlPathEqualTo(unified + VERSION + "/unified-media"))
+                .willReturn(response(200, "{\"permalink\":\"https://www.instagram.com/p/unified-media/\"}")));
+
+        assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
+
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
+        assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
+        assertEquals("unified-media", published.externalId());
+        assertTrue(createRequests().isEmpty());
+    }
+
+    @Test
     void containerErrorFailsWithInstagramStatusAndAdvice() {
         UUID publicationId = createImagePublication("Broken image", false, uploadImage(8), null);
         wiremock.register(post(urlPathEqualTo(MEDIA_PATH))

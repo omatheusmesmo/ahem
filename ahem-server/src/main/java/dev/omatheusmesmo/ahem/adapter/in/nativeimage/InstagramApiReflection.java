@@ -15,6 +15,9 @@ import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthC
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramGraphOAuthClient.MeResponse;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthApiClient.ShortLivedTokenEntry;
 import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramOAuthApiClient.ShortLivedTokenResponse;
+import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramUnifiedGraphClient.AssignedAccount;
+import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramUnifiedGraphClient.AssignedAccountsPaging;
+import dev.omatheusmesmo.ahem.adapter.out.network.instagram.InstagramUnifiedGraphClient.AssignedAccountsResponse;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 @RegisterForReflection(targets = {
@@ -32,7 +35,10 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         MediaDetailsResponse.class,
         InsightsResponse.class,
         InsightEntry.class,
-        InsightValue.class
+        InsightValue.class,
+        AssignedAccountsResponse.class,
+        AssignedAccount.class,
+        AssignedAccountsPaging.class
 })
 final class InstagramApiReflection {
 

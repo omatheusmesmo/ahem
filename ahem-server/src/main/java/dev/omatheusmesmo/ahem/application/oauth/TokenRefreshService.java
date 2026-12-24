@@ -105,7 +105,7 @@ public class TokenRefreshService {
             return;
         }
         Optional<Credential> access = vault.read(account.id(), CredentialKind.ACCESS_TOKEN);
-        RefreshPolicy policy = provider.refreshPolicy();
+        RefreshPolicy policy = provider.refreshPolicy(account);
 
         if (!policy.refreshable()) {
             if (access.isEmpty() || (access.get().expiresAt() != null && !access.get().expiresAt().isAfter(now))) {

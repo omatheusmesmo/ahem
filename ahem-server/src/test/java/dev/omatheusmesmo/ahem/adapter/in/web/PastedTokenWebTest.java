@@ -155,7 +155,9 @@ class PastedTokenWebTest {
 
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of("quarkus.arc.exclude-types",
+            return Map.of("quarkus.rest-client.instagram-unified.url",
+                    "http://localhost:${quarkus.wiremock.devservices.port}/unified",
+                    "quarkus.arc.exclude-types",
                     "dev.omatheusmesmo.ahem.support.FakeNonRefreshableOAuthProvider,"
                             + "dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthProvider,"
                             + "dev.omatheusmesmo.ahem.adapter.out.network.x.XPublisher,"

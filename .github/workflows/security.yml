@@ -100,6 +100,8 @@ jobs:
         run: bash scripts/check-compose-settings.sh
       - name: Check the runtime database role on a new and on an upgraded database
         run: bash scripts/check-database-roles.sh
+      - name: Check that the one-command installer leaves a stack Compose accepts
+        run: bash scripts/check-install.sh
 
   overlay-isolation:
     name: Cloudflare Tunnel overlay keeps Ahem off the host

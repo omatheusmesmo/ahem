@@ -201,6 +201,7 @@ Meta's servers fetch `image_url`, `video_url`, and `cover_url` over public HTTPS
 - Tokens only work while the publication is in `PUBLISHING` state and still references the asset.
 - Default token TTL is `PT15M` (`AHEM_PUBLIC_MEDIA_TTL`). Reel video and cover links use a **25-hour** lifetime to span Meta's 24-hour container window while remaining unreachable once the publication leaves `PUBLISHING`.
 - Responses set `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`.
+- Meta downloads from addresses in other countries. A country block, a bot challenge or a login in front of `/public/media/` makes the post fail while Instagram processes it: see [Let Meta reach the files](/docs/self-hosting/public-access/#let-meta-reach-the-files).
 - If `AHEM_NETWORKS_INSTAGRAM_ENABLED=true` and the public media address is not `https`, Ahem logs a warning and reports it on the `Public media gateway` readiness check (readiness stays up so you can fix the URL).
 - Images for Instagram must be JPEG. Ahem converts PNG images, slides and Reel covers to JPEG when it publishes them; `POST /api/v1/media/{id}/variants/jpeg` prepares a variant in advance.
 

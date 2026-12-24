@@ -12,6 +12,7 @@ Instagram downloads images and Reel videos from an https URL while Ahem is publi
 3. Set `AHEM_PUBLIC_BASE_URL` to that `https` address, or `AHEM_PUBLIC_MEDIA_BASE_URL` when you open Ahem at another one.
 4. If you turn on proxy forwarding, trust only your proxy's [address](#which-address-to-trust).
 5. For Instagram, set `AHEM_NETWORKS_INSTAGRAM_ENABLED=true`.
+6. Put no country block, bot challenge or login in front of `/public/media/`: [Meta has to reach it](#let-meta-reach-the-files).
 
 Prepare a JPEG from a PNG slide with the authenticated `POST /api/v1/media/{id}/variants/jpeg` endpoint. Ahem stores the result as a content-addressed variant and the signed `jpeg` link serves it without changing the original asset. Reel cover images are converted and cached automatically as a separate JPEG variant, preserving portrait covers such as 9:16. Set `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` (default `#FFFFFF`) and `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` (default `0.92`) to tune both conversions.
 
@@ -81,6 +82,32 @@ location / {
 ```
 
 `$proxy_add_x_forwarded_for` appends the real client address after any value the client supplied. With the four `QUARKUS_HTTP_PROXY_*` settings from the Cloudflare section and `QUARKUS_HTTP_PROXY_X_FORWARDED_FOR_INDEX=1`, Ahem uses the appended address and ignores the client-supplied one. Leaving forwarding off is the safe default and makes Ahem use the connection peer for every client.
+
+## Let Meta reach the files
+
+Ahem does not send the file to Instagram. Meta's servers download it from the signed URL, from addresses in other countries and with no browser behind them. Whatever stands in front of `/public/media/` and refuses such a request makes the publication fail:
+
+- a firewall rule that blocks or challenges by country
+- a bot rule or a managed challenge, which a downloader cannot solve
+- a login in front of the path, such as Cloudflare Access
+
+The failure does not name its cause. Instagram accepts the post, tries to download the file, and then reports a processing error. On 2026-12-24 a Reel failed with `Media upload has failed with error code 2207076`, a code that is not in Meta's [error list](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/error-codes/), because a country rule had answered Meta's downloader (user agent `facebookexternalhit`) with 403. The request never reached Ahem, so the Ahem log showed no download of that file.
+
+On Cloudflare, add a custom rule **above** the others that takes this one path out of them:
+
+```text
+Expression: (http.host eq "ahem.example.com" and starts_with(http.request.uri.path, "/public/media/"))
+Action:     Skip, all remaining custom rules
+```
+
+Opening the path this way is safe, because the signature protects the file and the path does not: a link that is unsigned, expired or of a publication that is not being published gets a 404 from Ahem, and wrong links are [rate limited](#rate-limits).
+
+To check:
+
+1. From a network that your rules would refuse, ask for a link that cannot exist: `curl -si https://ahem.example.com/public/media/not-a-token/check.mp4`. The answer must be Ahem's own `404` with `Content-Type: application/problem+json`, not a 403 and not a challenge page.
+2. After a failed publication, look at the security events of the proxy for the path `/public/media/`. A refused download from Meta is listed there.
+
+Then retry the publication: see [Retrying a failed post](/docs/networks/instagram/#retrying-a-failed-post).
 
 ## Which address to trust
 

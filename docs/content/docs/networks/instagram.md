@@ -16,7 +16,7 @@ Ahem connects to a professional (Business or Creator) Instagram account and publ
 
 Source: [Migrate to the Instagram API with Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/migration-guide) (checked 2026-12-24). **API setup with Facebook login** is marked obsolete in the dashboard and Ahem does not support it.
 
-The reference sections were verified against the official Meta / Instagram documentation on 2026-12-17 and 2026-12-19 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md), [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md), and [ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md). Unified login was added from the documentation read on 2026-12-24 and has not yet been run against a real Meta app. Meta's dashboard changes often: if a label differs, follow the official page.
+The reference sections were verified against the official Meta / Instagram documentation on 2026-12-17 and 2026-12-19 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md), [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md), and [ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md). Unified login was added from the documentation read on 2026-12-24. Its short path (a pasted token) connected a real account through a real Meta app that day; its OAuth path has not been run against one yet. Meta's dashboard changes often: if a label differs, follow the official page.
 
 ## TL;DR
 

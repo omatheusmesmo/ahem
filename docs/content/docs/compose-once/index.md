@@ -8,6 +8,15 @@ media. Each target is one connected account. Applying the composition creates on
 target. It never schedules, approves or publishes anything: you review each draft, then schedule and
 approve it as usual.
 
+## TL;DR
+
+1. Open the composer with **Compose** next to a post on the **Calendar** page, or **Compose this post** on a publication.
+2. Write the base title and text, and tick the files.
+3. Tick the accounts that should receive the post.
+4. Use **Customise for this network** where an account needs something else.
+5. Choose **Preview** to check each post.
+6. Choose **Create drafts**, then schedule and approve each draft.
+
 You can compose in the web UI, with the CLI, over MCP or over the REST API. All use the same rules. Saving, previewing
 and applying need an `editor` key or role.
 

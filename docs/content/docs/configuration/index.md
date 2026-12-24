@@ -6,6 +6,12 @@ description: Every environment variable of deploy/.env.example, with its default
 Settings are environment variables. With Compose you write them in `deploy/.env`, which starts as a copy of
 `deploy/.env.example`, and then run `docker compose -f deploy/compose.yaml up -d` again.
 
+## TL;DR
+
+- This page lists the environment variables of `deploy/.env.example`, with their defaults, for whoever runs the server.
+- To set up a new server, start with [Self-hosting](/docs/self-hosting/), then look up a variable here.
+- With Compose, edit `deploy/.env` and run `docker compose -f deploy/compose.yaml up -d` again.
+
 `deploy/compose.yaml` passes each variable to the container that reads it, and a variable you do not set
 keeps its default. The blank lines that the example file already has are fine. Do not uncomment another setting
 and leave it blank: for some settings an empty value stops the server from starting.

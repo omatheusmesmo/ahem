@@ -6,6 +6,12 @@ description: Where the OpenAPI document is, how to authenticate and what errors 
 The server serves a REST API under `/api/v1`, on the same address as the web UI. The [CLI](/docs/cli/) and
 the [MCP server](/docs/mcp/) use it too.
 
+## TL;DR
+
+- This page is for scripts and programs that call the server under `/api/v1`.
+- Get the description of every operation at `/q/openapi`, with an API key.
+- Start with [Authentication](#authentication) and [One complete request](#one-complete-request).
+
 ## OpenAPI document
 
 The server describes every operation at `/q/openapi`. It needs an API key, like the API itself:

@@ -89,10 +89,6 @@ public interface XMediaApiClient {
     record MediaData(
             String id,
             @JqName("processing_info") ProcessingInfo processingInfo) {
-
-        static ProcessingInfo processingOf(MediaData data) {
-            return data == null ? null : data.processingInfo();
-        }
     }
 
     @JqMapped

@@ -234,6 +234,35 @@ class XPublisherTest {
     }
 
     @Test
+    void failedVideoProcessingFailsThePublicationAndPostsNothing() {
+        UUID videoId = uploadVideo();
+        UUID pubId = insertSingleItem(videoId, "Clip", false);
+
+        wiremock.register(post(urlMatching("/2/media/upload/.*/finalize")).atPriority(1)
+                .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"data":{"id":"9001","media_key":"mk","expires_after_secs":86400,
+                                 "processing_info":{"state":"pending","check_after_secs":1}}}
+                                """)));
+        wiremock.register(get(urlPathEqualTo("/2/media/upload"))
+                .withQueryParam("command", equalTo("STATUS"))
+                .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"data":{"id":"9001","media_key":"mk","processing_info":{"state":"failed",
+                                 "error":{"code":1,"name":"InvalidMedia","message":"Unsupported video format"}}}}
+                                """)));
+
+        assertEquals(1, dispatcher.dispatchDue("x-test"));
+        clock.advance(Duration.ofSeconds(2));
+        assertEquals(1, dispatcher.dispatchDue("x-test"));
+
+        assertEquals(PublicationStepStatus.FAILED,
+                steps.findByPublication(Owners.admin(), pubId).getFirst().status());
+        assertEquals(PublicationStatus.FAILED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/2/tweets")));
+    }
+
+    @Test
     void resumesSecondItemWithoutDuplicatingFirstTweet() {
         UUID videoId = uploadVideo();
         UUID imageId = uploadImage();

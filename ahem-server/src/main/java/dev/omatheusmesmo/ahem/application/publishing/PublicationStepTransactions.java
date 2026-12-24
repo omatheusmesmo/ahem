@@ -334,7 +334,7 @@ class PublicationStepTransactions {
 
     private StepCommitOutcome handleFatal(Publication publication, PublicationStep step, StepResult.Fatal fatal,
             Instant now) {
-        PublicationStep failed = steps.save(step.markFailed(fatal.reason(), now));
+        PublicationStep failed = steps.save(step.markFailed(fatal.reason(), fatal.state(), now));
         publication = publications.save(publication.failed(fatal.reason(), now));
         claims.releaseLease(publication.id());
         return new StepCommitOutcome(false, publication, List.of(),

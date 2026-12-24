@@ -33,11 +33,10 @@ public class ChatCards {
      * @param path the page of the web UI that explains the event
      * @param fields {@code null} entries are left out
      */
-    public List<ChatAttachment> card(Severity severity, String title, String path, String text, Instant at,
-            ChatField... fields) {
+    public List<ChatAttachment> card(Severity severity, String title, String path, Instant at, ChatField... fields) {
         List<ChatField> shown = new ArrayList<>(Stream.of(fields).filter(Objects::nonNull).toList());
         shown.add(ChatField.trusted("When", WHEN.format(at)));
-        return List.of(new ChatAttachment(severity.colour(), title, link(path), text, List.copyOf(shown), FOOTER,
+        return List.of(new ChatAttachment(severity.colour(), title, link(path), List.copyOf(shown), FOOTER,
                 at.getEpochSecond(), List.of("fields")));
     }
 

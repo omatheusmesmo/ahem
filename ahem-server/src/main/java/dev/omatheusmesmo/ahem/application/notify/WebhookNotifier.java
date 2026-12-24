@@ -101,10 +101,10 @@ public class WebhookNotifier {
                 publication.postLink(),
                 truncate(publication.failureReason()),
                 event.at(),
-                cards.card(notice.severity(), notice.title(), PUBLICATION_PAGE + event.publicationId(), text,
-                        event.at(),
+                cards.card(notice.severity(), notice.title(), PUBLICATION_PAGE + event.publicationId(), event.at(),
                         ChatField.trusted("Network", networkLabel),
-                        ChatField.untrusted("Publication", event.publicationId().toString())));
+                        ChatField.link("Post", publication.postLink()),
+                        ChatField.untrusted("Reason", publication.failureReason())));
         if (own.isPresent()) {
             enqueue(own.get(), payload);
         } else {

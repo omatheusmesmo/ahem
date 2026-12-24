@@ -133,6 +133,9 @@ class WebhookNotifierTest {
         JqValue card = json.getField("attachments").getElement(0);
         assertEquals(Severity.GOOD.colour(), card.getField("color").asText());
         assertEquals("Network", card.getField("fields").getElement(0).getField("title").asText());
+        JqValue post = card.getField("fields").getElement(1);
+        assertEquals("Post", post.getField("title").asText());
+        assertEquals(json.getField("permalink").asText(), post.getField("value").asText());
     }
 
     @Test

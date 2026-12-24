@@ -226,7 +226,6 @@ public class SecurityAlertNotifier {
                 notice.map(AlertNotice::severity).orElse(Severity.ATTENTION),
                 notice.map(AlertNotice::title).orElse(UNKNOWN_ALERT_TITLE),
                 AUDIT_PAGE,
-                notice.map(AlertNotice::sentence).orElse(text),
                 event.at(),
                 ChatField.untrusted("Who", actor),
                 Objects.equals(owner, actor) ? null : ChatField.untrusted("Owner", owner),
@@ -263,8 +262,9 @@ public class SecurityAlertNotifier {
         if (notice.isEmpty()) {
             return "Ahem security alert: " + alert + " from " + from;
         }
-        String sentence = notice.get().sentence();
-        return address == null && SYSTEM_ACTOR.equals(event.actorType()) ? sentence : sentence + " from " + from;
+        return address == null && SYSTEM_ACTOR.equals(event.actorType())
+                ? notice.get().sentence()
+                : notice.get().sentenceFrom(from);
     }
 
     private static UUID publicationOf(AuditEvent event) {

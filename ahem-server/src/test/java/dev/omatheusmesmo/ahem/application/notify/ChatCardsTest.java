@@ -44,10 +44,25 @@ class ChatCardsTest {
                 new ChatField("When", "2026-12-21 14:03 UTC", true)), card.fields());
     }
 
+    @Test
+    void aPostLinkIsShownAsItIs() {
+        String link = "https://x.com/@me/status/1";
+
+        assertEquals(new ChatField("Post", link, false), ChatField.link("Post", link));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = { "http://x.com/me/status/1", "https://x.com/me status", "https://x.com/<!channel>",
+            "https://x.com/me|label", "https://x.com/`me`", "javascript:alert(1)" })
+    void aPostLinkThatIsNotAPlainHttpsAddressIsLeftOut(String link) {
+        assertNull(ChatField.link("Post", link));
+    }
+
     private static ChatAttachment card(String base) {
         OAuthConfig config = mock(OAuthConfig.class);
         when(config.publicBaseUrl()).thenReturn(base);
-        return new ChatCards(config).card(Severity.DANGER, "Title", "/ui/audit", "Sentence", AT,
+        return new ChatCards(config).card(Severity.DANGER, "Title", "/ui/audit", AT,
                 ChatField.untrusted("Who", "@everyone"), ChatField.untrusted("Owner", null), null).getFirst();
     }
 }

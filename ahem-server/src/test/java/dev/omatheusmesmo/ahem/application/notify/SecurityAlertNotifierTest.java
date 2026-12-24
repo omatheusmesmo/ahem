@@ -170,7 +170,7 @@ class SecurityAlertNotifierTest {
         JqValue json = JqValues.parse(body);
         assertEquals(SecurityAlertNotifier.EVENT_NAME, json.getField("event").asText());
         AlertNotice notice = AlertNotice.valueOf(alert);
-        assertEquals(notice.sentence() + " from " + ADDRESS, json.getField("text").asText());
+        assertEquals(notice.sentenceFrom(ADDRESS), json.getField("text").asText());
         JqValue card = json.getField("attachments").getElement(0);
         assertEquals(notice.severity().colour(), card.getField("color").asText());
         assertEquals(notice.title(), card.getField("title").asText());
@@ -193,7 +193,6 @@ class SecurityAlertNotifierTest {
         assertEquals("An API key was created from " + ADDRESS, json.getField("text").asText());
         JqValue card = json.getField("attachments").getElement(0);
         assertFalse(card.getField("title").asText().contains("@everyone"));
-        assertFalse(card.getField("text").asText().contains("@everyone"));
         JqValue who = card.getField("fields").getElement(0);
         assertEquals("Who", who.getField("title").asText());
         assertEquals(ChatText.code(actor), who.getField("value").asText());

@@ -111,7 +111,6 @@ When the end of a connection that only you can renew is closer than `AHEM_OAUTH_
       "color": "#efa51c",
       "title": "Connection expiring",
       "title_link": "https://ahem.example.com/ui/accounts",
-      "text": "The connection to LinkedIn expires on 2027-02-20. Reconnect it on the Accounts page.",
       "fields": [
         { "title": "Account", "value": "`@you`", "short": true },
         { "title": "Network", "value": "LinkedIn", "short": true },

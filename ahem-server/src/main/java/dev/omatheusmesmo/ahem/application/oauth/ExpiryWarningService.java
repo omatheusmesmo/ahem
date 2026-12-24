@@ -86,7 +86,7 @@ public class ExpiryWarningService {
         Instant now = clock.instant();
         return new ConnectionExpiryPayload(EVENT_NAME, text, account.id().toString(), account.network().name(),
                 account.handle(), expiresAt, now,
-                cards.card(Severity.ATTENTION, TITLE, ACCOUNTS_PAGE, text, now,
+                cards.card(Severity.ATTENTION, TITLE, ACCOUNTS_PAGE, now,
                         ChatField.untrusted("Account", account.handle()),
                         ChatField.trusted("Network", network),
                         ChatField.trusted("Expires", DAY.format(expiresAt))));

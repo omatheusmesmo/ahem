@@ -11,8 +11,10 @@ public enum AlertNotice {
     LOGIN_LOCKED(Severity.DANGER, "Sign-in locked", "A sign-in was blocked after too many failures"),
     LOGIN_PROXY_MISMATCH(Severity.DANGER, "Proxy identity mismatch",
             "A sign-in was refused because the proxy identity did not match the account"),
-    REPEATED_LOGIN_FAILURES(Severity.DANGER, "Repeated failed sign-ins", "Repeated failed sign-ins"),
-    LOGIN_NEW_ADDRESS(Severity.ATTENTION, "New sign-in address", "First recent sign-in"),
+    REPEATED_LOGIN_FAILURES(Severity.DANGER, "Repeated failed sign-ins",
+            "Several sign-ins failed in a short time, the last one from {from}"),
+    LOGIN_NEW_ADDRESS(Severity.ATTENTION, "New sign-in address",
+            "A user signed in from {from}, an address not seen recently"),
     TOTP_ENROLLED(Severity.ATTENTION, "Second factor added", "A second factor was enrolled"),
     TOTP_REPLACED(Severity.ATTENTION, "Second factor replaced", "A second factor was replaced"),
     PASSKEY_REGISTERED(Severity.ATTENTION, "Passkey added", "A passkey was added"),
@@ -42,8 +44,11 @@ public enum AlertNotice {
             "A publication that is already due was approved"),
     KIT_IMPORTED(Severity.ATTENTION, "Content kit imported", "A content kit was imported"),
     ACCOUNT_CONNECTED(Severity.ATTENTION, "Account connected", "A social account was connected"),
-    STEP_UP_NEW_ADDRESS(Severity.ATTENTION, "New confirmation address", "First recent identity confirmation"),
+    STEP_UP_NEW_ADDRESS(Severity.ATTENTION, "New confirmation address",
+            "A user confirmed their identity from {from}, an address not seen recently"),
     STORAGE_LOW(Severity.ATTENTION, "Storage running low", "The media storage is running low");
+
+    private static final String FROM = "{from}";
 
     private final Severity severity;
     private final String title;
@@ -67,7 +72,17 @@ public enum AlertNotice {
         return title;
     }
 
+    /**
+     * The sentence of an event of the server itself, which has no address to name.
+     */
     public String sentence() {
         return sentence;
+    }
+
+    /**
+     * The sentence with the address in it: where the sentence names a place for it, otherwise at its end.
+     */
+    public String sentenceFrom(String address) {
+        return sentence.contains(FROM) ? sentence.replace(FROM, address) : sentence + " from " + address;
     }
 }

@@ -55,7 +55,7 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
 
 ### What you see in Discord and Slack
 
-`attachments` is a card in the [Slack attachment format](https://docs.slack.dev/legacy/legacy-messaging/legacy-secondary-message-attachments). Slack incoming webhooks and the Slack-compatible endpoint of Discord both accept it. This description follows their documentation and was not tried against the live services.
+`attachments` is a card in the [Slack attachment format](https://docs.slack.dev/legacy/legacy-messaging/legacy-secondary-message-attachments). Slack incoming webhooks and the Slack-compatible endpoint of Discord both accept it. The card was tried against Discord; for Slack this description follows its documentation.
 
 1. The sentence of `text` appears as the message.
 2. Below it is a card with a coloured bar at the side. Red (cherry) means danger, such as a lock down or repeated failed sign-ins. Yellow (honey) means something to check. Green (menthol) means good news, such as a lock down that was lifted.
@@ -128,6 +128,17 @@ These follow the documentation of each service. The Discord one was tried agains
 
 - **Slack and compatible services.** A [Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks) needs a JSON body with `text`, which both the alerts and the publication notifications have: use its URL as `AHEM_NOTIFY_WEBHOOK_URL`. Slack does not document what it does with the other fields.
 - **Discord.** Add `/slack` to the Discord webhook URL to use its [Slack-compatible endpoint](https://docs.discord.com/developers/resources/webhook).
+
+### Discord, step by step
+
+1. In Discord, open the settings of the channel that should receive the messages (**Edit Channel**).
+2. Choose **Integrations**, then **Webhooks**, then **New Webhook**.
+3. Give the webhook a name, for example `Ahem`, and choose **Copy Webhook URL**.
+4. Add `/slack` to the end of the copied address, with no space: `https://discord.com/api/webhooks/<id>/<token>/slack`.
+5. Set that as `AHEM_NOTIFY_WEBHOOK_URL` and restart the server.
+6. Do something that raises an alert, for example create an API key and revoke it. A message from the webhook appears in the channel.
+
+Without `/slack` Discord refuses every message, because its own endpoint expects another body. The server log then has `Webhook endpoint returned HTTP <status> for event security.alert`. Leave `AHEM_NOTIFY_WEBHOOK_SECRET` empty: Discord does not check the signature.
 - **ntfy.** [Message templating](https://docs.ntfy.sh/publish/) can take `text` from the JSON body. The braces of the template must be percent-encoded in the URL: `https://ntfy.sh/<topic>?tpl=yes&m=%7B%7B.text%7D%7D`.
 - **Anything else.** Point the webhook at a small relay of your own that checks the signature and forwards what you want.
 

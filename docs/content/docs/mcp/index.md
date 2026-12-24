@@ -156,7 +156,16 @@ The names of these fields vary between clients. The endpoint URL and the header 
 | `cancel_publication` | Cancel |
 | `approve_publication` | Approve, only when approval is enabled |
 
-There is one resource, `ahem://rules/calendar`: default lead time, time slots, rule severities, daily caps and the text and media limits of each network. No tool publishes immediately or retries.
+There is one resource, `ahem://rules/calendar`: default lead time, time slots, rule severities, daily caps and the text and media limits of each network. No tool publishes immediately. To retry a failed publication, use the CLI (`ahem pub retry <id>`): MCP has no tool for it.
+
+### Media roles
+
+Each entry of `media` in the items of `create_publication` and `update_publication` has a `mediaAssetId`, a `position` and a `role`. The role is required:
+
+| Role | What it is for |
+|---|---|
+| `PRIMARY` | The content to publish: the images, the video or the PDF |
+| `THUMBNAIL` | The cover image of a YouTube video or Short, or of an Instagram Reel. PNG or JPEG, at most one per item. Do not use it for other formats |
 
 ## Approval
 

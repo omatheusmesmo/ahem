@@ -80,7 +80,7 @@ docker compose -f deploy/compose.yaml exec postgres psql -U "$POSTGRES_USER" -d 
   -c "update app_user set passkey_only = false, session_version = session_version + 1 where username = 'admin';"
 ```
 
-If the authenticator app is lost too, use the TOTP reset in the [README](https://github.com/omatheusmesmo/ahem#readme), which also turns passkey only off.
+If the authenticator app is lost too, [reset the second factor in the database](/docs/self-hosting/#reset-the-second-factor), which also turns passkey only off.
 
 ## The passkey origin
 

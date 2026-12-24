@@ -143,7 +143,7 @@ The names of these fields vary between clients. The endpoint URL and the header 
 | `cancel_publication` | Cancel |
 | `approve_publication` | Approve, only when approval is enabled |
 
-There is one resource, `ahem://rules/calendar`: default lead time, time slots, rule severities and daily caps. No tool publishes immediately or retries.
+There is one resource, `ahem://rules/calendar`: default lead time, time slots, rule severities, daily caps and the text and media limits of each network. No tool publishes immediately or retries.
 
 ## Approval
 

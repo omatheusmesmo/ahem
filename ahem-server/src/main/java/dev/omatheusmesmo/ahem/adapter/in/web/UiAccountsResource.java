@@ -52,6 +52,7 @@ import io.vertx.ext.web.RoutingContext;
 public class UiAccountsResource {
 
     private static final Pattern ONE_VALUE = Pattern.compile(NetworkAppRequest.ONE_VALUE);
+    private static final String ENTER_AGAIN = "/ui/accounts?flash=" + UiNotice.ENTER_AGAIN.code();
 
     private final Template accounts;
     private final Template disconnectConfirm;
@@ -115,7 +116,9 @@ public class UiAccountsResource {
                 .data("flash", notice(flash, connected))
                 .data("page", page)
                 .data("continueTo", canManage ? page.networkWithOwnApp(saved) : null)
-                .data("canManage", canManage);
+                .data("canManage", canManage)
+                .data("stepUpFresh", stepUp.isWebStepUpFresh())
+                .data("confirmUrl", UiSecurityResource.stepUpUrl("/ui/accounts"));
         return UiTemplateSupport.withCsrf(rendered, routingContext, csrf);
     }
 
@@ -173,7 +176,7 @@ public class UiAccountsResource {
             @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
-            return UiSecurityResource.redirectToStepUp("/ui/accounts");
+            return UiSecurityResource.redirectToStepUp(ENTER_AGAIN);
         }
         Network network = parseNetwork(rawNetwork);
         if (blankToNull(pasted) == null || pasted.length() > PastedTokenRequest.MAX_LENGTH
@@ -220,7 +223,7 @@ public class UiAccountsResource {
             @FormParam("clientSecret") String clientSecret, @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
-            return UiSecurityResource.redirectToStepUp("/ui/accounts");
+            return UiSecurityResource.redirectToStepUp(ENTER_AGAIN);
         }
         Network network = parseNetwork(rawNetwork);
         if (blankToNull(clientId) == null || blankToNull(clientSecret) == null || clientId.length() > 512

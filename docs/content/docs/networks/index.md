@@ -103,6 +103,14 @@ When the end of a connection that only you can renew is closer than `AHEM_OAUTH_
 
 A connection the network ended ahead of its date (a revoked permission, for example) gets no warning in advance: the account asks for a new connection when Ahem finds out.
 
+## Before you fill a form
+
+Three things stop most first attempts, on every network:
+
+- **Open Ahem at the address of the redirect URL.** The sign-in cookie belongs to one address. If you saved the app at another one (a private network name, for example), the browser comes back from the network without your session.
+- **The second factor comes first.** When your last check is older than 15 minutes, **Save** and **Connect with the token** answer with **Confirm your identity**. After the code is accepted the form is empty and nothing was saved: Ahem does not keep a secret across the redirect. Enter the values again.
+- **The network has to be on.** When the page names `AHEM_NETWORKS_<NETWORK>_ENABLED`, the administrator turns the network on and restarts the server before anything else works.
+
 ## Connecting an account
 
 With an app saved for the network, or a server app configured, use **Connect** on `/ui/accounts`, or start the OAuth flow with an API key of the `approver` role:

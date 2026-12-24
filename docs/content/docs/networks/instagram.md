@@ -9,6 +9,8 @@ The reference sections were verified against the official Meta / Instagram docum
 
 The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. Meta's dashboard changes often: if a label differs, follow the official page.
 
+**New Meta apps may not offer this setup.** An app created on 2026-12-24 with the use case **Manage messaging and content on Instagram** showed only **API setup with unified login** (it asks for a business portfolio) and **API setup with Facebook login** (marked obsolete) under **Use cases** > **Customize**, and no **API setup with Instagram login**. Ahem does not support unified login yet ([issue 402](https://github.com/omatheusmesmo/ahem/issues/402)): its tokens are of another kind and are used on `graph.facebook.com` ([Instagram API with unified login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/), checked 2026-12-24). If your app has no Instagram login setup, the steps below cannot be completed with it.
+
 There are two ways to connect. For your own professional account, [pasting a token](#the-short-path-paste-a-token) is the short one. [Authorizing with OAuth](#the-other-path-oauth) is the other.
 
 ## Before you start

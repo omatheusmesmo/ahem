@@ -45,7 +45,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | Alert | Sent when |
 | --- | --- |
 | `LOGIN_LOCKED` | An account is locked or a throttled sign-in is refused. Once per account and window. |
-| `LOGIN_PROXY_MISMATCH` | A sign-in is refused because the [proxy identity](/docs/self-hosting/public-access/#binding-to-your-identity) does not belong to the account. It also counts as a failed sign-in. |
+| `LOGIN_PROXY_MISMATCH` | A sign-in is refused because the [proxy identity](/docs/self-hosting/public-access/#binding-sign-in-to-the-identity) does not belong to the account. It also counts as a failed sign-in. |
 | `REPEATED_LOGIN_FAILURES` | Failed sign-ins reach the threshold within the window, counted over all accounts and addresses. Once per window. |
 | `LOGIN_NEW_ADDRESS` | A sign-in succeeds from an address with no successful sign-in of that user within the lookback. |
 | `TOTP_ENROLLED`, `TOTP_REPLACED` | A second factor is enrolled or replaced. |
@@ -61,6 +61,7 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `INVITATION_CREATED`, `INVITATION_ACCEPTED` | A [user](/docs/self-hosting/users/) is invited or accepts an invitation. |
 | `USER_ROLE_CHANGED`, `USER_DISABLED`, `USER_ENABLED` | An instance administrator changes a user. |
 | `PASSWORD_CHANGED` | A user changes their password. |
+| `USER_DELETION_REQUESTED`, `USER_DELETED` | An administrator deletes a user. The default list in `deploy/compose.yaml` leaves these two out: add them to `AHEM_NOTIFY_ALERTS_ACTIONS` in `deploy/.env` to get them with Compose. |
 | `PUBLICATION_PUBLISH_NOW` | Publish now is requested. |
 | `PUBLICATION_APPROVED_DUE` | A publication is approved after its scheduled time, or less than the grace period before it, so it goes out once the [cancel window](/docs/self-hosting/#cancel-window) ends. One alert per publication, also in a bulk approval. |
 | `KIT_IMPORTED` | A content kit is imported (a dry run is not). |

@@ -123,7 +123,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--made-for-kids`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
 | `ahem pub cancel` | Cancel |
-| `ahem pub retry` | Queue a failed publication again |
+| `ahem pub retry` | [Queue a failed publication again](#retry-a-failed-publication) |
 | `ahem pub publish-now` | Publish an approved publication now, once the [cancel window](/docs/self-hosting/#cancel-window) ends |
 | `ahem calendar show` | Calendar of a series (`--from`, `--to`) |
 | `ahem calendar validate` | Rule findings of a series |
@@ -166,6 +166,12 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 
 `ahem pub list` and `ahem pub get` show the link of a published post in the `permalink` field, as
 `ahem agenda` does. In the `pub list` table, `-` means there is no link yet.
+
+## Retry a failed publication
+
+`ahem pub retry <publication-id>` queues a failed publication again. It needs the `approver` role, and nothing is retried unless a person asks for it. Publishing continues from the step that failed.
+
+For an Instagram Reel that failed while Instagram was processing the video, the retry creates a new media container and uploads the video again, because Instagram never finishes a failed one. Fix the cause first, for example a public address that Meta cannot reach. A Reel that Instagram refused as spam is not sent again. See [Retrying a failed Instagram post](/docs/networks/instagram/#retrying-a-failed-post).
 
 ## LinkedIn text and image posts
 

@@ -32,7 +32,17 @@ class UiSecurityResourceSessionTest {
         assertSignInRedirect(resource.signOutEverywhere("token"));
     }
 
-    private static void assertSignInRedirect(Response response) {
+    @Test
+    void confirmingAnEnrolmentWithoutAWebSessionGoesToTheSignInPage() {
+        assertSignInRedirect(resource.confirmEnrolment("000000", "token"));
+    }
+
+    @Test
+    void steppingUpWithoutAWebSessionGoesToTheSignInPage() {
+        assertSignInRedirect(resource.verifyStepUp("000000", "/ui/security", "token", null));
+    }
+
+    static void assertSignInRedirect(Response response) {
         assertEquals(303, response.getStatus());
         assertEquals(URI.create("/ui/login"), response.getLocation());
     }

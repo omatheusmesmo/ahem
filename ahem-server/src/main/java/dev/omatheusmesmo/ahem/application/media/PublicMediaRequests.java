@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.media;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -33,7 +34,7 @@ public class PublicMediaRequests {
     public synchronized void served(UUID publicationId) {
         lastServed.put(publicationId, clock.instant());
         if (lastServed.size() > MAX_ENTRIES) {
-            var eldest = lastServed.values().iterator();
+            Iterator<Instant> eldest = lastServed.values().iterator();
             Instant evicted = eldest.next();
             eldest.remove();
             if (evicted.isAfter(completeSince)) {

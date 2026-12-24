@@ -264,7 +264,7 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
 
         String videoPath = URI.create(formValue(reelCreateRequests().getFirst(), "video_url")).getPath();
         String token = videoPath.split("/")[3];
-        assertTrue(failed.failureReason().endsWith("failed: 2207076 Instagram never requested the file from Ahem. "
+        assertTrue(failed.failureReason().endsWith("failed: 2207076. Instagram never requested the file from Ahem. "
                 + "Check that http://localhost:8080/public/media/ is reachable from the internet with no country "
                 + "block, bot challenge or login in front of it."), failed.failureReason());
         assertFalse(failed.failureReason().contains(token), failed.failureReason());

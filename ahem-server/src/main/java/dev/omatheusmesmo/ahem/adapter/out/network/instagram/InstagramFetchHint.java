@@ -28,7 +28,8 @@ class InstagramFetchHint {
         if (!links.neverRequested(publicationId, containerCreatedAt)) {
             return InstagramFailedContainer.failure(reason, networkStatus);
         }
-        return InstagramFailedContainer.failure(reason + " Instagram never requested the file from Ahem. Check that "
+        String sentence = reason.endsWith(".") ? reason : reason + ".";
+        return InstagramFailedContainer.failure(sentence + " Instagram never requested the file from Ahem. Check that "
                 + address.baseUrl() + "/public/media/ is reachable from the internet with no country block, "
                 + "bot challenge or login in front of it.", networkStatus);
     }

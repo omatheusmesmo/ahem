@@ -227,7 +227,7 @@ Alt text is set with `altText` on the publication item (REST and MCP), `ahem pub
 
 In a series kit, the folder suffix is `instagram-image` and it holds `caption.txt`, one `image.png`, `image.jpg` or `image.jpeg`, and optionally `alt.txt`.
 
-Insights are the same as for a carousel (`AHEM_NETWORKS_INSTAGRAM_INSIGHTS_CAROUSEL_METRICS`): `views`, `reach`, `likes`, `comments`, `shares`, `saved`, `total_interactions`, `profile_visits` and `follows`. Watch time exists for Reels only. The post counts against the same publishing quota and daily cap as carousels and Reels.
+Insights are the same as for a carousel (`AHEM_NETWORKS_INSTAGRAM_INSIGHTS_CAROUSEL_METRICS`): `views`, `reach`, `likes`, `comments`, `shares`, `saved`, `total_interactions`, `profile_visits` and `follows`. Meta replaced `impressions` with `views`, so Ahem stores views as impressions, and it asks once more without a metric that Meta rejects. Watch time exists for Reels only. The post counts against the same publishing quota and daily cap as carousels and Reels.
 
 ## Duplicate check before publishing
 

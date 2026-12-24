@@ -31,6 +31,8 @@ enum UiNotice {
     TOKEN_PERSONAL("Nothing was connected. This account is personal: switch it to a professional account (Creator or"
             + " Business), then generate a new token."),
     APP_SAVED("Developer app saved."),
+    ENTER_AGAIN("Your identity is confirmed, and nothing was saved yet. Enter the values again: Ahem does not keep"
+            + " a secret while it checks you."),
     APP_REMOVED("Developer app removed."),
     APP_INCOMPLETE("Give both the client id and the client secret."),
     APP_MALFORMED("Nothing was saved. A client id, client secret or configuration id has no spaces or special"

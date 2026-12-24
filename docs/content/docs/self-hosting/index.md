@@ -34,6 +34,25 @@ A native executable sizes its heap from the host memory it sees unless told othe
 
 PostgreSQL sits on an internal Compose network with no route out, and only `ahem` can open connections to the outside. To also keep the server away from your home network, add the firewall rules in [Network isolation](/docs/self-hosting/network-isolation/), which also lists every outbound destination. If you run an earlier stack, read [Upgrading an existing stack](/docs/self-hosting/network-isolation/#upgrading-an-existing-stack).
 
+### Footprint
+
+CI checks these budgets on `ubuntu-24.04-arm` (`aarch64`) on every code change with [`scripts/footprint.sh`](https://github.com/omatheusmesmo/ahem/blob/main/scripts/footprint.sh):
+
+| Measure | Budget | Note |
+| --- | --- | --- |
+| Native container image (`ahem-server`) | <= 320 MiB | Native executable, the UBI 10 libraries it loads, AWT, FreeType and fonts |
+| Process start to first ready answer of management `/q/health/ready` | <= 10 s | Includes database migrations and bootstrap, not container creation |
+| Idle resident memory (`ahem-server`, VmRSS) | <= 256 MiB | Container cap: 512 MiB (`-Xmx256m`) |
+| Stack resident memory (`ahem-server` and PostgreSQL 18, including a 300 MiB upload) | <= 1024 MiB | Upload temporary files are cleaned automatically |
+
+To measure the published image on your own board (needs only `docker`, `curl` and a POSIX `sh`), run the script from a checkout:
+
+```shell
+scripts/footprint.sh ghcr.io/omatheusmesmo/ahem:dev
+```
+
+Set `AHEM_FOOTPRINT_UPLOAD_TEST=true` to include the 300 MiB streaming upload and the temporary file check, or `AHEM_JVM_IMAGE=<image>` to add a comparison with a JVM image.
+
 ### Storage and volumes
 
 `deploy/compose.yaml` defines two named volumes:
@@ -226,7 +245,9 @@ Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/cal
 
 The web UI at `/ui/` requires a TOTP second factor (`AHEM_SECURITY_TOTP_REQUIRED=true`, the default). The admin enrols an authenticator app at first sign-in and receives 10 single-use recovery codes.
 
-Codes use SHA-256, so the authenticator app has to support it. An app that ignores the setting shows codes that Ahem refuses while you enrol, and the second factor is not activated: the page answers "That code did not match". Use an app that supports SHA-256, remove older Ahem entries from it and scan the current QR code again. When typing the key by hand, choose SHA-256, 6 digits and 30 seconds. The QR code is valid for 10 minutes; after that the page shows a new one, and an entry scanned from the old one no longer works. A second factor enrolled in a version that used SHA-1 stops working after the upgrade: sign in with a recovery code and replace the authenticator in `/ui/security` (which asks for another recovery code), or reset it in the database as the [README](https://github.com/omatheusmesmo/ahem#readme) describes.
+Codes use SHA-256, so the authenticator app has to support it. An app that ignores the setting shows codes that Ahem refuses while you enrol, and the second factor is not activated: the page answers "That code did not match". Use an app that supports SHA-256, remove older Ahem entries from it and scan the current QR code again. When typing the key by hand, choose SHA-256, 6 digits and 30 seconds. The QR code is valid for 10 minutes; after that the page shows a new one, and an entry scanned from the old one no longer works. A second factor enrolled in a version that used SHA-1 stops working after the upgrade: sign in with a recovery code and replace the authenticator in `/ui/security` (which asks for another recovery code), or [reset it in the database](#reset-the-second-factor).
+
+Replace the authenticator in `/ui/security`: it needs a fresh step-up, the current one stays active until the new one is confirmed, and confirming signs out your other sessions.
 
 A TOTP code can be phished in real time by a fake sign-in page. A [passkey](/docs/self-hosting/passkeys/) cannot, and signing in and step-up in the web UI accept one in place of a code; with [passkey only](/docs/self-hosting/passkeys/#passkey-only) on, an account accepts no authenticator code at all; [ADR 0007](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0007-passkeys-webauthn.md) records the decision.
 
@@ -244,6 +265,16 @@ The web actions that ask for step-up:
 The web actions that do not ask: scheduling by an `editor`, moving on the calendar, editing, unapproving and cancelling a publication. They do not send anything outward.
 
 REST and MCP keep their own rules. When a second factor is enrolled, the REST calls that require step-up need a valid code in the `X-Ahem-Totp` header, and they are refused while [passkey only](/docs/self-hosting/passkeys/#passkey-only) is on. The bulk approval threshold (`AHEM_SECURITY_STEP_UP_BULK_APPROVE_THRESHOLD`, default `5`) applies to REST only; the web UI asks for bulk approval at any size.
+
+## Reset the second factor
+
+The TOTP reset is never exposed over HTTP. If you lose both your authenticator and your recovery codes, reset it in PostgreSQL (replace `admin` with the user name) and enrol again at the next sign-in. The statement also turns [passkey only](/docs/self-hosting/passkeys/) off, which would otherwise refuse the codes of the new authenticator:
+
+```shell
+docker compose -f deploy/compose.yaml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+update app_user set totp_enabled = false, totp_secret_enc = null, totp_secret_nonce = null, totp_key_version = null, totp_last_step = null, passkey_only = false, session_version = session_version + 1 where username = 'admin';
+SQL
+```
 
 ## Web sessions
 
@@ -298,7 +329,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 
 ### OAuth authorization server
 
-The built-in OAuth 2.1 authorization server at `/oauth/authorize` issues tokens for the CLI and other clients you register at `/oauth/register`. Its consent page never preselects `approver`: the default is the lowest requested role, capped at `editor`. When TOTP is enrolled, selecting `approver` requires a fresh web step-up at `/ui/security/step-up`, and the step-up link returns to the same authorization request. The step-up window is 15 minutes (`ahem.security.step-up.max-age`, default `PT15M`). The check reads TOTP enrolment from the database, so a stale or missing web session never grants `approver`. An account without TOTP enrolled needs no second factor for an `approver` grant, so keep `AHEM_SECURITY_TOTP_REQUIRED=true` (the default) unless you accept that. The page also names the host that will receive the authorization code when the redirect URI is not a loopback address, so an unexpected client host is visible before you approve. Set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false` on an instance that only uses API keys.
+The built-in OAuth 2.1 authorization server at `/oauth/authorize` issues tokens for the CLI and other clients you register at `/oauth/register`. Its consent page never preselects `approver`: the default is the lowest requested role, capped at `editor`. When TOTP is enrolled, selecting `approver` requires a fresh web step-up at `/ui/security/step-up`, and the step-up link returns to the same authorization request. The step-up window is 15 minutes (`ahem.security.step-up.max-age`, default `PT15M`). The check reads TOTP enrolment from the database, so a stale or missing web session never grants `approver`. An account without TOTP enrolled needs no second factor for an `approver` grant, so keep `AHEM_SECURITY_TOTP_REQUIRED=true` (the default) unless you accept that. The page also names the host that will receive the authorization code when the redirect URI is not a loopback address, so an unexpected client host is visible before you approve. Set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false` on an instance that only uses API keys. The consent page names the redirect host when it is not a loopback address.
 
 #### Upgrade note: approver grants issued before this change
 
@@ -404,6 +435,16 @@ Per-network variables are documented in detail in the individual network guides 
 | `AHEM_NETWORKS_INSTAGRAM_REEL_THUMB_OFFSET_MS` | `0` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_REEL_POLL_INTERVAL` | `1m` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_YOUTUBE_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [YouTube](/docs/networks/youtube/) |
+
+## Health checks
+
+Health is served on the management interface only (port `9000`, see [Step 3](#step-3-start-the-stack)):
+
+- `/q/health/ready` checks PostgreSQL, that `AHEM_MEDIA_ROOT` is writable, the active vault key, the time zone data and the public media gateway.
+- `/q/health/live` checks that the scheduler is still polling.
+- `/q/health/group/accounts` lists accounts that need to be authorized again or are close to expiry, and `/q/health/group/networks` shows the circuit breaker of each network. Neither fails readiness.
+
+Ahem has no Micrometer or Prometheus metrics, to stay within the memory budget of a small board. For logs and traces, see [Logs and troubleshooting](/docs/self-hosting/logging/).
 
 ## Token refresh failures
 

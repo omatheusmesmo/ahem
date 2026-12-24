@@ -10,7 +10,9 @@ import io.smallrye.config.WithDefault;
 @ConfigMapping(prefix = "ahem")
 public interface OAuthConfig {
 
-    @WithDefault("http://localhost:8080")
+    String DEFAULT_PUBLIC_BASE_URL = "http://localhost:8080";
+
+    @WithDefault(DEFAULT_PUBLIC_BASE_URL)
     String publicBaseUrl();
 
     Map<String, NetworkClientConfig> networks();

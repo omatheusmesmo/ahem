@@ -5,6 +5,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -21,6 +22,7 @@ import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthPendingRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthProviderPort;
 import dev.omatheusmesmo.ahem.application.port.TokenErrorReader;
+import dev.omatheusmesmo.ahem.application.port.TokenErrorReader.Refusal;
 import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.Network;
@@ -216,19 +218,40 @@ public class OAuthService {
         try {
             return provider.fetchIdentity(tokens);
         } catch (OAuthProviderException failure) {
-            throw failure;
+            if (failure.failure() != ConnectionFailure.NO_CHANNEL) {
+                throw failure;
+            }
+            logFailure(pending, "identity lookup: no channel");
+            throw identityRefused(network, ConnectionFailure.NO_CHANNEL);
         } catch (RuntimeException failure) {
+            Optional<Refusal> refusal = tokenErrors.refusal(failure).filter(Refusal::isClientError);
+            if (refusal.isPresent()) {
+                Refusal answer = refusal.get();
+                logFailure(pending, "identity lookup: HTTP " + answer.status());
+                throw identityRefused(network,
+                        ConnectionFailure.ofIdentityRefusal(network, answer.status(), answer.reason()));
+            }
             logFailure(pending, "identity lookup", failure);
             throw new OAuthProviderException(
                     "OAuth identity lookup failed for " + NetworkClientSettings.slug(network), failure);
         }
     }
 
+    /** A refusal is the answer to this callback, not a failure of a gateway, so it is not a 502. */
+    private static OAuthCallbackException identityRefused(Network network, ConnectionFailure cause) {
+        return new OAuthCallbackException(
+                "OAuth identity lookup was refused by " + NetworkClientSettings.slug(network), cause);
+    }
+
     private static void logFailure(OAuthPending pending, String operation, RuntimeException failure) {
+        logFailure(pending, operation + ": " + failure.getClass().getSimpleName());
+    }
+
+    private static void logFailure(OAuthPending pending, String reason) {
         LogFields.event("account.connect_failed")
                 .and(LogField.OWNER_ID, pending.ownerId())
                 .and(LogField.NETWORK, pending.network())
-                .and(LogField.REASON, operation + ": " + failure.getClass().getSimpleName())
+                .and(LogField.REASON, reason)
                 .log(LOG, Level.WARN, "account not connected");
     }
 

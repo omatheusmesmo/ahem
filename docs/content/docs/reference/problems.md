@@ -60,7 +60,7 @@ The CLI prints `title`, `detail`, each violation as `field: message` and the `er
 | `urn:ahem:problem:media-link-not-found` | 404 | Not Found | A public media link is invalid or has expired. | Nothing: the server says no more on purpose. |
 | `urn:ahem:problem:metrics-unavailable` | 503 | Metrics temporarily unavailable | The network did not give its metrics. | Retry later, after `retryAfterSeconds` when present. |
 | `urn:ahem:problem:network-not-configured` | 422 | Network not configured | The network is off or has no client credentials. | Set the settings that `detail` names. |
-| `urn:ahem:problem:oauth-callback-failed` | 400 | Account connection failed | The return from the network cannot be accepted. | Start connecting the account again. |
+| `urn:ahem:problem:oauth-callback-failed` | 400 | Account connection failed | The return from the network cannot be accepted, or the network refused to say which account signed in. | Read `detail`, then start connecting the account again. |
 | `urn:ahem:problem:oauth-provider-error` | 502 | Network sign-in failed | The network refused the request or gave an answer Ahem cannot use. | Read `detail`, check the app of that network, then retry. |
 | `urn:ahem:problem:password-check-busy` | 429 | Password check busy | Too many passwords are being checked. | Wait for the time in `Retry-After`. |
 | `urn:ahem:problem:precondition-failed` | 412 | Precondition failed | The `If-Match` value is not the current version. | Read the record again and send its `ETag`. |

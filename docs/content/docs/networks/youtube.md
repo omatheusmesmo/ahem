@@ -85,7 +85,9 @@ Before it sends you to YouTube, the Accounts page checks the address of the serv
 | YouTube did not accept the client id and client secret. | Copy both again from Google, rotating the secret if you lost it, save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
 | The authorization code expired or was already used. | Connect again and do not reload the page that comes back from YouTube. |
 | YouTube could not finish the request right now. | Wait a few minutes and connect again. |
-| The browser shows a gateway error (502) on the way back from Google. | The request for your channel was refused, most often because **YouTube Data API v3** is not enabled in the project, or the Google Account has no channel. Enable the API, wait a minute and connect again ([issue 406](https://github.com/omatheusmesmo/ahem/issues/406) will give this a message of its own). |
+| YouTube accepted the sign-in but refused to say which account it is: the YouTube Data API v3 is not enabled for the Google Cloud project of the app. | Enable **YouTube Data API v3** in that project, wait a minute and connect again. |
+| YouTube accepted the sign-in, but the account you signed in with has no channel. | Create a channel for it, or sign in with the account that owns the channel, then connect again. |
+| YouTube accepted the sign-in but refused to say which account it is. | Check that **YouTube Data API v3** is enabled in the project and that the Google Account has a channel, then connect again. |
 | The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
 | The administrator of your organization blocks this app. | Use an account outside that organization, or ask its administrator to allow the app ([`admin_policy_enforced` and `org_internal`](https://developers.google.com/identity/protocols/oauth2/web-server), checked 2026-12-23). |
 

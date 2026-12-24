@@ -76,6 +76,7 @@ Before it sends you to X, the Accounts page checks the address of the server and
 | X did not accept the client id and client secret. | Copy both again from the Developer Console, save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
 | The authorization code expired or was already used. | Connect again and do not reload the page that comes back from X. |
 | X could not finish the request right now. | Wait a few minutes and connect again. |
+| X accepted the sign-in but refused to say which account it is. | Check the app, its access and its credits in the X Developer Console, then connect again. |
 | The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
 
 Errors that appear later, while publishing (credits, limits, an expired token), are in [Common errors and what Ahem shows](#common-errors-and-what-ahem-shows).

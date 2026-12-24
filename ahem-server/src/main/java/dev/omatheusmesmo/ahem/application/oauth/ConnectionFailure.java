@@ -2,9 +2,11 @@ package dev.omatheusmesmo.ahem.application.oauth;
 
 import java.util.Locale;
 
+import dev.omatheusmesmo.ahem.domain.Network;
+
 /**
  * Why a connection did not finish, as far as the answer of the network says. Only documented or RFC 6749
- * error codes are recognised; the code itself is never shown.
+ * error codes and reasons are recognised; the code itself is never shown.
  */
 public enum ConnectionFailure {
     DENIED,
@@ -14,6 +16,9 @@ public enum ConnectionFailure {
     CODE_EXPIRED,
     BLOCKED_BY_ORGANIZATION,
     PERSONAL_ACCOUNT,
+    IDENTITY_REFUSED,
+    API_NOT_ENABLED,
+    NO_CHANNEL,
     NETWORK_UNAVAILABLE,
     UNKNOWN;
 
@@ -38,6 +43,25 @@ public enum ConnectionFailure {
             case "invalid_grant" -> CODE_EXPIRED;
             case "server_error", "temporarily_unavailable" -> NETWORK_UNAVAILABLE;
             default -> UNKNOWN;
+        };
+    }
+
+    /**
+     * A client error of the identity lookup that followed a successful token exchange.
+     *
+     * @param reason the reason the network gave, or null when it gave none
+     */
+    public static ConnectionFailure ofIdentityRefusal(Network network, int status, String reason) {
+        if (status == 429) {
+            return NETWORK_UNAVAILABLE;
+        }
+        if (network != Network.YOUTUBE || reason == null) {
+            return IDENTITY_REFUSED;
+        }
+        return switch (reason) {
+            case "accessNotConfigured" -> API_NOT_ENABLED;
+            case "youtubeSignupRequired" -> NO_CHANNEL;
+            default -> IDENTITY_REFUSED;
         };
     }
 

@@ -256,6 +256,9 @@ public class UiSecurityResource {
             @FormParam("csrf-token") String csrfToken) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return redirectToLogin();
+        }
         boolean secure = WebSessionCodec.isSecureRequest(routingContext);
         Optional<PendingEnrolment> pending = currentPending(session);
         if (pending.isEmpty()) {
@@ -330,6 +333,9 @@ public class UiSecurityResource {
             @BeanParam PasskeyAssertionForm passkey) {
         csrf.require(routingContext, csrfToken);
         WebSessionInfo session = stepUp.currentSession();
+        if (session == null) {
+            return redirectToLogin();
+        }
         String safeTarget = safeLocalPath(returnTo);
         if (passkey.isStart()) {
             return passkeyStepUpPage(session, safeTarget);
@@ -423,7 +429,7 @@ public class UiSecurityResource {
                 .filter(pending -> pending.expiresAt().isAfter(now));
     }
 
-    private static Response redirectToLogin() {
+    static Response redirectToLogin() {
         return Response.seeOther(URI.create(LOGIN_PAGE)).build();
     }
 

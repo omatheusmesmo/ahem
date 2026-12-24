@@ -29,6 +29,11 @@
 302	GET	/ui/login/totp
 # login policy: wrong credentials reach the sign-in handler, which redirects back with an error.
 302	POST-FORM	/ui/j_security_check
+# login policy: the invitation pages reach their resource, which answers a missing or unknown invitation
+# token as not found. Both POSTs count against the sign-in rate limit, like j_security_check above.
+404	GET	/ui/invitation
+404	POST-FORM	/ui/invitation
+404	POST-FORM	/ui/invitation/confirm
 # permit /ui/assets/*: static assets of the sign-in page.
 200	GET	/ui/assets/ahem.css
 200	GET	/ui/assets/favicon.svg

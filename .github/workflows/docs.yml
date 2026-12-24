@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: '25'
       - id: m2
         name: Restore the Maven repository

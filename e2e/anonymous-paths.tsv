@@ -79,7 +79,6 @@
 
 # ui policy (form session): every other page, static file or action redirects to sign-in.
 302	GET	/ui
-302	GET	/ui/
 302	GET	/ui/index.html
 302	GET	/ui/dashboard
 302	GET	/ui/posts/new
@@ -139,3 +138,12 @@
 401	GET	/mcp
 401	POST-JSON	/mcp
 401	GET	/mcp/anything
+
+# No path ends in a slash: a read is redirected to the path without it, anything else is not found, so a
+# credential endpoint has no second spelling that skips its rate limit.
+308	GET	/ui/
+308	GET	/ui/login/
+404	POST-FORM	/ui/j_security_check/
+404	POST-FORM	/ui/login/totp/
+404	POST-FORM	/oauth/token/
+404	POST-JSON	/oauth/register/

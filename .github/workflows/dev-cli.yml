@@ -172,3 +172,15 @@ jobs:
             esac
           done
           echo "Published the dev CLI of ${GITHUB_SHA}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Install the published CLI the way a user does
+        env:
+          AHEM_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          target=$(mktemp -d)
+          INSTALL_DIR="$target" bash guard/deploy/install-cli.sh dev
+          "$target/ahem" version --verbose | python3 -I -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          assert data.get("name") == "ahem-cli", data
+          '

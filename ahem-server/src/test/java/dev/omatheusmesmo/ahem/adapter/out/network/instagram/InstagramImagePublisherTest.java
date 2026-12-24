@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -161,6 +162,38 @@ class InstagramImagePublisherTest extends InstagramCarouselPublisherTestSupport 
         assertTrue(failed.failureReason().contains("create a new publication"), failed.failureReason());
         assertFalse(createRequests().getFirst().getBodyAsString().contains("alt_text"));
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
+    }
+
+    @Test
+    void retryAfterAContainerErrorPublishesANewContainer() {
+        UUID publicationId = createImagePublication("Retried image", false, uploadImage(12), null);
+        String scenario = "failed-image-" + publicationId;
+        wiremock.register(post(urlPathEqualTo(MEDIA_PATH))
+                .inScenario(scenario)
+                .whenScenarioStateIs(Scenario.STARTED)
+                .willSetStateTo("failed")
+                .willReturn(response(200, "{\"id\":\"dead-image\"}")));
+        wiremock.register(post(urlPathEqualTo(MEDIA_PATH))
+                .inScenario(scenario)
+                .whenScenarioStateIs("failed")
+                .willReturn(response(200, "{\"id\":\"second-image\"}")));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/dead-image"))
+                .willReturn(response(200,
+                        "{\"status_code\":\"ERROR\",\"status\":\"Error: Media download has failed\"}")));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/second-image"))
+                .willReturn(response(200, "{\"status_code\":\"FINISHED\",\"status\":\"Finished\"}")));
+        stubRecentMediaEmpty();
+        stubPublish("second-image", "second-image-media");
+        stubPermalink("second-image-media", "https://www.instagram.com/p/second-image-media/");
+
+        assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
+        publicationService.retry(Owners.admin(), publicationId);
+        assertEquals(1, dispatcher.dispatchDue("instagram-image-test"));
+
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
+        assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
+        assertEquals(2, createRequests().size());
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo(VERSION + "/dead-image")));
     }
 
     @Test

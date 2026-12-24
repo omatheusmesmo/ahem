@@ -35,6 +35,7 @@ import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
+import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -193,6 +194,25 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(MEDIA_PATH))
                 .withRequestBody(containing("media_type=CAROUSEL"))).isEmpty());
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
+    }
+
+    @Test
+    void retryAfterAChildErrorStartsAgainWithNewContainers() {
+        List<UUID> assets = uploadImages(2);
+        UUID publicationId = createPublication("Retried carousel", false, assets);
+        stubChildCreate(assets.getFirst(), publicationId, "dead-child");
+        stubChildStatus("dead-child", "ERROR");
+
+        assertEquals(1, dispatcher.dispatchDue("instagram-test"));
+        stubSuccessfulCarousel(publicationId, assets, List.of("new-child-1", "new-child-2"), false,
+                "new-carousel", "new-media", "https://www.instagram.com/p/new-media/");
+        publicationService.retry(Owners.admin(), publicationId);
+        assertEquals(1, dispatcher.dispatchDue("instagram-test"));
+
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
+        assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
+        assertEquals("new-media", published.externalId());
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo(VERSION + "/dead-child")));
     }
 
     @Test

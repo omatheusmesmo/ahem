@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,7 +33,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 @Priority(0)
 public class InstagramCarouselPublisher implements PublisherPort {
 
-    private static final String CONTAINER_STATUS_FIELDS = "status_code";
+    private static final String CONTAINER_STATUS_FIELDS = "status_code,status";
     private static final String CAROUSEL_MEDIA_TYPE = "CAROUSEL";
     private static final int MAX_SLIDES = MediaConstraintPolicy
             .forFormat(PublicationFormat.INSTAGRAM_CAROUSEL).maxItems();
@@ -191,21 +190,21 @@ public class InstagramCarouselPublisher implements PublisherPort {
                 ? action(createKind, action.cycle(), action.slidePosition())
                 : action(createKind, action.cycle());
         PublicationStep creationStep = completedStep(context, createAction);
-        if (creationStep == null || creationStep.externalRef() == null) {
-            return new StepResult.Fatal("An Instagram media container reference is missing");
-        }
+        return InstagramContainerPoll.poll(context.step(), creationStep, action(Kind.CHECK_QUOTA, action.cycle() + 1),
+                containerId -> access.api().containerStatus(config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS,
+                        access.token()),
+                (status, response) -> polled(context, action, creationStep, status, response));
+    }
+
+    private StepResult polled(StepContext context, InstagramCarouselStepAction action, PublicationStep creationStep,
+            String status, ContainerStatusResponse response) {
         String containerId = creationStep.externalRef();
-        ContainerStatusResponse response = access.api().containerStatus(
-                config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS, access.token());
-        if (response == null || response.statusCode() == null) {
-            return new StepResult.Retryable("Instagram container status was unavailable");
-        }
-        String status = response.statusCode().toUpperCase(Locale.ROOT);
         return switch (status) {
             case "IN_PROGRESS" -> new StepResult.Wait(CONTAINER_POLL_INTERVAL, status);
             case "FINISHED" -> StepResult.Done.appendSteps(containerId, status,
                     List.of(nextAfterPolling(context.publication(), action)));
-            case "ERROR" -> new StepResult.Fatal("Instagram container processing failed");
+            case "ERROR" -> InstagramFailedContainer.failure("Instagram container processing failed",
+                    response.status());
             case "EXPIRED" -> expiredContainer(context, creationStep, containerId, action);
             default -> new StepResult.Fatal("Instagram returned an unsupported container status");
         };

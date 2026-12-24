@@ -82,12 +82,17 @@ public sealed interface StepResult {
 
     /**
      * Non-retryable failure such as policy rejection, duplicate content or invalid input. Moves the
-     * publication to {@code FAILED} immediately.
+     * publication to {@code FAILED} immediately. An optional {@code state} is kept on the failed step, so
+     * that the adapter can read it if a person retries the publication.
      */
-    record Fatal(String reason) implements StepResult {
+    record Fatal(String reason, String state) implements StepResult {
 
         public Fatal {
             reason = LogText.storedReason(Objects.requireNonNull(reason, "reason"));
+        }
+
+        public Fatal(String reason) {
+            this(reason, null);
         }
     }
 

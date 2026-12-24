@@ -100,7 +100,7 @@ Ahem limits the surfaces that anonymous visitors and credential checks can reach
 
 | Surface | Requests covered | Limit per key | Key | Instance backstop |
 |---|---|---|---|---|
-| Web sign-in | `POST /ui/j_security_check`, `POST /ui/login/totp` | 5 per minute | client address | 50 per minute |
+| Web sign-in | `POST /ui/j_security_check`, `POST /ui/login/totp`, `POST /ui/invitation`, `POST /ui/invitation/confirm` | 5 per minute | client address | 50 per minute |
 | Anonymous sign-in pages | `GET /ui/login`, `GET /ui/session-expired` | 30 per minute | client address | none |
 | Token endpoint | `POST /oauth/token` | 10 per minute | client address | 100 per minute |
 | Token revocation | `POST /oauth/revoke` | 10 per minute | client address | 100 per minute |

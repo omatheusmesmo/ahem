@@ -125,7 +125,7 @@ Images are tagged `dev` on every push to `main` and with the version on a releas
 
 ## Access
 
-The OAuth callback, signed public media URLs, the endpoints of the built-in OAuth server, and the sign-in and invitation pages are reachable without credentials ([tested list](e2e/anonymous-paths.tsv)). Everything else needs an API key or the web UI session. Health checks are served on a separate management port, bound to loopback.
+The OAuth callback, signed public media URLs, the endpoints of the built-in OAuth server, and the sign-in and invitation pages are reachable without credentials ([tested list](e2e/anonymous-paths.tsv)). Everything else needs an API key, an OAuth access token or the web UI session. Health checks are served on a separate management port, bound to loopback.
 
 - **API and MCP**: an API key sent as `Authorization: Bearer ahm_...`. The first one comes from `AHEM_BOOTSTRAP_API_KEY`; the others are created with `POST /api/v1/api-keys` (name and roles), listed with `GET` and revoked with `DELETE /api/v1/api-keys/{id}`. A key is shown once and stored only as a hash. `ahem-mcp` runs separately on port `8081` (`AHEM_MCP_HTTP_PORT`) pointing to `AHEM_MCP_SERVER_URL` (default `http://localhost:8080`) because `quarkus-mcp-server-http` requires `quarkus-jackson` while `ahem-server` uses `jjq-quarkus` (`quarkiverse/quarkus-mcp-server#1210`).
 

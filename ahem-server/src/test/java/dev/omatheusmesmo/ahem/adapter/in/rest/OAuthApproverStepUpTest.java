@@ -17,6 +17,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -48,6 +49,10 @@ class OAuthApproverStepUpTest {
     private static final Pattern CSRF_PATTERN = Pattern.compile("name=\"csrf-token\" value=\"([^\"]+)\"");
     private static final Pattern SECRET_PATTERN = Pattern.compile("class=\"totp-secret\">([A-Z2-7]+)<");
     private static final Pattern STEP_UP_LINK_PATTERN = Pattern.compile("href=\"(/ui/security/step-up\\?[^\"]+)\"");
+    private static final Pattern HIDDEN_INPUT_PATTERN = Pattern
+            .compile("<input type=\"hidden\" name=\"([^\"]+)\" value=\"([^\"]*)\"");
+    private static final Pattern CHOOSE_ROLE_PATTERN = Pattern
+            .compile("href=\"([^\"]+)\">Choose another role<");
 
     @Test
     void approverGrantNeedsFreshStepUpWhileReaderAndEditorGrantsStayUnchanged() {
@@ -111,6 +116,8 @@ class OAuthApproverStepUpTest {
         String stepUpRequiredHtml = stepUpRequired.asString();
         assertTrue(stepUpRequiredHtml.contains("needs a fresh authenticator check"));
         String stepUpUrl = extract(STEP_UP_LINK_PATTERN, stepUpRequiredHtml);
+        assertStepUpStateOffersNoGrant(stepUpRequiredHtml, staleSession);
+        assertChooseAnotherRoleReloadsTheConsentPage(stepUpRequiredHtml, staleSession);
         String returnTo = URLDecoder.decode(
                 URI.create(stepUpUrl).getRawQuery().substring("returnTo=".length()), StandardCharsets.UTF_8);
         assertLocalConsentPath(returnTo);
@@ -142,7 +149,13 @@ class OAuthApproverStepUpTest {
         assertNotNull(freshSession);
         assertLocalConsentPath(pathAndQuery(verified.header("Location")));
 
-        String freshConsent = authorizeGet(clientId, freshSession);
+        String freshConsent = given().urlEncodingEnabled(false)
+                .cookie(SESSION_COOKIE, freshSession)
+                .when().get(pathAndQuery(verified.header("Location")))
+                .then()
+                .statusCode(200)
+                .extract().asString();
+        assertRoleChoiceWithEditorPreselected(freshConsent);
         ExtractableResponse<Response> approved = submitDecision(clientId, freshSession,
                 extract(CSRF_PATTERN, freshConsent), "approver");
         assertEquals(302, approved.statusCode());
@@ -154,6 +167,49 @@ class OAuthApproverStepUpTest {
                 .body("token_type", equalTo("Bearer"))
                 .body("scope", equalTo("approver"))
                 .body("access_token", notNullValue());
+    }
+
+    private void assertStepUpStateOffersNoGrant(String html, String session) {
+        assertFalse(html.contains("name=\"role\""));
+        assertFalse(html.contains("value=\"approve\""));
+        assertTrue(html.contains("class=\"ui-button\" href=\"/ui/security/step-up?"));
+        assertTrue(html.contains("value=\"deny\""));
+
+        Map<String, String> form = HIDDEN_INPUT_PATTERN.matcher(html).results()
+                .collect(Collectors.toMap(input -> input.group(1), input -> input.group(2)));
+        for (Map<String, String> decision : List.of(Map.<String, String> of(), Map.of("decision", "deny"))) {
+            String location = given().redirects().follow(false)
+                    .cookie(SESSION_COOKIE, session)
+                    .formParams(form)
+                    .formParams(decision)
+                    .when().post("/oauth/authorize")
+                    .then()
+                    .statusCode(302)
+                    .extract().header("Location");
+            Map<String, String> query = queryParams(location);
+            assertEquals("access_denied", query.get("error"));
+            assertNull(query.get("code"));
+        }
+    }
+
+    private void assertChooseAnotherRoleReloadsTheConsentPage(String html, String session) {
+        String chooseRoleUrl = extract(CHOOSE_ROLE_PATTERN, html).replace("&amp;", "&");
+        assertLocalConsentPath(chooseRoleUrl);
+        String consentHtml = given().urlEncodingEnabled(false)
+                .cookie(SESSION_COOKIE, session)
+                .when().get(chooseRoleUrl)
+                .then()
+                .statusCode(200)
+                .extract().asString();
+        assertRoleChoiceWithEditorPreselected(consentHtml);
+    }
+
+    private static void assertRoleChoiceWithEditorPreselected(String html) {
+        assertTrue(html.contains("value=\"editor\" checked"));
+        assertFalse(html.contains("value=\"approver\" checked"));
+        assertTrue(html.contains("Approver is never preselected"));
+        assertTrue(html.contains("value=\"approve\""));
+        assertFalse(html.contains("/ui/security/step-up?"));
     }
 
     private static String registerClient() {

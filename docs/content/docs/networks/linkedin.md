@@ -93,6 +93,7 @@ Before it sends you to LinkedIn, the Accounts page checks the address of the ser
 | LinkedIn did not accept the client id and client secret. | Copy both again from the Auth tab, save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
 | The authorization code expired or was already used. | Connect again and do not reload the page that comes back from LinkedIn. |
 | LinkedIn could not finish the request right now. | Wait a few minutes and connect again. |
+| LinkedIn accepted the sign-in but refused to say which account it is. | Check that the app has the product Sign In with LinkedIn using OpenID Connect, then connect again. |
 | The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
 
 LinkedIn documents `user_cancelled_login` and `user_cancelled_authorize` for a member who cancels, and "Redirect_uri doesn't match" for an address that differs from the registered one ([Authorization Code Flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow), checked 2026-12-23). Errors that appear later, while publishing, are in [Common errors and what Ahem shows](#common-errors-and-what-ahem-shows).

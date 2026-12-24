@@ -54,7 +54,7 @@ Durations are ISO-8601, for example PT15M is 15 minutes and P7D is 7 days.
 | `AHEM_SECURITY_PASSWORD_MIN_LENGTH` | `20` | Shortest password accepted. | To require longer passwords. |
 | `AHEM_SECURITY_TOTP_REQUIRED` | `true` | Users must use an authenticator app. | Keep it on. |
 | `AHEM_SECURITY_TOTP_ISSUER` | `Ahem` | Name shown in the authenticator app. | To tell instances apart. |
-| `AHEM_SECURITY_PASSKEYS_ORIGIN` | empty | Address where the browser opens the web UI, for [passkeys](/docs/self-hosting/passkeys/). Empty leaves them off. No page registers a passkey yet. | Once you want passkeys. |
+| `AHEM_SECURITY_PASSKEYS_ORIGIN` | empty | Address where the browser opens the web UI, for [passkeys](/docs/self-hosting/passkeys/). Empty leaves them off. | Once you want passkeys. |
 | `AHEM_SECURITY_LOCKOUT_MAX_ATTEMPTS` | `5` | Failures before a lock or throttle. | Rarely. |
 | `AHEM_SECURITY_LOCKOUT_DURATION` | `PT15M` | How long it lasts. | Rarely. |
 | `AHEM_SECURITY_LOCKOUT_BASE_DELAY` | `PT0S` | Pause added after a failure. | To slow down guessing further. |
@@ -213,6 +213,22 @@ A background job deletes old rows. Deleted rows cannot be recovered.
 | `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | Extra time expired codes, tokens and passkey challenges are kept. | Rarely. |
 | `AHEM_RETENTION_REVOKED_GRANTS` | `P30D` | Age at which revoked or expired grants are deleted. | Rarely. |
 | `AHEM_RETENTION_INVITATIONS` | `P30D` | Age after expiry at which invitations are deleted. | Rarely. |
+| `AHEM_RETENTION_MEDIA_PUBLISHED` | `P7D` | Media files whose publications all ended this long ago are removed. `0` keeps them. | To keep files. |
+| `AHEM_RETENTION_MEDIA_UNUSED` | `P30D` | Media files that were never used are removed this long after their last upload. `0` keeps them. | To keep files. |
+
+## Limits per user
+
+Every user has three [limits](/docs/self-hosting/users/#limits). The instance sets the default and the most an
+administrator can give.
+
+| Variable | Default | What it does | Change it |
+| --- | --- | --- | --- |
+| `AHEM_LIMITS_MEDIA_BYTES` | `5G` | Stored media of a user. | When users need more room. |
+| `AHEM_LIMITS_MAX_MEDIA_BYTES` | `200G` | Most media an administrator can give a user. | Rarely. |
+| `AHEM_LIMITS_ACCOUNTS` | `10` | Connected accounts of a user. | Rarely. |
+| `AHEM_LIMITS_MAX_ACCOUNTS` | `100` | Most accounts an administrator can give a user. | Rarely. |
+| `AHEM_LIMITS_PUBLICATIONS_PER_DAY` | `50` | Publications a user schedules per UTC day. | Rarely. |
+| `AHEM_LIMITS_MAX_PUBLICATIONS_PER_DAY` | `500` | Most publications per day an administrator can give a user. | Rarely. |
 
 ## Network apps
 

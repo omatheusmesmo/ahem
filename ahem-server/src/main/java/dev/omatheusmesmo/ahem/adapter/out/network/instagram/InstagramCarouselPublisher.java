@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -191,21 +190,15 @@ public class InstagramCarouselPublisher implements PublisherPort {
                 ? action(createKind, action.cycle(), action.slidePosition())
                 : action(createKind, action.cycle());
         PublicationStep creationStep = completedStep(context, createAction);
-        if (creationStep == null || creationStep.externalRef() == null) {
-            return new StepResult.Fatal("An Instagram media container reference is missing");
-        }
+        return InstagramContainerPoll.poll(context.step(), creationStep, action(Kind.CHECK_QUOTA, action.cycle() + 1),
+                containerId -> access.api().containerStatus(config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS,
+                        access.token()),
+                (status, response) -> polled(context, action, creationStep, status, response));
+    }
+
+    private StepResult polled(StepContext context, InstagramCarouselStepAction action, PublicationStep creationStep,
+            String status, ContainerStatusResponse response) {
         String containerId = creationStep.externalRef();
-        Optional<StepResult> afterFailure = InstagramFailedContainer.onRetry(context.step(), containerId,
-                action(Kind.CHECK_QUOTA, action.cycle() + 1));
-        if (afterFailure.isPresent()) {
-            return afterFailure.get();
-        }
-        ContainerStatusResponse response = access.api().containerStatus(
-                config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS, access.token());
-        if (response == null || response.statusCode() == null) {
-            return new StepResult.Retryable("Instagram container status was unavailable");
-        }
-        String status = response.statusCode().toUpperCase(Locale.ROOT);
         return switch (status) {
             case "IN_PROGRESS" -> new StepResult.Wait(CONTAINER_POLL_INTERVAL, status);
             case "FINISHED" -> StepResult.Done.appendSteps(containerId, status,

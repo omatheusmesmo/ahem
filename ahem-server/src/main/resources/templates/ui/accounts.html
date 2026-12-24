@@ -65,7 +65,7 @@
   {#if panel.pasteToken}
   <details class="network-setup" id="paste-{panel.network}">
     <summary>Paste a token from the {panel.portal.name}</summary>
-    <p>For your own professional account. In your app, generate a token next to the account and paste it here. This needs no redirect URL and no client secret, and it also reconnects an account. Ahem renews the token.</p>
+    <p>For your own professional account. In your app, generate a token next to the account and paste it here. This needs no redirect URL and no client secret, and it also reconnects an account. Ahem renews a token that can be renewed. For one that cannot, the account shows that you have to reconnect: paste a new token here when it ends.</p>
     <p>Publishing still needs the public media address: {panel.network.human} downloads each image and video from it.</p>
     {#if stepUpFresh}
     <form method="post" action="/ui/accounts/token">

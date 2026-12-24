@@ -75,18 +75,25 @@ public interface XMediaApiClient {
             @JqName("expires_after_secs") Long expiresAfterSecs) {
     }
 
+    record FinalizeResponse(MediaData data) {
+    }
+
+    record StatusResponse(MediaData data) {
+    }
+
+    /**
+     * The media object of the finalize and status responses. X puts {@code processing_info} inside {@code data},
+     * and leaves it out when the media needs no processing.
+     */
     @JqMapped
-    record FinalizeResponse(InitializeData data, @JqName("processing_info") ProcessingInfo processingInfo) {
+    record MediaData(
+            String id,
+            @JqName("processing_info") ProcessingInfo processingInfo) {
     }
 
     @JqMapped
     record ProcessingInfo(
             String state,
-            @JqName("check_after_secs") Long checkAfterSecs,
-            String error) {
-    }
-
-    @JqMapped
-    record StatusResponse(@JqName("processing_info") ProcessingInfo processingInfo) {
+            @JqName("check_after_secs") Long checkAfterSecs) {
     }
 }

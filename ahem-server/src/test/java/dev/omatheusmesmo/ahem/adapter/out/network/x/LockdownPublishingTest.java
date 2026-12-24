@@ -205,7 +205,8 @@ class LockdownPublishingTest {
         wiremock.verify(1, postRequestedFor(urlPathEqualTo(TWEETS)));
 
         publicationService.schedule(Owners.admin(), due, clock.instant().plusSeconds(60), null, null);
-        publicationService.approve(Owners.admin(), due, true);
+        publicationService.approve(Owners.admin(), due, true,
+                publications.findByIdAcrossOwners(due).orElseThrow().version());
         clock.advance(Duration.ofSeconds(90));
         dispatcher.dispatchDue("lockdown-test");
 
@@ -247,7 +248,7 @@ class LockdownPublishingTest {
 
     private void assertRefused(UUID id, String operation) {
         ApiKeys.asAdmin()
-                .when().post("/api/v1/publications/" + id + "/" + operation)
+                .when().post("/api/v1/publications/" + id + "/" + operation + "?version=0")
                 .then().statusCode(409)
                 .contentType("application/problem+json")
                 .body("type", equalTo("urn:ahem:problem:lockdown-active"))

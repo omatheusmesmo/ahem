@@ -5,7 +5,7 @@ description: Give the running server a PostgreSQL role that cannot change the sc
 
 With one role, the server owns its tables. A flaw that lets someone run SQL through it, such as an injection bug, then lets them drop tables, create functions and rewrite the audit log. With two roles, the owner runs the migrations at startup and the server connects as a role that can only read and write rows.
 
-Two roles are optional. Without them, Ahem behaves as before.
+`deploy/compose.yaml` sets up both roles. A new installation needs the runtime role; a database from before this keeps starting with one role until you set it.
 
 ## What each role can do
 
@@ -36,7 +36,7 @@ Whether it applies depends on the role the server connects with. PostgreSQL neve
 | Installation | Row level security |
 | --- | --- |
 | Two roles | In effect. |
-| One role, Compose | **Not in effect**: `POSTGRES_USER` is a superuser. The server logs a warning at startup. Set the two roles below to turn it on. |
+| One role, Compose (only an installation from before the two roles) | **Not in effect**: `POSTGRES_USER` is a superuser. The `database-role` service and the server log a warning. Set the two roles below to turn it on. |
 | One role that owns the tables and is not a superuser | In effect, also for the owner. |
 
 Nothing has to be done on upgrade: no data moves and migrations still see every row.
@@ -49,35 +49,34 @@ PGOPTIONS="-c ahem.across_owners=on" pg_dump --enable-row-security --format=cust
 
 The same setting is needed to read rows in `psql` as such a role: `SET ahem.across_owners = 'on';`. The Compose backup commands run as `POSTGRES_USER`, a superuser, and need no change.
 
+## How Compose creates the runtime role
+
+Before every start of the server, the `database-role` service runs `deploy/postgres/10-runtime-role.sh`, waits for it to finish and only then lets `ahem` start. The script connects as `POSTGRES_USER`, creates the role when it is missing, sets its password and its rights in one transaction, and exits. PostgreSQL also runs it once on an empty data directory. The statement that carries the password is kept out of the PostgreSQL log.
+
 ## New installation
 
-Set both values in `deploy/.env` before the first start:
+Set both values in `deploy/.env` before the first start (`deploy/.env.example` already has the name):
 
 ```dotenv
 AHEM_DB_RUNTIME_USER=ahem_app
 AHEM_DB_RUNTIME_PASSWORD=<output of: openssl rand -base64 32>
 ```
 
-On an empty data directory, PostgreSQL runs `deploy/postgres/10-runtime-role.sh`, which creates the role and its privileges. Compose then points the server at the runtime role and gives Flyway the owner credentials.
+Without them, `database-role` stops with a message that names the two variables and the server does not start.
 
 ## Existing installation
 
-Back up first. The init script does not run again by itself on a database that already exists, so run it once:
+An installation with one role keeps starting after the upgrade, with a warning. To switch, back up, take the new `deploy/compose.yaml` and `deploy/postgres/10-runtime-role.sh`, add the two values above to `deploy/.env` and run:
 
 ```shell
-# 1. Set AHEM_DB_RUNTIME_USER and AHEM_DB_RUNTIME_PASSWORD in deploy/.env (and take the new compose.yaml).
-docker compose -f deploy/compose.yaml stop ahem
-# 2. Recreate PostgreSQL with the new variables and the script mounted. The data volume stays.
-docker compose -f deploy/compose.yaml up -d --wait postgres
-# 3. Create the runtime role.
-docker compose -f deploy/compose.yaml exec postgres bash /docker-entrypoint-initdb.d/10-runtime-role.sh
-# 4. Start the server with the two roles.
 docker compose -f deploy/compose.yaml up -d
 ```
 
-The script can be run again, for example after you change `AHEM_DB_RUNTIME_PASSWORD`.
+No data moves. To change the runtime password, change `AHEM_DB_RUNTIME_PASSWORD` and run the same command.
 
-To go back to one role, remove the two variables and run `docker compose -f deploy/compose.yaml up -d`.
+To go back to one role, remove the two variables and run it again.
+
+If you keep your own secrets override file, add the `database-role` entry shown in [Secrets from files](#secrets-from-files). Until you do, the service cannot read the files: it logs a warning, changes nothing and lets the server start as before.
 
 ## Without Compose
 
@@ -123,6 +122,8 @@ services:
     secrets: [db_runtime_password, db_owner_password]
   postgres:
     secrets: [db_runtime_password, db_owner_password]
+  database-role:
+    secrets: [db_runtime_password, db_owner_password]
 
 secrets:
   db_runtime_password:
@@ -148,4 +149,4 @@ The files must be readable by the user of each container. `POSTGRES_PASSWORD_FIL
 
 ## Restoring a dump
 
-A dump does not contain roles. Restore into a database where the runtime role already exists (the Compose script creates it), then start the server, which applies the `audit_event` rules again.
+A dump does not contain roles. Restore into a database where the runtime role already exists (the Compose stack creates it), then start the server, which applies the `audit_event` rules again.

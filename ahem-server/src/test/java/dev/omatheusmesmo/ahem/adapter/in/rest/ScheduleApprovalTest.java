@@ -25,6 +25,7 @@ import org.postgresql.Driver;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.Owners;
+import dev.omatheusmesmo.ahem.support.Versions;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
@@ -36,6 +37,7 @@ import io.restassured.response.ValidatableResponse;
 @QuarkusTest
 class ScheduleApprovalTest {
 
+    private static final String CHANGED = "urn:ahem:problem:concurrent-update";
     private static final String FIRST_SLOT = "2031-06-02T09:00:00";
     private static final String SECOND_SLOT = "2031-06-02T10:00:00";
 
@@ -64,7 +66,8 @@ class ScheduleApprovalTest {
         for (String role : List.of("approver", "admin")) {
             UUID publication = fixture.draft(editor);
 
-            schedule(ApiKeys.secretWith(role), publication, Map.of("scheduledAt", slots.get(role), "approve", true))
+            schedule(ApiKeys.secretWith(role), publication,
+                    Map.of("scheduledAt", slots.get(role), "approve", true, "version", 0))
                     .statusCode(200)
                     .body("status", equalTo("APPROVED"))
                     .body("approvedAt", notNullValue());
@@ -79,7 +82,7 @@ class ScheduleApprovalTest {
         String editor = ApiKeys.secretWith("editor");
         UUID publication = fixture.draft(editor);
 
-        schedule(editor, publication, Map.of("scheduledAt", "2031-07-01T09:00:00Z", "approve", true))
+        schedule(editor, publication, Map.of("scheduledAt", "2031-07-01T09:00:00Z", "approve", true, "version", 0))
                 .statusCode(403)
                 .contentType("application/problem+json");
 
@@ -96,9 +99,9 @@ class ScheduleApprovalTest {
         String approver = ApiKeys.secretWith("approver");
         UUID first = fixture.draft(approver);
         UUID second = fixture.draft(approver);
-        schedule(approver, first, Map.of("localDateTime", FIRST_SLOT, "approve", true)).statusCode(200);
+        schedule(approver, first, Map.of("localDateTime", FIRST_SLOT, "approve", true, "version", 0)).statusCode(200);
 
-        schedule(approver, second, Map.of("localDateTime", SECOND_SLOT, "approve", true))
+        schedule(approver, second, Map.of("localDateTime", SECOND_SLOT, "approve", true, "version", 0))
                 .statusCode(409)
                 .contentType("application/problem+json");
 
@@ -108,7 +111,7 @@ class ScheduleApprovalTest {
                 .body("scheduledAt", nullValue());
         assertEquals(List.of(), approvalsOf(second));
 
-        schedule(approver, second, Map.of("localDateTime", SECOND_SLOT, "approve", true, "force", true))
+        schedule(approver, second, Map.of("localDateTime", SECOND_SLOT, "approve", true, "force", true, "version", 0))
                 .statusCode(200)
                 .body("status", equalTo("APPROVED"));
     }
@@ -121,6 +124,84 @@ class ScheduleApprovalTest {
         schedule(approver, fixture.draft(approver), Map.of("localDateTime", FIRST_SLOT, "force", true))
                 .statusCode(400)
                 .contentType("application/problem+json");
+    }
+
+    @Test
+    void anApprovalOfAVersionThatWasNotShownChangesNothing() throws SQLException {
+        Fixture fixture = fixture();
+        String approver = ApiKeys.secretWith("approver");
+        UUID publication = fixture.draft(approver);
+        long shown = Versions.of(publication);
+        edit(approver, publication, shown, "Changed by someone else");
+
+        schedule(approver, publication,
+                Map.of("scheduledAt", "2031-07-15T09:00:00Z", "approve", true, "version", shown))
+                .statusCode(409)
+                .body("type", equalTo(CHANGED));
+        schedule(approver, publication, Map.of("scheduledAt", "2031-07-15T09:00:00Z", "approve", true))
+                .statusCode(400);
+        ApiKeys.withKey(approver).when().get("/api/v1/publications/" + publication)
+                .then().statusCode(200)
+                .body("status", equalTo("DRAFT"))
+                .body("scheduledAt", nullValue());
+
+        schedule(approver, publication, Map.of("scheduledAt", "2031-07-15T09:00:00Z")).statusCode(200);
+        long scheduled = Versions.of(publication);
+        edit(approver, publication, scheduled, "Changed again");
+
+        ApiKeys.withKey(approver).when()
+                .post("/api/v1/publications/" + publication + "/approve?version=" + scheduled)
+                .then().statusCode(409).body("type", equalTo(CHANGED));
+        ApiKeys.withKey(approver).when()
+                .post("/api/v1/publications/" + publication + "/publish-now?version=" + scheduled)
+                .then().statusCode(409).body("type", equalTo(CHANGED));
+        ApiKeys.withKey(approver).when().post("/api/v1/publications/" + publication + "/approve")
+                .then().statusCode(400);
+        ApiKeys.withKey(approver).when().post("/api/v1/publications/" + publication + "/publish-now")
+                .then().statusCode(400);
+        ApiKeys.withKey(approver).when().post("/api/v1/publications/" + publication + "/retry")
+                .then().statusCode(409);
+        assertEquals(List.of(), approvalsOf(publication));
+
+        ApiKeys.withKey(approver).when().post(Versions.approvePath(publication))
+                .then().statusCode(200).body("status", equalTo("APPROVED"));
+    }
+
+    @Test
+    void aBulkApprovalOfAnythingThatWasNotShownApprovesNothing() throws SQLException {
+        Fixture fixture = fixture();
+        String approver = ApiKeys.secretWith("approver");
+        UUID shown = fixture.draft(approver);
+        UUID changed = fixture.draft(approver);
+        schedule(approver, shown, Map.of("scheduledAt", "2031-08-04T09:00:00Z")).statusCode(200);
+        schedule(approver, changed, Map.of("scheduledAt", "2031-08-11T09:00:00Z")).statusCode(200);
+        List<Map<String, Object>> reviewed = Versions.reviewed(shown, changed);
+        edit(approver, changed, Versions.of(changed), "Changed by someone else");
+
+        for (Map<String, Object> target : List.<Map<String, Object>> of(Map.of("ids", List.of(shown, changed)),
+                Map.of("series", fixture.series()))) {
+            for (List<Map<String, Object>> seen : List.of(reviewed, Versions.reviewed(shown))) {
+                Map<String, Object> body = new LinkedHashMap<>(target);
+                body.put("reviewed", seen);
+                body.put("force", true);
+                ApiKeys.asAdmin().contentType(ContentType.JSON).body(body)
+                        .when().post("/api/v1/publications/approve")
+                        .then().statusCode(409).body("type", equalTo(CHANGED));
+            }
+        }
+        for (UUID publication : List.of(shown, changed)) {
+            ApiKeys.withKey(approver).when().get("/api/v1/publications/" + publication)
+                    .then().statusCode(200).body("status", equalTo("SCHEDULED"));
+        }
+    }
+
+    private static void edit(String key, UUID publication, long version, String text) {
+        ApiKeys.withKey(key)
+                .header("If-Match", "\"" + version + "\"")
+                .contentType(ContentType.JSON)
+                .body(Map.of("items", List.of(Map.of("position", 0, "text", text))))
+                .when().patch("/api/v1/publications/" + publication)
+                .then().statusCode(200);
     }
 
     private static ValidatableResponse schedule(String key, UUID publication, Map<String, Object> body) {
@@ -177,10 +258,10 @@ class ScheduleApprovalTest {
                 .when().post("/api/v1/series/" + slug + "/posts")
                 .then().statusCode(201)
                 .extract().path("id"));
-        return new Fixture(post, account);
+        return new Fixture(post, account, slug);
     }
 
-    private record Fixture(UUID post, UUID account) {
+    private record Fixture(UUID post, UUID account, String series) {
 
         UUID draft(String key) {
             Map<String, Object> body = new LinkedHashMap<>();

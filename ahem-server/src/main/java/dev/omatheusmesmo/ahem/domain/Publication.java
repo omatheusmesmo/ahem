@@ -216,6 +216,9 @@ public record Publication(
     }
 
     public Publication retry(Instant now) {
+        if (status != PublicationStatus.FAILED && status != PublicationStatus.NEEDS_ATTENTION) {
+            throw new IllegalStatusTransitionException(status, PublicationStatus.APPROVED);
+        }
         Publication approved = transitionTo(PublicationStatus.APPROVED, now);
         return new Publication(approved.id(), approved.ownerId(), approved.postId(), approved.accountId(), approved.network(),
                 approved.format(), approved.status(), now, approved.approvedAt(), approved.publishedAt(),

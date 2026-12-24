@@ -35,7 +35,10 @@ assert_isolation() {
     local label=$1
     assert "$label: postgres is only on the internal network" '(.services.postgres.networks | keys) == ["backend"] and .networks.backend.internal == true'
     assert "$label: postgres publishes no host port" '(.services.postgres.ports // []) | length == 0'
-    assert "$label: only ahem and postgres join the internal network" '[.services | to_entries[] | select(.value.networks | has("backend")) | .key] | sort == ["ahem", "postgres"]'
+    assert "$label: only ahem, postgres and database-role join the internal network" '[.services | to_entries[] | select(.value.networks | has("backend")) | .key] | sort == ["ahem", "database-role", "postgres"]'
+    assert "$label: database-role is only on the internal network, locked down like postgres" '.services["database-role"] | (.networks | keys) == ["backend"] and .user == "postgres" and .read_only == true and .cap_drop == ["ALL"] and ((.security_opt // []) | index("no-new-privileges:true") != null) and ((.ports // []) | length == 0)'
+    assert "$label: database-role runs the postgres image" '.services["database-role"].image == .services.postgres.image'
+    assert "$label: ahem starts only after the runtime role is ensured" '.services.ahem.depends_on["database-role"].condition == "service_completed_successfully"'
     assert "$label: ahem keeps a network with a way out" '(.services.ahem.networks | has("default")) and (.networks.default.internal != true)'
     assert "$label: the outbound network has the documented subnet" '.networks.default.ipam.config[0].subnet == "172.30.251.0/28"'
     assert "$label: ahem and postgres cannot gain privileges" '[.services.ahem, .services.postgres] | all((.security_opt // []) | index("no-new-privileges:true") != null)'
@@ -57,7 +60,7 @@ assert "base: one database role unless a runtime role is named" '.services.ahem.
 merged="$(AHEM_DB_RUNTIME_USER=ahem_app AHEM_DB_RUNTIME_PASSWORD=runtime-check render -f "$base")"
 assert "two roles: the server connects as the runtime role" '.services.ahem.environment | .QUARKUS_DATASOURCE_USERNAME == "ahem_app" and .QUARKUS_DATASOURCE_PASSWORD == "runtime-check"'
 assert "two roles: the migrations run as the owner" '.services.ahem.environment.AHEM_DB_MIGRATION_USER == "ahem" and (.services.ahem.environment.AHEM_DB_MIGRATION_PASSWORD | length > 0)'
-assert "two roles: PostgreSQL gets the runtime role to create" '.services.postgres.environment.AHEM_DB_RUNTIME_USER == "ahem_app"'
+assert "two roles: PostgreSQL gets the runtime role to create" '[.services.postgres, .services["database-role"]] | all(.environment.AHEM_DB_RUNTIME_USER == "ahem_app")'
 
 merged="$(
     unset POSTGRES_PASSWORD AHEM_SESSION_ENCRYPTION_KEY AHEM_PUBLIC_MEDIA_SIGNING_KEY

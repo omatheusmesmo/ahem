@@ -50,7 +50,7 @@ class ConnectGuidanceWebTest {
         assertTrue(panel.contains("<code>AHEM_NETWORKS_X_CLIENT_ID</code>"), panel);
         assertTrue(panel.contains("<code>AHEM_NETWORKS_X_CLIENT_SECRET</code>"), panel);
         assertTrue(panel.contains(">" + BASE_URL + "/oauth/callback/x</code>"), panel);
-        assertTrue(panel.contains("/blob/main/docs/content/docs/networks/x.md"), panel);
+        assertTrue(panel.contains("https://docs.ahem.omatheusmesmo.dev/docs/networks/x/"), panel);
         assertFalse(panel.contains("AHEM_PUBLIC_BASE_URL"), panel);
         assertFalse(panel.contains("/ui/accounts/connect/X"), panel);
     }

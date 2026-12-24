@@ -26,8 +26,8 @@ See [Database roles](/docs/self-hosting/database-roles/) for the two role setup.
 | `POSTGRES_PASSWORD_FILE` | empty | File with that password, instead of the value. | With Docker secrets. |
 | `POSTGRES_DB` | `ahem` | Database name. | Rarely. |
 | `POSTGRES_USER` | `ahem` | Database owner. | Rarely. |
-| `AHEM_DB_RUNTIME_USER` | empty | Second role, with fewer rights, for the running server. | Recommended. |
-| `AHEM_DB_RUNTIME_PASSWORD` | empty | Password of the runtime role. | With the runtime role. |
+| `AHEM_DB_RUNTIME_USER` | `ahem_app` in `.env.example` | Role of the running server, with fewer rights than the owner. | Set before the first start. |
+| `AHEM_DB_RUNTIME_PASSWORD` | required for a new installation | Password of the runtime role. | Before the first start, and to change it. |
 | `AHEM_DB_RUNTIME_PASSWORD_FILE` | empty | File with that password. | With Docker secrets. |
 | `AHEM_DB_MIGRATION_PASSWORD_FILE` | empty | File with the password of the role that runs migrations. | With Docker secrets and two roles. |
 

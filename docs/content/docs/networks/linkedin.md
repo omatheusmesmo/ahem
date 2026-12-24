@@ -5,6 +5,15 @@ description: Developer app setup, separate Community Management app rules, text,
 
 Ahem publishes approved text and image posts, PDF document posts and native MP4 videos to your own LinkedIn member profile using the official versioned Posts, Images, Documents, and Videos APIs.
 
+## TL;DR
+
+1. Invited to somebody's instance? You may only need the **Connect LinkedIn** button: see [invited users](/docs/networks/invited-users/).
+2. In Ahem, open **Accounts** and copy the redirect URL of the LinkedIn panel. It ends in `/oauth/callback/linkedin`.
+3. At [LinkedIn Developer Apps](https://www.linkedin.com/developers/apps), create an app tied to a LinkedIn Page, with a privacy policy URL and a logo.
+4. Add the products **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn**, and the redirect URL on the **Auth** tab.
+5. Copy the **Client ID** and **Client Secret**. In Ahem, **Add your developer app**, **Save**, then **Continue to LinkedIn authorization**.
+6. The connection lasts 60 days: press **Reconnect** when Ahem warns you.
+
 The reference sections were verified against the official LinkedIn / Microsoft Learn documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
 The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. The portal changes often: if a label differs, follow the official page.

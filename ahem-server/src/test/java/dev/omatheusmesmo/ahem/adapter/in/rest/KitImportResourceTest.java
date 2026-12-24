@@ -16,6 +16,7 @@ import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import dev.omatheusmesmo.ahem.kit.KitFiles;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.Versions;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 
@@ -131,7 +133,7 @@ class KitImportResourceTest {
 
         ApiKeys.withKey(editorKey)
                 .contentType(ContentType.JSON)
-                .body(Map.of("series", seriesSlug))
+                .body(Map.of("series", seriesSlug, "reviewed", List.of()))
                 .when().post("/api/v1/publications/approve")
                 .then()
                 .statusCode(403);
@@ -145,7 +147,7 @@ class KitImportResourceTest {
 
         ApiKeys.withKey(ApiKeys.secretWith("approver"))
                 .queryParam("force", true)
-                .when().post("/api/v1/publications/" + pubToApprove + "/approve")
+                .when().post(Versions.approvePath(pubToApprove))
                 .then()
                 .statusCode(200);
 

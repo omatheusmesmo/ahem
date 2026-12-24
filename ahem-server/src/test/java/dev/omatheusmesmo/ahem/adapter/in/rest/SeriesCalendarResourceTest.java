@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.Versions;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 
@@ -63,14 +64,14 @@ class SeriesCalendarResourceTest {
                 .body("size()", greaterThanOrEqualTo(1));
 
         ApiKeys.withKey(approverKey)
-                .when().post("/api/v1/publications/" + pub1 + "/approve")
+                .when().post(Versions.approvePath(pub1))
                 .then()
                 .statusCode(409)
                 .contentType("application/problem+json");
 
         ApiKeys.withKey(approverKey)
                 .queryParam("force", true)
-                .when().post("/api/v1/publications/" + pub1 + "/approve")
+                .when().post(Versions.approvePath(pub1))
                 .then()
                 .statusCode(200)
                 .body("status", equalTo("APPROVED"));

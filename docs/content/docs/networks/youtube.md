@@ -5,6 +5,14 @@ description: Google Cloud project setup, Personal vs External consent screen rul
 
 Ahem connects to your YouTube channel with the OAuth client of your own Google Cloud project and publishes approved videos with the YouTube Data API v3.
 
+## TL;DR
+
+1. In Ahem, open **Accounts** and copy the redirect URL of the YouTube panel. It ends in `/oauth/callback/youtube`.
+2. Open the [Personal mode onboarding page](https://console.cloud.google.com/auth/overview/personal) with the Google Account of your channel, choose **Web application** and add that redirect URL.
+3. Copy the **Client ID** and **Client secret** before you close the dialog.
+4. Enable **YouTube Data API v3** in the API Library of the same project. Without it the connection fails at the last step.
+5. In Ahem, **Add your developer app**, **Save**, then **Continue to YouTube authorization**.
+
 The reference sections were verified against the official Google and YouTube documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
 The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. The portal changes often: if a label differs, follow the official page.
@@ -77,6 +85,7 @@ Before it sends you to YouTube, the Accounts page checks the address of the serv
 | YouTube did not accept the client id and client secret. | Copy both again from Google, rotating the secret if you lost it, save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
 | The authorization code expired or was already used. | Connect again and do not reload the page that comes back from YouTube. |
 | YouTube could not finish the request right now. | Wait a few minutes and connect again. |
+| The browser shows a gateway error (502) on the way back from Google. | The request for your channel was refused, most often because **YouTube Data API v3** is not enabled in the project, or the Google Account has no channel. Enable the API, wait a minute and connect again ([issue 406](https://github.com/omatheusmesmo/ahem/issues/406) will give this a message of its own). |
 | The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
 | The administrator of your organization blocks this app. | Use an account outside that organization, or ask its administrator to allow the app ([`admin_policy_enforced` and `org_internal`](https://developers.google.com/identity/protocols/oauth2/web-server), checked 2026-12-23). |
 

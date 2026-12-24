@@ -25,6 +25,9 @@
   {#for id in ids}
   <input type="hidden" name="id" value="{id}">
   {/for}
+  {#for row in rows}
+  <input type="hidden" name="reviewed" value="{row.id}:{row.version}">
+  {/for}
   {#if calendarBlocked}
   <label><input type="checkbox" name="force" value="true"> Override calendar errors and approve</label>
   {/if}

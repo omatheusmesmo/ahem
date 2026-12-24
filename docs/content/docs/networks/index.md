@@ -5,6 +5,14 @@ description: Developer app setup for each supported network.
 
 Ahem connects to each social network using your own developer app and OAuth credentials. Enter the client id and secret on the **Accounts** page of the web UI, where they are stored encrypted, or give the server a default app with environment variables (`AHEM_NETWORKS_<NETWORK>_*`). Never put them in the repository.
 
+## TL;DR
+
+1. Open **Accounts** in Ahem at the address of the instance and confirm your second factor when asked.
+2. Pick a network and follow its guide: [LinkedIn](/docs/networks/linkedin/), [YouTube](/docs/networks/youtube/), [X](/docs/networks/x/), [Instagram](/docs/networks/instagram/). Each one starts with the short version.
+3. In the developer portal of the network, register the redirect URL that the panel shows.
+4. Back in Ahem, **Add your developer app**, **Save**, then **Continue to ... authorization**.
+5. Invited to somebody's instance? Start at [Connect your accounts as an invited user](/docs/networks/invited-users/).
+
 ## Compare the networks
 
 | Network | Setup effort | Cost | Upkeep | Address the instance needs |

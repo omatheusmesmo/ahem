@@ -5,6 +5,14 @@ description: Developer app setup, OAuth 2.0 PKCE, pricing guardrails, and compli
 
 Ahem connects to X with OAuth 2.0 Authorization Code flow with PKCE and publishes approved original posts and self-authored threads using the official X API v2 Posts and Media endpoints.
 
+## TL;DR
+
+1. In Ahem, open **Accounts** and copy the redirect URL of the X panel. It ends in `/oauth/callback/x`.
+2. At [console.x.com](https://console.x.com), create an app and set up OAuth 2.0 as **Web App** or **Automated App / Bot** with that redirect URL.
+3. Copy the OAuth 2.0 **Client ID** and **Client Secret**. Ignore the Consumer Key, the API Key and the Bearer Token.
+4. Buy credits and set a spending limit: X bills each request.
+5. In Ahem, **Add your developer app**, **Save**, then **Continue to X authorization**.
+
 The reference sections were verified against the official X documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
 The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. The portal changes often: if a label differs, follow the official page.

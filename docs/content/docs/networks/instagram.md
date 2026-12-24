@@ -137,6 +137,7 @@ Before it sends you to Instagram, the Accounts page checks the address of the se
 | Instagram did not accept the client id and client secret. | Copy both again (unified login uses the Meta app ID and secret, Instagram login the Instagram ones), save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
 | The authorization code expired or was already used. | Connect again and do not reload the page that comes back from Instagram. |
 | Instagram could not finish the request right now. | Wait a few minutes and connect again. |
+| Instagram accepted the sign-in but refused to say which account it is. | Grant every permission and check that the app has access to the account: a role on the Meta app for Instagram login, the business portfolio for unified login. Then connect again. |
 | The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
 
 A pasted token that is not accepted shows a message on the Accounts page instead: **Nothing was connected.** It says whether the token was refused, was not pasted alone, or belongs to a personal account. Generate a new token and paste it again. Errors that appear later are in [Common errors and what Ahem shows](#common-errors-and-what-ahem-shows).

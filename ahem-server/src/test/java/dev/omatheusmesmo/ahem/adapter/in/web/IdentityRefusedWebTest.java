@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -37,7 +38,9 @@ import io.restassured.response.ValidatableResponse;
 @ConnectWireMock(restClient = "x-api")
 @ConnectWireMock(restClient = "google-oauth")
 @ConnectWireMock(restClient = "youtube-api")
-@TestProfile(IdentityRefusedWebTest.YouTubeEnabled.class)
+@ConnectWireMock(restClient = "instagram-oauth")
+@ConnectWireMock(restClient = "instagram-graph")
+@TestProfile(IdentityRefusedWebTest.RealProviders.class)
 class IdentityRefusedWebTest {
 
     private static final String REFUSED = "accepted the sign-in but refused to say which account it is";
@@ -51,6 +54,9 @@ class IdentityRefusedWebTest {
                 + "\"expires_in\":3600}";
         wiremock.register(post(urlPathEqualTo("/token")).willReturn(json(200, tokens)));
         wiremock.register(post(urlPathEqualTo("/2/oauth2/token")).willReturn(json(200, tokens)));
+        wiremock.register(post(urlPathEqualTo("/oauth/access_token"))
+                .willReturn(json(200, "{\"access_token\":\"made-up-short\",\"user_id\":1}")));
+        wiremock.register(get(urlPathEqualTo("/access_token")).willReturn(json(200, tokens)));
     }
 
     @Test
@@ -105,6 +111,22 @@ class IdentityRefusedWebTest {
                 .body(containsString("X was not connected"))
                 .body(containsString(REFUSED))
                 .body(containsString("/docs/networks/x/"))
+                .body(not(containsString("made-up")));
+
+        assertEquals(before, accountIds());
+    }
+
+    @Test
+    void aRefusedInstagramLookupIsExplainedToo() {
+        wiremock.register(get(urlPathMatching("/v[0-9.]+/me"))
+                .willReturn(json(403, "{\"error\":{\"message\":\"made-up-message\",\"code\":10}}")));
+        List<String> before = accountIds();
+
+        returnFrom("instagram")
+                .statusCode(400)
+                .body(containsString("Instagram was not connected"))
+                .body(containsString(REFUSED))
+                .body(containsString("/docs/networks/instagram/"))
                 .body(not(containsString("made-up")));
 
         assertEquals(before, accountIds());
@@ -178,11 +200,15 @@ class IdentityRefusedWebTest {
                 .orElseThrow();
     }
 
-    public static final class YouTubeEnabled implements QuarkusTestProfile {
+    /** The test profile replaces the providers with fakes, so this one puts the real ones back. */
+    public static final class RealProviders implements QuarkusTestProfile {
 
         @Override
         public Map<String, String> getConfigOverrides() {
             return Map.of(
+                    "quarkus.arc.exclude-types",
+                    "dev.omatheusmesmo.ahem.support.FakePublisher,dev.omatheusmesmo.ahem.support.FakeOAuthProvider,"
+                            + "dev.omatheusmesmo.ahem.support.FakeNonRefreshableOAuthProvider",
                     "ahem.networks.youtube.enabled", "true",
                     "ahem.networks.youtube.client-id", "fake-google-client",
                     "ahem.networks.youtube.client-secret", "fake-google-secret");

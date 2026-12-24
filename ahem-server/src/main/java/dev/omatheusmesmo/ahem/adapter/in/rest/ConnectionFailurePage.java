@@ -71,8 +71,9 @@ public record ConnectionFailurePage(String network, String cause, String fix, St
             case X -> "Check the app, its access and its credits in the X Developer Console, then connect again.";
             case LINKEDIN -> "This usually means that the app lacks the product Sign In with LinkedIn using OpenID"
                     + " Connect. Add it, then connect again.";
-            case INSTAGRAM -> "This usually means that the account was not added to the Meta app, or a permission was"
-                    + " not granted. Check both, then connect again.";
+            case INSTAGRAM -> "This usually means that a permission was not granted, or that the app has no access to"
+                    + " the account: a role on the Meta app for Instagram login, the business portfolio for unified"
+                    + " login. Check both, then connect again.";
             case YOUTUBE -> "This usually means that the YouTube Data API v3 is not enabled for the Google Cloud"
                     + " project of the app, or that the Google Account has no channel. Check both, then connect again.";
         };

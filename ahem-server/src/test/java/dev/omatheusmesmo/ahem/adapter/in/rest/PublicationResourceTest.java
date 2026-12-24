@@ -29,6 +29,7 @@ import org.postgresql.Driver;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.Versions;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -233,7 +234,7 @@ class PublicationResourceTest {
                     .body("status", equalTo("SCHEDULED"));
 
             ApiKeys.withKey(approverKey)
-                    .when().post("/api/v1/publications/" + shortId + "/approve")
+                    .when().post(Versions.approvePath(shortId))
                     .then()
                     .statusCode(200)
                     .body("status", equalTo("APPROVED"))
@@ -330,14 +331,14 @@ class PublicationResourceTest {
                     .body("scheduledAt", equalTo("2027-06-01T12:00:00Z"));
 
             ApiKeys.withKey(editorKey)
-                    .when().post("/api/v1/publications/" + pub1 + "/approve")
+                    .when().post("/api/v1/publications/" + pub1 + "/approve?version=0")
                     .then().statusCode(403);
             ApiKeys.withKey(editorKey)
-                    .when().post("/api/v1/publications/" + pub1 + "/publish-now")
+                    .when().post("/api/v1/publications/" + pub1 + "/publish-now?version=0")
                     .then().statusCode(403);
             ApiKeys.withKey(editorKey)
                     .contentType(ContentType.JSON)
-                    .body(Map.of("ids", List.of(pub1)))
+                    .body(Map.of("ids", List.of(pub1), "reviewed", Versions.reviewed(pub1)))
                     .when().post("/api/v1/publications/approve")
                     .then().statusCode(403);
 
@@ -354,7 +355,7 @@ class PublicationResourceTest {
                     .body("allowedActions", hasItems("edit", "schedule", "approve", "publish_now", "cancel"));
 
             ApiKeys.withKey(approverKey)
-                    .when().post("/api/v1/publications/" + pub1 + "/approve")
+                    .when().post(Versions.approvePath(pub1))
                     .then()
                     .statusCode(200)
                     .body("status", equalTo("APPROVED"));
@@ -374,7 +375,7 @@ class PublicationResourceTest {
 
             ApiKeys.withKey(approverKey)
                     .contentType(ContentType.JSON)
-                    .body(Map.of("series", slug))
+                    .body(Map.of("series", slug, "reviewed", Versions.reviewed(pub1, pub2)))
                     .when().post("/api/v1/publications/approve")
                     .then()
                     .statusCode(200)
@@ -382,18 +383,18 @@ class PublicationResourceTest {
                     .body("approvedIds", hasItems(pub1.toString(), pub2.toString()));
 
             ApiKeys.withKey(editorKey)
-                    .when().post("/api/v1/publications/" + pub3 + "/approve")
+                    .when().post("/api/v1/publications/" + pub3 + "/approve?version=0")
                     .then()
                     .statusCode(403);
 
             ApiKeys.withKey(approverKey)
-                    .when().post("/api/v1/publications/" + pub3 + "/approve")
+                    .when().post(Versions.approvePath(pub3))
                     .then()
                     .statusCode(409)
                     .contentType("application/problem+json");
 
             ApiKeys.withKey(approverKey)
-                    .when().post("/api/v1/publications/" + pub3 + "/publish-now")
+                    .when().post(Versions.publishNowPath(pub3))
                     .then()
                     .statusCode(200)
                     .body("status", equalTo("APPROVED"))

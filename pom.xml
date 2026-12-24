@@ -66,6 +66,7 @@
 
         <ahem.build.commit>unknown</ahem.build.commit>
         <ahem.source.url>https://github.com/omatheusmesmo/ahem</ahem.source.url>
+        <ahem.docs.url>https://docs.ahem.omatheusmesmo.dev</ahem.docs.url>
 
         <skipITs>false</skipITs>
         <skipTests>false</skipTests>

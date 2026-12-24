@@ -16,4 +16,9 @@ public interface InfoConfig {
     String commit();
 
     String sourceUrl();
+
+    /**
+     * The address of the documentation site, without a trailing slash. Pages of the web UI link to its guides.
+     */
+    String docsUrl();
 }

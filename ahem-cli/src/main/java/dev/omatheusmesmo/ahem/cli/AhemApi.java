@@ -189,6 +189,7 @@ public interface AhemApi extends IdentityApi, CompositionApi {
     PublicationResponse approvePublication(
             @HeaderParam("Authorization") String authorization,
             @PathParam("id") UUID id,
+            @QueryParam("version") long version,
             @QueryParam("force") boolean force);
 
     @POST
@@ -208,7 +209,8 @@ public interface AhemApi extends IdentityApi, CompositionApi {
 
     @POST
     @Path("/publications/{id}/publish-now")
-    PublicationResponse publishNow(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id);
+    PublicationResponse publishNow(@HeaderParam("Authorization") String authorization, @PathParam("id") UUID id,
+            @QueryParam("version") long version);
 
     @POST
     @Path("/publications/approve")

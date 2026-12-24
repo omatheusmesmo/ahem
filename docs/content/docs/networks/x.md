@@ -5,6 +5,14 @@ description: Developer app setup, OAuth 2.0 PKCE, pricing guardrails, and compli
 
 Ahem connects to X with OAuth 2.0 Authorization Code flow with PKCE and publishes approved original posts and self-authored threads using the official X API v2 Posts and Media endpoints.
 
+## TL;DR
+
+1. In Ahem, open **Accounts** and copy the redirect URL of the X panel. It ends in `/oauth/callback/x`.
+2. At [console.x.com](https://console.x.com), create an app and set up OAuth 2.0 as **Web App** or **Automated App / Bot** with that redirect URL.
+3. Copy the OAuth 2.0 **Client ID** and **Client Secret**. Ignore the Consumer Key, the API Key and the Bearer Token.
+4. Buy credits and set a spending limit: X bills each request.
+5. In Ahem, **Add your developer app**, **Save**, then **Continue to X authorization**.
+
 The reference sections were verified against the official X documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
 The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. The portal changes often: if a label differs, follow the official page.
@@ -24,7 +32,7 @@ First copy the **Redirect URL to register in your developer app** from the X pan
 2. Create an app (**Create App** or **New App**) and give it a name, a description and a use case ([Developer apps](https://docs.x.com/fundamentals/developer-apps), [Getting access](https://docs.x.com/x-api/getting-started/getting-access), checked 2026-12-23). Write a use case that is true for you: the suggestion is under [What works without review](#what-works-without-review).
 3. Set up OAuth 2.0 with the app type **Web App** or **Automated App / Bot**. Both are confidential clients and get a client secret. Ahem sends the Client ID and Client Secret in an `Authorization: Basic` header to the token and revocation endpoints, never in the request body. Do not choose **Native App** or **Single Page App** ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23).
 4. Add the redirect URL to the callback URLs of the app. It has to match exactly, trailing slash included, and an app holds at most 10 ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23). If the form also asks for a website address, give your project or personal site.
-5. Copy the **Client ID** and **Client Secret**. The console shows credentials once ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23). Never commit them.
+5. Copy the **Client ID** and **Client Secret** of OAuth 2.0. They exist only after step 3. The **Consumer Key** and its secret (also called API Key), shown when the app is created, belong to OAuth 1.0a, and the **Bearer Token** is for requests without a user: Ahem takes none of them. The console shows credentials once ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23). Never commit them.
 6. Buy credits and set a **Spending limit**. Requests are blocked when it is reached, until the next billing cycle. Auto-recharge is optional, with a **Recharge amount** and a **Trigger threshold** ([X API pricing](https://docs.x.com/x-api/getting-started/pricing), checked 2026-12-23).
 
 Do not configure OAuth 1.0a. X documents it as disabled for new apps and scheduled to retire on 2027-03-31 ([Developer apps](https://docs.x.com/fundamentals/developer-apps), checked 2026-12-23).

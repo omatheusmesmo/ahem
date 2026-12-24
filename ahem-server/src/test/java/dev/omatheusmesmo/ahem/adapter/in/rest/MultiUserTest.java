@@ -58,8 +58,8 @@ class MultiUserTest {
                 .body("roles", not(hasItem("approver")))
                 .body("roles", not(hasItem("instance-admin")));
 
-        for (String path : List.of("/api/v1/publications/" + anyId + "/approve",
-                "/api/v1/publications/" + anyId + "/publish-now", "/api/v1/publications/" + anyId + "/retry",
+        for (String path : List.of("/api/v1/publications/" + anyId + "/approve?version=0",
+                "/api/v1/publications/" + anyId + "/publish-now?version=0", "/api/v1/publications/" + anyId + "/retry",
                 "/api/v1/admin/vault/rotate", "/api/v1/admin/users/" + anyId + "/disable",
                 "/api/v1/accounts/connect/linkedin")) {
             withBearer(bearer).when().post(path).then().statusCode(403);
@@ -77,7 +77,7 @@ class MultiUserTest {
         TestUser approver = TestUsers.create("approver");
         String bearer = approver.authorize("approver").accessToken();
 
-        withBearer(bearer).when().post("/api/v1/publications/" + UUID.randomUUID() + "/approve")
+        withBearer(bearer).when().post("/api/v1/publications/" + UUID.randomUUID() + "/approve?version=0")
                 .then().statusCode(404);
         withBearer(bearer).when().get("/api/v1/admin/users").then().statusCode(403);
     }
@@ -87,12 +87,12 @@ class MultiUserTest {
         TestUser user = TestUsers.create("approver");
         Tokens tokens = user.authorize("approver");
         Key key = user.createKey(tokens, "approver");
-        withBearer(key.secret()).when().post("/api/v1/publications/" + UUID.randomUUID() + "/approve")
+        withBearer(key.secret()).when().post("/api/v1/publications/" + UUID.randomUUID() + "/approve?version=0")
                 .then().statusCode(404);
 
         changeCeiling(user.id(), "reader");
 
-        withBearer(key.secret()).when().post("/api/v1/publications/" + UUID.randomUUID() + "/approve")
+        withBearer(key.secret()).when().post("/api/v1/publications/" + UUID.randomUUID() + "/approve?version=0")
                 .then().statusCode(403);
         withBearer(key.secret()).when().get("/api/v1/series").then().statusCode(200);
         createSeries(key.secret()).then().statusCode(403);

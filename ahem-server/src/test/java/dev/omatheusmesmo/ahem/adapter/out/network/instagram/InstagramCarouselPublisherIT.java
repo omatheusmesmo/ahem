@@ -42,6 +42,7 @@ import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.MediaFixtures;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
+import dev.omatheusmesmo.ahem.support.Versions;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
 import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -152,7 +153,7 @@ class InstagramCarouselPublisherIT {
                 .when().post("/api/v1/publications/" + publicationId + "/schedule")
                 .then().statusCode(200);
         ApiKeys.withKey(ApiKeys.secretWith("approver"))
-                .when().post("/api/v1/publications/" + publicationId + "/approve")
+                .when().post(Versions.approvePath(publicationId))
                 .then().statusCode(200);
         makePublicationDue(publicationId);
 
@@ -223,7 +224,7 @@ class InstagramCarouselPublisherIT {
                 .when().post("/api/v1/publications/" + publicationId + "/schedule")
                 .then().statusCode(200);
         ApiKeys.withKey(ApiKeys.secretWith("approver"))
-                .when().post("/api/v1/publications/" + publicationId + "/approve")
+                .when().post(Versions.approvePath(publicationId))
                 .then().statusCode(200);
         makePublicationDue(publicationId);
 
@@ -304,7 +305,7 @@ class InstagramCarouselPublisherIT {
                 .when().post("/api/v1/publications/" + publicationId + "/schedule")
                 .then().statusCode(200);
         ApiKeys.withKey(ApiKeys.secretWith("approver"))
-                .when().post("/api/v1/publications/" + publicationId + "/approve")
+                .when().post(Versions.approvePath(publicationId))
                 .then().statusCode(200);
         makePublicationDue(publicationId);
 

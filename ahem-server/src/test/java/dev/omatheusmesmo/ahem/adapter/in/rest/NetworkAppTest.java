@@ -139,7 +139,7 @@ class NetworkAppTest {
                 .body(containsString("href=\"https://www.linkedin.com/developers/apps\""))
                 .body(containsString("href=\"https://developers.facebook.com/apps/\""))
                 .body(containsString("href=\"https://console.developers.google.com/auth/clients\""))
-                .body(containsString("/blob/main/docs/content/docs/networks/x.md"))
+                .body(containsString("https://docs.ahem.omatheusmesmo.dev/docs/networks/x/"))
                 .body(containsString("/oauth/callback/x\""))
                 .body(containsString(clientId))
                 .body(containsString("/ui/accounts/connect/X?app=own"))

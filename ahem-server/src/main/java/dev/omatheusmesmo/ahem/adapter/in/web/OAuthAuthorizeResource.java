@@ -43,9 +43,6 @@ public class OAuthAuthorizeResource {
 
     private static final String DECISION_APPROVE = "approve";
     private static final String RESPONSE_TYPE_CODE = "code";
-    private static final String STEP_UP_MESSAGE = "Granting approver access needs a fresh authenticator check, because two-factor "
-            + "authentication is enabled for this account. Verify with your authenticator, then choose approver again "
-            + "to confirm the grant.";
     private static final String APPROVER_NOTICE = "Approver is never preselected. If you want to grant it, select approver "
             + "and authorize again. Granting it may ask for an authenticator check first.";
     private static final String NO_WEB_SESSION_MESSAGE = "Granting approver access needs a signed-in web session. "
@@ -98,7 +95,7 @@ public class OAuthAuthorizeResource {
             AuthorizationContext context = oauthServer.validateAuthorizationRequest(
                     clientId, redirectUri, responseType, codeChallenge, codeChallengeMethod, scope, resource);
             String notice = OAuthScopeRole.requests(scope, Role.APPROVER) ? APPROVER_NOTICE : null;
-            return renderConsent(context, state, null, null, notice);
+            return renderConsent(context, state, null, notice);
         } catch (OAuthProtocolException invalid) {
             return renderError(invalid.description());
         }
@@ -144,8 +141,7 @@ public class OAuthAuthorizeResource {
             }
             if (!stepUp.isApproverGrantAllowed()) {
                 String returnTo = authorizationReturnTo(validated, state, Role.APPROVER);
-                return renderConsent(validated, state, STEP_UP_MESSAGE,
-                        UiSecurityResource.oauthStepUpUrl(returnTo), null);
+                return renderConsent(validated, state, returnTo, null);
             }
         }
         try {
@@ -170,8 +166,7 @@ public class OAuthAuthorizeResource {
         }
     }
 
-    private Response renderConsent(AuthorizationContext context, String state, String message, String stepUpUrl,
-            String notice) {
+    private Response renderConsent(AuthorizationContext context, String state, String stepUpReturnTo, String notice) {
         Set<Role> mine = currentActor.roles();
         Role preselected = Stream.of(context.defaultRole(), Role.EDITOR, Role.READER)
                 .filter(mine::contains)
@@ -194,8 +189,9 @@ public class OAuthAuthorizeResource {
                 .data("codeChallengeMethod", context.codeChallengeMethod())
                 .data("resource", context.resource() == null ? "" : context.resource())
                 .data("roles", roles)
-                .data("stepUpMessage", message)
-                .data("stepUpUrl", stepUpUrl)
+                .data("stepUpUrl",
+                        stepUpReturnTo == null ? null : UiSecurityResource.oauthStepUpUrl(stepUpReturnTo))
+                .data("chooseRoleUrl", stepUpReturnTo)
                 .data("notice", notice)
                 .data("csrfToken", csrf.token(routingContext));
         return Response.ok(page.render()).type(MediaType.TEXT_HTML).build();

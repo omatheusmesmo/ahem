@@ -342,5 +342,74 @@
                 </plugins>
             </build>
         </profile>
+        <!-- The integration tests in four parts, one per job of the integration-shard matrix of CI. Without
+             one of these profiles every integration test runs. IntegrationShardsTest fails the build when
+             a class is in no part or in two. -->
+        <profile>
+            <id>it-shard-web</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/adapter/in/web/**/*IT.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>it-shard-rest</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/adapter/in/rest/**/*IT.java</include>
+                            </includes>
+                            <excludes>
+                                <exclude>**/adapter/in/rest/**/OAuth*IT.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>it-shard-security</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/adapter/in/security/**/*IT.java</include>
+                                <include>**/adapter/in/rest/**/OAuth*IT.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>it-shard-others</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <excludes>
+                                <exclude>**/adapter/in/web/**</exclude>
+                                <exclude>**/adapter/in/rest/**</exclude>
+                                <exclude>**/adapter/in/security/**</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 </project>

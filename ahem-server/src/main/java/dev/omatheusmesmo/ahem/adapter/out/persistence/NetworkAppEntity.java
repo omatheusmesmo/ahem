@@ -30,6 +30,9 @@ public class NetworkAppEntity extends PanacheEntityBase {
     @Column(name = "client_id", nullable = false, length = 512)
     public String clientId;
 
+    @Column(name = "configuration_id", length = 512)
+    public String configurationId;
+
     @Column(nullable = false, length = 32)
     public String provider;
 

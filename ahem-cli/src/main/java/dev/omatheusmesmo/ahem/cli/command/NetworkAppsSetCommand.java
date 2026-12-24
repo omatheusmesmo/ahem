@@ -28,6 +28,9 @@ public class NetworkAppsSetCommand extends SteppedUpCommand {
     @Option(name = "client-secret-file", description = "File that holds the client secret")
     String clientSecretFile;
 
+    @Option(name = "configuration-id", description = "Instagram unified login: the id of the app's login configuration")
+    String configurationId;
+
     @Override
     protected void run(Session session) throws CliException {
         if (network == null || network.isBlank()) {
@@ -36,7 +39,7 @@ public class NetworkAppsSetCommand extends SteppedUpCommand {
         String secret = readSecret(System.console(), System.in);
         NetworkAppResponse saved = StepUp.send(totp, code -> session.api().call(session.settings(),
                 (api, authorization) -> api.saveNetworkApp(authorization, code, network,
-                        new NetworkAppRequest(clientId, secret))));
+                        new NetworkAppRequest(clientId, secret, configurationId))));
         session.output().print(NetworkAppsListCommand.fields(saved));
     }
 

@@ -33,6 +33,9 @@ public class NetworkAppsListCommand extends AhemCommand {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("network", app.network());
         fields.put("clientId", app.clientId());
+        if (app.configurationId() != null) {
+            fields.put("configurationId", app.configurationId());
+        }
         fields.put("createdAt", app.createdAt() == null ? null : app.createdAt().toString());
         fields.put("updatedAt", app.updatedAt() == null ? null : app.updatedAt().toString());
         return fields;

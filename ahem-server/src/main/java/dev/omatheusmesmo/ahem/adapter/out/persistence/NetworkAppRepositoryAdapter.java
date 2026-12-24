@@ -37,6 +37,7 @@ class NetworkAppRepositoryAdapter implements NetworkAppRepository {
             entity.createdAt = app.createdAt();
         }
         entity.clientId = app.clientId();
+        entity.configurationId = app.configurationId();
         entity.provider = secret.provider();
         entity.secretCiphertext = secret.ciphertext();
         entity.secretNonce = secret.nonce();
@@ -105,7 +106,7 @@ class NetworkAppRepositoryAdapter implements NetworkAppRepository {
     }
 
     private static NetworkApp toDomain(NetworkAppEntity entity) {
-        return new NetworkApp(entity.id, entity.ownerUserId, entity.network, entity.clientId, entity.createdAt,
-                entity.updatedAt);
+        return new NetworkApp(entity.id, entity.ownerUserId, entity.network, entity.clientId, entity.configurationId,
+                entity.createdAt, entity.updatedAt);
     }
 }

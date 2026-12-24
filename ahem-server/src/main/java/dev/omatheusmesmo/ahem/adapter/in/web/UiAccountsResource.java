@@ -217,7 +217,8 @@ public class UiAccountsResource {
     @Path("app")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response saveApp(@FormParam("network") String rawNetwork, @FormParam("clientId") String clientId,
-            @FormParam("clientSecret") String clientSecret, @FormParam("csrf-token") String token) {
+            @FormParam("clientSecret") String clientSecret, @FormParam("configurationId") String configurationId,
+            @FormParam("csrf-token") String token) {
         csrf.require(routingContext, token);
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/accounts");
@@ -227,11 +228,16 @@ public class UiAccountsResource {
                 || clientSecret.length() > 2048) {
             return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_INCOMPLETE);
         }
+        String configuration = blankToNull(configurationId);
+        if (configuration != null && (configuration.length() > 512 || !ONE_VALUE.matcher(configuration).matches()
+                || network != Network.INSTAGRAM)) {
+            return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_MALFORMED);
+        }
         if (!ONE_VALUE.matcher(clientId).matches() || !ONE_VALUE.matcher(clientSecret).matches()) {
             return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_MALFORMED);
         }
         try {
-            apps.save(currentActor.userId(), network, clientId, Secret.of(clientSecret));
+            apps.save(currentActor.userId(), network, clientId, Secret.of(clientSecret), configuration);
         } catch (NetworkAppInUseException refused) {
             return UiWebFlash.redirect("/ui/accounts", UiNotice.APP_IN_USE_ON_SAVE);
         }

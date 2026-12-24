@@ -65,16 +65,17 @@ public class AccountsUiService {
         for (Network network : Network.values()) {
             boolean connectEnabled = NetworkClientSettings.isConfigured(oauthConfig, network);
             boolean instanceApp = connectEnabled && apps.mayUseInstanceApp(ownerId, network);
-            String ownClientId = ownApps.stream()
+            NetworkApp ownApp = ownApps.stream()
                     .filter(app -> app.network() == network)
-                    .map(NetworkApp::clientId)
                     .findFirst()
                     .orElse(null);
+            String ownClientId = ownApp == null ? null : ownApp.clientId();
+            String ownConfigurationId = ownApp == null ? null : ownApp.configurationId();
             Setup setup = administrator ? setup(network) : null;
             panels.add(new NetworkPanel(network, connectEnabled, instanceApp, ownClientId,
                     NetworkClientSettings.callbackUrl(oauthConfig, network), DeveloperPortal.of(network),
                     NetworkClientSettings.slug(network), setup, checks.check(network, administrator),
-                    byNetwork.get(network), pastedTokens.accepts(network)));
+                    byNetwork.get(network), pastedTokens.accepts(network), ownConfigurationId));
         }
         return new Page(panels);
     }
@@ -133,7 +134,7 @@ public class AccountsUiService {
 
     public record NetworkPanel(Network network, boolean connectEnabled, boolean instanceApp, String ownClientId,
             String callbackUrl, DeveloperPortal portal, String guide, Setup setup, List<ConnectionCheck> checks,
-            List<AccountCard> accounts, boolean pasteToken) {
+            List<AccountCard> accounts, boolean pasteToken, String ownConfigurationId) {
     }
 
     /** What an instance administrator still has to do: names only, never a configured value. */

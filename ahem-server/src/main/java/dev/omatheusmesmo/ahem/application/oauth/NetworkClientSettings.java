@@ -77,7 +77,7 @@ public final class NetworkClientSettings {
         }
         NetworkClientConfig client = findConfig(config, network).orElseThrow();
         return new ResolvedClientCredentials(value(client.clientId()), Secret.of(value(client.clientSecret())),
-                true);
+                true, value(client.configurationId()));
     }
 
     private static String value(Optional<String> configured) {
@@ -122,8 +122,14 @@ public final class NetworkClientSettings {
 
     /**
      * @param instanceApp whether these are the credentials of the app of the instance
+     * @param configurationId the login configuration of the app, for a network that has them, or null
      */
-    public record ResolvedClientCredentials(String clientId, Secret clientSecret, boolean instanceApp) {
+    public record ResolvedClientCredentials(String clientId, Secret clientSecret, boolean instanceApp,
+            String configurationId) {
+
+        public ResolvedClientCredentials(String clientId, Secret clientSecret, boolean instanceApp) {
+            this(clientId, clientSecret, instanceApp, null);
+        }
 
         @Override
         public String toString() {

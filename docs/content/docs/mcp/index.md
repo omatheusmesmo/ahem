@@ -50,7 +50,9 @@ This is the first way to connect a client that supports it: you sign in from the
    ```
 
 2. Run `/mcp`, choose `ahem` and authenticate. The browser opens the Ahem consent page.
-3. Choose `editor` or `reader`.
+3. Choose `editor` or `reader`, then **Authorize**.
+
+Grant `approver` only if you turned [MCP approval](#approval) on. Select it on the consent page: it is never preselected. With an authenticator app, the page may first show **Verify with your authenticator and continue**. Nothing is granted yet: verify, and back on the consent page select `approver` again and choose **Authorize**.
 
 `ahem-mcp` accepts OAuth access tokens of the Ahem server and publishes `/.well-known/oauth-protected-resource`, which names `AHEM_MCP_SERVER_URL` as the authorization server.
 

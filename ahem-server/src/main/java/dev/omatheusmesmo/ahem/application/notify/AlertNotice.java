@@ -49,6 +49,7 @@ public enum AlertNotice {
     STORAGE_LOW(Severity.ATTENTION, "Storage running low", "The media storage is running low");
 
     private static final String FROM = "{from}";
+    private static final String ANY_ACCOUNT = "A social account";
 
     private final Severity severity;
     private final String title;
@@ -84,5 +85,13 @@ public enum AlertNotice {
      */
     public String sentenceFrom(String address) {
         return sentence.contains(FROM) ? sentence.replace(FROM, address) : sentence + " from " + address;
+    }
+
+    /**
+     * The sentence of an account alert that says which kind of account it is, such as "An Instagram account". The
+     * words are written by Ahem: a handle never goes in here.
+     */
+    public String sentenceFrom(String address, String account) {
+        return sentenceFrom(address).replace(ANY_ACCOUNT, account);
     }
 }

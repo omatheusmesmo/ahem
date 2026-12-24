@@ -421,6 +421,49 @@ class SecurityAlertNotifierTest {
                 && clientId.equals(json.getField("target").asText()));
     }
 
+    @Test
+    void anOperatorAccountIsNamedByNetworkAndItsHandleStaysInsideACodeSpan() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UUID account = account(Owners.admin(), "@everyone <!channel> `" + suffix + "` [x](https://evil.example)");
+
+        AuditEvent event = record("connector-" + suffix, "ACCOUNT_CONNECTED", account.toString());
+
+        JqValue json = JqValues.parse(await("ACCOUNT_CONNECTED", event).getBodyAsString());
+        assertEquals("An Instagram account was connected from " + ADDRESS, json.getField("text").asText());
+        assertEquals(account.toString(), json.getField("target").asText());
+        assertEquals(List.of("Who", "Address", "Network", "Account", "When"), fieldTitles(json));
+        assertEquals("Instagram", fieldValue(json, 2));
+        assertEquals("`@everyone \u2039!channel\u203a " + suffix + " [x](https://evil.example)`",
+                fieldValue(json, 3));
+    }
+
+    @Test
+    void anotherUsersAccountIsNotNamed() {
+        TestUser other = TestUsers.create("approver");
+        String handle = "private-" + UUID.randomUUID();
+        UUID account = account(other.id(), handle);
+
+        AuditEvent event = record(other.username(), "ACCOUNT_CONNECTED", account.toString());
+
+        String body = await("ACCOUNT_CONNECTED", event).getBodyAsString();
+        JqValue json = JqValues.parse(body);
+        assertEquals("A social account was connected from " + ADDRESS, json.getField("text").asText());
+        assertEquals(List.of("Who", "Address", "Target", "When"), fieldTitles(json));
+        assertFalse(body.contains(handle), "The operator sees the handle of another user");
+    }
+
+    @Test
+    void anAccountThatIsGoneWhenTheAlertIsSentIsAlertedByItsIdOnly() {
+        UUID account = account(Owners.admin(), "gone-" + UUID.randomUUID());
+        Rows.across(() -> accounts.deleteById(Owners.admin(), account));
+
+        AuditEvent event = record("disconnector", "ACCOUNT_DISCONNECTED", account.toString());
+
+        JqValue json = JqValues.parse(await("ACCOUNT_DISCONNECTED", event).getBodyAsString());
+        assertEquals("A social account was disconnected from " + ADDRESS, json.getField("text").asText());
+        assertEquals(List.of("Who", "Address", "Target", "When"), fieldTitles(json));
+    }
+
     static Stream<Arguments> brokenWebhooks() {
         return Stream.of(
                 Arguments.of("slow", aResponse().withStatus(200).withFixedDelay(8_000)),
@@ -474,6 +517,23 @@ class SecurityAlertNotifierTest {
 
     private static Predicate<JqValue> alertAbout(String alert, String field, String value) {
         return json -> alert.equals(json.getField("alert").asText()) && value.equals(json.getField(field).asText());
+    }
+
+    private UUID account(UUID owner, String handle) {
+        Instant now = Instant.now();
+        UUID id = UUID.randomUUID();
+        return Rows.across(() -> accounts.save(new SocialAccount(id, owner, Network.INSTAGRAM, "alerts-" + id, handle,
+                "Alerts", AccountStatus.ACTIVE, now, now))).id();
+    }
+
+    private static List<String> fieldTitles(JqValue json) {
+        return json.getField("attachments").getElement(0).getField("fields").asList().stream()
+                .map(field -> field.getField("title").asText())
+                .toList();
+    }
+
+    private static String fieldValue(JqValue json, int index) {
+        return json.getField("attachments").getElement(0).getField("fields").getElement(index).getField("value").asText();
     }
 
     private UUID publication(String title, String text, Instant slot) {

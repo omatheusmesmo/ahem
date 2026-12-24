@@ -27,13 +27,16 @@ import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
+import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.security.FailureWindowLimiter;
 import dev.omatheusmesmo.ahem.application.task.AgendaLanguage;
 import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
+import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
 import dev.omatheusmesmo.ahem.domain.Publication;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import io.quarkus.runtime.StartupEvent;
 
 /**
@@ -58,6 +61,7 @@ public class SecurityAlertNotifier {
     private static final String STEP_UP_NEW_ADDRESS = "STEP_UP_NEW_ADDRESS";
     private static final Set<String> PUBLICATION_ACTIONS = Set.of("PUBLICATION_APPROVED", "PUBLICATION_APPROVED_DUE",
             "PUBLICATION_PUBLISH_NOW", "PUBLICATION_RETRIED");
+    private static final Set<String> ACCOUNT_ACTIONS = Set.of("ACCOUNT_CONNECTED", "ACCOUNT_DISCONNECTED");
     private static final String PROXY_MISMATCH = "LOGIN_PROXY_MISMATCH";
     private static final String KIT_IMPORTED = "KIT_IMPORTED";
     private static final Set<String> FAILED_SIGN_INS = Set.of("LOGIN_FAILED", "LOGIN_TOTP_FAILED", ACCOUNT_LOCKED,
@@ -94,13 +98,14 @@ public class SecurityAlertNotifier {
     private final AppUserRepository users;
     private final PublicationRepository publications;
     private final PostRepository posts;
+    private final SocialAccountRepository accounts;
     private final FailureWindowLimiter windows;
     private final ThreadPoolExecutor delivery;
     private final AtomicLong dropped = new AtomicLong();
 
     public SecurityAlertNotifier(NotifyConfig config, SignedWebhook webhook, ChatCards cards, AuditEventRepository events,
-            AppUserRepository users, PublicationRepository publications, PostRepository posts, Clock clock,
-            OwnerScope ownerScope) {
+            AppUserRepository users, PublicationRepository publications, PostRepository posts,
+            SocialAccountRepository accounts, Clock clock, OwnerScope ownerScope) {
         this.ownerScope = ownerScope;
         validate(config.alerts());
         this.config = config;
@@ -110,6 +115,7 @@ public class SecurityAlertNotifier {
         this.users = users;
         this.publications = publications;
         this.posts = posts;
+        this.accounts = accounts;
         this.windows = new FailureWindowLimiter(clock);
         this.delivery = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(config.alerts().queueCapacity()),
@@ -216,12 +222,15 @@ public class SecurityAlertNotifier {
     private SecurityAlertPayload payload(String alert, AuditEvent event) {
         String address = event.clientAddress();
         Optional<Publication> publication = operatorPublication(event);
+        Optional<SocialAccount> account = operatorAccount(event);
+        Optional<Network> network = publication.map(Publication::network)
+                .or(() -> account.map(SocialAccount::network));
         String actor = event.exportedActor();
         String owner = ownerOf(event);
         String target = targetOf(event);
         String title = publication.map(found -> titleOf(found, event)).orElse(null);
         Optional<AlertNotice> notice = AlertNotice.of(alert);
-        String text = textOf(alert, notice, event);
+        String text = textOf(alert, notice, event, account.map(SocialAccount::network).orElse(null));
         List<ChatAttachment> attachments = cards.card(
                 notice.map(AlertNotice::severity).orElse(Severity.ATTENTION),
                 notice.map(AlertNotice::title).orElse(UNKNOWN_ALERT_TITLE),
@@ -230,10 +239,10 @@ public class SecurityAlertNotifier {
                 ChatField.untrusted("Who", actor),
                 Objects.equals(owner, actor) ? null : ChatField.untrusted("Owner", owner),
                 ChatField.untrusted("Address", address),
-                ChatField.untrusted("Target", target),
-                publication.map(found -> ChatField.trusted("Network",
-                        AgendaLanguage.EN.networkLabel(found.network()))).orElse(null),
-                ChatField.untrusted("Publication", title));
+                account.isPresent() ? null : ChatField.untrusted("Target", target),
+                network.map(found -> ChatField.trusted("Network", AgendaLanguage.EN.networkLabel(found))).orElse(null),
+                ChatField.untrusted("Publication", title),
+                account.map(found -> ChatField.untrusted("Account", found.handle())).orElse(null));
         return new SecurityAlertPayload(
                 EVENT_NAME,
                 alert,
@@ -254,17 +263,29 @@ public class SecurityAlertNotifier {
     }
 
     /**
-     * Catalogue wording and a validated address, nothing else. An event of the server itself has no address to name.
+     * Catalogue wording, a validated address and the label of a network, nothing else. An event of the server itself
+     * has no address to name.
      */
-    private static String textOf(String alert, Optional<AlertNotice> notice, AuditEvent event) {
+    private static String textOf(String alert, Optional<AlertNotice> notice, AuditEvent event, Network network) {
         String address = event.clientAddress();
         String from = address != null && ADDRESS.matcher(address).matches() ? address : "an unknown address";
         if (notice.isEmpty()) {
             return "Ahem security alert: " + alert + " from " + from;
         }
-        return address == null && SYSTEM_ACTOR.equals(event.actorType())
-                ? notice.get().sentence()
-                : notice.get().sentenceFrom(from);
+        if (address == null && SYSTEM_ACTOR.equals(event.actorType())) {
+            return notice.get().sentence();
+        }
+        return network == null
+                ? notice.get().sentenceFrom(from)
+                : notice.get().sentenceFrom(from, accountOn(network));
+    }
+
+    private static String accountOn(Network network) {
+        String label = AgendaLanguage.EN.networkLabel(network);
+        return switch (network) {
+            case X, INSTAGRAM -> "An " + label + " account";
+            case LINKEDIN, YOUTUBE -> "A " + label + " account";
+        };
     }
 
     private static UUID publicationOf(AuditEvent event) {
@@ -303,6 +324,24 @@ public class SecurityAlertNotifier {
                     .filter(publication -> belongsToOperator(publication.ownerId(), event));
         } catch (RuntimeException unreadable) {
             warnUnreadable("the title", event, unreadable);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Only an account of an instance administrator: nobody else's handle reaches the operator webhook. A disconnected
+     * account is deleted before its audit event is recorded, so it is not found here.
+     */
+    private Optional<SocialAccount> operatorAccount(AuditEvent event) {
+        String target = event.target();
+        if (target == null || !ACCOUNT_ACTIONS.contains(event.action()) || !ID.matcher(target).matches()) {
+            return Optional.empty();
+        }
+        try {
+            return accounts.findByIdAcrossOwners(UUID.fromString(target))
+                    .filter(account -> belongsToOperator(account.ownerId(), event));
+        } catch (RuntimeException unreadable) {
+            warnUnreadable("the account", event, unreadable);
             return Optional.empty();
         }
     }

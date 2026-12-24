@@ -176,6 +176,11 @@ public class InstagramImagePublisher implements PublisherPort {
             return new StepResult.Fatal("An Instagram media container reference is missing");
         }
         String containerId = creationStep.externalRef();
+        Optional<StepResult> afterFailure = InstagramFailedContainer.onRetry(context.step(), containerId,
+                action(Kind.CHECK_QUOTA, action.cycle() + 1));
+        if (afterFailure.isPresent()) {
+            return afterFailure.get();
+        }
         ContainerStatusResponse response = access.api().containerStatus(
                 config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS, access.token());
         if (response == null || response.statusCode() == null) {
@@ -189,7 +194,7 @@ public class InstagramImagePublisher implements PublisherPort {
                             "Instagram was still processing the image after five minutes; retry the publication");
             case "FINISHED" -> StepResult.Done.appendSteps(containerId, status,
                     List.of(action(Kind.PUBLISH_IMAGE, action.cycle())));
-            case "ERROR" -> new StepResult.Fatal(containerFailure(response.status()));
+            case "ERROR" -> InstagramFailedContainer.failure(containerFailure(response.status()), response.status());
             case "EXPIRED" -> expiredContainer(context, creationStep, action);
             case "PUBLISHED" -> new StepResult.NeedsAttention(
                     "Instagram reports this image as already published; check the account before retrying");

@@ -34,7 +34,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationStepStatus;
 @Priority(0)
 public class InstagramCarouselPublisher implements PublisherPort {
 
-    private static final String CONTAINER_STATUS_FIELDS = "status_code";
+    private static final String CONTAINER_STATUS_FIELDS = "status_code,status";
     private static final String CAROUSEL_MEDIA_TYPE = "CAROUSEL";
     private static final int MAX_SLIDES = MediaConstraintPolicy
             .forFormat(PublicationFormat.INSTAGRAM_CAROUSEL).maxItems();
@@ -195,6 +195,11 @@ public class InstagramCarouselPublisher implements PublisherPort {
             return new StepResult.Fatal("An Instagram media container reference is missing");
         }
         String containerId = creationStep.externalRef();
+        Optional<StepResult> afterFailure = InstagramFailedContainer.onRetry(context.step(), containerId,
+                action(Kind.CHECK_QUOTA, action.cycle() + 1));
+        if (afterFailure.isPresent()) {
+            return afterFailure.get();
+        }
         ContainerStatusResponse response = access.api().containerStatus(
                 config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS, access.token());
         if (response == null || response.statusCode() == null) {
@@ -205,7 +210,8 @@ public class InstagramCarouselPublisher implements PublisherPort {
             case "IN_PROGRESS" -> new StepResult.Wait(CONTAINER_POLL_INTERVAL, status);
             case "FINISHED" -> StepResult.Done.appendSteps(containerId, status,
                     List.of(nextAfterPolling(context.publication(), action)));
-            case "ERROR" -> new StepResult.Fatal("Instagram container processing failed");
+            case "ERROR" -> InstagramFailedContainer.failure("Instagram container processing failed",
+                    response.status());
             case "EXPIRED" -> expiredContainer(context, creationStep, containerId, action);
             default -> new StepResult.Fatal("Instagram returned an unsupported container status");
         };

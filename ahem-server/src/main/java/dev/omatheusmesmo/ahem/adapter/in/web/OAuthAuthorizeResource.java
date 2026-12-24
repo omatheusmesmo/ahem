@@ -95,7 +95,7 @@ public class OAuthAuthorizeResource {
             AuthorizationContext context = oauthServer.validateAuthorizationRequest(
                     clientId, redirectUri, responseType, codeChallenge, codeChallengeMethod, scope, resource);
             String notice = OAuthScopeRole.requests(scope, Role.APPROVER) ? APPROVER_NOTICE : null;
-            return renderConsent(context, state, null, notice);
+            return renderConsent(context, state, null, null, notice);
         } catch (OAuthProtocolException invalid) {
             return renderError(invalid.description());
         }
@@ -141,7 +141,7 @@ public class OAuthAuthorizeResource {
             }
             if (!stepUp.isApproverGrantAllowed()) {
                 String returnTo = authorizationReturnTo(validated, state, Role.APPROVER);
-                return renderConsent(validated, state, returnTo, null);
+                return renderConsent(validated, state, UiSecurityResource.oauthStepUpUrl(returnTo), returnTo, null);
             }
         }
         try {
@@ -166,7 +166,8 @@ public class OAuthAuthorizeResource {
         }
     }
 
-    private Response renderConsent(AuthorizationContext context, String state, String stepUpReturnTo, String notice) {
+    private Response renderConsent(AuthorizationContext context, String state, String stepUpUrl, String chooseRoleUrl,
+            String notice) {
         Set<Role> mine = currentActor.roles();
         Role preselected = Stream.of(context.defaultRole(), Role.EDITOR, Role.READER)
                 .filter(mine::contains)
@@ -189,9 +190,8 @@ public class OAuthAuthorizeResource {
                 .data("codeChallengeMethod", context.codeChallengeMethod())
                 .data("resource", context.resource() == null ? "" : context.resource())
                 .data("roles", roles)
-                .data("stepUpUrl",
-                        stepUpReturnTo == null ? null : UiSecurityResource.oauthStepUpUrl(stepUpReturnTo))
-                .data("chooseRoleUrl", stepUpReturnTo)
+                .data("stepUpUrl", stepUpUrl)
+                .data("chooseRoleUrl", chooseRoleUrl)
                 .data("notice", notice)
                 .data("csrfToken", csrf.token(routingContext));
         return Response.ok(page.render()).type(MediaType.TEXT_HTML).build();

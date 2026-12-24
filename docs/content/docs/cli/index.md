@@ -5,6 +5,15 @@ description: Install, configure and use the ahem command line client.
 
 `ahem` is a native command line client for the REST API of an Ahem server. It runs on Linux, on amd64 and arm64.
 
+## TL;DR
+
+1. Install the `dev` build (there is no release yet): `curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- dev`.
+2. Run `ahem config set server https://ahem.example.com` with your own address.
+3. Run `ahem auth login --role editor`, or `ahem auth set` to store an API key.
+4. Run `ahem auth check`.
+5. Run `ahem --help` to list the commands.
+6. For an agent, run `ahem skill install`.
+
 ## Install
 
 One command downloads the archive for your architecture, checks its SHA-256 and puts `ahem` in `~/.local/bin`:

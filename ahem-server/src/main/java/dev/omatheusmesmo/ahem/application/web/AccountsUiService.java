@@ -135,6 +135,19 @@ public class AccountsUiService {
     public record NetworkPanel(Network network, boolean connectEnabled, boolean instanceApp, String ownClientId,
             String callbackUrl, DeveloperPortal portal, String guide, Setup setup, List<ConnectionCheck> checks,
             List<AccountCard> accounts, boolean pasteToken, String ownConfigurationId) {
+
+        /**
+         * The template asks this instead of comparing {@code network} with a name: Qute compares an enum with a
+         * string by {@code equals}, which is never true, so such a block would silently never render.
+         */
+        public boolean instagram() {
+            return network == Network.INSTAGRAM;
+        }
+
+        /** @see #instagram() */
+        public boolean youTube() {
+            return network == Network.YOUTUBE;
+        }
     }
 
     /** What an instance administrator still has to do: names only, never a configured value. */

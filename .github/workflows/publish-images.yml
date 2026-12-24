@@ -288,7 +288,7 @@ jobs:
           AHEM_PUBLIC_MEDIA_SIGNING_KEY="$(head -c 32 /dev/urandom | base64)"
           AHEM_BOOTSTRAP_API_KEY="ahm_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
           AHEM_DB_RUNTIME_USER=ahem_app
-          AHEM_DB_RUNTIME_PASSWORD="smoke-$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
+          AHEM_DB_RUNTIME_PASSWORD=$(openssl rand -hex 24)
           export AHEM_DB_RUNTIME_USER AHEM_DB_RUNTIME_PASSWORD
           export POSTGRES_PASSWORD AHEM_SESSION_ENCRYPTION_KEY AHEM_VAULT_KEYS_1 AHEM_PUBLIC_MEDIA_SIGNING_KEY AHEM_BOOTSTRAP_API_KEY
           compose=(docker compose -p "$project" -f deploy/compose.yaml)

@@ -276,4 +276,5 @@ A publication that failed with `ERROR` on an earlier Ahem version needs two retr
 | Codes `1`, `4`, `17`, `32`, `613`, or HTTP `429`/`5xx` | Transient error or rate limit / throttling. | `Retryable`, honoring the longer of `Retry-After` (seconds or HTTP date) and the maximum `estimated_time_to_regain_access` from `X-Business-Use-Case-Usage`. |
 | Code `10` or `200`-`299` | Missing or revoked permission (including after 28 days of inactivity). | Marked `NeedsAttention` with Meta's error message. |
 | Code `100` rejecting `is_ai_generated` | Parameter rejected for the account or media type. | Falls back to opening manual task `INSTAGRAM_AI_LABEL`. |
+| Container `ERROR` with `Instagram never requested the file from Ahem` | Ahem saw no download of the file: something in front of `/public/media/` refused it. | Marked `Fatal`. See [Let Meta reach the files](/docs/self-hosting/public-access/#let-meta-reach-the-files), then retry. |
 | Other Graph errors | Invalid media URL, unsupported codec/dimensions, or policy rejection. | Marked `Fatal` (never retried). Public media tokens and access tokens are redacted from stored error details. |

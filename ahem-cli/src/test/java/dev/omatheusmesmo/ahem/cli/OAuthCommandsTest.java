@@ -64,6 +64,9 @@ class OAuthCommandsTest {
     record ErrorOutput(boolean error, int status, String title, String detail) {
     }
 
+    record LoginResult(boolean authenticated, String authMode, String role, String clientId) {
+    }
+
     @BeforeEach
     void reset() throws IOException {
         wiremock.resetMappings();
@@ -203,6 +206,64 @@ class OAuthCommandsTest {
         assertFalse(result.getOutput().contains("aht_stored"));
         wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/info"))
                 .withHeader("Authorization", equalTo("Bearer ahm_override")));
+    }
+
+    @Test
+    void loginWarnsWhenTheServerGrantsAnotherRoleThanTheOneAskedFor(QuarkusMainLauncher launcher) throws IOException {
+        Files.write(CONFIG, MAPPER.toJsonBytes(StoredSettings.empty().withServer(server)));
+        stubRegistrationAndCodeExchange("reader");
+
+        LaunchResult result = launchApproving("consent-code", launcher, "auth", "login", "--role", "approver");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        LoginResult login = MAPPER.fromJson(result.getOutput(), LoginResult.class);
+        assertTrue(login.authenticated());
+        assertEquals("reader", login.role());
+        assertTrue(result.getErrorOutput().contains("you asked for approver and the server granted reader"),
+                result::getErrorOutput);
+        assertTrue(result.getErrorOutput().contains("ahem auth login --role=approver"), result::getErrorOutput);
+        StoredSettings stored = MAPPER.fromJson(Files.readAllBytes(CONFIG), StoredSettings.class);
+        assertEquals("reader", stored.role());
+        assertEquals("aht_login", stored.accessToken());
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/oauth/token"))
+                .withRequestBody(containing("grant_type=authorization_code"))
+                .withRequestBody(containing("code=consent-code")));
+    }
+
+    @Test
+    void loginSaysNothingAboutTheRoleWhenTheServerGrantsTheOneAskedFor(QuarkusMainLauncher launcher)
+            throws IOException {
+        Files.write(CONFIG, MAPPER.toJsonBytes(StoredSettings.empty().withServer(server)));
+        stubRegistrationAndCodeExchange("approver");
+
+        LaunchResult result = launchApproving("consent-code", launcher, "auth", "login", "--role", "approver");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        assertEquals("approver", MAPPER.fromJson(result.getOutput(), LoginResult.class).role());
+        assertFalse(result.getErrorOutput().contains("Warning"), result::getErrorOutput);
+    }
+
+    /** Runs a command while the test browser answers the consent page with this authorization code. */
+    private static LaunchResult launchApproving(String code, QuarkusMainLauncher launcher, String... arguments) {
+        System.setProperty(RecordingBrowserLauncher.APPROVE_WITH_CODE, code);
+        try {
+            return launcher.launch(arguments);
+        } finally {
+            System.clearProperty(RecordingBrowserLauncher.APPROVE_WITH_CODE);
+        }
+    }
+
+    private static void stubRegistrationAndCodeExchange(String grantedRole) {
+        wiremock.stubFor(post(urlPathEqualTo("/oauth/register"))
+                .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json")
+                        .withBody("{\"client_id\":\"ahc_login\",\"client_name\":\"ahem-cli\"}")));
+        wiremock.stubFor(post(urlPathEqualTo("/oauth/token"))
+                .withRequestBody(containing("grant_type=authorization_code"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(
+                        """
+                                {"access_token":"aht_login","refresh_token":"ahr_login","token_type":"Bearer","expires_in":900,"scope":"%s"}
+                                """
+                                .formatted(grantedRole))));
     }
 
     private static void stubDiscovery() {

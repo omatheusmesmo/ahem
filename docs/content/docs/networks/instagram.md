@@ -3,88 +3,112 @@ title: Instagram
 description: Meta Developer Portal setup with Instagram Login, public media gateway requirements, container limits, and compliance.
 ---
 
-Ahem connects to a professional (Business or Creator) Instagram account using **Instagram Login** ([ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md)) and publishes approved single images, JPEG carousels and Reels via `graph.instagram.com`.
+Ahem connects to a professional (Business or Creator) Instagram account and publishes approved single images, JPEG carousels and Reels. Meta has two setups that do not need a Facebook Page, and Ahem supports both:
 
-The reference sections were verified against the official Meta / Instagram documentation on 2026-12-17 and 2026-12-19 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md), [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md), and [ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md).
+| | API setup with unified login | API setup with Instagram login |
+| --- | --- | --- |
+| Who has it | Apps created now | Apps that already had it: Meta says new apps cannot set it up |
+| Business portfolio | Required | Not needed |
+| App credentials | **Meta** app ID and app secret, plus a configuration id | **Instagram** app ID and app secret |
+| Permissions | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` | `instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_insights` |
+| Token | Business Integration System User access token, as long as the configuration says | Instagram User access token, 60 days, renewed by Ahem |
+| Graph host | `graph.facebook.com` | `graph.instagram.com` |
 
-The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. Meta's dashboard changes often: if a label differs, follow the official page.
+Source: [Migrate to the Instagram API with Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/migration-guide) (checked 2026-12-24). **API setup with Facebook login** is marked obsolete in the dashboard and Ahem does not support it.
 
-There are two ways to connect. For your own professional account, [pasting a token](#the-short-path-paste-a-token) is the short one. [Authorizing with OAuth](#the-other-path-oauth) is the other.
+The reference sections were verified against the official Meta / Instagram documentation on 2026-12-17 and 2026-12-19 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md), [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md), and [ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md). Unified login was added from the documentation read on 2026-12-24 and has not yet been run against a real Meta app. Meta's dashboard changes often: if a label differs, follow the official page.
 
 ## Before you start
 
-- A **professional** Instagram account (**Business** or **Creator**). Personal accounts cannot publish through the API and Ahem refuses them when you connect. To switch, in the Instagram app open **Settings and activity**, then **Account type and tools**.
-- The account must be public to be added to the app ([Create a Meta app for the Instagram API](https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app), checked 2026-12-23).
+- A **professional** Instagram account (**Business** or **Creator**). Personal accounts cannot publish through the API. To switch, in the Instagram app open **Settings and activity**, then **Account type and tools**.
 - A Meta developer account.
+- For unified login: a business portfolio that owns the app and the Instagram account. Every Instagram professional account already has one.
 - The `approver` role in Ahem and an authenticator app: saving and connecting need a fresh second factor.
-- A **public HTTPS** origin exposing `/public/media/`, which Meta downloads from, set by whoever runs the server as `AHEM_PUBLIC_MEDIA_BASE_URL` (unset, it is `AHEM_PUBLIC_BASE_URL`). See [Public access](/docs/self-hosting/public-access/). Both ways need it.
+- A **public HTTPS** origin exposing `/public/media/`, which Meta downloads from, set by whoever runs the server as `AHEM_PUBLIC_MEDIA_BASE_URL` (unset, it is `AHEM_PUBLIC_BASE_URL`). See [Public access](/docs/self-hosting/public-access/). Both setups need it.
 - For OAuth only: an `https` callback address, `AHEM_PUBLIC_BASE_URL`. Only your browser follows it.
 
-No Facebook Page and no Meta Business portfolio are needed to use Instagram Login with your own account.
+## Unified login (apps created now)
 
-## Create the app step by step
+The steps follow [Get started with unified login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started), [Permissions](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/permissions) and [Eligibility and troubleshooting](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/eligibility-and-troubleshooting) (all checked 2026-12-24).
 
-The steps below follow [Create a Meta app for the Instagram API](https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app) (checked 2026-12-23; the page is dated 2025-05-14) and [Get started](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/get-started) (checked 2026-12-23).
+### Open the setup
 
-1. Open the [Meta App Dashboard](https://developers.facebook.com/apps/) and press **Create App**.
-2. Connecting a business is only needed to publish the app: it can be left for later.
-3. For the use case choose **Other**, for the app type **Business**, then give a name and a contact email.
-4. On the **Instagram** product press **Set up**. **API setup with Instagram login** is added.
-5. Under **Generate access tokens**, add your Instagram account and sign in to it. Accounts are managed later under **App Roles** > **Roles** or **Instagram** > **API setup with Instagram login**.
-6. The app needs `instagram_business_basic` and `instagram_business_content_publish`, and `instagram_business_manage_insights` for metrics.
+1. In the [Meta App Dashboard](https://developers.facebook.com/apps/), create an app with the use case **Manage messaging and content on Instagram**, or open the one you have.
+2. Make sure a business portfolio owns the app. Without one the **API setup with unified login** tab does not appear.
+3. Go to **Use cases** > **Manage messaging and content on Instagram** > **Customize**, then **API setup with unified login**.
 
-## The short path: paste a token
+### Create the configuration
 
-For your own professional account, Meta says no login flow has to be implemented: the App Dashboard generates a long-lived token, valid for 60 days, next to the account ([Instagram Platform overview](https://developers.facebook.com/docs/instagram-platform/overview) and [Get started](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/get-started), checked 2026-12-22, see [ADR 0008](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0008-connecting-accounts.md)). With that token Ahem needs no redirect URL, no `AHEM_PUBLIC_BASE_URL` reachable by anyone but you and no app secret. It does not remove the public media address.
+1. Press **Create new configuration**. The default one asks for more than Ahem uses.
+2. Open its preview, press **Edit permissions**, and keep `instagram_basic`, `instagram_content_publish` and, for metrics, `instagram_manage_insights`. Remove `instagram_manage_comments`, `ads_management` and `ads_read`. Meta always includes `instagram_manage_messages`; Ahem never reads or sends messages.
+3. Check the token type and how long it lasts. Choose a token that does not expire if the dashboard offers it: Ahem does not renew this kind of token.
+4. Press **Use this configuration**. Its id is the **configuration id** (`config_id`). It is not a secret.
 
-1. Create the app and add your account to it (steps 1 to 6 [above](#create-the-app-step-by-step)).
-2. In the App Dashboard, press **Generate token** next to the account and copy it.
-3. In Ahem, open **Accounts**, then **Paste a token from the Meta App Dashboard** in the Instagram panel, paste it in **Access token** and press **Connect with the token**. If Ahem asks you to **Confirm your identity** first, paste the token again after it.
-4. Ahem answers **Account connected with the token.**
+### Short path: generate a token and paste it
 
-The CLI reads the token from a file or from standard input, never from an argument:
+This needs no redirect URL and no app secret in Ahem. It does not remove the public media address.
+
+1. In the step **Generate access tokens**, press **Add account** and invite your professional account as an **Instagram Tester**.
+2. In Instagram on the web, accept it under **Settings** > **Website permissions** > **Apps and websites** > **Tester Invites**.
+3. Press **Generate token**, finish the login and select **only one** Instagram account. Copy the token: it is shown once.
+4. In Ahem, open **Accounts**, then **Paste a token from the Meta App Dashboard** in the Instagram panel, paste it and press **Connect with the token**.
+
+Ahem first asks Instagram login whether it knows the token and, when it does not, asks Meta which Instagram account was shared (`/me/assigned_instagram_accounts`). Ahem cannot know when this token ends, so the account shows no expiry date. If it stops working, publishing asks you to reconnect: paste a new one.
+
+### OAuth path
+
+1. Copy the **Redirect URL to register in your developer app** from the Instagram panel of the **Accounts** page. It ends in `/oauth/callback/instagram`.
+2. In the step **Configure your app**, enter it under **Redirect URL** and press **Save**.
+3. Copy the **Meta app ID** and the **app secret** (**App settings** > **Basic**). These are not the Instagram app ID and secret.
+4. In Ahem, save them with the configuration id (see [Give Ahem the credentials](#give-ahem-the-credentials)), then [authorize](#authorize).
+
+Ahem builds the login address itself (`https://www.facebook.com/dialog/oauth` with `config_id`), so you do not paste the **Login URL** that the dashboard shows. It exchanges the code at `graph.facebook.com` from the server.
+
+Ahem does not send `appsecret_proof`. If Meta refuses calls for that reason, turn off the requirement of an app secret proof in the advanced app settings.
+
+## Instagram login (apps that already have it)
+
+The steps follow [Create a Meta app for the Instagram API](https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app) and [Get started](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/get-started) (checked 2026-12-23).
+
+1. In **API setup with Instagram login**, under **Generate access tokens**, add your Instagram account and sign in to it. The account must be public to be added.
+2. The app needs `instagram_business_basic`, `instagram_business_content_publish`, and `instagram_business_manage_insights` for metrics.
+
+To **paste a token**, press **Generate token** next to the account, copy it, and paste it in the Instagram panel of the **Accounts** page. The token lasts 60 days. Ahem shows 7 days until it renews it, which it does once the token has been in Ahem for 24 hours, and from then on shows the date Instagram gave.
+
+To use **OAuth**, under **3. Set up Instagram business login** press **Set up**, enter the redirect URL and **Save** (more under **Business login settings** > **OAuth redirect URIs**), then copy the **Instagram App ID** and the **Instagram app secret**. Leave the configuration id empty in Ahem ([Business login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login), checked 2026-12-23).
+
+## Pasting a token from a terminal or over the API
 
 ```shell
 ahem accounts connect-token instagram --token-file instagram-token.txt
 ```
 
-Delete the file afterwards. Over the API, `POST /api/v1/accounts/connect/instagram/token` takes `{"token":"..."}` with an `approver` key and the `X-Ahem-Totp` header.
-
-Ahem asks Instagram which account the token belongs to and refuses a personal account. It cannot check the publishing permission: a token without it connects and then fails to publish. The token is stored encrypted and never shown again.
-
-Instagram does not say when a pasted token ends, so Ahem shows 7 days until it renews the token, which it does once the token has been in Ahem for 24 hours. From then on the date is the one Instagram gave. Paste a freshly generated token: one that is about to end can expire before that first renewal. To connect again, generate a new token and paste it in the same place (**Reconnect** on the account takes you there, unless the server has an Instagram app of its own).
-
-## The other path: OAuth
-
-Use it when you prefer to authorize in the browser. It needs the `https` callback address and the app secret.
-
-1. Copy the **Redirect URL to register in your developer app** from the Instagram panel of the **Accounts** page. It ends in `/oauth/callback/instagram`.
-2. In the App Dashboard, under **3. Set up Instagram business login**, press **Set up**, enter the redirect URL and **Save**. Add further ones under **Business login settings** > **OAuth redirect URIs** ([source](https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app), checked 2026-12-23).
-3. Under **Business login settings** copy the **Instagram App ID** (the client id) and the **Instagram app secret** (the client secret) ([Business login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login), checked 2026-12-23). Meta says never to expose or share the secret (same page).
-4. Enter them in Ahem as below.
+Delete the file afterwards. Over the API, `POST /api/v1/accounts/connect/instagram/token` takes `{"token":"..."}` with an `approver` key and the `X-Ahem-Totp` header. The token is stored encrypted and never shown again. Ahem cannot check the publishing permission: a token without it connects and then fails to publish.
 
 ## Give Ahem the credentials
 
 The **Instagram** panel of the **Accounts** page needs the `approver` role.
 
-1. In the panel, open **Add your developer app**, fill **Client id** and **Client secret**, then **Save**. If your last second factor check is older than 15 minutes, Ahem shows **Confirm your identity** first: enter a **Verification code or recovery code**, **Confirm**, then enter the two values again, because the form is not kept.
+1. In the panel, open **Add your developer app**, fill **Client id** and **Client secret**, and for unified login **Configuration id**, then **Save**. If your last second factor check is older than 15 minutes, Ahem shows **Confirm your identity** first: enter a **Verification code or recovery code**, **Confirm**, then enter the values again, because the form is not kept.
 2. Ahem answers **Developer app saved.** The secret is stored encrypted and never shown again. No restart is needed.
 
-The form checks only that each value has no spaces or special characters inside. Instagram checks the values themselves when you authorize. The same is available over the API with `PUT /api/v1/me/network-apps/instagram`.
+The configuration id is what tells Ahem to use unified login. Over the API, `PUT /api/v1/me/network-apps/instagram` takes `clientId`, `clientSecret` and `configurationId`; the CLI takes `ahem me network-apps set instagram --client-id ... --configuration-id ...`. The form checks only that each value has no spaces or special characters inside. Meta checks the values themselves when you authorize.
 
 ## Authorize
 
 1. Press **Continue to Instagram authorization** at the top of the page (or **Connect Instagram with your app** in the panel later).
-2. Sign in to Instagram with the professional account and allow the permissions.
-3. Instagram sends your browser back and the account appears in the panel, with **Connection expires** and **Renewal**.
+2. With unified login, log in with Instagram or Facebook, choose the business portfolio and **one** Instagram account, and approve. With Instagram login, sign in with the professional account and allow the permissions.
+3. Your browser comes back and the account appears in the panel.
 
 Open Ahem at the same address as the redirect URL: the sign-in cookie of another address does not come back with you.
 
 ## How long the connection lasts
 
-A long-lived token lasts 60 days and Ahem renews it, once it is at least 24 hours old; a token that is not renewed within 60 days expires for good ([Business login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login), checked 2026-12-22). See [When a connection ends](/docs/networks/#when-a-connection-ends).
+With unified login, the token lasts as long as the configuration says and Ahem does not renew it: an expiry date from Meta is shown when there is one, and you connect again when it ends. It also stops working when the app is removed from the business portfolio or the Instagram account moves to another portfolio ([Authentication](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/authentication), checked 2026-12-24).
 
-- The authorization code is exchanged for a short-lived token (1 hour), which Ahem immediately exchanges for a **long-lived token (~60 days)** via `ig_exchange_token`.
+With Instagram login, a long-lived token lasts 60 days and Ahem renews it, once it is at least 24 hours old; a token that is not renewed within 60 days expires for good ([Business login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login), checked 2026-12-22). See [When a connection ends](/docs/networks/#when-a-connection-ends).
+
+- Instagram login: the authorization code is exchanged for a short-lived token (1 hour), which Ahem immediately exchanges for a **long-lived token (~60 days)** via `ig_exchange_token`.
 - Meta has no separate refresh token. Ahem stores the long-lived token as both access and refresh token and calls `ig_refresh_token` only when the token is at least **24 hours old** and within **7 days of expiry**.
 - **28-day unused permission rule**: Meta Platform Terms Sec 7.e.iii allows Meta to suspend or revoke unused permissions after **28 days** of inactivity. `GET /api/v1/accounts/health` reports a reminder hint and your current `content_publishing_limit` quota usage.
 
@@ -95,10 +119,10 @@ Before it sends you to Instagram, the Accounts page checks the address of the se
 | What Ahem says | What to do |
 | --- | --- |
 | This Instagram account is personal. | Switch it to a professional account (Creator or Business) and connect again. |
-| Your developer app is not allowed to do this: its type or its products do not match. | Use a Meta app with the Instagram product and Instagram business login, add your account to it, and register the redirect URL. |
+| Your developer app is not allowed to do this: its type or its products do not match. | Use a Meta app with the Instagram use case, check which setup it has and the configuration id, add your account to it, and register the redirect URL. |
 | The request was declined at Instagram, or the sign-in was cancelled. | Connect again and approve every permission. |
 | Instagram refused the callback address. It may differ from the one registered in your developer app, or the authorization code expired. | Register exactly the address the page shows, then connect again. |
-| Instagram did not accept the client id and client secret. | Copy both again from Business login settings, save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
+| Instagram did not accept the client id and client secret. | Copy both again (unified login uses the Meta app ID and secret, Instagram login the Instagram ones), save them in Ahem and connect again. To change the client id, disconnect the accounts of the app first. |
 | The authorization code expired or was already used. | Connect again and do not reload the page that comes back from Instagram. |
 | Instagram could not finish the request right now. | Wait a few minutes and connect again. |
 | The connection did not finish. | Start it again from the Accounts page, signed in at the address of the redirect URL. Check that the app has that redirect URL. |
@@ -116,14 +140,17 @@ AHEM_PUBLIC_BASE_URL=https://ahem.example.com
 AHEM_NETWORKS_INSTAGRAM_ENABLED=true
 AHEM_NETWORKS_INSTAGRAM_CLIENT_ID=<your-instagram-app-id>
 AHEM_NETWORKS_INSTAGRAM_CLIENT_SECRET=<your-instagram-app-secret>
+# Unified login only: the configuration id. The two values above are then the Meta app ID and secret.
+# AHEM_NETWORKS_INSTAGRAM_CONFIGURATION_ID=<your-configuration-id>
 ```
 
 Optional overrides, set in `deploy/.env`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AHEM_NETWORKS_INSTAGRAM_API_VERSION` | `v27.0` | Graph API version segment on `graph.instagram.com`. Recheck Meta's version table before upgrades; `v21.0` expires on 2027-01-21. |
-| `AHEM_NETWORKS_INSTAGRAM_SCOPES` | `instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights` | Comma-separated scopes. |
+| `AHEM_NETWORKS_INSTAGRAM_CONFIGURATION_ID` | empty | Login configuration of the server app. Set it to connect with unified login. |
+| `AHEM_NETWORKS_INSTAGRAM_API_VERSION` | `v27.0` | Graph API version segment on both Graph hosts. Recheck Meta's version table before upgrades; `v21.0` expires on 2027-01-21. |
+| `AHEM_NETWORKS_INSTAGRAM_SCOPES` | `instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights` | Comma-separated scopes of Instagram login. Unified login takes them from the configuration. |
 | `AHEM_NETWORKS_INSTAGRAM_SHARE_TO_FEED` | `true` | Whether published Reels also appear in the main feed. |
 | `AHEM_NETWORKS_INSTAGRAM_REEL_THUMB_OFFSET_MS` | `0` | Thumbnail frame offset in milliseconds, used only when no custom cover is set. |
 | `AHEM_NETWORKS_INSTAGRAM_REEL_POLL_INTERVAL` | `1m` | Delay between container status polls (Meta recommends once per minute for up to 5 minutes). |
@@ -131,22 +158,16 @@ Optional overrides, set in `deploy/.env`:
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG encoding quality (0 to 1) for Instagram slide and cover variants. |
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_INSTAGRAM` | `10` | Conservative per-account daily post cap enforced locally by Ahem. |
 
-## Why Instagram Login (ADR 0004)
+## Which setup, and why not Facebook login (ADR 0004)
 
-Meta documents two login families for Instagram publishing:
+- **Instagram login** (`graph.instagram.com`): no business portfolio. Ahem passes `enable_fb_login=0` so the consent screen never switches to Facebook Login. Only apps that already had it can use it.
+- **Unified login** (`graph.facebook.com`): built on Facebook Login for Business, needs a business portfolio and no Facebook Page.
 
-- **Instagram Login** (`www.instagram.com`, `api.instagram.com`, `graph.instagram.com`): no Facebook Page or Business portfolio required. Ahem passes `enable_fb_login=0` during authorization so the consent screen never switches to Facebook Login. Reels are submitted with `video_url` served by Ahem's public media gateway.
-- **Facebook Login for Business**: requires a linked Facebook Page / Business portfolio and uses `upload_type=resumable` on `rupload.facebook.com` (not supported on Instagram Login).
-
-If a future live test shows `video_url` fails for the video sizes you publish, revisit ADR 0004 rather than adding a second Meta app to work around quotas.
+In both, Reels are submitted with `video_url` served by Ahem's public media gateway; resumable upload to `rupload.facebook.com` is not used.
 
 ## Scopes
 
-Default scopes requested by Ahem (`AHEM_NETWORKS_INSTAGRAM_SCOPES`):
-
-- `instagram_business_basic`
-- `instagram_business_content_publish`
-- `instagram_business_manage_insights`
+With Instagram login, the default scopes requested by Ahem (`AHEM_NETWORKS_INSTAGRAM_SCOPES`) are `instagram_business_basic`, `instagram_business_content_publish` and `instagram_business_manage_insights`. With unified login, the configuration holds the permissions: `instagram_basic`, `instagram_content_publish` and `instagram_manage_insights`.
 
 ## Public HTTPS media gateway requirement
 
@@ -166,7 +187,7 @@ See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and
 
 Suggested use-case description (from ADR 0002):
 
-> Self-hosted single-user publishing and insights tool for my own professional (Business/Creator) Instagram account(s). Operated strictly by me in Standard Access / Development mode: publishes my pre-approved JPEG images, carousels and Reels via temporary signed media URLs (`instagram_business_content_publish`, `instagram_business_basic`) and retrieves insights (`instagram_business_manage_insights`) for my own published posts. No external users, no scraping, and no engagement automation.
+> Self-hosted single-user publishing and insights tool for my own professional (Business/Creator) Instagram account(s). Operated strictly by me in Standard Access / Development mode: publishes my pre-approved JPEG images, carousels and Reels via temporary signed media URLs (`instagram_content_publish`, `instagram_basic`, or the `instagram_business_*` names with Instagram login) and retrieves insights (`instagram_manage_insights`) for my own published posts. No external users, no scraping, and no engagement automation.
 
 ## Container limits, media specs, and daily caps
 

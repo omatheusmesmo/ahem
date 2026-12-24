@@ -211,6 +211,10 @@ Supporting context only: search results for Instagram Terms of Use confirm zero 
 10. **Enforcement**:
     - Meta Platform Terms Sec 7: Meta can audit apps, throttle, suspend unused permissions (>28 days), revoke access tokens, disable apps or suspend Instagram/Meta accounts immediately for policy violations or unaddressed security issues.
 
+### Unified Login (added 2026-12-24)
+
+For apps created now ([ADR 0001](0001-platform-capabilities.md)), the permissions are `instagram_basic`, `instagram_content_publish` and `instagram_manage_insights`, and the token is a Business Integration System User access token owned by the business portfolio. Every rule above applies unchanged. Meta always puts `instagram_manage_messages` in such a configuration: Ahem never calls a messaging endpoint and subscribes to no webhook. The other default permissions (`instagram_manage_comments`, `ads_management`, `ads_read`) are removed from the configuration by the owner. Disconnect purges the stored token and data; Ahem does not revoke it at Meta, so the owner removes the app from the business portfolio to end it there.
+
 ### Proposed Meta Developer Portal use-case description (for Matheus to confirm)
 
 > "Self-hosted single-user publishing and insights tool for my own professional (Business/Creator) Instagram account(s). Operated strictly by me in Standard Access / Development mode: publishes my pre-approved JPEG carousels and Reels via temporary signed media URLs (`instagram_business_content_publish`, `instagram_business_basic`) and retrieves insights (`instagram_business_manage_insights`) for my own published posts. No external users, no scraping, and no engagement automation."

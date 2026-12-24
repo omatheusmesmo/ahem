@@ -373,6 +373,7 @@ Per-network variables are documented in detail in the individual network guides 
 | `AHEM_NETWORKS_LINKEDIN_API_VERSION` | `202611` | [LinkedIn](/docs/networks/linkedin/) |
 | `AHEM_NETWORKS_LINKEDIN_SCOPES` | `openid profile w_member_social` | [LinkedIn](/docs/networks/linkedin/) |
 | `AHEM_NETWORKS_INSTAGRAM_ENABLED`, `_CLIENT_ID`, `_CLIENT_SECRET` | `false`, empty | [Instagram](/docs/networks/instagram/) |
+| `AHEM_NETWORKS_INSTAGRAM_CONFIGURATION_ID` | empty | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_API_VERSION` | `v27.0` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_SCOPES` | `instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights` | [Instagram](/docs/networks/instagram/) |
 | `AHEM_NETWORKS_INSTAGRAM_SHARE_TO_FEED` | `true` | [Instagram](/docs/networks/instagram/) |

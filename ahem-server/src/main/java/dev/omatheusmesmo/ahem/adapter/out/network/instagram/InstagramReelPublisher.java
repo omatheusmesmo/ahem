@@ -183,6 +183,11 @@ public class InstagramReelPublisher implements PublisherPort {
         if (creationStep == null || creationStep.externalRef() == null) {
             return new StepResult.Fatal("An Instagram Reel media container reference is missing");
         }
+        Optional<StepResult> afterFailure = InstagramFailedContainer.onRetry(context.step(),
+                creationStep.externalRef(), action(Kind.CHECK_QUOTA, action.cycle() + 1));
+        if (afterFailure.isPresent()) {
+            return afterFailure.get();
+        }
         Duration pollInterval = config.reelPollInterval();
         Instant firstPollAt = creationStep.updatedAt().plus(pollInterval);
         Instant deadline = creationStep.updatedAt().plus(CONTAINER_MAX_PROCESSING_TIME);
@@ -209,7 +214,7 @@ public class InstagramReelPublisher implements PublisherPort {
             case "FINISHED" -> StepResult.Done.appendSteps(creationStep.externalRef(), status,
                     List.of(action(Kind.PUBLISH_REEL, action.cycle())));
             case "PUBLISHED" -> confirmPublished(context, action, igUserId, access);
-            case "ERROR" -> new StepResult.Fatal(containerFailure(response.status()));
+            case "ERROR" -> InstagramFailedContainer.failure(containerFailure(response.status()), response.status());
             case "EXPIRED" -> expiredContainer(context, creationStep, action);
             default -> new StepResult.Fatal("Instagram returned an unsupported Reel container status");
         };

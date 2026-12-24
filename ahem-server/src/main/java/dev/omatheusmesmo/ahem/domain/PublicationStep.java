@@ -65,8 +65,12 @@ public record PublicationStep(
     }
 
     public PublicationStep markFailed(String reason, Instant now) {
+        return markFailed(reason, null, now);
+    }
+
+    public PublicationStep markFailed(String reason, String newState, Instant now) {
         return new PublicationStep(id, publicationId, position, action, PublicationStepStatus.FAILED, externalRef,
-                state, attempts, waitCount, null, reason, now);
+                newState != null ? newState : state, attempts, waitCount, null, reason, now);
     }
 
     public PublicationStep withError(String reason, Instant now) {

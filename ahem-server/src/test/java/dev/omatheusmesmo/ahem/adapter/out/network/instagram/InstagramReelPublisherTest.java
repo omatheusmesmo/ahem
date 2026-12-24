@@ -253,6 +253,75 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
     }
 
     @Test
+    void retryAfterAProcessingErrorCreatesANewContainerAndLeavesTheFailedOneAlone() {
+        UUID videoId = uploadReelVideo();
+        UUID publicationId = createReelPublication("Retried Reel", false, videoId, null);
+        String scenario = "failed-container-" + publicationId;
+        wiremock.register(post(urlPathEqualTo(MEDIA_PATH))
+                .withRequestBody(containing("media_type=REELS"))
+                .inScenario(scenario)
+                .whenScenarioStateIs(Scenario.STARTED)
+                .willSetStateTo("failed")
+                .willReturn(json("{\"id\":\"dead-container\"}")));
+        wiremock.register(post(urlPathEqualTo(MEDIA_PATH))
+                .withRequestBody(containing("media_type=REELS"))
+                .inScenario(scenario)
+                .whenScenarioStateIs("failed")
+                .willReturn(json("{\"id\":\"second-container\"}")));
+        wiremock.register(get(urlPathEqualTo(VERSION + "/dead-container"))
+                .withQueryParam("fields", equalTo("status_code,status"))
+                .willReturn(json("{\"status_code\":\"ERROR\",\"status\":"
+                        + "\"Media upload has failed with error code 2207076\"}")));
+        stubReelStatusSequence("second-container", List.of("FINISHED"));
+        stubRecentMediaEmpty();
+        stubPublish("second-container", "second-media");
+        stubPermalink("second-media", "https://www.instagram.com/reel/second-media/");
+
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+        clock.advance(Duration.ofSeconds(1));
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+        assertEquals(PublicationStatus.FAILED,
+                publications.findByIdAcrossOwners(publicationId).orElseThrow().status());
+        clock.advance(Duration.ofHours(1));
+        assertEquals(0, dispatcher.dispatchDue("instagram-reel-test"));
+        assertEquals(1, reelCreateRequests().size());
+
+        publicationService.retry(Owners.admin(), publicationId);
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+        clock.advance(Duration.ofSeconds(1));
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+
+        Publication published = publications.findByIdAcrossOwners(publicationId).orElseThrow();
+        assertEquals(PublicationStatus.PUBLISHED, published.status(), published.failureReason());
+        assertEquals("second-media", published.externalId());
+        assertEquals(2, reelCreateRequests().size());
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo(VERSION + "/dead-container")));
+    }
+
+    @Test
+    void retryDoesNotSendAgainAReelRefusedAsSpam() {
+        UUID videoId = uploadReelVideo();
+        UUID publicationId = createReelPublication("Refused Reel", false, videoId, null);
+        stubReelCreate("refused-container", false);
+        wiremock.register(get(urlPathEqualTo(VERSION + "/refused-container"))
+                .withQueryParam("fields", equalTo("status_code,status"))
+                .willReturn(json("{\"status_code\":\"ERROR\",\"status\":"
+                        + "\"Media upload has failed with error code 2207051\"}")));
+
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+        clock.advance(Duration.ofSeconds(1));
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+        publicationService.retry(Owners.admin(), publicationId);
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+
+        Publication refused = publications.findByIdAcrossOwners(publicationId).orElseThrow();
+        assertEquals(PublicationStatus.FAILED, refused.status());
+        assertTrue(refused.failureReason().contains("suspected spam"), refused.failureReason());
+        assertEquals(1, reelCreateRequests().size());
+        wiremock.verify(1, getRequestedFor(urlPathEqualTo(VERSION + "/refused-container")));
+    }
+
+    @Test
     void stopsPollingAtFiveMinutesAfterFiveInProgressResponses() {
         UUID videoId = uploadReelVideo();
         UUID publicationId = createReelPublication("Slow Reel", false, videoId, null);

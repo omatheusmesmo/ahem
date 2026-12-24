@@ -371,10 +371,10 @@ class InstagramCarouselPublisherIT {
                 .withRequestBody(containing("is_ai_generated=true"))
                 .willReturn(json("{\"id\":\"carousel-child-2\"}")));
         wiremock.register(get(urlPathEqualTo(VERSION + "/carousel-child-1"))
-                .withQueryParam("fields", equalTo("status_code"))
+                .withQueryParam("fields", equalTo("status_code,status"))
                 .willReturn(json("{\"status_code\":\"FINISHED\"}")));
         wiremock.register(get(urlPathEqualTo(VERSION + "/carousel-child-2"))
-                .withQueryParam("fields", equalTo("status_code"))
+                .withQueryParam("fields", equalTo("status_code,status"))
                 .willReturn(json("{\"status_code\":\"FINISHED\"}")));
         wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
                 .withRequestBody(containing("media_type=CAROUSEL"))
@@ -382,7 +382,7 @@ class InstagramCarouselPublisherIT {
                 .withRequestBody(containing("is_ai_generated=true"))
                 .willReturn(json("{\"id\":\"carousel-container\"}")));
         wiremock.register(get(urlPathEqualTo(VERSION + "/carousel-container"))
-                .withQueryParam("fields", equalTo("status_code"))
+                .withQueryParam("fields", equalTo("status_code,status"))
                 .willReturn(json("{\"status_code\":\"FINISHED\"}")));
         wiremock.register(get(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
                 .willReturn(json(fullPageOfOlderMedia())));

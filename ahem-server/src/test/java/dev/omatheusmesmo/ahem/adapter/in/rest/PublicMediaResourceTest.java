@@ -406,6 +406,7 @@ class PublicMediaResourceTest {
                 .when().get(path)
                 .then()
                 .statusCode(404)
+                .header("Cache-Control", equalTo("private, no-store"))
                 .contentType("application/problem+json")
                 .body("title", equalTo("Not Found"))
                 .body("detail", nullValue())

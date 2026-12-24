@@ -51,6 +51,8 @@ ahem auth check
 
 `ahem auth login` signs in through the browser with OAuth. With an API key instead, run `ahem auth set` and paste the key when it waits for input, so that it stays out of the shell history. `AHEM_SERVER` and `AHEM_API_KEY` override the stored values. The key or token is kept in the configuration file (`ahem config path` prints where), readable only by you.
 
+The consent page in the browser decides the role, and it can grant another one than `--role` asked for. The command prints the granted `role`, and warns on standard error when it is not the one you asked for.
+
 `ahem config set` accepts `server`, `output` (`json` or `table`), `pretty`, `no-color` and `default-series`. A server behind an identity-aware proxy needs extra headers: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).
 
 To act as more than one user from the same computer, or to see whom a key belongs to, see [Profiles and whoami](/docs/cli/profiles/).
@@ -123,7 +125,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--made-for-kids`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
 | `ahem pub cancel` | Cancel |
-| `ahem pub retry` | Queue a failed publication again |
+| `ahem pub retry` | [Queue a failed publication again](#retry-a-failed-publication) |
 | `ahem pub publish-now` | Publish an approved publication now, once the [cancel window](/docs/self-hosting/#cancel-window) ends |
 | `ahem calendar show` | Calendar of a series (`--from`, `--to`) |
 | `ahem calendar validate` | Rule findings of a series |
@@ -166,6 +168,12 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 
 `ahem pub list` and `ahem pub get` show the link of a published post in the `permalink` field, as
 `ahem agenda` does. In the `pub list` table, `-` means there is no link yet.
+
+## Retry a failed publication
+
+`ahem pub retry <publication-id>` queues a failed publication again. It needs the `approver` role, and nothing is retried unless a person asks for it. Publishing continues from the step that failed.
+
+For an Instagram Reel that failed while Instagram was processing the video, the retry creates a new media container and Instagram downloads the video from Ahem again, because Instagram never finishes a failed one. Fix the cause first, for example a public address that Meta cannot reach. A Reel that Instagram refused as spam is not sent again. See [Retrying a failed Instagram post](/docs/networks/instagram/#retrying-a-failed-post).
 
 ## LinkedIn text and image posts
 

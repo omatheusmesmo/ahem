@@ -37,6 +37,7 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
+import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.application.media.MediaVariantService;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
@@ -99,6 +100,9 @@ abstract class InstagramCarouselPublisherTestSupport {
 
     @Inject
     MutableClock clock;
+
+    @Inject
+    PublicationService publicationService;
 
     @Inject
     EntityManager entityManager;
@@ -290,7 +294,7 @@ abstract class InstagramCarouselPublisherTestSupport {
 
     void stubChildStatus(String containerId, String status) {
         wiremock.register(get(urlPathEqualTo(VERSION + "/" + containerId))
-                .withQueryParam("fields", equalTo("status_code"))
+                .withQueryParam("fields", equalTo("status_code,status"))
                 .willReturn(json("{\"status_code\":\"" + status + "\"}")));
     }
 
@@ -300,7 +304,7 @@ abstract class InstagramCarouselPublisherTestSupport {
         for (int i = 0; i < statuses.size(); i++) {
             String nextState = "poll-" + (i + 1);
             var request = get(urlPathEqualTo(VERSION + "/" + containerId))
-                    .withQueryParam("fields", equalTo("status_code"))
+                    .withQueryParam("fields", equalTo("status_code,status"))
                     .inScenario(scenario)
                     .whenScenarioStateIs(state)
                     .atPriority(1);

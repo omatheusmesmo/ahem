@@ -22,7 +22,6 @@ import io.vertx.core.http.HttpServerRequest;
 @Path("/public/media")
 public class PublicMediaResource {
 
-    private static final String CACHE_CONTROL = "private, no-store";
     private static final String ROBOTS = "noindex";
 
     private final PublicMediaLinks links;
@@ -65,7 +64,6 @@ public class PublicMediaResource {
             String contentType) {
         return response.header("Accept-Ranges", "bytes")
                 .header(HttpHeaders.CONTENT_TYPE, contentType)
-                .header(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL)
                 .header("X-Robots-Tag", ROBOTS);
     }
 }

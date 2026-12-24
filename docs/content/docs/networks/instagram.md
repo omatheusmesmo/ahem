@@ -251,6 +251,14 @@ Without such a post, Ahem publishes. The exception is a full page of 100 entries
 
 Meta's [IG User Media reference](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media), read on 2026-12-21, documents that the edge returns at most the 10,000 most recently created media. It states neither the order of the results nor the maximum `limit`. Ahem does not depend on the order within the page, and assumes that the first page holds the newest media.
 
+## Retrying a failed post
+
+A publication whose media container ended in `ERROR` is marked `Failed` and nothing happens on its own. When you retry it (`ahem pub retry`, the web UI or the API), Ahem checks the publishing quota and creates a new container: for a carousel, all its containers again. It does not ask Instagram about the failed one any more.
+
+The exception is a refusal as suspected spam (error `2207051` in Meta's [error codes](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/error-codes/), read on 2026-12-24). A retry fails again without sending anything to Instagram.
+
+A publication that failed with `ERROR` on an earlier Ahem version needs two retries: the first one only records that the container failed.
+
 ## Compliance rules (ADR 0002)
 
 - **Mandatory human approval**: `AHEM_APPROVAL_REQUIRED=false` never bypasses approval for Instagram. Both `PublicationDispatcher` and `PublicationStepTransactions` enforce `APPROVED` status unconditionally for Instagram.

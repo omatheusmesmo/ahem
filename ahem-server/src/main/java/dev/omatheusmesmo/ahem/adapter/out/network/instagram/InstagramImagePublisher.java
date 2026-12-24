@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -172,24 +171,22 @@ public class InstagramImagePublisher implements PublisherPort {
 
     private StepResult pollContainer(StepContext context, InstagramImageStepAction action, InstagramAccess access) {
         PublicationStep creationStep = completedStep(context, action(Kind.CREATE_IMAGE, action.cycle()));
-        if (creationStep == null || creationStep.externalRef() == null) {
-            return new StepResult.Fatal("An Instagram media container reference is missing");
-        }
-        String containerId = creationStep.externalRef();
-        ContainerStatusResponse response = access.api().containerStatus(
-                config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS, access.token());
-        if (response == null || response.statusCode() == null) {
-            return new StepResult.Retryable("Instagram container status was unavailable");
-        }
-        String status = response.statusCode().toUpperCase(Locale.ROOT);
+        return InstagramContainerPoll.poll(context.step(), creationStep, action(Kind.CHECK_QUOTA, action.cycle() + 1),
+                containerId -> access.api().containerStatus(config.apiVersion(), containerId, CONTAINER_STATUS_FIELDS,
+                        access.token()),
+                (status, response) -> polled(context, action, creationStep, status, response));
+    }
+
+    private StepResult polled(StepContext context, InstagramImageStepAction action, PublicationStep creationStep,
+            String status, ContainerStatusResponse response) {
         return switch (status) {
             case "IN_PROGRESS" -> clock.instant().isBefore(creationStep.updatedAt().plus(CONTAINER_MAX_PROCESSING_TIME))
                     ? new StepResult.Wait(CONTAINER_POLL_INTERVAL, status)
                     : new StepResult.NeedsAttention(
                             "Instagram was still processing the image after five minutes; retry the publication");
-            case "FINISHED" -> StepResult.Done.appendSteps(containerId, status,
+            case "FINISHED" -> StepResult.Done.appendSteps(creationStep.externalRef(), status,
                     List.of(action(Kind.PUBLISH_IMAGE, action.cycle())));
-            case "ERROR" -> new StepResult.Fatal(containerFailure(response.status()));
+            case "ERROR" -> InstagramFailedContainer.failure(containerFailure(response.status()), response.status());
             case "EXPIRED" -> expiredContainer(context, creationStep, action);
             case "PUBLISHED" -> new StepResult.NeedsAttention(
                     "Instagram reports this image as already published; check the account before retrying");

@@ -34,6 +34,8 @@ public class RateLimitFilter {
     private static final String PUBLIC_MEDIA_PREFIX = "/public/media/";
     private static final String UI_PREFIX = "/ui/";
     private static final String API_PREFIX = "/api/";
+    private static final String GUARDED = "ahem.rate-limit.unauthorized-guarded";
+    private static final String REFUSED = "ahem.rate-limit.unauthorized-refused";
 
     private final RateLimitService limits;
     private final RateLimitResponseWriter writer;
@@ -96,23 +98,47 @@ public class RateLimitFilter {
     }
 
     /**
-     * Refuses an address that has used up its unauthorized responses before any credential is looked up,
-     * and counts the 401 responses that this request produces.
+     * Refuses an address that has used up its unauthorized responses before any credential is looked up, and
+     * counts the 401 responses that this request produces.
+     * <p>
+     * The whole-instance budget does not refuse up front: a few addresses sending bad tokens could keep it empty
+     * and shut out the valid keys of everyone. A request goes on to authentication, and only one that would end in
+     * 401 is answered with the 429 instead ({@link #refuseUnauthorized}). An invalid credential then costs one
+     * SHA-256 and one indexed lookup, never a password hash, and still counts against its address, which is
+     * refused before authentication once its own budget is used up.
      */
     private void guardUnauthorized(RoutingContext context, String address) {
-        long wait = Math.max(
-                limits.waitIfExhausted(RateLimitBuckets.API_401, address),
-                limits.waitIfExhausted(RateLimitBuckets.API_401_INSTANCE, RateLimitBuckets.INSTANCE_KEY));
+        long wait = limits.waitIfExhausted(RateLimitBuckets.API_401, address);
         if (wait > 0) {
             refuse(context, RateLimitBuckets.API_401, wait);
             return;
         }
+        context.put(GUARDED, Boolean.TRUE);
         context.addEndHandler(ignored -> countUnauthorized(context, address));
         context.next();
     }
 
+    /**
+     * Answers the request with the 429 refusal in place of the 401 challenge when the whole-instance budget of
+     * 401 responses is used up.
+     *
+     * @return whether the request was answered, so that no challenge must be written
+     */
+    boolean refuseUnauthorized(RoutingContext context) {
+        if (context.get(GUARDED) == null) {
+            return false;
+        }
+        long wait = limits.waitIfExhausted(RateLimitBuckets.API_401_INSTANCE, RateLimitBuckets.INSTANCE_KEY);
+        if (wait == 0) {
+            return false;
+        }
+        context.put(REFUSED, Boolean.TRUE);
+        refuse(context, RateLimitBuckets.API_401, wait);
+        return true;
+    }
+
     private void countUnauthorized(RoutingContext context, String address) {
-        if (context.response().getStatusCode() == 401) {
+        if (context.response().getStatusCode() == 401 || context.get(REFUSED) != null) {
             limits.consume(RateLimitBuckets.API_401, address);
             limits.consume(RateLimitBuckets.API_401_INSTANCE, RateLimitBuckets.INSTANCE_KEY);
         }

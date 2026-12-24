@@ -37,8 +37,11 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
 
     private final JqMapper json;
 
-    public ApiKeyAuthenticationMechanism(JqMapper json) {
+    private final RateLimitFilter rateLimits;
+
+    public ApiKeyAuthenticationMechanism(JqMapper json, RateLimitFilter rateLimits) {
         this.json = json;
+        this.rateLimits = rateLimits;
     }
 
     @Override
@@ -61,10 +64,13 @@ public class ApiKeyAuthenticationMechanism implements HttpAuthenticationMechanis
 
     /**
      * Requests that never reach a REST resource (and so no exception mapper) still get their 401 as a
-     * problem document.
+     * problem document, or the 429 refusal when the instance has answered too many of them.
      */
     @Override
     public Uni<Boolean> sendChallenge(RoutingContext context) {
+        if (rateLimits.refuseUnauthorized(context)) {
+            return Uni.createFrom().item(true);
+        }
         ProblemDocument problem = ProblemDocument.logged(ProblemDocument.ABOUT_BLANK, "Unauthorized", 401,
                 UNAUTHENTICATED, context.normalizedPath(), null);
         context.response().setStatusCode(401).putHeader("WWW-Authenticate", "Bearer")

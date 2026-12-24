@@ -104,7 +104,13 @@ Set `AHEM_FOOTPRINT_UPLOAD_TEST=true` to include the 300 MiB streaming upload pe
 
 ## Run with Docker Compose
 
-`deploy/compose.yaml` runs the native image and PostgreSQL 18, each limited to 512 MB.
+`deploy/compose.yaml` runs the native image and PostgreSQL 18, each limited to 512 MB. On Linux one command installs it into `~/ahem` (read [the script](deploy/install.sh) first; [what it does](docs/content/docs/self-hosting/index.md#one-command-install)):
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install.sh | bash
+```
+
+From a checkout, by hand:
 
 ```shell
 cp deploy/.env.example deploy/.env

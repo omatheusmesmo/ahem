@@ -7,7 +7,15 @@ This page goes from a fresh checkout to one approved publication. Each step link
 
 ## 1. Start the server
 
-You need Docker with Docker Compose and a checkout of the repository.
+On Linux with Docker Compose v2, `curl` and `openssl`, one command installs the stack into `~/ahem`:
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install.sh | bash
+```
+
+It asks for the administrator password, generates the other secrets into `~/ahem/.env` and prints the commands that start the stack. [One-command install](/docs/self-hosting/#one-command-install) says what it does: read [the script](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install.sh) before you pipe it into a shell. Then continue with step 2.
+
+To do it by hand instead, from a checkout of the repository:
 
 ```shell
 cp deploy/.env.example deploy/.env
@@ -23,7 +31,7 @@ No release exists yet: until `0.1.0` is published, the stack runs the `dev` imag
 
 ## 2. Sign in
 
-Open `http://localhost:8080/ui/` and sign in with `AHEM_ADMIN_USERNAME` and the password whose hash you put in `AHEM_ADMIN_PASSWORD_HASH`. A second factor (TOTP) is required by default. The [Web UI](/docs/web-ui/) page shows what you can do there.
+Open `http://localhost:8080/ui/` and sign in with `AHEM_ADMIN_USERNAME` and the administrator password (the one you chose in the installer, or the one whose hash you put in `AHEM_ADMIN_PASSWORD_HASH`). A second factor (TOTP) is required by default. The [Web UI](/docs/web-ui/) page shows what you can do there.
 
 ## 3. Connect a network
 

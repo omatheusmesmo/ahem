@@ -4,6 +4,14 @@ This directory runs Ahem and PostgreSQL 18 with Docker Compose, sized for a sing
 
 ## Quick start
 
+On Linux, one command installs the stack into `~/ahem`, asks for the administrator password and generates the other secrets. Read [`install.sh`](install.sh) before you pipe it into a shell; [One-command install](../docs/content/docs/self-hosting/index.md#one-command-install) describes it.
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install.sh | bash
+```
+
+From a checkout, the same by hand:
+
 ```shell
 cp deploy/.env.example deploy/.env
 # Edit deploy/.env and set the required secrets (see comments inside .env.example).

@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.security;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,7 +32,7 @@ class PathPolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "/api/v1/info", "/mcp/anything", "/q/openapi", "/q/metrics", "/anything-else", "/" })
+    @ValueSource(strings = { "/api/v1/info", "/mcp/anything", "/q/openapi", "/q/metrics", "/anything-else" })
     void everythingElseAsksAnAnonymousCallerForAKeyWithAProblemDocument(String path) {
         given().redirects().follow(false)
                 .when().get(path)
@@ -43,12 +44,29 @@ class PathPolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "/anything-else", "/q/metrics", "/", "/mcp", "/mcp/anything" })
+    @ValueSource(strings = { "/anything-else", "/q/metrics", "/mcp", "/mcp/anything" })
     void pathOutsideThePolicyIsDeniedEvenToAnAdminKey(String path) {
         ApiKeys.asAdmin().redirects().follow(false)
                 .when().get(path)
                 .then()
                 .statusCode(403);
+    }
+
+    @Test
+    void theBareAddressSendsABrowserToTheWebUi() {
+        given().redirects().follow(false)
+                .when().get("/")
+                .then()
+                .statusCode(303)
+                .header("Location", endsWith("/ui/dashboard"));
+    }
+
+    @Test
+    void theBareAddressTakesNoWrites() {
+        given().redirects().follow(false).contentType("application/json").body("{}")
+                .when().post("/")
+                .then()
+                .statusCode(405);
     }
 
     @Test

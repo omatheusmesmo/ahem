@@ -189,6 +189,7 @@ Ahem separates authentication mechanisms by path:
   | `/ui/login`, `/ui/login.html`, `/ui/login/totp`, `/ui/j_security_check`, `/ui/session-expired` | Sign-in |
   | `/ui/invitation`, `/ui/invitation/confirm` | Accepting an [invitation](/docs/self-hosting/users/) |
   | `/ui/assets/*`, `/_static/*` | Style sheets, fonts, images and scripts of those pages |
+  | `/` | The bare address, which only redirects a browser to the web UI |
 
   Anonymous requests are still rate limited on the sensitive ones: see [Rate limits](/docs/self-hosting/public-access/#rate-limits).
 - `/api/*` and `/q/openapi` accept only a bearer token: an API key (`Authorization: Bearer ahm_...`) or an access token of the built-in OAuth server. The server has no `/mcp`: that path belongs to the separate [MCP server](#run-the-mcp-server), which takes the same credentials.

@@ -113,8 +113,11 @@
 401	GET	/q/metrics
 401	GET	/q/dev-ui
 
-# everything-else policy (deny): the root, unknown paths, and neighbours of the public prefixes.
-401	GET	/
+# root policy: the bare address sends a browser to the web UI and has no other method.
+303	GET	/
+405	POST-JSON	/
+
+# everything-else policy (deny): unknown paths, and neighbours of the public prefixes.
 401	GET	/anything-else
 401	GET	/favicon.ico
 401	GET	/robots.txt

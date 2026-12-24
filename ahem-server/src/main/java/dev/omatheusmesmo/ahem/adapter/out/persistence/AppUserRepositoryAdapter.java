@@ -68,6 +68,22 @@ class AppUserRepositoryAdapter implements AppUserRepository {
     }
 
     @Override
+    @Transactional(TxType.REQUIRES_NEW)
+    public int countFailedAttempt(UUID id, Instant now, int maxAttempts, Instant lockedUntil) {
+        users.update("failedAttempts = case when lockedUntil <= ?1 then 1 else failedAttempts + 1 end,"
+                + " lockedUntil = case when lockedUntil <= ?1 then null else lockedUntil end,"
+                + " updatedAt = ?1 where id = ?2", now, id);
+        int attempts = users.getEntityManager()
+                .createQuery("select u.failedAttempts from AppUserEntity u where u.id = :id", Integer.class)
+                .setParameter("id", id)
+                .getSingleResult();
+        if (attempts >= maxAttempts) {
+            users.update("lockedUntil = ?1 where id = ?2", lockedUntil, id);
+        }
+        return attempts;
+    }
+
+    @Override
     @Transactional(TxType.MANDATORY)
     public Optional<AppUser> lockForUpdate(UUID id) {
         return lock(id, LockModeType.PESSIMISTIC_WRITE);

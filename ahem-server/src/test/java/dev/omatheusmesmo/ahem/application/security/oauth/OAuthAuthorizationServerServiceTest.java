@@ -361,6 +361,11 @@ class OAuthAuthorizationServerServiceTest {
             }
 
             @Override
+            public int countFailedAttempt(UUID id, Instant now, int maxAttempts, Instant lockedUntil) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
             public AppUser save(AppUser user) {
                 throw new UnsupportedOperationException();
             }

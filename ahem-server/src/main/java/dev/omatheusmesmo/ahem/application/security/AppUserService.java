@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -21,6 +22,7 @@ import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.KeyProvider;
+import dev.omatheusmesmo.ahem.application.port.PasswordHashBusyException;
 import dev.omatheusmesmo.ahem.application.port.PasswordHasher;
 import dev.omatheusmesmo.ahem.application.port.ProxyIdentityBinding;
 import dev.omatheusmesmo.ahem.application.port.RecoveryCodeRepository;
@@ -47,6 +49,7 @@ public class AppUserService {
     static final String STEP_UP_SCOPE = "rest-step-up";
     static final String PASSWORD_CHANGE_SCOPE = "password-change";
     private static final char[] RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
+    private static final Pattern RECOVERY_CODE_SHAPE = Pattern.compile("[A-HJ-NP-Z2-9]{12}");
     private static final Duration MAX_LOCKOUT_DELAY = Duration.ofSeconds(5);
 
     private final AppUserRepository users;
@@ -510,11 +513,20 @@ public class AppUserService {
         return false;
     }
 
+    /**
+     * Only input shaped like a recovery code is hashed, so that a mistyped TOTP code costs no Argon2 work. A busy
+     * hasher leaves the code unverified, which the caller counts as a failed attempt: a second factor that could
+     * not be checked must not be a free guess.
+     */
     private boolean consumeRecoveryCode(AppUser user, String submitted, Instant now) {
-        if (submitted == null || submitted.isBlank()) {
+        if (submitted == null) {
             return false;
         }
-        char[] candidate = normalizeRecoveryCode(submitted).toCharArray();
+        String normalized = normalizeRecoveryCode(submitted);
+        if (!RECOVERY_CODE_SHAPE.matcher(normalized).matches()) {
+            return false;
+        }
+        char[] candidate = normalized.toCharArray();
         try {
             for (RecoveryCode rc : recoveryCodes.findUnusedByUserId(user.id())) {
                 if (hasher.verify(candidate, rc.codeHash())) {
@@ -522,6 +534,8 @@ public class AppUserService {
                     return true;
                 }
             }
+            return false;
+        } catch (PasswordHashBusyException busy) {
             return false;
         } finally {
             Arrays.fill(candidate, '\0');
@@ -665,12 +679,9 @@ public class AppUserService {
     }
 
     private void recordFailure(AppUser user, Instant now, String action, String target, String clientAddress) {
-        boolean lockExpired = user.lockedUntil() != null && !user.isLocked(now);
-        int nextAttempts = (lockExpired ? 0 : user.failedAttempts()) + 1;
         int maxAttempts = Math.max(1, config.lockout().maxAttempts());
-        Instant lockedUntil = nextAttempts >= maxAttempts ? now.plus(config.lockout().duration()) : null;
-        users.save(user.withFailedAttempt(nextAttempts, lockedUntil, now));
-        audit.recordFor(user.id(), user.username(), "web", lockedUntil != null ? "LOGIN_LOCKED" : action, target,
+        int attempts = users.countFailedAttempt(user.id(), now, maxAttempts, now.plus(config.lockout().duration()));
+        audit.recordFor(user.id(), user.username(), "web", attempts >= maxAttempts ? "LOGIN_LOCKED" : action, target,
                 "FAILURE", clientAddress);
         pauseAfterFailure();
     }

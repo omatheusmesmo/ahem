@@ -18,6 +18,18 @@ Source: [Migrate to the Instagram API with Unified Login](https://developers.fac
 
 The reference sections were verified against the official Meta / Instagram documentation on 2026-12-17 and 2026-12-19 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md), [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md), and [ADR 0004](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0004-instagram-login-type.md). Unified login was added from the documentation read on 2026-12-24 and has not yet been run against a real Meta app. Meta's dashboard changes often: if a label differs, follow the official page.
 
+## TL;DR
+
+For an app created now (unified login), with a professional account:
+
+1. In the Meta App Dashboard, create an app with the use case **Manage messaging and content on Instagram** and give it a business portfolio.
+2. Under **Use cases** > **Customize** > **API setup with unified login**, create a configuration that keeps only `instagram_basic`, `instagram_content_publish` and `instagram_manage_insights`.
+3. Add your account as **Instagram Tester** and accept the invitation in Instagram.
+4. Press **Generate token**, select only one account and copy the token.
+5. In Ahem, open **Accounts**, then **Paste a token from the Meta App Dashboard** in the Instagram panel, and press **Connect with the token**.
+
+An app that already has **API setup with Instagram login** follows [its own section](#instagram-login-apps-that-already-have-it).
+
 ## Before you start
 
 - A **professional** Instagram account (**Business** or **Creator**). Personal accounts cannot publish through the API. To switch, in the Instagram app open **Settings and activity**, then **Account type and tools**.

@@ -13,15 +13,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
@@ -51,6 +57,8 @@ import io.vertx.core.json.JsonObject;
 @ConnectWireMock(restClient = "ahem-api")
 class McpServerTest {
 
+    private static final Path MEDIA_ROLE_SOURCE = Path
+            .of("../ahem-server/src/main/java/dev/omatheusmesmo/ahem/domain/MediaRole.java");
     private static final String TEST_KEY = "ahm_mcp_test_key";
     private static final UUID ACCOUNT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID PUB_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
@@ -236,6 +244,45 @@ class McpServerTest {
                     })
                     .thenAssertResults();
         }
+    }
+
+    @Test
+    void itemsArgumentDescriptionNamesEveryMediaRole() throws IOException {
+        Set<String> roles = serverMediaRoles();
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsList(page -> {
+                        for (String toolName : List.of("create_publication", "update_publication")) {
+                            String description = page.tools().stream()
+                                    .filter(tool -> tool.name().equals(toolName))
+                                    .findFirst()
+                                    .orElseThrow()
+                                    .inputSchema()
+                                    .getJsonObject("properties")
+                                    .getJsonObject("items")
+                                    .getString("description", "");
+                            for (String role : roles) {
+                                assertTrue(description.contains(role),
+                                        () -> toolName + " does not name " + role + ": " + description);
+                            }
+                        }
+                    })
+                    .thenAssertResults();
+        }
+    }
+
+    private static Set<String> serverMediaRoles() throws IOException {
+        String source = Files.readString(MEDIA_ROLE_SOURCE);
+        Matcher body = Pattern.compile("enum MediaRole \\{([^};]*)").matcher(source);
+        assertTrue(body.find(), source);
+        Set<String> roles = Pattern.compile("[A-Z][A-Z_]*")
+                .matcher(body.group(1))
+                .results()
+                .map(MatchResult::group)
+                .collect(Collectors.toSet());
+        assertFalse(roles.isEmpty(), source);
+        return roles;
     }
 
     @Test

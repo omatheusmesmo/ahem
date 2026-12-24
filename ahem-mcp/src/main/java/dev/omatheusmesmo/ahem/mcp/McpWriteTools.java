@@ -52,6 +52,10 @@ import io.quarkiverse.mcp.server.ToolResponse;
 public class McpWriteTools {
 
     private static final String INSTANCE_ADMIN = "INSTANCE_ADMIN";
+    private static final String MEDIA_ARGUMENT = " Each entry of an item's media needs mediaAssetId, position and "
+            + "role. The role is required: PRIMARY (the content to publish: images, video or PDF) or THUMBNAIL (the "
+            + "cover image of a YouTube video or Short, or of an Instagram Reel: PNG or JPEG, at most one per item, "
+            + "not for other formats).";
 
     private final AhemServerClient serverClient;
     private final McpSupport support;
@@ -112,7 +116,7 @@ public class McpWriteTools {
             @ToolArg(description = "Optional ISO-8601 timestamp with offset.", required = false) String scheduledAt,
             @ToolArg(description = "Optional AI-generated disclosure flag (default false).", required = false) Boolean aiGenerated,
             @ToolArg(description = "Optional YouTube Made for Kids declaration.", required = false) Boolean madeForKids,
-            @ToolArg(description = "Publication items in position order.") List<ItemInput> items) {
+            @ToolArg(description = "Publication items in position order." + MEDIA_ARGUMENT) List<ItemInput> items) {
         return support.execute(() -> {
             if (items == null || items.isEmpty()) {
                 throw new IllegalArgumentException("items must not be empty");
@@ -145,7 +149,8 @@ public class McpWriteTools {
             @ToolArg(description = "Optional ISO-8601 timestamp with offset.", required = false) String scheduledAt,
             @ToolArg(description = "Optional AI-generated disclosure flag.", required = false) Boolean aiGenerated,
             @ToolArg(description = "Optional YouTube Made for Kids declaration.", required = false) Boolean madeForKids,
-            @ToolArg(description = "Optional replacement items list.", required = false) List<ItemInput> items) {
+            @ToolArg(description = "Optional replacement items list."
+                    + MEDIA_ARGUMENT, required = false) List<ItemInput> items) {
         return support.execute(() -> {
             UUID publicationId = support.parseRequiredUuid(id, "id");
             if (items != null) {

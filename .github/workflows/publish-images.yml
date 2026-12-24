@@ -282,7 +282,7 @@ jobs:
           port="18080"
           export AHEM_IMAGE="$IMAGE"
           export AHEM_HTTP_PORT="$port"
-          POSTGRES_PASSWORD="smoke-$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
           AHEM_SESSION_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)"
           AHEM_VAULT_KEYS_1="$(head -c 32 /dev/urandom | base64)"
           AHEM_PUBLIC_MEDIA_SIGNING_KEY="$(head -c 32 /dev/urandom | base64)"

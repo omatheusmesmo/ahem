@@ -10,6 +10,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -220,10 +221,14 @@ class WebStepUpTest {
         ExtractableResponse<Response> started = connect(session);
         assertEquals(303, started.statusCode());
         assertTrue(started.header("Location").contains("authorize"));
+        assertTrue(accountsPage(session).contains("name=\"clientSecret\""));
 
         waitPastStepUpWindow();
         ExtractableResponse<Response> refused = connect(session);
         assertStepUpRedirect(refused, "/ui/accounts/connect/X");
+        String stale = accountsPage(session);
+        assertFalse(stale.contains("name=\"clientSecret\""), "a stale session is not offered the secret form");
+        assertTrue(stale.contains("/ui/security/step-up?returnTo=" + encode("/ui/accounts")), stale);
         wiremock.verify(0, anyRequestedFor(anyUrl()));
     }
 
@@ -295,6 +300,13 @@ class WebStepUpTest {
                 .when().post("/ui/publications/bulk-approve")
                 .then()
                 .extract();
+    }
+
+    private static String accountsPage(String session) {
+        return given().cookie(SESSION_COOKIE, session)
+                .when().get("/ui/accounts")
+                .then().statusCode(200)
+                .extract().asString();
     }
 
     private static ExtractableResponse<Response> connect(String session) {

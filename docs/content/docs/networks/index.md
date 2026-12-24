@@ -100,14 +100,32 @@ When the end of a connection that only you can renew is closer than `AHEM_OAUTH_
 ```json
 {
   "event": "account.connection_expiring",
-  "text": "Ahem: the connection of @you on linkedin expires on 2027-02-20. Reconnect it on the Accounts page.",
+  "text": "The connection to LinkedIn expires on 2027-02-20. Reconnect it on the Accounts page.",
   "accountId": "0c1f6f0e-5a8a-4a57-9a3b-6f6f6c0d2b11",
   "network": "LINKEDIN",
   "handle": "@you",
   "expiresAt": "2027-02-20T10:00:00Z",
-  "occurredAt": "2027-02-13T10:05:00Z"
+  "occurredAt": "2027-02-13T10:05:00Z",
+  "attachments": [
+    {
+      "color": "#efa51c",
+      "title": "Connection expiring",
+      "title_link": "https://ahem.example.com/ui/accounts",
+      "fields": [
+        { "title": "Account", "value": "`@you`", "short": true },
+        { "title": "Network", "value": "LinkedIn", "short": true },
+        { "title": "Expires", "value": "2027-02-20", "short": true },
+        { "title": "When", "value": "2027-02-13 10:05 UTC", "short": true }
+      ],
+      "footer": "Ahem",
+      "ts": 1802513100,
+      "mrkdwn_in": ["fields"]
+    }
+  ]
 }
 ```
+
+`attachments` is the card that Slack and Discord show: read [What you see in Discord and Slack](/docs/self-hosting/security-alerts/#what-you-see-in-discord-and-slack).
 
 A connection the network ended ahead of its date (a revoked permission, for example) gets no warning in advance: the account asks for a new connection when Ahem finds out.
 

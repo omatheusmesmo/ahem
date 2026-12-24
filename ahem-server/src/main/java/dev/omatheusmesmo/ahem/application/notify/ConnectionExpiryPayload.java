@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.application.notify;
 
 import java.time.Instant;
+import java.util.List;
 
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -14,5 +15,6 @@ public record ConnectionExpiryPayload(
         String network,
         String handle,
         Instant expiresAt,
-        Instant occurredAt) {
+        Instant occurredAt,
+        List<ChatAttachment> attachments) {
 }

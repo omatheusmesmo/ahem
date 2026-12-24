@@ -22,6 +22,7 @@ import org.jboss.logging.Logger;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.publishing.PublicationStatusChanged;
 import dev.omatheusmesmo.ahem.application.settings.UserSettingsService;
+import dev.omatheusmesmo.ahem.application.task.AgendaLanguage;
 import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
@@ -40,20 +41,23 @@ public class WebhookNotifier {
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final int MAX_REASON_LENGTH = 500;
     private static final int USER_QUEUE_CAPACITY = 100;
+    private static final String PUBLICATION_PAGE = "/ui/publication?id=";
 
     private final ThreadPoolExecutor userDeliveries = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(USER_QUEUE_CAPACITY), Thread.ofVirtual().name("ahem-webhook-", 0).factory());
     private final OwnerScope ownerScope;
 
     private final SignedWebhook webhook;
+    private final ChatCards cards;
     private final PublicationRepository publications;
     private final UserSettingsService settings;
 
-    public WebhookNotifier(SignedWebhook webhook, PublicationRepository publications,
+    public WebhookNotifier(SignedWebhook webhook, ChatCards cards, PublicationRepository publications,
             UserSettingsService settings,
             OwnerScope ownerScope) {
         this.ownerScope = ownerScope;
         this.webhook = webhook;
+        this.cards = cards;
         this.publications = publications;
         this.settings = settings;
     }
@@ -84,16 +88,23 @@ public class WebhookNotifier {
             return;
         }
         String network = publication.network().name();
+        String networkLabel = AgendaLanguage.EN.networkLabel(publication.network());
+        PublicationNotice notice = PublicationNotice.of(event.to());
+        String text = notice.sentence(networkLabel);
         WebhookPayload payload = new WebhookPayload(
                 EVENT_NAME,
-                text(event.to(), network),
+                text,
                 event.publicationId().toString(),
                 event.to().name(),
                 event.from() != null ? event.from().name() : null,
                 network,
                 publication.postLink(),
                 truncate(publication.failureReason()),
-                event.at());
+                event.at(),
+                cards.card(notice.severity(), notice.title(), PUBLICATION_PAGE + event.publicationId(), event.at(),
+                        ChatField.trusted("Network", networkLabel),
+                        ChatField.link("Post", publication.postLink()),
+                        ChatField.untrusted("Reason", publication.failureReason())));
         if (own.isPresent()) {
             enqueue(own.get(), payload);
         } else {
@@ -152,10 +163,6 @@ public class WebhookNotifier {
      */
     boolean usesInstanceWebhook(UUID ownerId) {
         return webhook.isConfigured() && settings.isOperator(ownerId);
-    }
-
-    private static String text(PublicationStatus status, String network) {
-        return "Ahem publication " + status.name() + (network == null ? "" : " on " + network);
     }
 
     public static boolean shouldNotify(PublicationStatus status) {

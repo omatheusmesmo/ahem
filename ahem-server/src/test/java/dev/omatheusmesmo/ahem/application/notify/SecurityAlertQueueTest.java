@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
+import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
@@ -52,7 +53,8 @@ class SecurityAlertQueueTest {
             sent.add(invocation.getArgument(1));
             return null;
         }).when(webhook).send(eq(SecurityAlertNotifier.EVENT_NAME), any());
-        SecurityAlertNotifier notifier = new SecurityAlertNotifier(config, webhook, mock(AuditEventRepository.class),
+        SecurityAlertNotifier notifier = new SecurityAlertNotifier(config, webhook,
+                new ChatCards(mock(OAuthConfig.class)), mock(AuditEventRepository.class),
                 mock(AppUserRepository.class), mock(PublicationRepository.class), mock(PostRepository.class),
                 Clock.systemUTC(), new OwnerScope(mock(TenantSession.class)));
 

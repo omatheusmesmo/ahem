@@ -29,14 +29,41 @@ Set `AHEM_NOTIFY_WEBHOOK_URL` and the alerts are sent to it, next to the publica
 
 ```json
 {"event":"security.alert","alert":"API_KEY_CREATED",
- "text":"Ahem security alert: API_KEY_CREATED from 203.0.113.9",
+ "text":"An API key was created from 203.0.113.9",
  "eventId":"0b9d2c4e-5f7a-4c1b-9a57-2f7d6d1f3a10","action":"API_KEY_CREATED","actor":"admin","actorType":"web",
  "actorUser":null,"target":"6c1f0e0a-8a0f-4a55-9d0e-3f1f2b6b9f11","publicationId":null,"title":null,
  "outcome":"SUCCESS","clientAddress":"203.0.113.9",
- "occurredAt":"2026-12-21T14:03:11.482Z","droppedAlerts":0}
+ "occurredAt":"2026-12-21T14:03:11.482Z","droppedAlerts":0,
+ "attachments":[{"color":"#efa51c","title":"API key created",
+   "title_link":"https://ahem.example.com/ui/audit",
+   "fields":[{"title":"Who","value":"`admin`","short":true},
+             {"title":"Address","value":"`203.0.113.9`","short":true},
+             {"title":"Target","value":"`6c1f0e0a-8a0f-4a55-9d0e-3f1f2b6b9f11`","short":true},
+             {"title":"When","value":"2026-12-21 14:03 UTC","short":true}],
+   "footer":"Ahem","ts":1797861791,"mrkdwn_in":["fields"]}]}
 ```
 
-`text` holds the alert name and the address only, so that nothing typed by a visitor is rendered by a chat service. Treat `actor`, `target` and `title` as untrusted text.
+`text` is one sentence from a fixed list, followed by the address, for example "An API key was created from 203.0.113.9" or "A user signed in from 203.0.113.9, an address not seen recently". An alert of the server itself, such as `STORAGE_LOW`, has no address. An alert you added through `AHEM_NOTIFY_ALERTS_ACTIONS` that has no sentence reads `Ahem security alert: NAME from <address>`. Treat `actor`, `target` and `title` as untrusted text.
+
+### What you see in Discord and Slack
+
+`attachments` is a card in the [Slack attachment format](https://docs.slack.dev/legacy/legacy-messaging/legacy-secondary-message-attachments). Slack incoming webhooks and the Slack-compatible endpoint of Discord both accept it. This description follows their documentation and was not tried against the live services.
+
+1. The sentence of `text` appears as the message.
+2. Below it is a card with a coloured bar at the side. Red (cherry) means danger, such as a lock down or repeated failed sign-ins. Yellow (honey) means something to check. Green (menthol) means good news, such as a lock down that was lifted.
+3. The card has a short title and small labelled values: who, the owner of the key when that is someone else, the address, the target, the network and title of a publication, and when. A publication notification shows the network, a link to the published post, or the reason of a failure.
+4. The title is a link to the audit page. For a publication notification it opens the publication instead, and for an expiring connection the Accounts page.
+5. The footer says Ahem and shows the time of the event.
+
+The title is a link only when `AHEM_PUBLIC_BASE_URL` is the address you open Ahem at. While it keeps its default, `http://localhost:8080`, there is no link and `title_link` is left out.
+
+ntfy and other services that only read `text` show the sentence alone.
+
+### Untrusted values
+
+Names of users, keys and OAuth clients, targets, publication titles and account handles are typed by people. Ahem never puts them in `text` or in a card title. They appear only as field values, inside an inline code span, so that a name such as `@everyone` or a link cannot mention anyone or be clicked. Before that, Ahem removes backticks, control characters and invisible formatting characters, replaces `<` and `>` with look-alike characters, and cuts the value after 120 characters. A failed sign-in for an unknown name shows `unverified`, never the typed name.
+
+The other JSON fields keep the values as they are. A relay of your own that forwards them to a chat must do the same.
 
 An alert about one publication (`PUBLICATION_PUBLISH_NOW`, `PUBLICATION_APPROVED_DUE`, and `PUBLICATION_APPROVED` or `PUBLICATION_RETRIED` if you add them) carries its id in `publicationId` and, when the publication belongs to an instance administrator, the title of its post in `title`. The webhook belongs to the operator, so the titles of other users stay out of it, and a `KIT_IMPORTED` alert for another user has no `target`. No alert carries post text, a token or a code.
 

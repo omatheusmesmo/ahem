@@ -29,7 +29,7 @@ print(next(a["name"] for a in json.load(sys.stdin)["assets"] if pattern.fullmatc
 ' "$arch")
   base_url="https://github.com/${REPO}/releases/download/dev"
 elif [ "$VERSION" = "latest" ]; then
-  VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | python3 -c '
+  VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | python3 -I -c '
 import json, sys
 tag = json.load(sys.stdin)["tag_name"]
 print(tag.lstrip("v"))

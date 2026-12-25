@@ -51,6 +51,7 @@ import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.RoleCeilingRequest;
 import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
+import dev.omatheusmesmo.ahem.api.SeriesShiftRequest;
 import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 import dev.omatheusmesmo.ahem.kit.KitPublicationFormat;
@@ -64,7 +65,8 @@ class RequestValidationMessagesTest {
             KitSeriesRequest.class, ManualMetricsRequest.class, PasswordChangeRequest.class, PostCreateRequest.class,
             PublicationCreateRequest.class, PublicationItemRequest.class, PublicationMediaRequest.class,
             PublicationScheduleRequest.class, PublicationUpdateRequest.class, RoleCeilingRequest.class,
-            SeriesCreateRequest.class, SeriesUpdateRequest.class, CompositionApplyRequest.class, CompositionRequest.class,
+            SeriesCreateRequest.class, SeriesUpdateRequest.class, SeriesShiftRequest.class, CompositionApplyRequest.class,
+            CompositionRequest.class,
             CompositionTargetRequest.class, CompositionOverride.class, KitCompositionRequest.class,
             KitCompositionTargetRequest.class);
 

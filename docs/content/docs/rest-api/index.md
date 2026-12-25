@@ -84,6 +84,22 @@ A series can name the weekdays on which nothing of it is published. See
 
 A name other than `MONDAY` to `SUNDAY`, in capitals, answers `400`.
 
+## Move a whole series
+
+`POST /api/v1/series/{slug}/shift` needs an `editor` key and follows the
+[rules of a shift](/docs/calendar-rules/#move-a-whole-series).
+
+```shell
+curl -X POST "$AHEM_URL/api/v1/series/experiment-1/shift" \
+  -H "Authorization: Bearer $AHEM_API_KEY" -H "Content-Type: application/json" \
+  -d '{"from":"2027-01-11","byDays":2}'
+```
+
+The answer is the plan: `publications` with old and new times and statuses, `skipped`, `needsApproval`, `findings`,
+`blocked` and `confirmationHash`. Nothing changes until you send the same body with `"apply": true` and that
+`confirmationHash`. `"keepApproved": true` needs the `approver` role, and YouTube publications it keeps approved fall
+under the upload notice of ADR 0002. A plan that changed answers `409`, and so does a plan with an `ERROR` finding.
+
 ## Review many publications
 
 `GET /api/v1/publications` lists publications, newest first, with the filters `status`, `network`,

@@ -25,6 +25,12 @@ public class ConcurrentUpdateException extends RuntimeException {
                 + " approved. Look at it again, then approve.");
     }
 
+    /** A series shift whose preview no longer says what would happen. */
+    public static ConcurrentUpdateException changedSincePreview(UUID seriesId) {
+        return new ConcurrentUpdateException(seriesId, "The plan changed after it was shown, so nothing was moved."
+                + " Preview it again, then apply.");
+    }
+
     public UUID id() {
         return id;
     }

@@ -192,13 +192,13 @@ class MediaUploadTicketTest {
     void expiredTamperedAndForeignTokensAreNotFound() {
         byte[] png = png(16);
         String path = pathOf(ticket(ApiKeys.withKey(ApiKeys.secretWith("editor")), "gone.png", png));
-        String expired = "/public/uploads/" + new UploadTicket(Owners.admin(), sha256(png), png.length,
+        String expired = "/public/uploads/" + new UploadTicket(Owners.freshAdmin(), sha256(png), png.length,
                 Instant.now().minus(1, ChronoUnit.MINUTES), "gone.png")
                 .sign(PublicMediaToken.keyBytes(SecurityTestResource.PUBLIC_MEDIA_SIGNING_KEY));
         int mac = path.lastIndexOf('.') + 1;
         String tampered = path.substring(0, mac) + (path.charAt(mac) == 'A' ? 'B' : 'A') + path.substring(mac + 1);
         String mediaToken = "/public/uploads/" + PublicMediaToken.sign(
-                SecurityTestResource.PUBLIC_MEDIA_SIGNING_KEY, Owners.admin(), UUID.randomUUID(), UUID.randomUUID(),
+                SecurityTestResource.PUBLIC_MEDIA_SIGNING_KEY, Owners.freshAdmin(), UUID.randomUUID(), UUID.randomUUID(),
                 Instant.now().plus(15, ChronoUnit.MINUTES), null);
 
         for (String refused : List.of(expired, tampered, mediaToken)) {

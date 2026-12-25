@@ -415,7 +415,7 @@ class PublicMediaResourceTest {
     }
 
     private static String link(UUID assetId, UUID publicationId, Instant expiresAt, String variant, String filename) {
-        String token = PublicMediaToken.sign(SecurityTestResource.PUBLIC_MEDIA_SIGNING_KEY, Owners.admin(), assetId,
+        String token = PublicMediaToken.sign(SecurityTestResource.PUBLIC_MEDIA_SIGNING_KEY, Owners.freshAdmin(), assetId,
                 publicationId,
                 expiresAt, variant);
         return "/public/media/" + token + "/" + filename;

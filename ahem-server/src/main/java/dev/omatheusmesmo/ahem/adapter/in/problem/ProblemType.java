@@ -36,6 +36,8 @@ public enum ProblemType {
     SECOND_FACTOR_REQUIRED("second-factor-required", 403, "Second factor required"),
     STEP_UP_REQUIRED("step-up-required", 403, "Step-up authentication required"),
     UNSUPPORTED_MEDIA_FILE("unsupported-media-file", 415, "Unsupported media file"),
+    UPLOAD_LENGTH_MISMATCH("upload-length-mismatch", 400, "Upload length mismatch"),
+    UPLOAD_TOO_LARGE("upload-too-large", 413, "Upload too large"),
     VAULT_KEY_MISSING("vault-key-missing", 409, "Vault key missing");
 
     private static final String PREFIX = "urn:ahem:problem:";

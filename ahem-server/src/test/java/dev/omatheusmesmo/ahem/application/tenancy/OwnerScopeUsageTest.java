@@ -87,6 +87,7 @@ class OwnerScopeUsageTest {
                             + " .findBySha256AcrossOwners .findVariantsOutsideOwnerDirectoryAcrossOwners"
                             + " .relocateAcrossOwners @run"),
             Map.entry("application/media/MediaService", ".existsByStoragePathAcrossOwners"),
+            Map.entry("application/media/MediaUploads", "actingAs"),
             Map.entry("application/media/StorageService", ".storedBytesAcrossOwners"),
             Map.entry("application/oauth/AccountTokenRefresher", ".findByIdForUpdateAcrossOwners"),
             Map.entry("application/retention/MediaPurgeBatch", ".existsByStoragePathAcrossOwners"),

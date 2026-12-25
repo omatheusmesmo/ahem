@@ -26,11 +26,16 @@ public final class NetworkClientSettings {
 
     /** The redirect URL that a developer app has to register for this network. */
     public static String callbackUrl(OAuthConfig config, Network network) {
+        return publicBaseUrl(config) + "/oauth/callback/" + slug(network);
+    }
+
+    /** The address of this instance, without a trailing slash. */
+    public static String publicBaseUrl(OAuthConfig config) {
         String base = config.publicBaseUrl().strip();
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        return base + "/oauth/callback/" + slug(network);
+        return base;
     }
 
     public static boolean isEnabled(OAuthConfig config, Network network) {

@@ -41,6 +41,7 @@ while IFS=$'\t' read -r expected method path || [ -n "$expected" ]; do
   case "$method" in
     GET) ;;
     HEAD) args+=(--head) ;;
+    PUT) args+=(-X PUT -H 'Content-Type: application/octet-stream' --data 'anonymous-check') ;;
     POST-JSON) args+=(-H 'Content-Type: application/json' --data '{}') ;;
     POST-FORM)
       args+=(--data 'grant_type=anonymous-check&token=anonymous-check&j_username=anonymous-check&j_password=anonymous-check')

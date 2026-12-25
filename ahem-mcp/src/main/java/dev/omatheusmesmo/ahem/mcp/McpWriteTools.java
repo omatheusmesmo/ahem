@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.mcp;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -66,15 +67,19 @@ public class McpWriteTools {
         this.support = support;
     }
 
-    @Tool(name = "scan_kit", description = "Scan a content kit folder locally with KitScanner and report its parsed series, posts, publications, and validation problems without modifying the database. It does not read ahem.json: for composition findings use import_kit with dryRun=true. Publishing requires human approval. Only the instance administrator may read the host's directories.", annotations = @Tool.Annotations(readOnlyHint = true))
+    @Tool(name = "scan_kit", description = "Scan a content kit folder locally with KitScanner and report its parsed series, posts, publications, and validation problems without modifying the database. It does not read ahem.json: for composition findings use import_kit with dryRun=true. Publishing requires human approval. The path is read on the host of the MCP server, not on the agent's machine. Only the instance administrator may read the host's directories.", annotations = @Tool.Annotations(readOnlyHint = true))
     public ToolResponse scanKit(
-            @ToolArg(description = "Local filesystem path to the kit directory.") String path) {
+            @ToolArg(description = "Kit directory path on the host of the MCP server.") String path) {
         return support.execute(() -> {
             String kitPath = support.requireNonBlank(path, "path");
             String auth = support.authorizationHeader();
             if (!INSTANCE_ADMIN.equals(support.call(() -> serverClient.me(auth)).instanceRole())) {
                 return ToolResponse.error("scan_kit reads directories of the MCP server's host and is for the instance "
                         + "administrator. Scan with `ahem kit scan` on your own computer.");
+            }
+            if (!Files.isDirectory(Path.of(kitPath))) {
+                return ToolResponse.error("No kit folder at " + kitPath + " on the host of the MCP server. scan_kit "
+                        + "does not read the agent's machine: scan a folder there with `ahem kit scan`.");
             }
             try {
                 KitScanResult result = KitScanner.scan(Path.of(kitPath));
@@ -85,7 +90,7 @@ public class McpWriteTools {
         });
     }
 
-    @Tool(name = "import_kit", description = "Import a content kit folder located under the server's configured kits root via POST /api/v1/kits/import-path. Use dryRun=true to preview changes first. Imported publications stay DRAFT or SCHEDULED; publishing requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
+    @Tool(name = "import_kit", description = "Import a content kit folder located under the server's configured kits root via POST /api/v1/kits/import-path. The path is read on the server, under its kits root, not on the agent's machine. Use dryRun=true to preview changes first. Imported publications stay DRAFT or SCHEDULED; publishing requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
     public ToolResponse importKit(
             @ToolArg(description = "Kit folder path relative to the server's kits root.") String path,
             @ToolArg(description = "Optional start date override (YYYY-MM-DD).", required = false) String startDate,

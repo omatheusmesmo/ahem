@@ -148,8 +148,7 @@ The names of these fields vary between clients. The endpoint URL and the header 
 | `preview_composition` | What [composing a post once](/docs/compose-once/#mcp) for several accounts would produce, with findings. Writes nothing, needs `editor` |
 | `compose_post` | Save a composition and create or update one draft per account. Never schedules, approves or publishes |
 | `scan_kit` | Read a kit folder on the machine of `ahem-mcp` |
-| `import_kit` | Import a kit from the server's kits root |
-| `request_media_upload` | [Upload](#upload-media) one file from the agent's machine. Needs `editor` |
+| `import_kit` | Import a kit folder read on the server, under its kits root, not on the agent's machine |
 | `request_media_upload` | [Upload](#upload-media) one file from the agent's machine. Needs `editor` |
 | `create_publication` | New draft or scheduled publication, in any format, `LINKEDIN_POST` with `altText` on each media entry included |
 | `update_publication` | Change a draft or scheduled publication |

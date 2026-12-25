@@ -82,6 +82,8 @@ To grant a lower role instead, choose **Choose another role**. The command print
 
 The output is JSON unless you ask for `--output table`. Errors go to standard error with `status`, `title`, `detail` and `instance`. Exit codes: 0 success, 1 failure, 2 usage error, 3 authentication or authorization, 4 server unreachable, 5 a composition blocked by an `ERROR` finding.
 
+A request refused by a rate limit (HTTP 429) exits 1. When the answer has a `Retry-After` header, the error also has `retryAfterSeconds`, the number of seconds to wait. When the refusal comes from a proxy or firewall in front of the server, the title is `Rate limited in front of Ahem`; an Ahem rate limit keeps its own title and detail. The CLI does not repeat the request.
+
 ## Commands
 
 Every command that calls the server takes `--server`, `--api-key`, `--profile`, `--output`, `--pretty`, `--no-color` and `-v` (`--verbose`). A test checks this table against the command tree of the CLI.

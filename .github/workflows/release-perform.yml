@@ -2,7 +2,8 @@ name: Perform Release
 
 run-name: Perform ${{ github.event.inputs.tag || github.ref_name }} Release
 
-# Called when a v* tag is pushed (or dispatched manually with dry_run=true by default).
+# Called when a v* tag is pushed (or dispatched manually with dry_run=true by default). A dry run builds
+# the commit it is dispatched on, under the version of the tag it is given, so the tag need not exist yet.
 # Calls publish-images.yml and publish-mcp-image.yml to build, smoke test and publish the multi-arch
 # native server and MCP images, builds native CLI and MCP binaries (linux/amd64 and linux/arm64) with
 # SHA-256 checksums,
@@ -69,7 +70,7 @@ jobs:
         run: bash .github/scripts/require-reviewed-commit.sh
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ steps.guard.outputs.commit || github.event.inputs.tag || github.ref }}
+          ref: ${{ steps.guard.outputs.commit || (inputs.dry_run == true && github.sha) || github.event.inputs.tag || github.ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Compute release metadata

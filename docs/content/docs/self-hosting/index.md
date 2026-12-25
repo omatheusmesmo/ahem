@@ -236,6 +236,7 @@ Ahem separates authentication mechanisms by path:
   |---|---|
   | `/oauth/callback/*` | Where a social network sends the browser back after you authorize |
   | `/public/media/*` | Signed, expiring media links that Instagram downloads |
+  | `/public/uploads/*` | Signed, expiring links that take one file an agent [uploads over MCP](/docs/mcp/#upload-media) |
   | `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/token`, `/oauth/revoke`, `/oauth/device_authorization` | Metadata and endpoints of the built-in OAuth server, for CLI and MCP clients |
   | `/ui/login`, `/ui/login.html`, `/ui/login/totp`, `/ui/j_security_check`, `/ui/session-expired` | Sign-in |
   | `/ui/invitation`, `/ui/invitation/confirm` | Accepting an [invitation](/docs/self-hosting/users/) |
@@ -248,7 +249,7 @@ Ahem separates authentication mechanisms by path:
 - Health (`/q/health/*`) is not on the public port at all: it is served on the management interface, which is never published.
 - Everything else is denied by default.
 
-Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/callback/` through your reverse proxy or tunnel. See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx examples.
+Keep `AHEM_HTTP_BIND=127.0.0.1` and expose only `/public/media/` and `/oauth/callback/` through your reverse proxy or tunnel, plus `/public/uploads/` when an agent outside your network [uploads media](/docs/self-hosting/public-access/#uploads). See [Public access](/docs/self-hosting/public-access/) for Cloudflare Tunnel and nginx examples.
 
 ## Second factor and step-up
 

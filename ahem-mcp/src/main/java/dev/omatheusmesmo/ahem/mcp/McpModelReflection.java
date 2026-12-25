@@ -83,6 +83,7 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationDetailResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationItemDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationMediaDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationPageResult;
+import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationReviewResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationStepDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.SeriesSummary;
@@ -117,6 +118,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         ApplyCalendarResult.class,
         PublicationSummary.class,
         PublicationPageResult.class,
+        PublicationReviewResult.class,
         PublicationMediaDetail.class,
         PublicationItemDetail.class,
         PublicationStepDetail.class,

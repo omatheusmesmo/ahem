@@ -65,9 +65,9 @@ public class McpWriteTools {
         this.support = support;
     }
 
-    @Tool(name = "scan_kit", description = "Scan a content kit folder locally with KitScanner and report its parsed series, posts, publications, and validation problems without modifying the database. It does not read ahem.json: for composition findings use import_kit with dryRun=true. Publishing requires human approval. Only the instance administrator may read the host's directories.", annotations = @Tool.Annotations(readOnlyHint = true))
+    @Tool(name = "scan_kit", description = "Scan a content kit folder locally with KitScanner and report its parsed series, posts, publications, and validation problems without modifying the database. It does not read ahem.json: for composition findings use import_kit with dryRun=true. Publishing requires human approval. The path is read on the host of the MCP server, not on the agent's machine. Only the instance administrator may read the host's directories.", annotations = @Tool.Annotations(readOnlyHint = true))
     public ToolResponse scanKit(
-            @ToolArg(description = "Local filesystem path to the kit directory.") String path) {
+            @ToolArg(description = "Kit directory path on the host of the MCP server.") String path) {
         return support.execute(() -> {
             String kitPath = support.requireNonBlank(path, "path");
             String auth = support.authorizationHeader();
@@ -84,7 +84,7 @@ public class McpWriteTools {
         });
     }
 
-    @Tool(name = "import_kit", description = "Import a content kit folder located under the server's configured kits root via POST /api/v1/kits/import-path. Use dryRun=true to preview changes first. Imported publications stay DRAFT or SCHEDULED; publishing requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
+    @Tool(name = "import_kit", description = "Import a content kit folder located under the server's configured kits root via POST /api/v1/kits/import-path. The path is read on the server, under its kits root, not on the agent's machine. Use dryRun=true to preview changes first. Imported publications stay DRAFT or SCHEDULED; publishing requires human approval.", annotations = @Tool.Annotations(destructiveHint = false))
     public ToolResponse importKit(
             @ToolArg(description = "Kit folder path relative to the server's kits root.") String path,
             @ToolArg(description = "Optional start date override (YYYY-MM-DD).", required = false) String startDate,

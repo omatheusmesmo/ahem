@@ -181,6 +181,27 @@ class McpCompositionTest {
         }
     }
 
+    @Test
+    void importKitSaysWhichKitFolderTheServerDidNotFind() {
+        wiremock.register(post(urlPathEqualTo("/api/v1/kits/import-path")).willReturn(aResponse()
+                .withStatus(404)
+                .withHeader("Content-Type", "application/problem+json")
+                .withBody("""
+                        {"title":"Resource not found","status":404,
+                        "detail":"No kit folder under the kits root at demo"}
+                        """)));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("import_kit", Map.of("path", "demo"), response -> {
+                        assertTrue(response.isError());
+                        assertEquals("HTTP 404: Resource not found - No kit folder under the kits root at demo",
+                                firstText(response));
+                    })
+                    .thenAssertResults();
+        }
+    }
+
     private static ResponseDefinitionBuilder jsonResponse(int status, String body) {
         return aResponse().withStatus(status).withHeader("Content-Type", "application/json").withBody(body);
     }

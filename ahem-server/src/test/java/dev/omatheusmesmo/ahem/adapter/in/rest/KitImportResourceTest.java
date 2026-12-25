@@ -282,6 +282,31 @@ class KitImportResourceTest {
     }
 
     @Test
+    void answersNotFoundForAKitPathThatIsMissingOrIsNotADirectory() throws Exception {
+        String file = "file-" + UUID.randomUUID();
+        Files.writeString(Path.of(ConfigProvider.getConfig().getValue("ahem.kits.root", String.class)).resolve(file),
+                "not a kit");
+        String editorKey = ApiKeys.secretWith("editor");
+
+        for (String path : List.of("missing-" + UUID.randomUUID(), file)) {
+            for (boolean dryRun : new boolean[] { true, false }) {
+                ApiKeys.withKey(editorKey)
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("path", path, "startDate", "2028-01-01", "dryRun", dryRun))
+                        .when().post("/api/v1/kits/import-path")
+                        .then()
+                        .statusCode(404)
+                        .contentType("application/problem+json")
+                        .body("type", equalTo(ProblemType.RESOURCE_NOT_FOUND.uri().toString()))
+                        .body("title", equalTo(ProblemType.RESOURCE_NOT_FOUND.title()))
+                        .body("status", equalTo(404))
+                        .body("instance", equalTo("/api/v1/kits/import-path"))
+                        .body("detail", equalTo("No kit folder under the kits root at " + path));
+            }
+        }
+    }
+
+    @Test
     void rejectsPathTraversal() {
         ApiKeys.withKey(ApiKeys.secretWith("editor"))
                 .contentType(ContentType.JSON)

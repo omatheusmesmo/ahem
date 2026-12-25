@@ -78,6 +78,25 @@ class UiScreensWebTest {
                 .then());
     }
 
+    @Test
+    void previewingAFolderThatIsNotThereSaysSoOnTheImportPage() {
+        String session = WebSessionSupport.signIn("screens");
+        String token = given().cookie(WebSessionSupport.SESSION_COOKIE, session)
+                .when().get("/ui/import")
+                .then().statusCode(200)
+                .extract().htmlPath().getString("**.find { it.@name == 'csrf-token' }.@value");
+        String missing = "missing-" + UUID.randomUUID();
+
+        inShell(given().cookie(WebSessionSupport.SESSION_COOKIE, session)
+                .formParam("csrf-token", token)
+                .formParam("path", missing)
+                .formParam("startDate", "2028-01-01")
+                .when().post("/ui/import/preview")
+                .then()
+                .statusCode(422))
+                .body(containsString("No kit folder under the kits root at " + missing));
+    }
+
     private static ValidatableResponse shell(ValidatableResponse response) {
         return inShell(response.statusCode(200));
     }

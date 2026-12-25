@@ -21,6 +21,7 @@ import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.kits.KitCompositionRefusedException;
 import dev.omatheusmesmo.ahem.application.media.InsufficientStorageException;
@@ -108,7 +109,7 @@ public class UiKitImportResource {
             response = views.dryRun(currentActor.userId(), path, Objects.toString(startDate, ""), ai);
         } catch (DateTimeException unreadable) {
             return refusedImport(path, startDate, importAi, "startDate", "Enter the series start date.");
-        } catch (DomainException refused) {
+        } catch (DomainException | ResourceNotFoundException refused) {
             return refusedImport(path, startDate, importAi, "path", refused.getMessage());
         } catch (InsufficientStorageException full) {
             return refusedImport(INSUFFICIENT_STORAGE, path, startDate, importAi, "path", full.getMessage());
@@ -146,7 +147,7 @@ public class UiKitImportResource {
         } catch (KitCompositionRefusedException refused) {
             return refusedImport(path, startDate, importAi, "path",
                     refused.getMessage() + " Preview the folder to see the findings.");
-        } catch (DomainException refused) {
+        } catch (DomainException | ResourceNotFoundException refused) {
             return refusedImport(path, startDate, importAi, "path", refused.getMessage());
         } catch (InsufficientStorageException full) {
             return refusedImport(INSUFFICIENT_STORAGE, path, startDate, importAi, "path", full.getMessage());

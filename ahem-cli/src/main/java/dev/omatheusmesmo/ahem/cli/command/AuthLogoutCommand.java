@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.cli.command;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Mixin;
@@ -28,27 +29,32 @@ public class AuthLogoutCommand extends DefaultAccountCommand {
 
     @Override
     protected void run(Session session) throws CliException {
-        StoredSettings existing = session.store().read().orElse(StoredSettings.empty());
-        String token = existing.refreshToken() != null && !existing.refreshToken().isBlank()
-                ? existing.refreshToken()
-                : existing.accessToken();
-        boolean revoked = false;
-        if (token != null && !token.isBlank()) {
-            OAuthClient oauth = Arc.container().instance(OAuthClient.class).get();
-            try {
-                ServerConnection connection = Arc.container().instance(Connections.class).get()
-                        .open(session.settings());
-                OAuthServerMetadata metadata = oauth.discover(connection);
-                revoked = oauth.revoke(connection, metadata.revocationEndpoint(), existing.clientId(), token);
-            } catch (CliException unreachable) {
-                revoked = false;
-            }
-        }
-        session.store().write(existing.clearOAuth());
+        AtomicBoolean revoked = new AtomicBoolean();
+        session.store().update(stored -> {
+            revoked.set(revoke(session, stored));
+            return stored.clearOAuth();
+        });
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("loggedOut", true);
-        fields.put("revoked", revoked);
+        fields.put("revoked", revoked.get());
         fields.put("file", session.store().configFile().toString());
         session.output().print(fields);
+    }
+
+    private static boolean revoke(Session session, StoredSettings stored) {
+        String token = stored.refreshToken() != null && !stored.refreshToken().isBlank()
+                ? stored.refreshToken()
+                : stored.accessToken();
+        if (token == null || token.isBlank()) {
+            return false;
+        }
+        OAuthClient oauth = Arc.container().instance(OAuthClient.class).get();
+        try {
+            ServerConnection connection = Arc.container().instance(Connections.class).get().open(session.settings());
+            OAuthServerMetadata metadata = oauth.discover(connection);
+            return oauth.revoke(connection, metadata.revocationEndpoint(), stored.clientId(), token);
+        } catch (CliException unreachable) {
+            return false;
+        }
     }
 }

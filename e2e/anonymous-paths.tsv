@@ -21,6 +21,8 @@
 400	POST-FORM	/oauth/token
 # permit /oauth/revoke: revoking an unknown token succeeds (RFC 7009).
 200	POST-FORM	/oauth/revoke
+# permit /oauth/device_authorization: a request without a client is refused by the resource, not by auth.
+400	POST-FORM	/oauth/device_authorization
 # oauth-authorize policy (form session): an anonymous browser is sent to the sign-in page.
 302	GET	/oauth/authorize
 
@@ -84,6 +86,9 @@
 302	GET	/ui
 302	GET	/ui/index.html
 302	GET	/ui/dashboard
+302	GET	/ui/device
+302	POST-FORM	/ui/device
+302	POST-FORM	/ui/device/decision
 302	GET	/ui/posts/new
 302	GET	/ui/publications
 302	GET	/ui/publication
@@ -149,4 +154,5 @@
 404	POST-FORM	/ui/j_security_check/
 404	POST-FORM	/ui/login/totp/
 404	POST-FORM	/oauth/token/
+404	POST-FORM	/oauth/device_authorization/
 404	POST-JSON	/oauth/register/

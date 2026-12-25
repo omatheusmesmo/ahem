@@ -118,6 +118,8 @@ class OwnerScopeUsageTest {
             Map.entry("application/security/PasskeyService", "actingAs"),
             Map.entry("application/security/UserDeletionService", "actingAs"),
             Map.entry("application/security/WebSessionService", "actingAs"),
+            Map.entry("application/security/oauth/DeviceAuthorizationService",
+                    "@approve @deny @findPending @redeem @request"),
             Map.entry("application/security/oauth/OAuthAuthorizationServerService",
                     "@authenticateAccessToken @exchangeAuthorizationCode @refreshTokens @revokeToken"),
             Map.entry("application/settings/UserSettingsService",

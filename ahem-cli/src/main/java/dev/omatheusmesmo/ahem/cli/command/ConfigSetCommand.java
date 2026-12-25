@@ -11,7 +11,7 @@ import org.aesh.command.option.Mixin;
 
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
-import dev.omatheusmesmo.ahem.cli.StoredSettings;
+import dev.omatheusmesmo.ahem.cli.SettingsStore;
 
 @CommandDefinition(generateHelp = true, name = "set", description = "Set one global CLI configuration value")
 public class ConfigSetCommand extends LocalCommand {
@@ -34,40 +34,39 @@ public class ConfigSetCommand extends LocalCommand {
         }
         String key = args.get(0);
         String rawValue = args.get(1);
-        StoredSettings existing = session.store().read().orElse(StoredSettings.empty());
         Object storedValue;
-        StoredSettings updated;
+        SettingsStore.Change change;
         switch (key) {
             case "server" -> {
                 String normalized = validateServer(rawValue);
-                updated = existing.withServer(normalized);
+                change = stored -> stored.withServer(normalized);
                 storedValue = normalized;
             }
             case "output" -> {
                 String normalized = validateOutput(rawValue);
-                updated = existing.withOutput(normalized);
+                change = stored -> stored.withOutput(normalized);
                 storedValue = normalized;
             }
             case "pretty" -> {
                 boolean normalized = parseBoolean("pretty", rawValue);
-                updated = existing.withPretty(normalized);
+                change = stored -> stored.withPretty(normalized);
                 storedValue = normalized;
             }
             case "no-color" -> {
                 boolean normalized = parseBoolean("no-color", rawValue);
-                updated = existing.withNoColor(normalized);
+                change = stored -> stored.withNoColor(normalized);
                 storedValue = normalized;
             }
             case "default-series" -> {
                 String normalized = requireNonBlank("default-series", rawValue);
-                updated = existing.withDefaultSeries(normalized);
+                change = stored -> stored.withDefaultSeries(normalized);
                 storedValue = normalized;
             }
             case "api-key" -> throw CliException.usage("Use ahem auth set to store the API key");
             default -> throw CliException.usage("Unknown config key: " + key
                     + " (expected server, output, pretty, no-color or default-series)");
         }
-        session.store().write(updated);
+        session.store().update(change);
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("key", key);
         fields.put("value", storedValue);

@@ -142,6 +142,7 @@ class SecurityAlertNotifierTest {
                 Arguments.of("API_KEY_CREATED", "API_KEY_CREATED", "key-id"),
                 Arguments.of("API_KEY_REVOKED", "API_KEY_REVOKED", "key-id"),
                 Arguments.of("OAUTH_APPROVER_GRANTED", "OAUTH_APPROVER_GRANTED", "client-id"),
+                Arguments.of("OAUTH_DEVICE_APPROVED", "OAUTH_DEVICE_APPROVED", "client-id"),
                 Arguments.of("ACCOUNT_DISCONNECTED", "ACCOUNT_DISCONNECTED", "account-id"),
                 Arguments.of("VAULT_ROTATED", "VAULT_ROTATED", "v2 (0)"),
                 Arguments.of("VAULT_MIGRATED", "VAULT_MIGRATED", "config"),

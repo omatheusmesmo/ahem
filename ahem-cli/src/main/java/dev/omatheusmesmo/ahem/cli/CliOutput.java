@@ -59,6 +59,9 @@ public class CliOutput {
         fields.put("detail", e.detail());
         fields.put("instance", e.instance());
         fields.put("errorId", e.errorId());
+        if (e.retryAfterSeconds() != null) {
+            fields.put("retryAfterSeconds", e.retryAfterSeconds());
+        }
         System.err.println(mapper.toJson(fields));
     }
 

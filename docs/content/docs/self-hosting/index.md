@@ -236,7 +236,7 @@ Ahem separates authentication mechanisms by path:
   |---|---|
   | `/oauth/callback/*` | Where a social network sends the browser back after you authorize |
   | `/public/media/*` | Signed, expiring media links that Instagram downloads |
-  | `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/token`, `/oauth/revoke` | Metadata and endpoints of the built-in OAuth server, for CLI and MCP clients |
+  | `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/token`, `/oauth/revoke`, `/oauth/device_authorization` | Metadata and endpoints of the built-in OAuth server, for CLI and MCP clients |
   | `/ui/login`, `/ui/login.html`, `/ui/login/totp`, `/ui/j_security_check`, `/ui/session-expired` | Sign-in |
   | `/ui/invitation`, `/ui/invitation/confirm` | Accepting an [invitation](/docs/self-hosting/users/) |
   | `/ui/assets/*`, `/_static/*` | Style sheets, fonts, images and scripts of those pages |
@@ -340,6 +340,8 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 
 The built-in OAuth 2.1 authorization server at `/oauth/authorize` issues tokens for the CLI and other clients you register at `/oauth/register`. Its consent page never preselects `approver`: the default is the lowest requested role, capped at `editor`. When TOTP is enrolled, authorizing `approver` requires a fresh web step-up at `/ui/security/step-up`. Without one, the page grants nothing and offers no role to pick: choose **Verify with your authenticator and continue**, which returns to the same authorization request, then select `approver` and choose **Authorize**. **Choose another role** shows the role choices again, and **Deny** refuses the client. The step-up window is 15 minutes (`ahem.security.step-up.max-age`, default `PT15M`). The check reads TOTP enrolment from the database, so a stale or missing web session never grants `approver`. An account without TOTP enrolled needs no second factor for an `approver` grant, so keep `AHEM_SECURITY_TOTP_REQUIRED=true` (the default) unless you accept that. The page also names the host that will receive the authorization code when the redirect URI is not a loopback address, so an unexpected client host is visible before you approve. Set `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED=false` on an instance that only uses API keys. The consent page names the redirect host when it is not a loopback address.
 
+A client with no browser of its own, such as the CLI on a remote server, can sign in from another device (RFC 8628): it asks `/oauth/device_authorization` for a short code, and you type that code at `/ui/device` on any device where you can sign in. The same rules for roles and for `approver` apply. See [Sign in from another device](/docs/cli/#sign-in-from-another-device).
+
 #### Upgrade note: approver grants issued before this change
 
 Approver grants issued before this change stay valid until their refresh tokens expire (30 days by default). Nothing revokes them automatically. To revoke them, sign in to the web UI, open `/ui/access` and click revoke on each OAuth grant whose role is `approver`. Grants with the `reader` or `editor` role are not affected.
@@ -355,7 +357,7 @@ Several tables grow from requests that need no authentication: failed sign-ins a
 | `AHEM_RETENTION_AUDIT_EVENTS` | `P180D` | `P30D` | Audit events older than this. |
 | `AHEM_RETENTION_UNUSED_CLIENT_AGE` | `PT24H` | `PT1H` | OAuth clients registered this long ago that have no grant and no live authorization code. |
 | `AHEM_RETENTION_MAX_UNUSED_CLIENTS` | `500` | `1` | Not a removal: registration is refused while this many clients have no grant. |
-| `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | `PT1H` | Authorization codes, access and refresh tokens, pending account connections and web sessions, this long after they expire (web sessions also after they are revoked). |
+| `AHEM_RETENTION_EXPIRED_GRACE` | `P1D` | `PT1H` | Authorization codes, access and refresh tokens, device sign-ins, pending account connections and web sessions, this long after they expire (web sessions also after they are revoked). |
 | `AHEM_RETENTION_REVOKED_GRANTS` | `P30D` | `P1D` | Revoked grants and their tokens, this long after the revocation. Also grants with no token left that were last used this long ago. |
 | `AHEM_RETENTION_INVITATIONS` | `P30D` | `P1D` | Invitations, this long after they expired, whether used, revoked or not. |
 | `AHEM_RETENTION_MEDIA_PUBLISHED` | `P7D` | `PT1H` (`0` turns it off) | Media files whose publications all ended (published or cancelled) this long ago. |

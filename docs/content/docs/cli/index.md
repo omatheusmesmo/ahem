@@ -51,6 +51,8 @@ ahem auth check
 
 `ahem auth login` signs in through the browser with OAuth. With an API key instead, run `ahem auth set` and paste the key when it waits for input, so that it stays out of the shell history. `AHEM_SERVER` and `AHEM_API_KEY` override the stored values. The key or token is kept in the configuration file (`ahem config path` prints where), readable only by you.
 
+Commands that use an OAuth session can run at the same time, for example from an agent or a shell loop with `&`. The server accepts each refresh token only once, so the CLI serialises its token refresh with a lock file next to the configuration file (`config.json.lock`).
+
 The consent page in the browser decides the role, and it can grant another one than `--role` asked for. The command prints the granted `role`, and warns on standard error when it is not the one you asked for.
 
 `ahem config set` accepts `server`, `output` (`json` or `table`), `pretty`, `no-color` and `default-series`. A server behind an identity-aware proxy needs extra headers: see [CLI and MCP clients behind a proxy](/docs/self-hosting/public-access/#cli-and-mcp-clients-behind-a-proxy).

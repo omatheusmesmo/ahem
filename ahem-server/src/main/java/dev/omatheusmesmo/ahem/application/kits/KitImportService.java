@@ -32,6 +32,7 @@ import dev.omatheusmesmo.ahem.api.KitDescriptorRequest;
 import dev.omatheusmesmo.ahem.api.KitImportPublicationResult;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.KitImportSkippedResult;
+import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.content.CalendarPolicyMapper;
 import dev.omatheusmesmo.ahem.application.content.CalendarService;
 import dev.omatheusmesmo.ahem.application.content.PublicationValidator;
@@ -156,6 +157,9 @@ public class KitImportService {
             throws IOException {
         Path root = Path.of(kitsConfig.root()).toAbsolutePath().normalize();
         Path seriesRoot = KitPaths.resolveUnderRoot(root, relativePath);
+        if (!Files.isDirectory(seriesRoot)) {
+            throw new ResourceNotFoundException("No kit folder under the kits root at " + root.relativize(seriesRoot));
+        }
         List<KitProblem> problems = new ArrayList<>();
         KitManifest manifest = manifestReader.readIfPresent(seriesRoot, problems);
         KitScanResult scan = KitScanner.scan(seriesRoot, manifest);

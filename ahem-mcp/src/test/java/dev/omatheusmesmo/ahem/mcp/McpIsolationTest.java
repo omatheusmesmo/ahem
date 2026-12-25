@@ -119,6 +119,17 @@ class McpIsolationTest {
         }
     }
 
+    @Test
+    void scanningAFolderThatTheHostDoesNotHaveSaysWhereItLooked() {
+        answerAs(KEY_A, "alice", "INSTANCE_ADMIN");
+
+        try (McpStreamableTestClient a = clientWithKey(KEY_A)) {
+            String answer = call(a, "scan_kit", Map.of("path", "/nowhere"));
+
+            assertTrue(answer.contains("No kit folder at /nowhere on the host of the MCP server"), answer);
+        }
+    }
+
     private void answerNotFound(String key, String detail) {
         wiremock.register(any(anyUrl()).withHeader("Authorization", equalTo("Bearer " + key))
                 .willReturn(aResponse().withStatus(404)

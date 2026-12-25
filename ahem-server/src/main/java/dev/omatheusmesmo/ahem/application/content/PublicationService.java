@@ -110,8 +110,15 @@ public class PublicationService {
     }
 
     public PublicationDetail getDetail(UUID ownerId, UUID id) {
-        Publication publication = requirePublication(ownerId, id);
-        return new PublicationDetail(publication, steps.findByPublication(ownerId, id));
+        return detail(ownerId, requirePublication(ownerId, id));
+    }
+
+    public List<PublicationDetail> details(UUID ownerId, List<Publication> found) {
+        return found.stream().map(publication -> detail(ownerId, publication)).toList();
+    }
+
+    private PublicationDetail detail(UUID ownerId, Publication publication) {
+        return new PublicationDetail(publication, steps.findByPublication(ownerId, publication.id()));
     }
 
     @Transactional

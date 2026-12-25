@@ -1,9 +1,11 @@
 package dev.omatheusmesmo.ahem.adapter.out.persistence;
 
+import java.time.DayOfWeek;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -37,6 +39,7 @@ class SeriesRepositoryAdapter implements SeriesRepository {
         entity.slug = series.slug();
         entity.title = series.title();
         entity.timezone = series.timezone().getId();
+        entity.quietWeekdays = series.quietWeekdays().stream().map(DayOfWeek::name).collect(Collectors.joining(","));
         seriesRepository.persist(entity);
         return toDomain(entity);
     }
@@ -63,6 +66,8 @@ class SeriesRepositoryAdapter implements SeriesRepository {
     }
 
     private static Series toDomain(SeriesEntity entity) {
-        return new Series(entity.id, entity.ownerUserId, entity.slug, entity.title, ZoneId.of(entity.timezone));
+        List<String> quiet = entity.quietWeekdays.isEmpty() ? List.of() : List.of(entity.quietWeekdays.split(","));
+        return new Series(entity.id, entity.ownerUserId, entity.slug, entity.title, ZoneId.of(entity.timezone),
+                Series.weekdays(quiet));
     }
 }

@@ -10,6 +10,8 @@ items:
     url: /docs/web-ui/
   - title: Publication states
     url: /docs/publication-states/
+  - title: Calendar rules
+    url: /docs/calendar-rules/
   - title: Self-hosting
     url: /docs/self-hosting/
     children:

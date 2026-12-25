@@ -1,8 +1,10 @@
 package dev.omatheusmesmo.ahem.application.content;
 
 import java.time.DateTimeException;
+import java.time.DayOfWeek;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -28,12 +30,22 @@ public class SeriesService {
 
     @Transactional
     public Series create(UUID ownerId, String slug, String title, String rawTimezone) {
+        return create(ownerId, slug, title, rawTimezone, Set.of());
+    }
+
+    @Transactional
+    public Series create(UUID ownerId, String slug, String title, String rawTimezone, Set<DayOfWeek> quietWeekdays) {
         if (seriesRepository.findBySlug(ownerId, slug).isPresent()) {
             throw new DuplicateResourceException("Series already exists: " + slug);
         }
         ZoneId zone = parseZone(rawTimezone != null && !rawTimezone.isBlank() ? rawTimezone : DEFAULT_TIMEZONE);
-        Series created = new Series(UUID.randomUUID(), ownerId, slug, title, zone);
+        Series created = new Series(UUID.randomUUID(), ownerId, slug, title, zone, quietWeekdays);
         return seriesRepository.save(created);
+    }
+
+    @Transactional
+    public Series update(UUID ownerId, String slug, Set<DayOfWeek> quietWeekdays) {
+        return seriesRepository.save(getBySlug(ownerId, slug).withQuietWeekdays(quietWeekdays));
     }
 
     public List<Series> list(UUID ownerId, PageRequest page) {

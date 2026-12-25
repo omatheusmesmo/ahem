@@ -57,11 +57,32 @@ The answer is `201 Created` with the series:
   "id": "<uuid>",
   "slug": "experiment-1",
   "title": "Experiment 1",
-  "timezone": "America/Sao_Paulo"
+  "timezone": "America/Sao_Paulo",
+  "quietWeekdays": []
 }
 ```
 
 The slug takes lowercase letters, digits and hyphens. Sending the same request again answers `409`.
+
+## Quiet weekdays
+
+A series can name the weekdays on which nothing of it is published. See
+[Calendar rules](/docs/calendar-rules/#keep-a-weekday-free).
+
+1. To set them at creation, add `"quietWeekdays": ["SUNDAY"]` to the body above. The answer always carries
+   `quietWeekdays`, an empty list when there are none.
+2. To change them, send the whole new list with an `editor` key:
+
+   ```shell
+   curl -i -X PATCH "$AHEM_URL/api/v1/series/experiment-1" \
+     -H "Authorization: Bearer $AHEM_KEY" \
+     -H "Content-Type: application/json" \
+     -d '{"quietWeekdays": ["SATURDAY", "SUNDAY"]}'
+   ```
+
+3. To remove them, send `"quietWeekdays": []`.
+
+A name other than `MONDAY` to `SUNDAY`, in capitals, answers `400`.
 
 ## Review many publications
 

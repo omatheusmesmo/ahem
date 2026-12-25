@@ -6,5 +6,6 @@ public enum CalendarRule {
     FORMAT_MIX,
     FORMAT_REPEAT,
     YOUTUBE_LONG_AND_SHORT_SAME_DAY,
-    SERIES_GAP
+    SERIES_GAP,
+    QUIET_WEEKDAY
 }

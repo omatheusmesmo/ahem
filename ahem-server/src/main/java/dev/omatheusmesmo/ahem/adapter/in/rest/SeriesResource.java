@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
+import java.time.DayOfWeek;
 import java.util.List;
 
 import jakarta.annotation.security.RolesAllowed;
@@ -9,6 +10,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -23,6 +25,7 @@ import dev.omatheusmesmo.ahem.api.PostCreateRequest;
 import dev.omatheusmesmo.ahem.api.PostResponse;
 import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.content.PostService;
 import dev.omatheusmesmo.ahem.application.content.SeriesService;
@@ -49,7 +52,8 @@ public class SeriesResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @RolesAllowed(Roles.EDITOR)
     public RestResponse<SeriesResponse> create(@Valid SeriesCreateRequest request) {
-        Series created = seriesService.create(currentActor.userId(), request.slug(), request.title(), request.timezone());
+        Series created = seriesService.create(currentActor.userId(), request.slug(), request.title(), request.timezone(),
+                Series.weekdays(request.quietWeekdays()));
         return RestResponse.status(RestResponse.Status.CREATED, toResponse(created));
     }
 
@@ -68,6 +72,14 @@ public class SeriesResource {
     @RolesAllowed(Roles.READER)
     public SeriesResponse get(@PathParam("slug") String slug) {
         return toResponse(seriesService.getBySlug(currentActor.userId(), slug));
+    }
+
+    @PATCH
+    @Path("/{slug}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @RolesAllowed(Roles.EDITOR)
+    public SeriesResponse update(@PathParam("slug") String slug, @Valid SeriesUpdateRequest request) {
+        return toResponse(seriesService.update(currentActor.userId(), slug, Series.weekdays(request.quietWeekdays())));
     }
 
     @POST
@@ -93,7 +105,8 @@ public class SeriesResource {
     }
 
     private static SeriesResponse toResponse(Series series) {
-        return new SeriesResponse(series.id(), series.slug(), series.title(), series.timezone().getId());
+        return new SeriesResponse(series.id(), series.slug(), series.title(), series.timezone().getId(),
+                series.quietWeekdays().stream().map(DayOfWeek::name).toList());
     }
 
     private static PostResponse toResponse(Post post) {

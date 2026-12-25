@@ -70,7 +70,7 @@ An agent should hold an `editor` key. Ask for nothing higher. A key never carrie
 1. Look first. List accounts, series and existing publications. Never assume the instance is empty.
 2. Create content: import a kit, or create drafts one by one.
 3. Attach media. Alt text is supported for Instagram single images and LinkedIn image posts only.
-4. Schedule, then validate the calendar. Fix every ERROR finding and report every WARNING.
+4. Schedule, then validate the calendar. Fix every ERROR finding and report every WARNING. A series can have quiet weekdays (`quietWeekdays`): schedule nothing on them, and do not remove them to clear a `QUIET_WEEKDAY` error.
 5. Show the preview: full text, media, account, local date and time, and the AI-generated flag.
 6. Ask for approval and stop. Never add `--approve` to `ahem pub schedule` and never send `approve` to the API: approval belongs to the human. Over MCP, send `approve` only after the explicit confirmation described above.
 7. After the human approves and the time passes, check status and metrics.

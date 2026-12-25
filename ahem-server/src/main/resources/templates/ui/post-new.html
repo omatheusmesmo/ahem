@@ -43,6 +43,12 @@
     <input id="series-name" name="seriesName" value="{page.form.seriesName}" maxlength="255" {#if page.nameInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
     <label for="series-zone">Time zone of the series (IANA name, for example Europe/Lisbon)</label>
     <input id="series-zone" name="timezone" value="{page.form.timezone}" maxlength="64" {#if page.zoneInvalid}aria-invalid="true" aria-describedby="post-errors"{/if}>
+    <fieldset>
+      <legend>Quiet days (nothing of the series is published on them)</legend>
+      {#for day in page.weekdays}
+      <label class="compose-check"><input type="checkbox" name="quietWeekdays" value="{day.value}" {#if day.ticked}checked{/if}> {day.label}</label>
+      {/for}
+    </fieldset>
   </fieldset>
   <button type="submit">Create post</button>
 </form>

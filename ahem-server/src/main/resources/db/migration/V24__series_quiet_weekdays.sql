@@ -1,0 +1,2 @@
+ALTER TABLE series
+    ADD COLUMN quiet_weekdays VARCHAR(64) NOT NULL DEFAULT '';

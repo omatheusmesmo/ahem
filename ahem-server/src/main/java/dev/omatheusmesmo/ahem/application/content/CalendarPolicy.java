@@ -38,5 +38,8 @@ public interface CalendarPolicy {
 
         @WithDefault("INFO")
         String seriesGap();
+
+        @WithDefault("ERROR")
+        String quietWeekday();
     }
 }

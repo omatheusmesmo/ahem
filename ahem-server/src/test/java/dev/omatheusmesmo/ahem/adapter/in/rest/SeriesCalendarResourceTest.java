@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.rest;
 
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
@@ -75,6 +77,99 @@ class SeriesCalendarResourceTest {
                 .then()
                 .statusCode(200)
                 .body("status", equalTo("APPROVED"));
+    }
+
+    @Test
+    void aPublicationOnAQuietDayIsAnErrorAndTheDaysCanBeChanged() throws Exception {
+        String slug = "quiet-" + UUID.randomUUID().toString().substring(0, 8);
+        UUID xAccount = UUID.randomUUID();
+        try (Connection db = database()) {
+            insertAccount(db, xAccount);
+        }
+        String editorKey = ApiKeys.secretWith("editor");
+        String approverKey = ApiKeys.secretWith("approver");
+
+        ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("slug", slug, "title", "Quiet series", "timezone", "America/Sao_Paulo",
+                        "quietWeekdays", List.of("SUNDAY", "SATURDAY", "SUNDAY")))
+                .when().post("/api/v1/series")
+                .then().statusCode(201)
+                .body("quietWeekdays", contains("SATURDAY", "SUNDAY"));
+
+        ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("quietWeekdays", List.of("SUNDAY")))
+                .when().patch("/api/v1/series/" + slug)
+                .then().statusCode(200)
+                .body("quietWeekdays", contains("SUNDAY"));
+
+        UUID postId = UUID.fromString(ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("ordinal", 1, "slug", "p1", "title", "Post 1", "plannedDate", "2027-07-02"))
+                .when().post("/api/v1/series/" + slug + "/posts")
+                .then().statusCode(201)
+                .extract().path("id"));
+        Instant lateSunday = ZonedDateTime.of(2027, 7, 4, 22, 30, 0, 0, ZoneId.of("America/Sao_Paulo")).toInstant();
+        UUID publication = createScheduledX(editorKey, postId, xAccount, "Sunday", lateSunday);
+
+        ApiKeys.withKey(editorKey)
+                .when().post("/api/v1/series/" + slug + "/calendar/validate")
+                .then().statusCode(200)
+                .body("findAll { it.rule == 'QUIET_WEEKDAY' }.severity", contains("ERROR"))
+                .body("find { it.rule == 'QUIET_WEEKDAY' }.publicationIds", contains(publication.toString()))
+                .body("findAll { it.rule == 'SERIES_GAP' }.date", contains("2027-07-02", "2027-07-03"));
+
+        ApiKeys.withKey(approverKey)
+                .when().post(Versions.approvePath(publication))
+                .then().statusCode(409)
+                .contentType("application/problem+json");
+
+        ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("quietWeekdays", List.of()))
+                .when().patch("/api/v1/series/" + slug)
+                .then().statusCode(200)
+                .body("quietWeekdays", empty());
+
+        ApiKeys.withKey(editorKey)
+                .when().get("/api/v1/series/" + slug)
+                .then().statusCode(200)
+                .body("quietWeekdays", empty());
+
+        ApiKeys.withKey(approverKey)
+                .when().post(Versions.approvePath(publication))
+                .then().statusCode(200)
+                .body("status", equalTo("APPROVED"));
+    }
+
+    @Test
+    void anUnknownWeekdayOrAMissingListIsABadRequest() {
+        String slug = "quiet-" + UUID.randomUUID().toString().substring(0, 8);
+        String editorKey = ApiKeys.secretWith("editor");
+
+        for (Map<String, Object> body : List.<Map<String, Object>> of(
+                Map.of("slug", slug, "title", "Bad day", "quietWeekdays", List.of("FUNDAY")),
+                Map.of("slug", slug, "title", "Bad day", "quietWeekdays", List.of("sunday")))) {
+            ApiKeys.withKey(editorKey)
+                    .contentType(ContentType.JSON)
+                    .body(body)
+                    .when().post("/api/v1/series")
+                    .then().statusCode(400)
+                    .contentType("application/problem+json");
+        }
+        for (Map<String, Object> body : List.<Map<String, Object>> of(
+                Map.of("quietWeekdays", List.of("FUNDAY")), Map.of())) {
+            ApiKeys.withKey(editorKey)
+                    .contentType(ContentType.JSON)
+                    .body(body)
+                    .when().patch("/api/v1/series/" + slug)
+                    .then().statusCode(400)
+                    .contentType("application/problem+json");
+        }
+        ApiKeys.withKey(editorKey)
+                .when().get("/api/v1/series/" + slug)
+                .then().statusCode(404);
     }
 
     private static UUID createScheduledX(String key, UUID postId, UUID accountId, String text, Instant when) {

@@ -97,6 +97,9 @@ class OwnerScopingTest {
         assertIndistinguishable(a.slug(), missing, slug -> asB().contentType("application/json")
                 .body(Map.of("startDate", "2027-01-01"))
                 .post("/api/v1/series/" + slug + "/calendar/apply-default-slots"));
+        assertIndistinguishable(a.slug(), missing, slug -> asB().contentType("application/json")
+                .body(Map.of("quietWeekdays", List.of("SUNDAY")))
+                .patch("/api/v1/series/" + slug));
         asB().queryParam("size", 100).get("/api/v1/series").then().statusCode(200)
                 .body("slug", not(hasItem(a.slug())));
     }

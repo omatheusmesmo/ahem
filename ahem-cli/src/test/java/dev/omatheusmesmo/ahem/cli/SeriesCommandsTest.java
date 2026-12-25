@@ -2,11 +2,19 @@ package dev.omatheusmesmo.ahem.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
+import static com.github.tomakehurst.wiremock.client.WireMock.patch;
+import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -31,7 +39,7 @@ class SeriesCommandsTest {
     private static WireMockServer wiremock;
     private static String server;
 
-    record Series(String id, String slug, String title, String timezone) {
+    record Series(String id, String slug, String title, String timezone, List<String> quietWeekdays) {
     }
 
     record ErrorOutput(boolean error, int status, String title, String detail) {
@@ -141,6 +149,42 @@ class SeriesCommandsTest {
         assertEquals("Europe/Lisbon", series.timezone());
         wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/series/launch-log"))
                 .withHeader("Authorization", equalTo("Bearer ahm_test")));
+    }
+
+    @Test
+    void createSendsTheQuietWeekdaysInCapitals(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/series")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody(quietSeriesBody("[\"SUNDAY\"]"))));
+
+        LaunchResult result = launcher.launch("series", "create", "launch-log", "--title", "Launch Log",
+                "--quiet-weekday", "sunday", "--quiet-weekday", "SATURDAY", "--server", server, "--api-key", "ahm_test");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        assertEquals(List.of("SUNDAY"), MAPPER.fromJson(result.getOutput(), Series.class).quietWeekdays());
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/series"))
+                .withRequestBody(matchingJsonPath("$.quietWeekdays[0]", equalTo("SUNDAY")))
+                .withRequestBody(matchingJsonPath("$.quietWeekdays[1]", equalTo("SATURDAY")))
+                .withRequestBody(matchingJsonPath("$.title", equalTo("Launch Log"))));
+    }
+
+    @Test
+    void updateRemovesTheQuietWeekdaysOnlyWhenAskedTo(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(patch(urlPathEqualTo("/api/v1/series/launch-log")).willReturn(aResponse()
+                .withHeader("Content-Type", "application/json").withBody(quietSeriesBody("[]"))));
+
+        LaunchResult neither = launcher.launch("series", "update", "launch-log", "--server", server, "--api-key",
+                "ahm_test");
+        LaunchResult removed = launcher.launch("series", "update", "launch-log", "--no-quiet-weekdays",
+                "--server", server, "--api-key", "ahm_test");
+
+        assertEquals(2, neither.exitCode(), neither::getErrorOutput);
+        assertEquals(0, removed.exitCode(), removed::getErrorOutput);
+        wiremock.verify(1, patchRequestedFor(urlPathEqualTo("/api/v1/series/launch-log"))
+                .withRequestBody(equalToJson("{\"quietWeekdays\":[]}")));
+    }
+
+    private static String quietSeriesBody(String days) {
+        return seriesBody(FIRST_ID, "launch-log", "Launch Log").replace("}", ",\"quietWeekdays\":" + days + "}");
     }
 
     @Test

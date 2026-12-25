@@ -67,11 +67,12 @@ import dev.omatheusmesmo.ahem.api.UserSettingsResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
 import dev.omatheusmesmo.ahem.client.CompositionApi;
 import dev.omatheusmesmo.ahem.client.IdentityApi;
+import dev.omatheusmesmo.ahem.client.SeriesApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
-public interface AhemApi extends IdentityApi, CompositionApi {
+public interface AhemApi extends IdentityApi, CompositionApi, SeriesApi {
 
     @GET
     @Path("/info")

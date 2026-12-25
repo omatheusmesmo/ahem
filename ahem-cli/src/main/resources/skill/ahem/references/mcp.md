@@ -33,6 +33,8 @@ Publications created or changed through these tools are not approved by doing so
 | `update_publication` | Change a draft or scheduled publication. Pass the current version |
 | `schedule_publication` | Set the date and time. Never approves unless `approve` is sent (see Approval) |
 | `apply_calendar` | Give default slots to the unscheduled drafts of a series |
+| `create_series` | New series. `quietWeekdays` (`MONDAY` to `SUNDAY`) are days on which nothing of it is published |
+| `update_series` | Replace the quiet weekdays of a series. An empty list removes them. Only when the human asks |
 | `cancel_publication` | Cancel. Only when the human asks |
 | `unapprove_publication` | Take back an approval, back to `SCHEDULED`. Needs the `approver` role. Only when the human asks |
 

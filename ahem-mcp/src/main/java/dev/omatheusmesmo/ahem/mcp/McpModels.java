@@ -18,6 +18,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.omatheusmesmo.ahem.api.CompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
 import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
+import dev.omatheusmesmo.ahem.api.SeriesResponse;
 
 public final class McpModels {
 
@@ -101,7 +102,13 @@ public final class McpModels {
             UUID id,
             String slug,
             String title,
-            String timezone) {
+            String timezone,
+            List<String> quietWeekdays) {
+
+        static SeriesSummary of(SeriesResponse series) {
+            return new SeriesSummary(series.id(), series.slug(), series.title(), series.timezone(),
+                    series.quietWeekdays());
+        }
     }
 
     public record CalendarFindingSummary(

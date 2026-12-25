@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.domain;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -11,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -25,6 +27,7 @@ public final class CalendarValidator {
     public static List<CalendarFinding> validate(
             List<CalendarScheduledPublication> publications,
             ZoneId zone,
+            Set<DayOfWeek> quietWeekdays,
             LocalDate rangeStart,
             LocalDate rangeEnd,
             CalendarEvaluationPolicy policy,
@@ -41,9 +44,11 @@ public final class CalendarValidator {
         emitIfEnabled(findings, policy, CalendarRule.FORMAT_REPEAT, () -> checkFormatRepeat(active, zone, policy));
         emitIfEnabled(findings, policy, CalendarRule.YOUTUBE_LONG_AND_SHORT_SAME_DAY,
                 () -> checkYoutubeLongAndShort(active, zone, policy));
+        emitIfEnabled(findings, policy, CalendarRule.QUIET_WEEKDAY,
+                () -> checkQuietWeekdays(active, zone, quietWeekdays));
         if (rangeStart != null && rangeEnd != null && !rangeEnd.isBefore(rangeStart)) {
             emitIfEnabled(findings, policy, CalendarRule.SERIES_GAP,
-                    () -> checkSeriesGaps(active, zone, rangeStart, rangeEnd, policy));
+                    () -> checkSeriesGaps(active, zone, quietWeekdays, rangeStart, rangeEnd));
         }
         return List.copyOf(findings);
     }
@@ -209,18 +214,39 @@ public final class CalendarValidator {
         return findings;
     }
 
+    private static List<CalendarFinding> checkQuietWeekdays(
+            List<CalendarScheduledPublication> active,
+            ZoneId zone,
+            Set<DayOfWeek> quietWeekdays) {
+        List<CalendarFinding> findings = new ArrayList<>();
+        for (var entry : new TreeMap<>(groupByDay(active, zone)).entrySet()) {
+            DayOfWeek weekday = entry.getKey().getDayOfWeek();
+            if (quietWeekdays.contains(weekday)) {
+                List<UUID> ids = entry.getValue().stream().map(CalendarScheduledPublication::id).toList();
+                findings.add(new CalendarFinding(
+                        CalendarRule.QUIET_WEEKDAY,
+                        FindingSeverity.ERROR,
+                        entry.getKey(),
+                        ids,
+                        weekday + " is a quiet day of this series, scheduled on " + entry.getKey() + ": "
+                                + formatIds(ids)));
+            }
+        }
+        return findings;
+    }
+
     private static List<CalendarFinding> checkSeriesGaps(
             List<CalendarScheduledPublication> active,
             ZoneId zone,
+            Set<DayOfWeek> quietWeekdays,
             LocalDate rangeStart,
-            LocalDate rangeEnd,
-            CalendarEvaluationPolicy policy) {
+            LocalDate rangeEnd) {
         Set<LocalDate> scheduledDays = active.stream()
                 .map(p -> localDate(p, zone))
                 .collect(Collectors.toSet());
         List<CalendarFinding> findings = new ArrayList<>();
         for (LocalDate day = rangeStart; !day.isAfter(rangeEnd); day = day.plusDays(1)) {
-            if (!scheduledDays.contains(day)) {
+            if (!scheduledDays.contains(day) && !quietWeekdays.contains(day.getDayOfWeek())) {
                 findings.add(new CalendarFinding(
                         CalendarRule.SERIES_GAP,
                         FindingSeverity.INFO,

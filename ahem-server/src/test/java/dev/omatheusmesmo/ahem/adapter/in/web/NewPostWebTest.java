@@ -3,6 +3,7 @@ package dev.omatheusmesmo.ahem.adapter.in.web;
 import static dev.omatheusmesmo.ahem.support.SecurityTestResource.OWNER_DB_PASSWORD;
 import static dev.omatheusmesmo.ahem.support.SecurityTestResource.OWNER_DB_USER;
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -258,6 +259,25 @@ class NewPostWebTest {
                 .then().statusCode(403);
 
         assertFalse(editor.get("/ui/posts/new").contains("<select id=\"post-series\""));
+    }
+
+    @Test
+    void aNewSeriesKeepsTheTickedQuietDaysAndAnExistingOneRefusesThem() {
+        TestUser owner = TestUsers.create("editor");
+        Browser editor = Browser.of(owner);
+        Map<String, Object> first = new LinkedHashMap<>(fields("Weekend off", "", "", "Calm series", "UTC"));
+        first.put("quietWeekdays", List.of("SATURDAY", "SUNDAY"));
+
+        editor.created(first);
+
+        TestUsers.withBearer(owner.authorize("reader").accessToken()).when().get("/api/v1/series/calm-series").then()
+                .statusCode(200)
+                .body("quietWeekdays", contains("SATURDAY", "SUNDAY"));
+        Map<String, Object> second = new LinkedHashMap<>(fields("Another", "", "calm-series", "", "UTC"));
+        second.put("quietWeekdays", List.of("MONDAY"));
+        String refused = editor.post("/ui/posts", second).then().statusCode(422).extract().asString();
+        assertTrue(refused.contains("Quiet days are set only on a new series"), refused);
+        assertTrue(refused.contains("value=\"MONDAY\" checked"), refused);
     }
 
     private static Map<String, Object> fields(String title, String date, String series, String name, String zone) {

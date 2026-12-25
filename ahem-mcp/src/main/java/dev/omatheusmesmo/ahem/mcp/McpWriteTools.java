@@ -27,6 +27,8 @@ import dev.omatheusmesmo.ahem.api.PublicationItemRequest;
 import dev.omatheusmesmo.ahem.api.PublicationMediaRequest;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
+import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
+import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
 import dev.omatheusmesmo.ahem.kit.KitAccountBinding;
 import dev.omatheusmesmo.ahem.kit.KitDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitPostDescriptor;
@@ -46,6 +48,7 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.KitRefusal;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitScanSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitSkippedPublication;
 import dev.omatheusmesmo.ahem.mcp.McpModels.MediaInput;
+import dev.omatheusmesmo.ahem.mcp.McpModels.SeriesSummary;
 import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolResponse;
@@ -189,6 +192,35 @@ public class McpWriteTools {
             PublicationResponse updated = support
                     .call(() -> serverClient.updatePublication(auth, publicationId, ifMatch, request));
             return support.ok(support.toSummary(updated, ZoneId.of("UTC")));
+        });
+    }
+
+    @Tool(name = "create_series", description = "Create a content series. Needs the editor role and publishes nothing.", annotations = @Tool.Annotations(destructiveHint = false))
+    public ToolResponse createSeries(
+            @ToolArg(description = "Series slug: lowercase letters, digits and hyphens.") String slug,
+            @ToolArg(description = "Series title.") String title,
+            @ToolArg(description = "Optional IANA time zone (default America/Sao_Paulo).", required = false) String timezone,
+            @ToolArg(description = "Optional days of the week on which nothing of the series is published, MONDAY to SUNDAY.", required = false) List<String> quietWeekdays) {
+        return support.execute(() -> {
+            SeriesCreateRequest request = new SeriesCreateRequest(support.requireNonBlank(slug, "slug"),
+                    support.requireNonBlank(title, "title"), support.blankToNull(timezone), quietWeekdays);
+            String auth = support.authorizationHeader();
+            return support.ok(SeriesSummary.of(support.call(() -> serverClient.createSeries(auth, request))));
+        });
+    }
+
+    @Tool(name = "update_series", description = "Replace the quiet weekdays of a series: the days of the week, in the time zone of the series, on which nothing of it is published. An empty list removes them. It does not move publications: run validate_calendar afterwards. Only when the human asks.", annotations = @Tool.Annotations(destructiveHint = false))
+    public ToolResponse updateSeries(
+            @ToolArg(description = "Series slug.") String series,
+            @ToolArg(description = "Days MONDAY to SUNDAY, or an empty list.") List<String> quietWeekdays) {
+        return support.execute(() -> {
+            String slug = support.requireNonBlank(series, "series");
+            if (quietWeekdays == null) {
+                throw new IllegalArgumentException("quietWeekdays is required");
+            }
+            String auth = support.authorizationHeader();
+            SeriesUpdateRequest request = new SeriesUpdateRequest(quietWeekdays);
+            return support.ok(SeriesSummary.of(support.call(() -> serverClient.updateSeries(auth, slug, request))));
         });
     }
 

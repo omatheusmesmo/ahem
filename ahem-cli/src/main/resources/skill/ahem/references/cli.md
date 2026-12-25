@@ -31,7 +31,12 @@ ahem accounts health
 ahem accounts get <account-id>
 ahem series list --page 0 --size 50
 ahem series get <slug>
+ahem series create <slug> --title "Series title" --quiet-weekday SUNDAY
+ahem series update <slug> --quiet-weekday SATURDAY --quiet-weekday SUNDAY
+ahem series update <slug> --no-quiet-weekdays
 ```
+
+`--quiet-weekday` names a day on which nothing of the series is published. Change the days only when the human asks.
 
 ## Kits and media
 

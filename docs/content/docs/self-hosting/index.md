@@ -417,6 +417,7 @@ The client address is the connection peer. When a trusted reverse proxy or tunne
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE` | `5` | Conservative daily cap per YouTube channel. |
 | `AHEM_CALENDAR_MIN_LEAD_TIME` | `5m` | Minimum lead time before a scheduled slot. |
 | `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity for max-per-network-per-day calendar rule. |
+| `AHEM_CALENDAR_RULES_QUIET_WEEKDAY` | `ERROR` | Severity for the [quiet weekday](/docs/calendar-rules/) calendar rule. |
 
 The server reports the values it enforces, with this configuration applied: `GET /api/v1/rules` (role `reader`), `ahem rules`, and the MCP resource `ahem://rules/calendar`. The response holds the calendar policy and, per network and format, the daily cap and the text and media limits.
 

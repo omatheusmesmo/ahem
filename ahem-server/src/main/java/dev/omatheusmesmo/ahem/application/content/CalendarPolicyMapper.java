@@ -35,6 +35,7 @@ public class CalendarPolicyMapper {
         putIfEnabled(severities, CalendarRule.YOUTUBE_LONG_AND_SHORT_SAME_DAY,
                 config.rules().youtubeLongAndShortSameDay());
         putIfEnabled(severities, CalendarRule.SERIES_GAP, config.rules().seriesGap());
+        putIfEnabled(severities, CalendarRule.QUIET_WEEKDAY, config.rules().quietWeekday());
         return new CalendarEvaluationPolicy(lead, slots, Map.copyOf(severities));
     }
 

@@ -136,6 +136,8 @@ The names of these fields vary between clients. The endpoint URL and the header 
 | `whoami` | The user the credential belongs to, its roles and ceiling. Read only |
 | `list_accounts` | Accounts, token health and quota |
 | `list_series` | Series |
+| `create_series` | New series, with optional [quiet weekdays](/docs/calendar-rules/#keep-a-weekday-free). Needs `editor` |
+| `update_series` | Replace the quiet weekdays of a series. Needs `editor` |
 | `list_publications` | Publications with filters |
 | `get_publication` | One publication in full, with its confirmation hash |
 | `review_publications` | [Many publications in full](#review-a-series), each with its confirmation hash, at most 20 per page |

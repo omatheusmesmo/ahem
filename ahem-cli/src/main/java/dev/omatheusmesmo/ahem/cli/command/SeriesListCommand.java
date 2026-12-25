@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.cli.command;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.aesh.command.CommandDefinition;
@@ -36,12 +37,17 @@ public class SeriesListCommand extends AhemCommand {
         session.output().printList(series.stream().map(SeriesListCommand::fields).toList());
     }
 
+    static List<String> weekdays(List<String> typed) {
+        return typed == null ? List.of() : typed.stream().map(day -> day.strip().toUpperCase(Locale.ROOT)).toList();
+    }
+
     static Map<String, Object> fields(SeriesResponse series) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("id", series.id().toString());
         fields.put("slug", series.slug());
         fields.put("title", series.title());
         fields.put("timezone", series.timezone());
+        fields.put("quietWeekdays", series.quietWeekdays());
         return fields;
     }
 }

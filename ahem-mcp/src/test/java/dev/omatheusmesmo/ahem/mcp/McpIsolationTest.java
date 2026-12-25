@@ -50,6 +50,8 @@ class McpIsolationTest {
             Map.entry("whoami", Map.of()),
             Map.entry("list_accounts", Map.of()),
             Map.entry("list_series", Map.of()),
+            Map.entry("create_series", Map.of("slug", SERIES, "title", "made up")),
+            Map.entry("update_series", Map.of("series", SERIES, "quietWeekdays", List.of("SUNDAY"))),
             Map.entry("get_calendar", Map.of("series", SERIES)),
             Map.entry("validate_calendar", Map.of("series", SERIES)),
             Map.entry("list_publications", Map.of()),

@@ -43,13 +43,14 @@ import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
 import dev.omatheusmesmo.ahem.client.CompositionApi;
 import dev.omatheusmesmo.ahem.client.IdentityApi;
+import dev.omatheusmesmo.ahem.client.SeriesApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @RegisterProvider(value = McpProxyClientFilter.class, priority = Priorities.USER + 100)
 @RegisterProvider(value = McpServerCallLogFilter.class, priority = Priorities.USER + 200)
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
-public interface AhemServerClient extends IdentityApi, CompositionApi {
+public interface AhemServerClient extends IdentityApi, CompositionApi, SeriesApi {
 
     @GET
     @Path("/rules")

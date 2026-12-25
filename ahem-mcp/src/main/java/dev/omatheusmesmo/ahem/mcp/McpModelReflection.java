@@ -54,9 +54,11 @@ import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationStepResponse;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
 import dev.omatheusmesmo.ahem.api.TextRulesResponse;
 import dev.omatheusmesmo.ahem.mcp.McpModels.AccountSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.ApplyCalendarResult;
@@ -163,9 +165,11 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         PublicationStepResponse.class,
         PublicationUpdateRequest.class,
         MetricSnapshotResponse.class,
+        SeriesCreateRequest.class,
         SeriesMetricRowResponse.class,
         SeriesMetricsResponse.class,
         SeriesResponse.class,
+        SeriesUpdateRequest.class,
         CalendarRuleResponse.class,
         CalendarRulesResponse.class,
         CalendarSlotResponse.class,

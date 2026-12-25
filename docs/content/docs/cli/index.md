@@ -119,7 +119,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem kit import` | Import a kit (`--start`, `--dry-run`, `--ai-generated`) |
 | `ahem post compose` | [Compose once](/docs/compose-once/#command-line) and get one draft per account (`--title`, `--text`, `--text-file`, `--media`, `--to`, `--override`, `--schedule`, `--ai-generated`, `--file`, `--dry-run`, `--apply`, `--only-valid`) |
 | `ahem post composition get` | The stored composition of a post |
-| `ahem pub list` | Publications (`--status`, `--network`, `--series`, `--from`, `--to`, `--cursor`, `--size`) |
+| `ahem pub list` | Publications (`--status`, `--network`, `--series`, `--from`, `--to`, `--cursor`, `--size`, `--full`) |
 | `ahem pub get` | One publication |
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
 | `ahem pub set` | Set the AI-generated flag |
@@ -170,6 +170,10 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 
 `ahem pub list` and `ahem pub get` show the link of a published post in the `permalink` field, as
 `ahem agenda` does. In the `pub list` table, `-` means there is no link yet.
+
+To review a series, `ahem pub list --series <slug> --full` shows each publication with its full text, media
+and steps, also with `--output table`. A page holds at most 20. Pass the `nextCursor` of the answer to
+`--cursor` for the next one.
 
 ## Retry a failed publication
 

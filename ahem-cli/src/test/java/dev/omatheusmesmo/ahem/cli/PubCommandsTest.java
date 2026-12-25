@@ -213,6 +213,28 @@ class PubCommandsTest {
         assertTrue(table.getOutput().contains(link), table::getOutput);
     }
 
+    @Test
+    void listFullAsksForTheReviewViewAndShowsTheWholeText(QuarkusMainLauncher launcher) {
+        String text = "A text that the plain table never shows";
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/publications"))
+                .withQueryParam("view", equalTo("review"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"items\":[" + pubJson(PUB_ID, "SCHEDULED", false, 2, text).replace(
+                                "\"media\":[]", "\"media\":[{\"mediaAssetId\":\"" + MEDIA_ID
+                                        + "\",\"position\":0,\"role\":\"PRIMARY\",\"altText\":\"A chart\"}]")
+                                + "],\"nextCursor\":\"next-page\"}")));
+
+        LaunchResult json = launchPub(launcher, "list", "--full");
+        LaunchResult table = launchPub(launcher, "list", "--full", "--output", "table");
+
+        assertEquals(0, json.exitCode(), json::getErrorOutput);
+        assertTrue(json.getOutput().contains(text), json::getOutput);
+        assertEquals(0, table.exitCode(), table::getErrorOutput);
+        assertTrue(table.getOutput().contains(text), table::getOutput);
+        assertTrue(table.getOutput().contains("PRIMARY " + MEDIA_ID + " (A chart)"), table::getOutput);
+        assertTrue(table.getOutput().contains("next-page"), table::getOutput);
+    }
+
     private static String seriesJson(String slug, String timezone) {
         return "{\"id\":\"ffffffff-ffff-ffff-ffff-ffffffffffff\",\"slug\":\"" + slug
                 + "\",\"title\":\"Launch\",\"timezone\":\"" + timezone + "\"}";

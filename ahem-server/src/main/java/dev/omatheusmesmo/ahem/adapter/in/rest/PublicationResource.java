@@ -86,13 +86,15 @@ public class PublicationResource {
     private final AuditActorResolver actorResolver;
 
     private final CurrentActor currentActor;
+    private final ApprovalAudit approvalAudit;
 
     public PublicationResource(
             PublicationService publicationService,
             SecurityIdentity identity,
             StepUpGuard stepUp,
             AuditService audit,
-            AuditActorResolver actorResolver, CurrentActor currentActor) {
+            AuditActorResolver actorResolver, CurrentActor currentActor, ApprovalAudit approvalAudit) {
+        this.approvalAudit = approvalAudit;
         this.currentActor = currentActor;
         this.publicationService = publicationService;
         this.identity = identity;
@@ -190,7 +192,7 @@ public class PublicationResource {
         }
         PublicationDetail detail = publicationService.scheduleAndApprove(currentActor.userId(), id, explicit,
                 request.localDateTime(), request.zone(), Boolean.TRUE.equals(request.force()), request.version());
-        recordApproval(detail);
+        approvalAudit.approved(detail.publication());
         return withEtag(RestResponse.Status.OK, detail);
     }
 
@@ -202,7 +204,7 @@ public class PublicationResource {
             @QueryParam("version") @NotNull Long version,
             @QueryParam("force") @DefaultValue("false") boolean force) {
         PublicationDetail detail = publicationService.approve(currentActor.userId(), id, force, version);
-        recordApproval(detail);
+        approvalAudit.approved(detail.publication());
         return withEtag(RestResponse.Status.OK, detail);
     }
 
@@ -281,17 +283,6 @@ public class PublicationResource {
                     "size must be at most " + MAX_REVIEW_SIZE + " with view=" + REVIEW_VIEW + ", got " + size);
         }
         return true;
-    }
-
-    private void recordApproval(PublicationDetail detail) {
-        AuditActorResolver.ActorInfo actor = actorResolver.current();
-        String target = detail.publication().id().toString();
-        audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED", target, "SUCCESS",
-                actor.clientAddress());
-        if (publicationService.approvedImmediately(detail.publication())) {
-            audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE", target, "SUCCESS",
-                    actor.clientAddress());
-        }
     }
 
     private RestResponse<PublicationResponse> withEtag(RestResponse.Status status, PublicationDetail detail) {

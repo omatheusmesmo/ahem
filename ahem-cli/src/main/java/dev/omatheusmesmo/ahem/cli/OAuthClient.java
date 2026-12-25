@@ -158,6 +158,39 @@ public class OAuthClient {
         return postToken(connection, tokenEndpoint, form);
     }
 
+    public DeviceCodeResponse requestDeviceCode(ServerConnection connection, String deviceAuthorizationEndpoint,
+            String clientId, String scope) throws CliException {
+        Map<String, String> form = new LinkedHashMap<>();
+        form.put("client_id", clientId);
+        form.put("scope", scope);
+        HttpResponse<String> response = postForm(connection, deviceAuthorizationEndpoint, form);
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw oauthError(response, CliException.FAILURE, "Device sign-in failed");
+        }
+        try {
+            return Objects.requireNonNull(mapper.fromJson(response.body(), DeviceCodeResponse.class));
+        } catch (RuntimeException invalid) {
+            throw new CliException(CliException.FAILURE, response.statusCode(),
+                    "Invalid device authorization response", "Could not parse the server response");
+        }
+    }
+
+    /** One poll of a device sign-in: the tokens, or the OAuth error code that says why there are none yet. */
+    public DevicePoll pollDevice(ServerConnection connection, String tokenEndpoint, String clientId,
+            String deviceCode) throws CliException {
+        Map<String, String> form = new LinkedHashMap<>();
+        form.put("grant_type", "urn:ietf:params:oauth:grant-type:device_code");
+        form.put("client_id", clientId);
+        form.put("device_code", deviceCode);
+        HttpResponse<String> response = postForm(connection, tokenEndpoint, form);
+        if (response.statusCode() >= 200 && response.statusCode() < 300) {
+            return new DevicePoll(tokens(response), null, null);
+        }
+        OAuthErrorPayload error = parseOAuthError(response.body())
+                .orElseThrow(() -> problemError(response, CliException.AUTHENTICATION, "OAuth token request failed"));
+        return new DevicePoll(null, error.error(), error.errorDescription());
+    }
+
     public boolean revoke(ServerConnection connection, String revocationEndpoint, String clientId, String token) {
         if (revocationEndpoint == null || revocationEndpoint.isBlank() || token == null || token.isBlank()) {
             return false;
@@ -182,16 +215,25 @@ public class OAuthClient {
 
     private OAuthTokenResponse postToken(ServerConnection connection, String tokenEndpoint,
             Map<String, String> form) throws CliException {
+        HttpResponse<String> response = postForm(connection, tokenEndpoint, form);
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw oauthError(response, CliException.AUTHENTICATION, "OAuth token request failed");
+        }
+        return tokens(response);
+    }
+
+    private HttpResponse<String> postForm(ServerConnection connection, String endpoint, Map<String, String> form)
+            throws CliException {
         HttpRequest.Builder request = HttpRequest.newBuilder()
-                .uri(URI.create(tokenEndpoint))
+                .uri(URI.create(endpoint))
                 .timeout(TIMEOUT)
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(encodeForm(form), StandardCharsets.UTF_8));
-        HttpResponse<String> response = send(connection, request, tokenEndpoint);
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw oauthError(response, CliException.AUTHENTICATION, "OAuth token request failed");
-        }
+        return send(connection, request, endpoint);
+    }
+
+    private OAuthTokenResponse tokens(HttpResponse<String> response) throws CliException {
         try {
             return Objects.requireNonNull(mapper.fromJson(response.body(), OAuthTokenResponse.class));
         } catch (RuntimeException invalid) {
@@ -246,17 +288,23 @@ public class OAuthClient {
     }
 
     private CliException oauthError(HttpResponse<String> response, int exitCode, String defaultTitle) {
+        return parseOAuthError(response.body())
+                .map(error -> {
+                    String detail = error.errorDescription() == null || error.errorDescription().isBlank()
+                            ? error.error()
+                            : error.errorDescription();
+                    return new CliException(exitCode, response.statusCode(), defaultTitle, detail);
+                })
+                .orElseGet(() -> problemError(response, exitCode, defaultTitle));
+    }
+
+    private Optional<OAuthErrorPayload> parseOAuthError(String body) {
         try {
-            OAuthErrorPayload error = mapper.fromJson(response.body(), OAuthErrorPayload.class);
-            if (error != null && error.error() != null) {
-                String detail = error.errorDescription() == null || error.errorDescription().isBlank()
-                        ? error.error()
-                        : error.errorDescription();
-                return new CliException(exitCode, response.statusCode(), defaultTitle, detail);
-            }
-        } catch (RuntimeException ignored) {
+            return Optional.ofNullable(mapper.fromJson(body, OAuthErrorPayload.class))
+                    .filter(error -> error.error() != null);
+        } catch (RuntimeException notAnOAuthError) {
+            return Optional.empty();
         }
-        return problemError(response, exitCode, defaultTitle);
     }
 
     private CliException problemError(HttpResponse<String> response, int exitCode, String defaultTitle) {
@@ -309,7 +357,8 @@ public class OAuthClient {
             @JqName("authorization_endpoint") String authorizationEndpoint,
             @JqName("token_endpoint") String tokenEndpoint,
             @JqName("registration_endpoint") String registrationEndpoint,
-            @JqName("revocation_endpoint") String revocationEndpoint) {
+            @JqName("revocation_endpoint") String revocationEndpoint,
+            @JqName("device_authorization_endpoint") String deviceAuthorizationEndpoint) {
     }
 
     @JqMapped
@@ -332,6 +381,23 @@ public class OAuthClient {
             @JqName("token_type") String tokenType,
             @JqName("expires_in") Long expiresIn,
             String scope) {
+    }
+
+    @JqMapped
+    public record DeviceCodeResponse(
+            @JqName("device_code") String deviceCode,
+            @JqName("user_code") String userCode,
+            @JqName("verification_uri") String verificationUri,
+            @JqName("expires_in") long expiresIn,
+            Long interval) {
+
+        @Override
+        public String toString() {
+            return "DeviceCodeResponse[expiresIn=" + expiresIn + "]";
+        }
+    }
+
+    public record DevicePoll(OAuthTokenResponse tokens, String error, String description) {
     }
 
     @JqMapped

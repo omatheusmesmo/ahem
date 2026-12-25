@@ -59,6 +59,24 @@ The consent page in the browser decides the role, and it can grant another one t
 
 To act as more than one user from the same computer, or to see whom a key belongs to, see [Profiles and whoami](/docs/cli/profiles/).
 
+### Sign in from another device
+
+**TL;DR:** run `ahem auth login --device`, open the address it prints on your phone, type the code, and choose **Authorize**.
+
+Use this when the machine that runs the CLI has no browser, or when you are away from it: an agent can start the sign-in there and you confirm it from anywhere.
+
+1. On the machine that needs the session, run `ahem auth login --device --role editor`. It prints an address, such as `https://ahem.example.com/ui/device`, and a code, such as `BCDF-GHJK`. Then it waits.
+2. On any device, open the address. Sign in to Ahem as you always do (password and second factor, or passkey).
+3. Type the code. Capital letters and the dash do not matter.
+4. Check that the code is the one the program shows, choose the role and choose **Authorize**, or choose **Deny**.
+5. The command notices within a few seconds, stores the session and prints the granted `role`.
+
+The code works once and expires after ten minutes: run the command again for a new one. For `approver`, the page asks for your authenticator first and grants nothing yet. After you verify, type the code again, select `approver` and choose **Authorize**. Ctrl-C while the command waits stores nothing.
+
+**Only type a code that you caused yourself.** Someone who sends you a code and asks you to enter it wants access to your account.
+
+With JSON output, standard output carries two lines: first `userCode`, `verificationUri` and `expiresIn`, then, after the approval, the same result as any sign-in. A denied or expired sign-in exits with code 3. A server older than this feature is reported as not offering device sign-in.
+
 ### Sign in as approver
 
 Approving, publishing now and retrying need the `approver` role, and your user must have it.
@@ -93,7 +111,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem version` | CLI version |
 | `ahem info` | Server name, version and build time |
 | `ahem whoami` | The user the credential belongs to and what it may do |
-| `ahem auth login` | Browser sign-in with OAuth (`--role`, `--no-browser`) |
+| `ahem auth login` | Sign in with OAuth, in a browser or from another device (`--role`, `--no-browser`, `--device`) |
 | `ahem auth logout` | Revoke the OAuth session |
 | `ahem auth set` | Store the server and an API key |
 | `ahem auth check` | Check that the server accepts the credential |

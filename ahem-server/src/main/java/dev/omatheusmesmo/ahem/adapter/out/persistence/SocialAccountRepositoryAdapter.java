@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
@@ -138,6 +139,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
         entity.displayName = "";
         entity.grantedScopes = null;
         entity.longPosts = false;
+        entity.longPostsCheckedAt = null;
         entity.networkAppId = null;
         entity.disconnectedAt = now;
         entity.updatedAt = now;
@@ -156,6 +158,19 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
     public boolean lockConnected(UUID id) {
         SocialAccountEntity entity = accounts.findById(id, LockModeType.PESSIMISTIC_WRITE);
         return entity != null && entity.disconnectedAt == null;
+    }
+
+    @AcrossOwners
+    @Override
+    @Transactional
+    public boolean claimLongPostsCheckAcrossOwners(UUID id, Instant now, Duration interval) {
+        SocialAccountEntity entity = accounts.findById(id, LockModeType.PESSIMISTIC_WRITE);
+        if (entity == null || entity.disconnectedAt != null
+                || entity.longPostsCheckedAt != null && entity.longPostsCheckedAt.plus(interval).isAfter(now)) {
+            return false;
+        }
+        entity.longPostsCheckedAt = now;
+        return true;
     }
 
     private static String sha256(String value) {

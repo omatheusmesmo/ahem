@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.application.port;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -47,6 +48,13 @@ public interface SocialAccountRepository {
      * @return false when the account is disconnected or does not exist
      */
     boolean lockConnected(UUID id);
+
+    /**
+     * Records that the long post permission of the account is being asked for now.
+     *
+     * @return false when it was already asked for less than {@code interval} ago, or the account is disconnected
+     */
+    boolean claimLongPostsCheckAcrossOwners(UUID id, Instant now, Duration interval);
 
     /** The expiry that a warning was last sent for. */
     Optional<Instant> expiryWarnedForAcrossOwners(UUID id);

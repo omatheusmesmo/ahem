@@ -7,7 +7,10 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -161,6 +164,60 @@ class KitImportResourceTest {
                 .statusCode(200)
                 .body("skipped.size()", greaterThanOrEqualTo(1))
                 .body("updated", not(empty()));
+    }
+
+    @Test
+    void pricesAnImportedXThreadAndRestoresAMissingEstimateOnApproval() throws Exception {
+        UUID xAccount = UUID.randomUUID();
+        String slug = "priced-" + UUID.randomUUID().toString().substring(0, 8);
+        try (Connection db = database()) {
+            insertAccount(db, xAccount);
+        }
+        Path series = Path.of(ConfigProvider.getConfig().getValue("ahem.kits.root", String.class)).resolve(slug);
+        Path thread = Files.createDirectories(series.resolve("post-01-priced/1-x-thread"));
+        Files.writeString(thread.resolve("1-post.txt"), "No link in this one");
+        Files.writeString(thread.resolve("2-post.txt"), "Read more at https://example.com");
+        Files.writeString(series.resolve("ahem.json"), """
+                {
+                  "series": { "slug": "%s", "title": "Priced kit", "timezone": "UTC" },
+                  "accounts": { "x": "x-%s" }
+                }
+                """.formatted(slug, xAccount));
+        String editorKey = ApiKeys.secretWith("editor");
+
+        String id = ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("path", slug, "startDate", "2028-05-01"))
+                .when().post("/api/v1/kits/import-path")
+                .then()
+                .statusCode(200)
+                .extract().path("created[0].publicationId");
+
+        assertEstimate(editorKey, id);
+
+        try (Connection db = database();
+                PreparedStatement stmt = db.prepareStatement(
+                        "update publication set estimated_cost_usd = null where id = ?")) {
+            stmt.setObject(1, UUID.fromString(id));
+            assertEquals(1, stmt.executeUpdate());
+        }
+        ApiKeys.withKey(ApiKeys.secretWith("approver"))
+                .queryParam("force", true)
+                .when().post(Versions.approvePath(id))
+                .then()
+                .statusCode(200);
+
+        assertEstimate(editorKey, id);
+    }
+
+    private static void assertEstimate(String key, String publicationId) {
+        String estimate = ApiKeys.withKey(key)
+                .when().get("/api/v1/publications/" + publicationId)
+                .then()
+                .statusCode(200)
+                .extract().jsonPath().getString("estimatedCostUsd");
+        assertNotNull(estimate);
+        assertEquals(0, new BigDecimal("0.215").compareTo(new BigDecimal(estimate)));
     }
 
     @Test

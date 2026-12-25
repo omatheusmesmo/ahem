@@ -153,7 +153,7 @@ Reference prices from [X API pricing](https://docs.x.com/x-api/getting-started/p
 
 A typical 3-post thread (opening post, image reply, and link reply) costs roughly **$0.23** (`$0.015 + $0.015 + $0.200`), plus any media upload cost. Whether media upload calls themselves are billed was not stated on the pricing page; check your Developer Console rate card.
 
-Set `AHEM_NETWORKS_X_MONTHLY_BUDGET` to guard against accidental overspend. Each user has their own budget (`PUT /api/v1/me/settings`, see [Users](/docs/self-hosting/users/)); this variable is the default for users without one. Before publishing, Ahem sums the estimated X costs of that user for the current UTC month and blocks the publication if adding its estimate would exceed the budget.
+Set `AHEM_NETWORKS_X_MONTHLY_BUDGET` to guard against accidental overspend. Each user has their own budget (`PUT /api/v1/me/settings`, see [Users](/docs/self-hosting/users/)); this variable is the default for users without one. Before publishing, Ahem sums the estimated X costs of that user for the current UTC month and blocks the publication if adding its estimate would exceed the budget. Publications from a kit import are priced too.
 
 ### Media and rate limits
 

@@ -31,7 +31,6 @@ import dev.omatheusmesmo.ahem.application.publishing.ApprovalConfig;
 import dev.omatheusmesmo.ahem.application.publishing.PublishingCapsConfig;
 import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.domain.DomainException;
-import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
@@ -100,7 +99,7 @@ public class PublicationService {
         if (scheduledAt != null) {
             draft = draft.scheduledFor(scheduledAt, now);
         }
-        draft = withXEstimatedCost(draft, items, now);
+        draft = xCostEstimator.priced(draft, now);
         Publication saved = publications.save(draft);
         return new PublicationDetail(saved, List.of());
     }
@@ -152,12 +151,7 @@ public class PublicationService {
         if (madeForKids != null) {
             updated = updated.withMadeForKids(madeForKids, now);
         }
-        if (items != null) {
-            updated = withXEstimatedCost(updated, items, now);
-        } else {
-            updated = withXEstimatedCost(updated, updated.items(), now);
-        }
-        updated = updated.customizedByOwner();
+        updated = xCostEstimator.priced(updated, now).customizedByOwner();
         try {
             Publication saved = saveWithinDailyLimit(current, updated);
             return new PublicationDetail(saved, steps.findByPublication(ownerId, id));
@@ -296,7 +290,7 @@ public class PublicationService {
 
     private Publication saveWithinDailyLimit(Publication previous, Publication next) {
         limits.requireRoomForPublication(previous, next);
-        return publications.save(next);
+        return publications.save(next.estimatedCostUsd() == null ? xCostEstimator.priced(next, clock.instant()) : next);
     }
 
     private Publication requirePublication(UUID ownerId, UUID id) {
@@ -354,13 +348,6 @@ public class PublicationService {
     }
 
     private record OptionalPostZone(ZoneId zone) {
-    }
-
-    private Publication withXEstimatedCost(Publication publication, List<PublicationItem> items, Instant now) {
-        if (publication.network() != Network.X) {
-            return publication;
-        }
-        return publication.withEstimatedCost(xCostEstimator.estimateThread(items), now);
     }
 
     /**

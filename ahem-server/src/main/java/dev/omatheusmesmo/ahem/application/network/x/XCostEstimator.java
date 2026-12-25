@@ -2,11 +2,14 @@ package dev.omatheusmesmo.ahem.application.network.x;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.util.List;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
 import dev.omatheusmesmo.ahem.application.content.XTextLength;
+import dev.omatheusmesmo.ahem.domain.Network;
+import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
 
 @ApplicationScoped
@@ -16,6 +19,13 @@ public class XCostEstimator {
 
     XCostEstimator(XNetworkPricingConfig pricing) {
         this.pricing = pricing;
+    }
+
+    public Publication priced(Publication publication, Instant now) {
+        if (publication.network() != Network.X) {
+            return publication;
+        }
+        return publication.withEstimatedCost(estimateThread(publication.items()), now);
     }
 
     public BigDecimal estimateThread(List<PublicationItem> items) {

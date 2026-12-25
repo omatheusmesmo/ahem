@@ -54,6 +54,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
         entity.updatedAt = account.updatedAt();
         entity.grantedScopes = account.grantedScopes();
         entity.networkAppId = account.networkAppId();
+        entity.longPosts = account.longPosts();
         accounts.persist(entity);
         return toDomain(entity);
     }
@@ -136,6 +137,7 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
         entity.handle = "";
         entity.displayName = "";
         entity.grantedScopes = null;
+        entity.longPosts = false;
         entity.networkAppId = null;
         entity.disconnectedAt = now;
         entity.updatedAt = now;
@@ -211,6 +213,6 @@ class SocialAccountRepositoryAdapter implements SocialAccountRepository {
         return new SocialAccount(entity.id, entity.ownerUserId, entity.network, entity.externalId, entity.handle,
                 entity.displayName,
                 entity.status, entity.createdAt, entity.updatedAt, entity.grantedScopes,
-                entity.networkAppId);
+                entity.networkAppId, entity.longPosts);
     }
 }

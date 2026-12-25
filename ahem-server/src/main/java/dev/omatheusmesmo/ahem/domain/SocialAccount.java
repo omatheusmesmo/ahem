@@ -15,7 +15,8 @@ public record SocialAccount(
         Instant createdAt,
         Instant updatedAt,
         String grantedScopes,
-        UUID networkAppId) {
+        UUID networkAppId,
+        boolean longPosts) {
 
     public SocialAccount {
         Objects.requireNonNull(id, "id");
@@ -38,7 +39,7 @@ public record SocialAccount(
             AccountStatus status,
             Instant createdAt,
             Instant updatedAt) {
-        this(id, ownerId, network, externalId, handle, displayName, status, createdAt, updatedAt, null, null);
+        this(id, ownerId, network, externalId, handle, displayName, status, createdAt, updatedAt, null, null, false);
     }
 
     public SocialAccount(
@@ -53,28 +54,34 @@ public record SocialAccount(
             Instant updatedAt,
             String grantedScopes) {
         this(id, ownerId, network, externalId, handle, displayName, status, createdAt, updatedAt, grantedScopes,
-                null);
+                null, false);
     }
 
     /** The account as connected through the app of the user, or through the instance app when null. */
     public SocialAccount connectedThrough(UUID appId, Instant now) {
         return new SocialAccount(id, ownerId, network, externalId, handle, displayName, status, createdAt, now,
-                grantedScopes, appId);
+                grantedScopes, appId, longPosts);
     }
 
     public SocialAccount reconnected(String newHandle, String newDisplayName, Instant now) {
         return new SocialAccount(id, ownerId, network, externalId, newHandle, newDisplayName, AccountStatus.ACTIVE, createdAt,
-                now, grantedScopes, networkAppId);
+                now, grantedScopes, networkAppId, longPosts);
     }
 
     public SocialAccount withStatus(AccountStatus newStatus, Instant now) {
         return new SocialAccount(id, ownerId, network, externalId, handle, displayName, newStatus, createdAt, now,
-                grantedScopes, networkAppId);
+                grantedScopes, networkAppId, longPosts);
     }
 
     public SocialAccount withGrantedScopes(String newScopes, Instant now) {
         return new SocialAccount(id, ownerId, network, externalId, handle, displayName, status, createdAt, now, newScopes,
-                networkAppId);
+                networkAppId, longPosts);
+    }
+
+    /** Whether the network lets this account write posts longer than the usual limit. */
+    public SocialAccount withLongPosts(boolean allowed, Instant now) {
+        return new SocialAccount(id, ownerId, network, externalId, handle, displayName, status, createdAt, now,
+                grantedScopes, networkAppId, allowed);
     }
 
     public boolean hasScope(String scope) {

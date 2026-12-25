@@ -22,6 +22,7 @@ public class AccountsCommand extends GroupCommand {
         fields.put("handle", account.handle());
         fields.put("displayName", account.displayName());
         fields.put("status", account.status());
+        fields.put("longPosts", account.longPosts());
         fields.put("createdAt", account.createdAt() == null ? null : account.createdAt().toString());
         fields.put("updatedAt", account.updatedAt() == null ? null : account.updatedAt().toString());
         return fields;

@@ -59,6 +59,8 @@ public interface XOAuthApiClient {
     record UserMeResponse(UserData data) {
     }
 
-    record UserData(String id, String username, String name) {
+    @JqMapped
+    record UserData(String id, String username, String name,
+            @JqName("subscription_type") String subscriptionType) {
     }
 }

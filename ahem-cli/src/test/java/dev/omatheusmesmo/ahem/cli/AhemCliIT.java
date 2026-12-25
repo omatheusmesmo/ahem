@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.cli;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aMultipart;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -123,6 +124,30 @@ class AhemCliIT {
             assertEquals(1, page.items().size());
             assertEquals("linkedin", page.items().getFirst().network());
             wiremock.verify(1, getRequestedFor(urlPathEqualTo("/api/v1/publications")));
+        } finally {
+            wiremock.stop();
+        }
+    }
+
+    @Test
+    void mediaUploadSendsTheFileAsAMultipartPart(QuarkusMainLauncher launcher, @TempDir Path tempDir)
+            throws IOException {
+        Path file = tempDir.resolve("clip.mp4");
+        Files.writeString(file, "ahem upload body");
+
+        WireMockServer wiremock = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+        wiremock.start();
+        try {
+            wiremock.stubFor(post(urlPathEqualTo("/api/v1/media"))
+                    .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json")
+                            .withBody("{\"id\":\"00000000-0000-0000-0000-000000000001\",\"sha256\":\"00\"}")));
+
+            LaunchResult result = launcher.launch("media", "upload", "--server",
+                    "http://localhost:" + wiremock.port(), "--api-key", "ahm_test", file.toString());
+
+            assertEquals(0, result.exitCode(), result::getErrorOutput);
+            wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/media"))
+                    .withRequestBodyPart(aMultipart("file").withBody(equalTo("ahem upload body")).build()));
         } finally {
             wiremock.stop();
         }

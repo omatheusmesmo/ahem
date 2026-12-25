@@ -32,6 +32,8 @@ Publications created or changed through these tools are not approved by doing so
 | `update_publication` | Change a draft or scheduled publication. Pass the current version |
 | `schedule_publication` | Set the date and time. Never approves unless `approve` is sent (see Approval) |
 | `apply_calendar` | Give default slots to the unscheduled drafts of a series |
+| `create_series` | New series. `quietWeekdays` (`MONDAY` to `SUNDAY`) are days on which nothing of it is published |
+| `update_series` | Replace the quiet weekdays of a series. An empty list removes them. Only when the human asks |
 | `cancel_publication` | Cancel. Only when the human asks |
 
 To upload a local file over MCP, call `request_media_upload`. When `alreadyStored` is true use `asset.id`. Otherwise send the raw bytes with one `PUT` to `uploadUrl` before `expiresAt` (`curl -fsS -X PUT --data-binary @<file> -H 'Content-Type: application/octet-stream' '<uploadUrl>'`) and use the `id` of the answer as `mediaAssetId`. The URL is a credential: do not print it. `ahem media upload` and kit import work too.

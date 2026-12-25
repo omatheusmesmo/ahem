@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.patch;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -234,6 +235,37 @@ class McpServerTest {
     }
 
     @Test
+    void theSeriesToolsSendTheQuietWeekdaysAndShowThem() {
+        String series = """
+                {"id":"%s","slug":"calm","title":"Calm","timezone":"UTC","quietWeekdays":["SUNDAY"]}
+                """.formatted(ACCOUNT_ID);
+        wiremock.register(post(urlPathEqualTo("/api/v1/series"))
+                .withRequestBody(equalToJson(
+                        "{\"slug\":\"calm\",\"title\":\"Calm\",\"quietWeekdays\":[\"SUNDAY\"]}", true, true))
+                .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json").withBody(series)));
+        wiremock.register(patch(urlPathEqualTo("/api/v1/series/calm"))
+                .withRequestBody(equalToJson("{\"quietWeekdays\":[]}"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(series.replace("[\"SUNDAY\"]", "[]"))));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("create_series",
+                            Map.of("slug", "calm", "title", "Calm", "quietWeekdays", List.of("SUNDAY")), response -> {
+                                assertFalse(response.isError(), () -> firstText(response));
+                                assertEquals(new JsonArray().add("SUNDAY"),
+                                        new JsonObject(firstText(response)).getJsonArray("quietWeekdays"));
+                            })
+                    .toolsCall("update_series", Map.of("series", "calm", "quietWeekdays", List.of()), response -> {
+                        assertFalse(response.isError(), () -> firstText(response));
+                        assertEquals(new JsonArray(),
+                                new JsonObject(firstText(response)).getJsonArray("quietWeekdays"));
+                    })
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
     void hidesApprovalAndPublishToolsAndExposesCalendarResource() {
         stubRules("PT5M", 5);
 
@@ -250,6 +282,8 @@ class McpServerTest {
                                 "whoami",
                                 "list_accounts",
                                 "list_series",
+                                "create_series",
+                                "update_series",
                                 "get_calendar",
                                 "validate_calendar",
                                 "list_publications",

@@ -69,7 +69,7 @@ public class McpReadTools {
         });
     }
 
-    @Tool(name = "list_series", description = "List content series with their id, slug, title, and IANA timezone. Use the slug with get_calendar, validate_calendar, apply_calendar, and list_publications. Publishing requires human approval.", annotations = @Tool.Annotations(readOnlyHint = true))
+    @Tool(name = "list_series", description = "List content series with their id, slug, title, IANA timezone and quiet weekdays. Use the slug with get_calendar, validate_calendar, apply_calendar, and list_publications. Publishing requires human approval.", annotations = @Tool.Annotations(readOnlyHint = true))
     public ToolResponse listSeries(
             @ToolArg(description = "Zero-based page index (default 0).", required = false, defaultValue = "0") int page,
             @ToolArg(description = "Page size between 1 and 100 (default 20).", required = false, defaultValue = "20") int size) {
@@ -77,7 +77,7 @@ public class McpReadTools {
             support.requireValidPage(page, size);
             String auth = support.authorizationHeader();
             List<SeriesSummary> series = support.call(() -> serverClient.listSeries(auth, page, size)).stream()
-                    .map(s -> new SeriesSummary(s.id(), s.slug(), s.title(), s.timezone()))
+                    .map(SeriesSummary::of)
                     .toList();
             return support.ok(series);
         });

@@ -39,8 +39,10 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
 import dev.omatheusmesmo.ahem.client.CompositionApi;
 import dev.omatheusmesmo.ahem.client.IdentityApi;
 
@@ -74,6 +76,21 @@ public interface AhemServerClient extends IdentityApi, CompositionApi {
     SeriesResponse getSeries(
             @HeaderParam("Authorization") String authorization,
             @PathParam("slug") String slug);
+
+    @POST
+    @Path("/series")
+    @Consumes(MediaType.APPLICATION_JSON)
+    SeriesResponse createSeries(
+            @HeaderParam("Authorization") String authorization,
+            SeriesCreateRequest request);
+
+    @PATCH
+    @Path("/series/{slug}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    SeriesResponse updateSeries(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            SeriesUpdateRequest request);
 
     @GET
     @Path("/series/{slug}/calendar")

@@ -234,6 +234,11 @@ public final class McpModels {
             String approvalNote) {
     }
 
+    public record PublicationReviewResult(
+            List<PublicationDetailResult> items,
+            String nextCursor) {
+    }
+
     public record KitProblemSummary(
             String kind,
             String path,

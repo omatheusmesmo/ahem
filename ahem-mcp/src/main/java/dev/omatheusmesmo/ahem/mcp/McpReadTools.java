@@ -29,7 +29,9 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarEntry;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarFindingSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.CalendarValidationResult;
+import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationDetailResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationPageResult;
+import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationReviewResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.SeriesSummary;
 import io.quarkiverse.mcp.server.Tool;
@@ -143,7 +145,7 @@ public class McpReadTools {
         });
     }
 
-    @Tool(name = "list_publications", description = "List publications filtered by status, network, accountId, series slug, and timestamp range. Returns compact summaries with truncated text previews; call get_publication for full text and confirmationHash.", annotations = @Tool.Annotations(readOnlyHint = true))
+    @Tool(name = "list_publications", description = "List publications filtered by status, network, accountId, series slug, and timestamp range. Returns compact summaries with truncated text previews; call get_publication for the full text and confirmationHash of one, or review_publications for a whole series.", annotations = @Tool.Annotations(readOnlyHint = true))
     public ToolResponse listPublications(
             @ToolArg(description = "Optional status (DRAFT, SCHEDULED, APPROVED, PUBLISHING, PUBLISHED, FAILED, NEEDS_ATTENTION, CANCELLED).", required = false) String status,
             @ToolArg(description = "Optional network (X, LINKEDIN, INSTAGRAM, YOUTUBE).", required = false) String network,
@@ -154,27 +156,56 @@ public class McpReadTools {
             @ToolArg(description = "Optional keyset cursor from previous page.", required = false) String cursor,
             @ToolArg(description = "Page size between 1 and 100 (default 20).", required = false, defaultValue = "20") int size) {
         return support.execute(() -> {
-            support.requireValidPage(0, size);
-            String auth = support.authorizationHeader();
-            UUID parsedAccountId = support.parseOptionalUuid(accountId, "accountId");
-            String seriesSlug = support.blankToNull(series);
-            ZoneId zone = seriesSlug == null ? ZoneId.of("UTC")
-                    : parseZone(support.call(() -> serverClient.getSeries(auth, seriesSlug)).timezone());
-            PublicationPageResponse page = support.call(() -> serverClient.listPublications(
-                    auth,
-                    support.blankToNull(status),
-                    support.blankToNull(network),
-                    parsedAccountId,
-                    seriesSlug,
-                    support.blankToNull(from),
-                    support.blankToNull(to),
-                    support.blankToNull(cursor),
-                    size));
-            List<PublicationSummary> items = page.items().stream()
-                    .map(pub -> support.toSummary(pub, zone))
+            FoundPage found = search(status, network, accountId, series, from, to, cursor, size, null);
+            List<PublicationSummary> items = found.page().items().stream()
+                    .map(pub -> support.toSummary(pub, found.zone()))
                     .toList();
-            return support.ok(new PublicationPageResult(items, page.nextCursor()));
+            return support.ok(new PublicationPageResult(items, found.page().nextCursor()));
         });
+    }
+
+    @Tool(name = "review_publications", description = "Read many publications for review in one call, for example a whole series: each item is what get_publication returns (untruncated text, media references with roles, schedule, steps, allowed next actions, confirmationHash and YouTube notices). Takes the filters of list_publications, at most 20 per page; follow nextCursor. Show each preview to the human. This tool approves nothing: approval stays one call per publication, with the confirmationHash of the version the human saw.", annotations = @Tool.Annotations(readOnlyHint = true))
+    public ToolResponse reviewPublications(
+            @ToolArg(description = "Optional status (DRAFT, SCHEDULED, APPROVED, PUBLISHING, PUBLISHED, FAILED, NEEDS_ATTENTION, CANCELLED).", required = false) String status,
+            @ToolArg(description = "Optional network (X, LINKEDIN, INSTAGRAM, YOUTUBE).", required = false) String network,
+            @ToolArg(description = "Optional account UUID.", required = false) String accountId,
+            @ToolArg(description = "Optional series slug.", required = false) String series,
+            @ToolArg(description = "Optional inclusive start timestamp (ISO-8601 with offset).", required = false) String from,
+            @ToolArg(description = "Optional inclusive end timestamp (ISO-8601 with offset).", required = false) String to,
+            @ToolArg(description = "Optional keyset cursor from previous page.", required = false) String cursor,
+            @ToolArg(description = "Page size between 1 and 20 (default 20).", required = false, defaultValue = "20") int size) {
+        return support.execute(() -> {
+            FoundPage found = search(status, network, accountId, series, from, to, cursor, size, "review");
+            List<PublicationDetailResult> items = found.page().items().stream()
+                    .map(pub -> support.toDetail(pub, found.zone()))
+                    .toList();
+            return support.ok(new PublicationReviewResult(items, found.page().nextCursor()));
+        });
+    }
+
+    private FoundPage search(String status, String network, String accountId, String series, String from, String to,
+            String cursor, int size, String view) {
+        support.requireValidPage(0, size);
+        String auth = support.authorizationHeader();
+        UUID parsedAccountId = support.parseOptionalUuid(accountId, "accountId");
+        String seriesSlug = support.blankToNull(series);
+        ZoneId zone = seriesSlug == null ? ZoneId.of("UTC")
+                : parseZone(support.call(() -> serverClient.getSeries(auth, seriesSlug)).timezone());
+        PublicationPageResponse page = support.call(() -> serverClient.listPublications(
+                auth,
+                support.blankToNull(status),
+                support.blankToNull(network),
+                parsedAccountId,
+                seriesSlug,
+                support.blankToNull(from),
+                support.blankToNull(to),
+                support.blankToNull(cursor),
+                size,
+                view));
+        return new FoundPage(page, zone);
+    }
+
+    private record FoundPage(PublicationPageResponse page, ZoneId zone) {
     }
 
     @Tool(name = "get_publication", description = "Fetch full details of one publication, including untruncated item text, media references, steps, allowed next actions, a content-bound confirmationHash, and the YouTube API ToS Sec 9.1 notice when applicable.", annotations = @Tool.Annotations(readOnlyHint = true))

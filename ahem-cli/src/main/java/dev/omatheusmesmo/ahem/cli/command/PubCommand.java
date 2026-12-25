@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.aesh.command.CommandDefinition;
 
@@ -128,6 +129,27 @@ public class PubCommand extends GroupCommand {
                     publication.allowedActions() == null ? "" : String.join(",", publication.allowedActions()));
         }
         return out;
+    }
+
+    static Map<String, Object> reviewFields(PublicationResponse publication, ZoneId zone) {
+        Map<String, Object> out = fields(publication, zone, true);
+        List<PublicationItemResponse> items = publication.items() == null ? List.of() : publication.items();
+        for (PublicationItemResponse item : items) {
+            String prefix = "item " + item.position() + " ";
+            out.put(prefix + "title", item.title());
+            out.put(prefix + "text", item.text());
+            out.put(prefix + "altText", item.altText());
+            out.put(prefix + "media", item.media() == null ? ""
+                    : item.media().stream()
+                            .map(PubCommand::mediaLine)
+                            .collect(Collectors.joining("; ")));
+        }
+        return out;
+    }
+
+    private static String mediaLine(PublicationMediaResponse media) {
+        String line = media.role() + " " + media.mediaAssetId();
+        return media.altText() == null ? line : line + " (" + media.altText() + ")";
     }
 
     static Map<String, Object> summaryRow(PublicationResponse publication, ZoneId zone, boolean table) {

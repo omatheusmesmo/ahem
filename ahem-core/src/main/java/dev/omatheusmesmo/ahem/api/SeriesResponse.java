@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.ahem.api;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -9,5 +10,10 @@ public record SeriesResponse(
         UUID id,
         String slug,
         String title,
-        String timezone) {
+        String timezone,
+        List<String> quietWeekdays) {
+
+    public SeriesResponse {
+        quietWeekdays = quietWeekdays == null ? List.of() : quietWeekdays;
+    }
 }

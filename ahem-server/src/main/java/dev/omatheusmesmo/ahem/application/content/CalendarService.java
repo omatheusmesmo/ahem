@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.application.content;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -11,6 +12,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -123,6 +125,7 @@ public class CalendarService {
         return CalendarValidator.validate(
                 context.scheduled(),
                 context.zone(),
+                context.quietWeekdays(),
                 context.rangeStart(),
                 context.rangeEnd(),
                 policyMapper.evaluationPolicy(),
@@ -153,10 +156,7 @@ public class CalendarService {
                         .filter(date -> date != null)
                         .toList();
                 if (planned.isEmpty()) {
-                    List<LocalDate> scheduledDays = publications.findScheduledBySeries(ownerId, seriesSlug, null, null)
-                            .stream()
-                            .map(p -> p.scheduledAt().atZone(zone).toLocalDate())
-                            .toList();
+                    List<LocalDate> scheduledDays = scheduledDays(ownerId, seriesSlug, zone);
                     if (scheduledDays.isEmpty()) {
                         LocalDate today = LocalDate.now(zone);
                         rangeStart = rangeStart != null ? rangeStart : today;
@@ -175,13 +175,31 @@ public class CalendarService {
                 }
             }
         }
+        if (!series.quietWeekdays().isEmpty() && (from == null || to == null)) {
+            List<LocalDate> scheduledDays = scheduledDays(ownerId, seriesSlug, zone);
+            if (from == null) {
+                rangeStart = scheduledDays.stream().filter(rangeStart::isAfter).min(LocalDate::compareTo)
+                        .orElse(rangeStart);
+            }
+            if (to == null) {
+                rangeEnd = scheduledDays.stream().filter(rangeEnd::isBefore).max(LocalDate::compareTo)
+                        .orElse(rangeEnd);
+            }
+        }
         Instant instantFrom = rangeStart.atStartOfDay(zone).toInstant();
         Instant instantTo = rangeEnd.plusDays(1).atStartOfDay(zone).minusNanos(1).toInstant();
         List<Publication> rows = publications.findScheduledBySeries(ownerId, seriesSlug, instantFrom, instantTo);
         List<CalendarScheduledPublication> scheduled = rows.stream()
                 .map(CalendarService::toScheduled)
                 .toList();
-        return new SeriesContext(zone, rangeStart, rangeEnd, scheduled);
+        return new SeriesContext(zone, series.quietWeekdays(), rangeStart, rangeEnd, scheduled);
+    }
+
+    private List<LocalDate> scheduledDays(UUID ownerId, String seriesSlug, ZoneId zone) {
+        return publications.findScheduledBySeries(ownerId, seriesSlug, null, null)
+                .stream()
+                .map(p -> p.scheduledAt().atZone(zone).toLocalDate())
+                .toList();
     }
 
     private static CalendarScheduledPublication toScheduled(Publication publication) {
@@ -225,6 +243,7 @@ public class CalendarService {
 
     private record SeriesContext(
             ZoneId zone,
+            Set<DayOfWeek> quietWeekdays,
             LocalDate rangeStart,
             LocalDate rangeEnd,
             List<CalendarScheduledPublication> scheduled) {

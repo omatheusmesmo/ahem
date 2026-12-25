@@ -347,6 +347,7 @@ See [YouTube](/docs/networks/youtube/).
 | `AHEM_PUBLISHING_NETWORK_DAILY_CAPS_YOUTUBE` | `5` | Same for YouTube. | Rarely. |
 | `AHEM_CALENDAR_MIN_LEAD_TIME` | `5m` | Lead time the calendar rule asks for. | Rarely. |
 | `AHEM_CALENDAR_RULES_MAX_PER_NETWORK_PER_DAY` | `ERROR` | Severity of the rule on posts per network per day: ERROR, WARNING, INFO or OFF. | To stop it from blocking approval. |
+| `AHEM_CALENDAR_RULES_QUIET_WEEKDAY` | `ERROR` | Severity of the rule on [quiet weekdays](/docs/calendar-rules/) of a series: ERROR, WARNING, INFO or OFF. | To warn instead of block. |
 | `AHEM_AGENDA_DEFAULT_LANG` | `pt` | Agenda language: pt or en. | For an English agenda. |
 | `AHEM_METRICS_COLLECT_AFTER` | `48h` | Main moment to collect metrics after publishing. | Rarely. |
 | `AHEM_METRICS_EXTRA_CHECKPOINTS` | `24h,7d` | More moments to collect. | Rarely. |

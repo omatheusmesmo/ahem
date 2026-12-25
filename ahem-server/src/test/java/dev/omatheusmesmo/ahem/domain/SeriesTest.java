@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,13 @@ class SeriesTest {
         series.requireOwnedBy(series.ownerId());
 
         assertThrows(DomainException.class, () -> series.requireOwnedBy(UUID.randomUUID()));
+    }
+
+    @Test
+    void anUnknownWeekdayNameIsRefused() {
+        List<String> names = List.of("SUNDAY", "Funday");
+
+        assertThrows(DomainException.class, () -> Series.weekdays(names));
     }
 
     private static Series seriesIn(String zone) {

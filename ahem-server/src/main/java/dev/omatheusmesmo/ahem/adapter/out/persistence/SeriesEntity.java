@@ -27,4 +27,7 @@ public class SeriesEntity extends PanacheEntityBase {
 
     @Column(nullable = false, length = 64)
     public String timezone;
+
+    @Column(name = "quiet_weekdays", nullable = false, length = 64)
+    public String quietWeekdays;
 }

@@ -1,8 +1,10 @@
 package dev.omatheusmesmo.ahem.cli;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aMultipart;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.binaryEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -16,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Random;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -96,6 +99,29 @@ class MediaCommandsTest {
         wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/media"))
                 .withHeader("Authorization", equalTo("Bearer ahm_test"))
                 .withRequestBody(containing("ahem upload body")));
+    }
+
+    @Test
+    void uploadSendsEveryByteOfABinaryFileInOneFilePart(QuarkusMainLauncher launcher, @TempDir Path tempDir)
+            throws IOException {
+        byte[] content = new byte[3 * 1024 * 1024];
+        new Random(456).nextBytes(content);
+        Path file = tempDir.resolve("clip \"final\".mp4");
+        Files.write(file, content);
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/media")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody(mediaBody(ASSET_ID, "clip.mp4"))));
+
+        LaunchResult result = launcher.launch("media", "upload", "--server", server, "--api-key", "ahm_test",
+                file.toString());
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        assertEquals("", result.getErrorOutput());
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/media"))
+                .withHeader("Content-Type", containing("multipart/form-data; boundary="))
+                .withRequestBodyPart(aMultipart("file")
+                        .withHeader("Content-Disposition", containing("filename=\"clip %22final%22.mp4\""))
+                        .withBody(binaryEqualTo(content))
+                        .build()));
     }
 
     @Test

@@ -1,6 +1,9 @@
 package dev.omatheusmesmo.ahem.cli;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,7 +21,6 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
-import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.RestResponse;
 
 import dev.omatheusmesmo.ahem.api.AccountConnectResponse;
@@ -116,7 +118,20 @@ public interface AhemApi extends IdentityApi, CompositionApi {
     @Path("/media")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     MediaAssetResponse upload(@HeaderParam("Authorization") String authorization,
-            @RestForm("file") File file);
+            @HeaderParam("Content-Type") String contentType, InputStream body);
+
+    /**
+     * Uploads one file. The body is an {@link InputStream} because the client reads it on a worker thread, while it
+     * reads and encodes a {@code @RestForm} file on the event loop without returning until the socket is full.
+     */
+    default MediaAssetResponse upload(String authorization, File file) {
+        MultipartFile multipart = MultipartFile.of("file", file.toPath());
+        try (InputStream body = multipart.open()) {
+            return upload(authorization, multipart.contentType(), body);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     @GET
     @Path("/media/list")

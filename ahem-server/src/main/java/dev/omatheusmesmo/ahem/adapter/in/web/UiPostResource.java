@@ -66,10 +66,11 @@ public class UiPostResource {
             @FormParam("plannedDate") String plannedDate,
             @FormParam("series") String series,
             @FormParam("seriesName") String seriesName,
-            @FormParam("timezone") String timezone) {
+            @FormParam("timezone") String timezone,
+            @FormParam("quietWeekdays") List<String> quietWeekdays) {
         csrf.require(routingContext, token);
         UUID owner = currentActor.userId();
-        NewPostForm form = new NewPostForm(title, plannedDate, series, seriesName, timezone);
+        NewPostForm form = new NewPostForm(title, plannedDate, series, seriesName, timezone, quietWeekdays);
         try {
             Post post = views.create(owner, form);
             return UiWebFlash.redirect("/ui/compose/" + post.id(), null);

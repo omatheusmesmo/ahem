@@ -54,7 +54,7 @@ public class NewPostUiService {
                 .orElseGet(() -> options.isEmpty() ? "" : options.getFirst().slug());
         String date = requestedDate == null || date(requestedDate) == null ? "" : requestedDate;
         NewPostForm form = new NewPostForm("", date, selected, options.isEmpty() ? FIRST_SERIES_NAME : "",
-                Series.DEFAULT_TIMEZONE);
+                Series.DEFAULT_TIMEZONE, List.of());
         return page(options, form, List.of());
     }
 
@@ -85,7 +85,8 @@ public class NewPostUiService {
         for (int attempt = 2; attempt <= SLUG_ATTEMPTS && series.findBySlug(ownerId, slug).isPresent(); attempt++) {
             slug = base + "-" + attempt;
         }
-        return seriesService.create(ownerId, slug, form.seriesName(), form.timezone()).slug();
+        return seriesService.create(ownerId, slug, form.seriesName(), form.timezone(),
+                Series.weekdays(form.quietWeekdays())).slug();
     }
 
     private List<ComposePage.Problem> problems(UUID ownerId, NewPostForm form) {
@@ -104,6 +105,9 @@ public class NewPostUiService {
         } else if (!form.seriesName().isEmpty()) {
             problems.add(new ComposePage.Problem("series-name",
                     "To create this series, choose New series above. Otherwise empty the name."));
+        } else if (!form.quietWeekdays().isEmpty()) {
+            problems.add(new ComposePage.Problem("series-name",
+                    "Quiet days are set only on a new series. Choose New series above or untick them."));
         }
         return problems;
     }

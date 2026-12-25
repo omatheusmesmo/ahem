@@ -26,7 +26,6 @@ import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthServerMetadata;
 import dev.omatheusmesmo.ahem.cli.OAuthClient.OAuthTokenResponse;
 import dev.omatheusmesmo.ahem.cli.ServerConnection;
 import dev.omatheusmesmo.ahem.cli.Session;
-import dev.omatheusmesmo.ahem.cli.StoredSettings;
 import dev.omatheusmesmo.ahem.cli.command.LoopbackCallbackServer.CallbackResult;
 import io.quarkus.arc.Arc;
 
@@ -100,8 +99,7 @@ public class AuthLoginCommand extends DefaultAccountCommand {
         }
         Instant expiresAt = tokens.expiresIn() == null ? null : clock.instant().plusSeconds(tokens.expiresIn());
         String grantedRole = tokens.scope() == null || tokens.scope().isBlank() ? requestedRole : tokens.scope();
-        StoredSettings existing = session.store().read().orElse(StoredSettings.empty());
-        session.store().write(existing
+        session.store().update(stored -> stored
                 .withServer(server)
                 .withOAuth(
                         tokens.accessToken(),

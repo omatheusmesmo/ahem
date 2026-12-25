@@ -9,7 +9,9 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.BufferedReader;
@@ -21,6 +23,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -34,6 +37,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.Timeout.ThreadMode;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -42,9 +47,11 @@ import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
 
 import dev.omatheusmesmo.ahem.cli.Settings.AuthMode;
 import dev.omatheusmesmo.ahem.cli.Settings.OAuthSession;
+import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
+@Timeout(value = 90, unit = TimeUnit.SECONDS, threadMode = ThreadMode.SEPARATE_THREAD)
 class SessionRefreshTest {
 
     private static final String TOKEN_PATH = "/oauth/token";
@@ -74,7 +81,11 @@ class SessionRefreshTest {
     @Inject
     SettingsStore store;
 
+    @Inject
+    JqMapper mapper;
+
     private final ExecutorService commands = Executors.newFixedThreadPool(2);
+    private Process holder;
 
     @BeforeAll
     static void startServer() {
@@ -89,6 +100,7 @@ class SessionRefreshTest {
     }
 
     @BeforeEach
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = ThreadMode.SEPARATE_THREAD)
     void storeAnExpiredSession() throws Exception {
         store.clear();
         wiremock.resetAll();
@@ -99,7 +111,11 @@ class SessionRefreshTest {
     }
 
     @AfterEach
-    void forgetTheSession() throws CliException {
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = ThreadMode.SEPARATE_THREAD)
+    void forgetTheSession() throws Exception {
+        if (holder != null) {
+            holder.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+        }
         commands.shutdownNow();
         store.clear();
     }
@@ -119,6 +135,46 @@ class SessionRefreshTest {
         assertEquals("Bearer aht_new", second.get(20, TimeUnit.SECONDS));
         wiremock.verify(1, postRequestedFor(urlPathEqualTo(TOKEN_PATH)));
         assertEquals("ahr_new", store.read().orElseThrow().refreshToken());
+    }
+
+    @Test
+    void aSettingChangedDuringARefreshKeepsTheNewTokens() throws Exception {
+        answerRefresh("ahr_old", "aht_new", "ahr_new", 900);
+        CountDownLatch read = new CountDownLatch(1);
+        CountDownLatch mayWrite = new CountDownLatch(1);
+        Future<?> setting = commands.submit(() -> {
+            store.update(stored -> {
+                read.countDown();
+                await(mayWrite);
+                return stored.withDefaultSeries("weekly");
+            });
+            return null;
+        });
+        await(read);
+        Future<String> command = commands.submit(() -> authorizationOf(sessionAtStart()));
+        assertThrows(TimeoutException.class, () -> command.get(1, TimeUnit.SECONDS));
+
+        mayWrite.countDown();
+
+        setting.get(20, TimeUnit.SECONDS);
+        assertEquals("Bearer aht_new", command.get(20, TimeUnit.SECONDS));
+        StoredSettings stored = store.read().orElseThrow();
+        assertEquals("aht_new", stored.accessToken());
+        assertEquals("ahr_new", stored.refreshToken());
+        assertEquals("weekly", stored.defaultSeries());
+    }
+
+    @Test
+    void changesAndClearsTheFileWhenNothingElseHoldsTheSession() throws Exception {
+        store.update(stored -> stored.withOutput("table"));
+        store.update(stored -> stored.withDefaultSeries("weekly"));
+
+        StoredSettings stored = store.read().orElseThrow();
+        assertEquals("table", stored.output());
+        assertEquals("weekly", stored.defaultSeries());
+        assertEquals("ahr_old", stored.refreshToken());
+        assertTrue(store.clear());
+        assertFalse(store.clear());
     }
 
     @Test
@@ -188,29 +244,25 @@ class SessionRefreshTest {
         Settings settings = sessionAtStart();
         store.holdingSession(() -> null);
         Path source = Files.writeString(directory.resolve("LockHolder.java"), LOCK_HOLDER);
-        Process holder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        holder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 source.toString(), store.lockFile().toAbsolutePath().toString()).start();
-        try {
-            BufferedReader output = new BufferedReader(
-                    new InputStreamReader(holder.getInputStream(), StandardCharsets.UTF_8));
-            assertEquals("locked", CompletableFuture.supplyAsync(() -> readLine(output)).get(60, TimeUnit.SECONDS));
-            Future<String> command = commands.submit(() -> authorizationOf(settings));
-            assertThrows(TimeoutException.class, () -> command.get(1, TimeUnit.SECONDS));
+        BufferedReader output = new BufferedReader(
+                new InputStreamReader(holder.getInputStream(), StandardCharsets.UTF_8));
+        assertEquals("locked", CompletableFuture.supplyAsync(() -> readLine(output)).get(60, TimeUnit.SECONDS));
+        Future<String> command = commands.submit(() -> authorizationOf(settings));
+        assertThrows(TimeoutException.class, () -> command.get(1, TimeUnit.SECONDS));
 
-            store("aht_other", "ahr_other", "2099-01-01T00:00:00Z");
-            holder.getOutputStream().close();
+        writeAsTheHoldingProcess("aht_other", "ahr_other", "2099-01-01T00:00:00Z");
+        holder.getOutputStream().close();
 
-            assertEquals("Bearer aht_other", command.get(20, TimeUnit.SECONDS));
-            wiremock.verify(0, postRequestedFor(urlPathEqualTo(TOKEN_PATH)));
-        } finally {
-            holder.destroy();
-        }
+        assertEquals("Bearer aht_other", command.get(20, TimeUnit.SECONDS));
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo(TOKEN_PATH)));
     }
 
     @Test
     void doesNotBringBackASessionThatWasSignedOutMeanwhile() throws Exception {
         Settings settings = sessionAtStart();
-        store.write(store.read().orElseThrow().clearOAuth());
+        store.update(StoredSettings::clearOAuth);
 
         CliException failure = assertThrows(CliException.class, () -> authorizationOf(settings));
 
@@ -299,7 +351,13 @@ class SessionRefreshTest {
     }
 
     private void store(String accessToken, String refreshToken, String expiresAt) throws CliException {
-        store.write(StoredSettings.empty().withOAuth(accessToken, refreshToken, expiresAt, "ahc_1", "editor"));
+        store.update(stored -> stored.withOAuth(accessToken, refreshToken, expiresAt, "ahc_1", "editor"));
+    }
+
+    private void writeAsTheHoldingProcess(String accessToken, String refreshToken, String expiresAt)
+            throws IOException {
+        Files.write(store.configFile(), mapper.toJsonBytes(
+                StoredSettings.empty().withOAuth(accessToken, refreshToken, expiresAt, "ahc_1", "editor")));
     }
 
     private Settings sessionAtStart() {
@@ -319,6 +377,17 @@ class SessionRefreshTest {
                 throw new AssertionError("The token endpoint was never called");
             }
             Thread.sleep(10);
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(20, TimeUnit.SECONDS)) {
+                throw new AssertionError("The other command never got there");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
         }
     }
 

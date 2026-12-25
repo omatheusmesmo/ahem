@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
-import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -22,7 +21,14 @@ public class SettingsStore {
 
     private final CliConfig config;
     private final JqMapper mapper;
-    private final Lock sessionThreads = new ReentrantLock();
+    private final ReentrantLock sessionThreads = new ReentrantLock();
+
+    /** A change to the stored settings, applied to what the file holds at the time of the write. */
+    @FunctionalInterface
+    public interface Change {
+
+        StoredSettings apply(StoredSettings stored) throws CliException;
+    }
 
     public SettingsStore(CliConfig config, JqMapper mapper) {
         this.config = config;
@@ -54,8 +60,19 @@ public class SettingsStore {
         }
     }
 
-    public void write(StoredSettings settings) throws CliException {
-        requireReadable();
+    /**
+     * The only way to change the configuration file. The settings are read, changed and written while no other command
+     * holds the stored session, so a change never brings back a token that a refresh has replaced.
+     */
+    public void update(Change change) throws CliException {
+        holdingSession(() -> {
+            requireReadable();
+            write(change.apply(read().orElse(StoredSettings.empty())));
+            return null;
+        });
+    }
+
+    private void write(StoredSettings settings) throws CliException {
         Path file = configFile();
         try {
             OwnerOnlyFiles.write(file, mapper.toJsonBytes(settings));
@@ -74,9 +91,13 @@ public class SettingsStore {
 
     /**
      * Runs {@code action} once no other command holds the stored session. Whoever replaces a single-use token reads
-     * it again inside the action, and writes the new one before the action ends.
+     * it again inside the action, and writes the new one before the action ends. A thread that already holds the session
+     * runs the action at once, because the file cannot be locked twice by one process.
      */
     <T> T holdingSession(SessionLock.Action<T> action) throws CliException {
+        if (sessionThreads.isHeldByCurrentThread()) {
+            return action.run();
+        }
         Path file = lockFile();
         try {
             return SessionLock.holding(sessionThreads, file, action);
@@ -91,6 +112,10 @@ public class SettingsStore {
     }
 
     public boolean clear() throws CliException {
+        return holdingSession(this::delete);
+    }
+
+    private boolean delete() throws CliException {
         try {
             return Files.deleteIfExists(configFile());
         } catch (IOException e) {

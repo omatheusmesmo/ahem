@@ -156,8 +156,7 @@ public class ApiGateway {
         String role = response.scope() == null || response.scope().isBlank()
                 ? session.role()
                 : response.scope();
-        StoredSettings existing = store.read().orElse(StoredSettings.empty());
-        store.write(existing.withOAuth(
+        store.update(stored -> stored.withOAuth(
                 response.accessToken(),
                 refreshToken,
                 expiresAt == null ? null : expiresAt.toString(),

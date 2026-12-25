@@ -7,7 +7,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -68,10 +67,7 @@ public class PubApproveCommand extends AhemCommand {
         }
 
         Console console = System.console();
-        boolean tty = console != null && console.isTerminal();
-        if (!tty && !yes) {
-            throw CliException.usage("Refusing to approve without a TTY; pass --yes to confirm");
-        }
+        Confirmation.requireTerminalOrYes(console, yes, "approve");
 
         YouTubeApproval youTube = YouTubeApproval.of(madeForKids);
 
@@ -84,9 +80,9 @@ public class PubApproveCommand extends AhemCommand {
                 ? fetchByIds(session, publicationIds)
                 : fetchBySeries(session, series.strip(), fromTime, toTime);
         printSummary(previews, zone);
-        youTube.review(previews, tty);
+        youTube.review(previews, Confirmation.terminal(console));
 
-        if (!yes && !confirm(console, previews.size())) {
+        if (!yes && !Confirmation.ask(console, "Approve " + previews.size() + " publication(s)?")) {
             Map<String, Object> aborted = new LinkedHashMap<>();
             aborted.put("approved", false);
             aborted.put("count", 0);
@@ -176,14 +172,5 @@ public class PubApproveCommand extends AhemCommand {
                     + YouTubeApproval.label(publication)
                     + "  " + PubCommand.preview(publication));
         }
-    }
-
-    private static boolean confirm(Console console, int count) {
-        String answer = console.readLine("Approve %d publication(s)? [y/N]: ", count);
-        if (answer == null) {
-            return false;
-        }
-        String normalized = answer.strip().toLowerCase(Locale.ROOT);
-        return "y".equals(normalized) || "yes".equals(normalized);
     }
 }

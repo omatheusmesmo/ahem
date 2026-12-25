@@ -1,8 +1,11 @@
 package dev.omatheusmesmo.ahem.cli.command;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.YouTubeNotice;
@@ -60,12 +63,19 @@ final class YouTubeApproval {
     }
 
     void review(List<PublicationResponse> previews, boolean terminal) throws CliException {
-        List<PublicationResponse> youTube = previews.stream().filter(YouTubeApproval::isYouTube).toList();
+        Map<UUID, Boolean> youTube = new LinkedHashMap<>();
+        previews.stream().filter(YouTubeApproval::isYouTube)
+                .forEach(publication -> youTube.put(publication.id(), publication.madeForKids()));
+        review(youTube, terminal);
+    }
+
+    /** The same review for YouTube publications known only by their id and Made for Kids value. */
+    void review(Map<UUID, Boolean> youTube, boolean terminal) throws CliException {
         if (youTube.isEmpty()) {
             return;
         }
         System.err.println(YouTubeNotice.UPLOAD);
-        if (youTube.stream().anyMatch(publication -> publication.madeForKids() == null)) {
+        if (youTube.containsValue(null)) {
             System.err.println("Made for Kids (selfDeclaredMadeForKids) is not set where made-for-kids=unset: "
                     + "set it in YouTube Studio immediately after upload.");
         }
@@ -76,10 +86,10 @@ final class YouTubeApproval {
             }
             return;
         }
-        for (PublicationResponse publication : youTube) {
-            if (!stated.equals(value(publication.madeForKids()))) {
+        for (Map.Entry<UUID, Boolean> publication : youTube.entrySet()) {
+            if (!stated.equals(value(publication.getValue()))) {
                 throw CliException.usage("--made-for-kids " + stated + " does not match publication "
-                        + publication.id() + ", which has " + value(publication.madeForKids())
+                        + publication.getKey() + ", which has " + value(publication.getValue())
                         + "; change it in the web UI, or approve publications with different values separately");
             }
         }

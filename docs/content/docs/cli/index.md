@@ -137,6 +137,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem series get` | One series |
 | `ahem series create` | New series (`--title`, `--timezone`, `--quiet-weekday`, repeatable) |
 | `ahem series update` | Replace the [quiet weekdays](/docs/calendar-rules/#keep-a-weekday-free) (`--quiet-weekday`, or `--no-quiet-weekdays`) |
+| `ahem series shift` | [Move a whole series](/docs/calendar-rules/#move-a-whole-series) by days (`--from`, `--by`, `--keep-approved`, `--yes`, `--made-for-kids`) |
 | `ahem kit scan` | Read a kit folder without changing anything |
 | `ahem kit import` | Import a kit (`--start`, `--dry-run`, `--ai-generated`) |
 | `ahem post compose` | [Compose once](/docs/compose-once/#command-line) and get one draft per account (`--title`, `--text`, `--text-file`, `--media`, `--to`, `--override`, `--schedule`, `--ai-generated`, `--file`, `--dry-run`, `--apply`, `--only-valid`) |

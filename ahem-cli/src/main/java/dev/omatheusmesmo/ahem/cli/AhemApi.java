@@ -62,6 +62,8 @@ import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
 import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesShiftRequest;
+import dev.omatheusmesmo.ahem.api.SeriesShiftResponse;
 import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
 import dev.omatheusmesmo.ahem.api.UserResponse;
 import dev.omatheusmesmo.ahem.api.UserSettingsRequest;
@@ -172,6 +174,12 @@ public interface AhemApi extends IdentityApi, CompositionApi {
     @Consumes(MediaType.APPLICATION_JSON)
     SeriesResponse updateSeries(@HeaderParam("Authorization") String authorization, @PathParam("slug") String slug,
             SeriesUpdateRequest request);
+
+    @POST
+    @Path("/series/{slug}/shift")
+    @Consumes(MediaType.APPLICATION_JSON)
+    SeriesShiftResponse shiftSeries(@HeaderParam("Authorization") String authorization, @PathParam("slug") String slug,
+            SeriesShiftRequest request);
 
     @GET
     @Path("/publications")

@@ -35,6 +35,7 @@ Publications created or changed through these tools are not approved by doing so
 | `apply_calendar` | Give default slots to the unscheduled drafts of a series |
 | `create_series` | New series. `quietWeekdays` (`MONDAY` to `SUNDAY`) are days on which nothing of it is published |
 | `update_series` | Replace the quiet weekdays of a series. An empty list removes them. Only when the human asks |
+| `shift_series` | Move a whole series by days. Call without `apply`, show the plan, then `apply` with its `confirmationHash`. Only when the human asks |
 | `cancel_publication` | Cancel. Only when the human asks |
 | `unapprove_publication` | Take back an approval, back to `SCHEDULED`. Needs the `approver` role. Only when the human asks |
 
@@ -45,6 +46,8 @@ To upload a local file over MCP, call `request_media_upload`. When `alreadyStore
 `approve_publication` exists only when the operator turned MCP approval on. Call `get_publication`, show the human the full preview (and the YouTube notice when the result carries one), wait for an explicit yes about that publication, then pass the returned `confirmationHash`. Any change to the publication makes the hash stale: read it again and ask again.
 
 With MCP approval on, `schedule_publication` also takes `approve: true` with that `confirmationHash`, to schedule and approve in one step. The human must confirm the preview and the new date and time. It needs the `approver` role, and when it is refused nothing is scheduled. Without MCP approval the argument does not exist and is refused.
+
+`shift_series` with `keepApproved: true` keeps approved publications approved, which is an approval: the human must confirm the whole plan, and it needs MCP approval and the `approver` role. Otherwise they are left `SCHEDULED`.
 
 The same call moves an approved publication to a new time: it stays approved, and a refusal leaves it approved at its old time.
 

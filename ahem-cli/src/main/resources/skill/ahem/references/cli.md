@@ -34,9 +34,12 @@ ahem series get <slug>
 ahem series create <slug> --title "Series title" --quiet-weekday SUNDAY
 ahem series update <slug> --quiet-weekday SATURDAY --quiet-weekday SUNDAY
 ahem series update <slug> --no-quiet-weekdays
+ahem series shift <slug> --from 2027-01-11 --by 2
 ```
 
 `--quiet-weekday` names a day on which nothing of the series is published. Change the days only when the human asks.
+
+`ahem series shift` moves every publication of the series from `--from` on, all or nothing. It needs a terminal to confirm, or `--yes`: add `--yes` only after the human confirmed the move. It leaves approved publications `SCHEDULED`. Its `--keep-approved` option approves and is for the human: do not use it.
 
 ## Kits and media
 

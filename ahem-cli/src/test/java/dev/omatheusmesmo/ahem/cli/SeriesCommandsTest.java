@@ -203,4 +203,59 @@ class SeriesCommandsTest {
         assertEquals(404, error.status());
         assertEquals("Not Found", error.title());
     }
+
+    private static String shiftPlan(boolean applied, boolean blocked) {
+        return """
+                {"applied":%s,"blocked":%s,"timezone":"UTC","confirmationHash":"abc",
+                 "publications":[{"id":"%s","accountId":"%s","network":"youtube","status":"APPROVED",
+                   "statusAfter":"APPROVED","scheduledAt":"2027-01-08T12:00:00Z",
+                   "newScheduledAt":"2027-01-05T12:00:00Z","madeForKids":false}],
+                 "skipped":[{"id":"%s","network":"x","status":"PUBLISHED","scheduledAt":"2027-01-09T12:00:00Z"}],
+                 "needsApproval":[],"findings":[]}
+                """.formatted(applied, blocked, FIRST_ID, SECOND_ID, SECOND_ID);
+    }
+
+    @Test
+    void shiftPreviewsThenAppliesTheConfirmedPlan(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/series/launch-log/shift"))
+                .withRequestBody(matchingJsonPath("$[?(@.apply == false)]"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(shiftPlan(false, false))));
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/series/launch-log/shift"))
+                .withRequestBody(matchingJsonPath("$[?(@.apply == true)]"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(shiftPlan(true, false))));
+
+        LaunchResult result = launcher.launch("series", "shift", "launch-log", "--from", "2027-01-08", "--by=-3",
+                "--keep-approved", "--yes", "--made-for-kids", "false", "--server", server, "--api-key", "ahm_test");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        assertTrue(result.getOutput().contains("\"applied\":true"), result::getOutput);
+        assertTrue(result.getErrorOutput().contains("Not moved"), result::getErrorOutput);
+        wiremock.verify(postRequestedFor(urlPathEqualTo("/api/v1/series/launch-log/shift"))
+                .withRequestBody(matchingJsonPath("$.byDays", equalTo("-3")))
+                .withRequestBody(matchingJsonPath("$.confirmationHash", equalTo("abc"))));
+    }
+
+    @Test
+    void aBlockedShiftAppliesNothing(QuarkusMainLauncher launcher) {
+        wiremock.stubFor(post(urlPathEqualTo("/api/v1/series/launch-log/shift"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(shiftPlan(false, true))));
+
+        LaunchResult result = launcher.launch("series", "shift", "launch-log", "--from", "2027-01-08", "--by", "1",
+                "--yes", "--server", server, "--api-key", "ahm_test");
+
+        assertEquals(CliException.BLOCKED, result.exitCode(), result::getErrorOutput);
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/series/launch-log/shift")));
+    }
+
+    @Test
+    void shiftWithoutATerminalOrYesIsRefused(QuarkusMainLauncher launcher) {
+        LaunchResult result = launcher.launch("series", "shift", "launch-log", "--from", "2027-01-08", "--by", "1",
+                "--server", server, "--api-key", "ahm_test");
+
+        assertEquals(CliException.USAGE_ERROR, result.exitCode(), result::getErrorOutput);
+        assertTrue(result.getErrorOutput().contains("without a TTY"), result::getErrorOutput);
+    }
 }

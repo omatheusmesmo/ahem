@@ -85,7 +85,8 @@ public class PublishingRulesService {
             case INSTAGRAM_IMAGE -> PublicationValidator.INSTAGRAM_MAX_ALT_TEXT;
             default -> null;
         };
-        return new TextRulesResponse(limits.maxText(), urlWeight, limits.titleRequired(), limits.maxTitle(),
+        Integer longPosts = format == PublicationFormat.X_THREAD ? XTextLength.LONG_POST_MAX_LENGTH : null;
+        return new TextRulesResponse(limits.maxText(), longPosts, urlWeight, limits.titleRequired(), limits.maxTitle(),
                 limits.maxHashtags(), limits.maxMentions(), altText);
     }
 

@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 public final class XTextLength {
 
     public static final int MAX_LENGTH = 280;
+    public static final int LONG_POST_MAX_LENGTH = 25_000;
     public static final int URL_WEIGHT = 23;
 
     private static final int LIGHT_WEIGHT = 1;
@@ -24,6 +25,11 @@ public final class XTextLength {
     private static final Pattern GRAPHEME = Pattern.compile("\\X");
 
     private XTextLength() {
+    }
+
+    /** The limit of one post for an account with or without long posts (X Premium). */
+    public static int maxLength(boolean longPosts) {
+        return longPosts ? LONG_POST_MAX_LENGTH : MAX_LENGTH;
     }
 
     public static boolean containsUrl(String text) {

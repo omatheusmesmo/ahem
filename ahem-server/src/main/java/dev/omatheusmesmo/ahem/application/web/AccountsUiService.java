@@ -13,6 +13,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
+import dev.omatheusmesmo.ahem.application.content.XTextLength;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealth;
 import dev.omatheusmesmo.ahem.application.oauth.AccountHealthStatus;
 import dev.omatheusmesmo.ahem.application.oauth.AccountService;
@@ -102,7 +103,8 @@ public class AccountsUiService {
                 expiresAt == null ? "" : WHEN.format(expiresAt),
                 health.renewable(),
                 health.healthStatus() != AccountHealthStatus.HEALTHY,
-                account.networkAppId() == null ? "instance" : "own");
+                account.networkAppId() == null ? "instance" : "own",
+                account.network() == Network.X ? XTextLength.maxLength(account.longPosts()) : null);
     }
 
     public record Page(List<NetworkPanel> panels) {
@@ -157,6 +159,7 @@ public class AccountsUiService {
     /**
      * @param attention whether the connection has ended or ends soon and only the user can renew it
      * @param app which developer app a reconnect uses, the one that connected the account
+     * @param xPostLimit characters of one post for an X account, null for other networks
      */
     public record AccountCard(
             UUID id,
@@ -167,6 +170,6 @@ public class AccountsUiService {
             String expiresAt,
             boolean renewable,
             boolean attention,
-            String app) {
+            String app, Integer xPostLimit) {
     }
 }

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -29,6 +30,7 @@ import dev.omatheusmesmo.ahem.domain.MediaAsset;
 import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
+import dev.omatheusmesmo.ahem.domain.PublicationItem;
 
 class CompositionEngineTest {
 
@@ -55,6 +57,24 @@ class CompositionEngineTest {
 
     private static List<CompositionFinding> errors(CompositionPlan plan) {
         return plan.findings().stream().filter(finding -> finding.severity() == FindingSeverity.ERROR).toList();
+    }
+
+    @Test
+    void onlyAnAccountWithoutLongPostsGetsAThreadForALongText() {
+        String body = "A sentence that is long enough to matter here. ".repeat(12).strip();
+        Composition composition = new Composition(UUID.randomUUID(), "Title", body, false, List.of(),
+                List.of(new CompositionTarget(ACCOUNT, PublicationFormat.X_THREAD, null, false, null, null, null, null,
+                        null)),
+                null);
+
+        CompositionPlan usual = CompositionEngine.plan(composition, "Post", Map.of(ACCOUNT, Network.X), Map.of());
+        CompositionPlan premium = CompositionEngine.plan(composition, "Post", Map.of(ACCOUNT, Network.X),
+                Set.of(ACCOUNT), Map.of());
+
+        assertTrue(usual.publications().getFirst().items().size() > 1);
+        assertEquals(List.of(body), premium.publications().getFirst().items().stream()
+                .map(PublicationItem::text).toList());
+        assertEquals(List.of(), errors(premium));
     }
 
     static Stream<Arguments> textLimits() {

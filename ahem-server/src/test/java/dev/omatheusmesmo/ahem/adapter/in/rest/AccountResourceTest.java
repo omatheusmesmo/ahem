@@ -18,6 +18,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
@@ -36,6 +37,8 @@ import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.http.ContentType;
+import io.restassured.response.Response;
 
 @QuarkusTest
 class AccountResourceTest {
@@ -153,6 +156,51 @@ class AccountResourceTest {
             ApiKeys.asAdmin().when().delete("/api/v1/accounts/" + first);
             ApiKeys.asAdmin().when().delete("/api/v1/accounts/" + second);
         }
+    }
+
+    @Test
+    void theLimitOfAnXPostFollowsTheAccount() throws Exception {
+        UUID usual = UUID.randomUUID();
+        UUID premium = UUID.randomUUID();
+        try (Connection database = database()) {
+            insertAccount(database, usual, "X", "@usual-" + usual, Instant.now());
+            insertAccount(database, premium, "X", "@premium-" + premium, Instant.now());
+            try (PreparedStatement update = database
+                    .prepareStatement("update social_account set long_posts = true where id = ?")) {
+                update.setObject(1, premium);
+                update.executeUpdate();
+            }
+        }
+
+        try {
+            ApiKeys.asAdmin().when().get("/api/v1/accounts/" + premium)
+                    .then().statusCode(200).body("longPosts", equalTo(true));
+            ApiKeys.asAdmin().when().get("/api/v1/formats")
+                    .then().statusCode(200)
+                    .body("find { it.format == 'X_THREAD' }.maxText", equalTo(280))
+                    .body("find { it.format == 'X_THREAD' }.maxTextLongPosts", equalTo(25000));
+            ApiKeys.asAdmin().queryParam("accountId", premium).when().get("/api/v1/formats")
+                    .then().statusCode(200)
+                    .body("find { it.format == 'X_THREAD' }.maxText", equalTo(25000));
+            ApiKeys.asAdmin().queryParam("accountId", UUID.randomUUID()).when().get("/api/v1/formats")
+                    .then().statusCode(404);
+
+            createPost(usual, "a".repeat(281))
+                    .then().statusCode(422).body(containsString("280 characters"));
+            createPost(premium, "a".repeat(281)).then().statusCode(201);
+            createPost(premium, "a".repeat(25_001))
+                    .then().statusCode(422).body(containsString("25000 characters"));
+        } finally {
+            ApiKeys.asAdmin().when().delete("/api/v1/accounts/" + usual);
+            ApiKeys.asAdmin().when().delete("/api/v1/accounts/" + premium);
+        }
+    }
+
+    private static Response createPost(UUID account, String text) {
+        return ApiKeys.asAdmin().contentType(ContentType.JSON)
+                .body(Map.of("accountId", account.toString(), "format", "X_THREAD", "items",
+                        List.of(Map.of("text", text))))
+                .when().post("/api/v1/publications");
     }
 
     protected Map<String, String> datasource() {

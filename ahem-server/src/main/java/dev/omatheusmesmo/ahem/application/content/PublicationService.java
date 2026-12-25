@@ -90,7 +90,7 @@ public class PublicationService {
         validator.requireMatchingAccount(ownerId, accountId, format);
         validator.requirePostIfPresent(ownerId, postId);
         validator.requireFutureSchedule(scheduledAt);
-        validator.validateContent(ownerId, format, items);
+        validator.validateContent(ownerId, accountId, format, items);
 
         Instant now = clock.instant();
         Publication draft = Publication.draft(UUID.randomUUID(), ownerId, postId, accountId, format, aiGenerated, items, now);
@@ -132,7 +132,7 @@ public class PublicationService {
         Instant now = clock.instant();
         Publication updated = current;
         if (items != null) {
-            validator.validateContent(ownerId, updated.format(), items);
+            validator.validateContent(ownerId, updated.accountId(), updated.format(), items);
             updated = updated.withItems(items, now);
         }
         if (scheduledAt != null) {

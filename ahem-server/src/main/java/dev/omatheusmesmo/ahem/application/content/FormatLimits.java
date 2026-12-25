@@ -31,6 +31,16 @@ public record FormatLimits(PublicationFormat format, TextUnit textUnit, int maxT
         return LIMITS.get(format);
     }
 
+    /** The limits for one account: only an X post depends on the account. */
+    public static FormatLimits of(PublicationFormat format, boolean longPosts) {
+        FormatLimits limits = of(format);
+        if (format != PublicationFormat.X_THREAD || !longPosts) {
+            return limits;
+        }
+        return new FormatLimits(format, limits.textUnit, XTextLength.LONG_POST_MAX_LENGTH, limits.titleRequired,
+                limits.maxTitle, limits.maxHashtags, limits.maxMentions, limits.maxMediaPerItem, limits.media);
+    }
+
     private static FormatLimits limitsOf(PublicationFormat format) {
         MediaConstraints media = MediaConstraintPolicy.forFormat(format);
         return switch (format) {

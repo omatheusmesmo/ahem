@@ -7,6 +7,9 @@ import java.util.List;
  * has no such limit.
  *
  * @param textUnit {@code X_WEIGHTED}, {@code UTF16_UNITS} or {@code CODE_POINTS}
+ * @param maxText limit of an account without long posts, or of the account that was asked about
+ * @param maxTextLongPosts limit of an X account with long posts (X Premium); null for other formats and when
+ *        one account was asked about
  * @param maxMedia media files of the whole publication
  */
 public record FormatResponse(
@@ -14,6 +17,7 @@ public record FormatResponse(
         String network,
         String textUnit,
         int maxText,
+        Integer maxTextLongPosts,
         Integer urlWeight,
         boolean titleRequired,
         Integer maxTitle,

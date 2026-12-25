@@ -112,7 +112,7 @@ The `domain` and `application` packages never import adapter packages. Adapters 
 - Constructor injection for every dependency. No field injection.
 - Records as DTOs at every boundary (REST, MCP, CLI, network clients). Shared request and response records live in `ahem-core` (package `api`).
 - Entities never leave the persistence adapter.
-- Every text and media limit of a format is written once: `MediaConstraintPolicy` for media, `FormatLimits` and `XTextLength` for text. The validator, the composition engine and `GET /api/v1/formats` read them.
+- Every text and media limit of a format is written once: `MediaConstraintPolicy` for media, `FormatLimits` and `XTextLength` for text. The validator, the composition engine and `GET /api/v1/formats` read them. The limit of an X post depends on the account (`SocialAccount.longPosts`): code that has an account passes it to `FormatLimits.of(format, longPosts)` or `validateContent(ownerId, accountId, ...)`.
 - Every interface composes a post through `CompositionService`. It only ever writes drafts: it never schedules or approves them. A direct edit of a publication marks it `customized`, and the composition stops overwriting it.
 - Bean Validation at the API layer.
 - Configuration through `@ConfigMapping` interfaces, not scattered `@ConfigProperty` fields.

@@ -46,6 +46,9 @@
         <div><dt>Health</dt><dd>{account.healthStatus.human}</dd></div>
         <div><dt>Connection expires</dt><dd class="ui-when">{#if account.expiresAt}{account.expiresAt} UTC{#else}no fixed date{/if}</dd></div>
         <div><dt>Renewal</dt><dd>{#if account.renewable}Ahem renews it{#else}You have to reconnect{/if}</dd></div>
+        {#if account.xPostLimit}
+        <div><dt>Post limit</dt><dd>{account.xPostLimit} characters{#if account.xPostLimit == 280}. Reconnect if the account now has X Premium.{/if}</dd></div>
+        {/if}
       </dl>
       {#if account.attention}
       <p class="ui-alert" role="status">{#if account.healthStatus == 'EXPIRING_SOON'}This connection expires soon. Reconnect it before then, so that nothing scheduled is lost.{#else}This connection no longer works. Reconnect it.{/if}</p>

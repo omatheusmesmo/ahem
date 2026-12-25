@@ -34,6 +34,7 @@ Publications created or changed through these tools are not approved by doing so
 | `schedule_publication` | Set the date and time. Never approves unless `approve` is sent (see Approval) |
 | `apply_calendar` | Give default slots to the unscheduled drafts of a series |
 | `cancel_publication` | Cancel. Only when the human asks |
+| `unapprove_publication` | Take back an approval, back to `SCHEDULED`. Needs the `approver` role. Only when the human asks |
 
 To upload a local file over MCP, call `request_media_upload`. When `alreadyStored` is true use `asset.id`. Otherwise send the raw bytes with one `PUT` to `uploadUrl` before `expiresAt` (`curl -fsS -X PUT --data-binary @<file> -H 'Content-Type: application/octet-stream' '<uploadUrl>'`) and use the `id` of the answer as `mediaAssetId`. The URL is a credential: do not print it. `ahem media upload` and kit import work too.
 
@@ -42,6 +43,8 @@ To upload a local file over MCP, call `request_media_upload`. When `alreadyStore
 `approve_publication` exists only when the operator turned MCP approval on. Call `get_publication`, show the human the full preview (and the YouTube notice when the result carries one), wait for an explicit yes about that publication, then pass the returned `confirmationHash`. Any change to the publication makes the hash stale: read it again and ask again.
 
 With MCP approval on, `schedule_publication` also takes `approve: true` with that `confirmationHash`, to schedule and approve in one step. The human must confirm the preview and the new date and time. It needs the `approver` role, and when it is refused nothing is scheduled. Without MCP approval the argument does not exist and is refused.
+
+The same call moves an approved publication to a new time: it stays approved, and a refusal leaves it approved at its old time.
 
 There is no tool to publish now or to retry. That is deliberate.
 

@@ -107,7 +107,8 @@ When an API key or an OAuth grant acted, `actor` is the name of the key or of th
 | `PASSKEY_ONLY_ENABLED`, `PASSKEY_ONLY_DISABLED` | A user turns [passkey only](/docs/self-hosting/passkeys/#passkey-only) on or off. |
 | `RECOVERY_CODE_USED` | A recovery code signs in or passes a step-up. |
 | `API_KEY_CREATED`, `API_KEY_REVOKED` | An API key is created or revoked. |
-| `OAUTH_APPROVER_GRANTED` | The consent page grants `approver` to an OAuth client. |
+| `OAUTH_APPROVER_GRANTED` | The consent page or the device page grants `approver` to an OAuth client. |
+| `OAUTH_DEVICE_APPROVED` | A sign-in from another device is approved on `/ui/device`. |
 | `ACCOUNT_DISCONNECTED` | A social account is disconnected. The alert shows its id, not its name. |
 | `VAULT_ROTATED`, `VAULT_MIGRATED` | The vault is rotated or migrated. |
 | `SIGN_OUT_EVERYWHERE` | Every web session of a user is ended. |

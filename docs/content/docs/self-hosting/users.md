@@ -91,7 +91,7 @@ With the API, `PUT /api/v1/me/password` takes `currentPassword` and `newPassword
 
 ## Disable
 
-Disabling ends the web sessions and revokes the API keys, OAuth grants, tokens and pending authorization codes of the user, and the pending invitations they created, at once. The audit log records how many of each. Enabling lets the user sign in again and brings nothing else back: they create new keys and authorize their clients again. The last active administrator cannot be disabled. A [lock down](/docs/self-hosting/compromised/) revokes pending invitations and, while it lasts, refuses new invitations, new API keys, enabling a user and raising a role.
+Disabling ends the web sessions and revokes the API keys, OAuth grants, tokens and pending authorization codes of the user, their approved sign-ins from another device, and the pending invitations they created, at once. The audit log records how many of each. Enabling lets the user sign in again and brings nothing else back: they create new keys and authorize their clients again. The last active administrator cannot be disabled. A [lock down](/docs/self-hosting/compromised/) revokes pending invitations and, while it lasts, refuses new invitations, new API keys, enabling a user and raising a role.
 
 Disabling does not change the password or the second factor, and Ahem cannot reset them for another user yet. If somebody else may hold them, leave the user disabled.
 

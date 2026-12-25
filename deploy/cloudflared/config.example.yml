@@ -42,7 +42,7 @@ ingress:
   # Opt-in only. Do not uncomment until you have created the Service Auth application described in the
   # hardened deployment page. Keep this rule out of the default configuration.
   # - hostname: ahem.example.com
-  #   path: ^/(api/|q/openapi$|oauth/(register|token|revoke)$|\.well-known/oauth-authorization-server$)
+  #   path: ^/(api/|q/openapi$|oauth/(register|token|revoke|device_authorization)$|\.well-known/oauth-authorization-server$)
   #   service: http://ahem:8080
 
   # Everything else, including /q/health and the MCP server (not part of this stack), stays unreachable.

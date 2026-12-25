@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.not;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import jakarta.inject.Inject;
 
@@ -29,9 +30,13 @@ class DeviceAuthorizationTimingTest {
     @Inject
     MutableClock clock;
 
+    /**
+     * The database keeps microseconds. An instant with finer digits can come back rounded up, a fraction of a
+     * microsecond after the clock, and a code is then still pending at the very instant it expires.
+     */
     @BeforeEach
     void pinTheClock() {
-        clock.fix(Instant.now());
+        clock.fix(Instant.now().truncatedTo(ChronoUnit.MICROS));
     }
 
     @AfterEach

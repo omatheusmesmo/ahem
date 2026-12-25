@@ -12,7 +12,10 @@ import jakarta.transaction.Transactional.TxType;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.port.ActingUser;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
+import dev.omatheusmesmo.ahem.application.task.AgendaLanguage;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
+import dev.omatheusmesmo.ahem.domain.AuditedAccount;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 /**
  * Append-only security audit log service. {@code record} uses {@code REQUIRES_NEW} so rejected
@@ -55,6 +58,22 @@ public class AuditService {
             String outcome,
             String clientAddress) {
         return append(acting(), actor, actorType, action, target, outcome, clientAddress);
+    }
+
+    /**
+     * Records an event about a connected account. The stored target is the account id followed by the name of its
+     * network. The handle and display name go to the security alert only.
+     */
+    @Transactional(TxType.REQUIRES_NEW)
+    public AuditEvent recordAccount(
+            String actor,
+            String actorType,
+            String action,
+            SocialAccount account,
+            String outcome,
+            String clientAddress) {
+        String target = account.id() + " " + AgendaLanguage.EN.networkLabel(account.network());
+        return append(acting(), actor, actorType, action, target, outcome, clientAddress, AuditedAccount.of(account));
     }
 
     /**
@@ -116,6 +135,18 @@ public class AuditService {
             String target,
             String outcome,
             String clientAddress) {
+        return append(actorUserId, actor, actorType, action, target, outcome, clientAddress, null);
+    }
+
+    private AuditEvent append(
+            UUID actorUserId,
+            String actor,
+            String actorType,
+            String action,
+            String target,
+            String outcome,
+            String clientAddress,
+            AuditedAccount account) {
         AuditEvent event = new AuditEvent(
                 UUID.randomUUID(),
                 clock.instant(),
@@ -126,7 +157,8 @@ public class AuditService {
                 truncate(defaultIfBlank(outcome, "UNKNOWN"), MAX_OUTCOME),
                 clientAddress == null || clientAddress.isBlank() ? null
                         : truncate(clientAddress.strip(), MAX_CLIENT_ADDRESS),
-                actorUserId);
+                actorUserId,
+                account);
         recorded.fire(event);
         return repository.save(event);
     }

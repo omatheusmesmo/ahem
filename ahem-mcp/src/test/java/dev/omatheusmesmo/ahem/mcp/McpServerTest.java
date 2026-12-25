@@ -266,6 +266,33 @@ class McpServerTest {
     }
 
     @Test
+    void shiftKeepsNoApprovalWhileMcpApprovalIsOff() {
+        wiremock.register(post(urlPathEqualTo("/api/v1/series/calm/shift"))
+                .withRequestBody(equalToJson(
+                        "{\"from\":\"2027-01-08\",\"byDays\":2,\"apply\":false,\"keepApproved\":false}", true, true))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
+                        {"applied":false,"blocked":false,"timezone":"UTC","confirmationHash":"abc","publications":[],
+                         "skipped":[],"needsApproval":[],"findings":[]}
+                        """)));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("shift_series",
+                            Map.of("series", "calm", "from", "2027-01-08", "byDays", 2, "keepApproved", true),
+                            response -> {
+                                assertFalse(response.isError(), () -> firstText(response));
+                                JsonObject result = new JsonObject(firstText(response));
+                                assertEquals("abc", result.getJsonObject("shift").getString("confirmationHash"));
+                                assertTrue(result.getString("approvalNote").contains("left SCHEDULED"));
+                            })
+                    .toolsCall("shift_series",
+                            Map.of("series", "calm", "from", "2027-01-08", "byDays", 2, "apply", true),
+                            response -> assertTrue(response.isError(), () -> firstText(response)))
+                    .thenAssertResults();
+        }
+    }
+
+    @Test
     void reviewReturnsFullTextAndTheSameHashAsTheSingleRead() {
         String text = "word ".repeat(200).trim();
         String publication = """
@@ -322,6 +349,7 @@ class McpServerTest {
                                 "list_series",
                                 "create_series",
                                 "update_series",
+                                "shift_series",
                                 "get_calendar",
                                 "validate_calendar",
                                 "list_publications",

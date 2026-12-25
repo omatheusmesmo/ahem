@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.mcp;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -300,6 +301,34 @@ class McpApprovalGateTest {
                     .thenAssertResults();
         }
         return actions.get();
+    }
+
+    @Test
+    void anApproverKeepsApprovalsThroughASeriesShift() {
+        stubMe(APPROVER_KEY, "\"reader\",\"editor\",\"approver\"");
+        wiremock.register(post(urlPathEqualTo("/api/v1/series/calm/shift"))
+                .withRequestBody(equalToJson("{\"keepApproved\":true}", true, true))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"applied":false,"blocked":false,"timezone":"UTC","confirmationHash":"abc",
+                                 "publications":[{"id":"%s","accountId":"%s","network":"youtube",
+                                   "status":"APPROVED","statusAfter":"APPROVED",
+                                   "scheduledAt":"2027-01-08T12:00:00Z","newScheduledAt":"2027-01-09T12:00:00Z"}],
+                                 "skipped":[],"needsApproval":[],"findings":[]}
+                                """.formatted(PUB_ID, ACCOUNT_ID))));
+
+        try (McpStreamableTestClient client = clientWithKey(APPROVER_KEY)) {
+            client.when()
+                    .toolsCall("shift_series",
+                            Map.of("series", "calm", "from", "2027-01-08", "byDays", 1, "keepApproved", true),
+                            response -> {
+                                assertFalse(response.isError(), () -> firstText(response));
+                                assertEquals(YouTubeNotice.UPLOAD,
+                                        new JsonObject(firstText(response)).getString("youtubeUploadNotice"));
+                            })
+                    .thenAssertResults();
+        }
     }
 
     private void stubAllowedActions(String key, String actions) {

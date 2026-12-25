@@ -51,6 +51,7 @@ class McpIsolationTest {
             Map.entry("list_accounts", Map.of()),
             Map.entry("list_series", Map.of()),
             Map.entry("create_series", Map.of("slug", SERIES, "title", "made up")),
+            Map.entry("shift_series", Map.of("series", SERIES, "from", "2027-01-05", "byDays", 1)),
             Map.entry("update_series", Map.of("series", SERIES, "quietWeekdays", List.of("SUNDAY"))),
             Map.entry("get_calendar", Map.of("series", SERIES)),
             Map.entry("validate_calendar", Map.of("series", SERIES)),

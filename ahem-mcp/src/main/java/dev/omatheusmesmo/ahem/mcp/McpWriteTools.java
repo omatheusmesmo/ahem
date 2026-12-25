@@ -28,7 +28,10 @@ import dev.omatheusmesmo.ahem.api.PublicationMediaRequest;
 import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
+import dev.omatheusmesmo.ahem.api.SeriesShiftRequest;
+import dev.omatheusmesmo.ahem.api.SeriesShiftResponse;
 import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
+import dev.omatheusmesmo.ahem.api.YouTubeNotice;
 import dev.omatheusmesmo.ahem.kit.KitAccountBinding;
 import dev.omatheusmesmo.ahem.kit.KitDescriptor;
 import dev.omatheusmesmo.ahem.kit.KitPostDescriptor;
@@ -49,6 +52,7 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.KitScanSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.KitSkippedPublication;
 import dev.omatheusmesmo.ahem.mcp.McpModels.MediaInput;
 import dev.omatheusmesmo.ahem.mcp.McpModels.SeriesSummary;
+import dev.omatheusmesmo.ahem.mcp.McpModels.ShiftSeriesResult;
 import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolResponse;
@@ -57,6 +61,8 @@ import io.quarkiverse.mcp.server.ToolResponse;
 public class McpWriteTools {
 
     private static final String INSTANCE_ADMIN = "INSTANCE_ADMIN";
+    private static final String KEEP_REFUSED = "Approved publications are not kept approved: MCP approval is disabled "
+            + "or this key lacks the approver role. They are left SCHEDULED.";
     private static final String MEDIA_ARGUMENT = " Each entry of an item's media needs mediaAssetId, position and "
             + "role. The role is required: PRIMARY (the content to publish: images, video or PDF) or THUMBNAIL (the "
             + "cover image of a YouTube video or Short, or of an Instagram Reel: PNG or JPEG, at most one per item, "
@@ -221,6 +227,31 @@ public class McpWriteTools {
             String auth = support.authorizationHeader();
             SeriesUpdateRequest request = new SeriesUpdateRequest(quietWeekdays);
             return support.ok(SeriesSummary.of(support.call(() -> serverClient.updateSeries(auth, slug, request))));
+        });
+    }
+
+    @Tool(name = "shift_series", description = "Move every publication of a series from a date on by a number of days, all or nothing, only when the human asks. Quiet weekdays are not counted and each publication keeps its time of day. First call without apply: it changes nothing and returns the plan with a confirmationHash. Show the human the full plan (old and new time and status after of every publication, the skipped ones and the findings, and the YouTube API ToS Sec 9.1 notice when present), and only after explicit confirmation call again with apply=true, the same arguments and that confirmationHash. Approved publications are left SCHEDULED, unless keepApproved=true, ahem.mcp.allow-approval=true and the key has the approver role: then they stay approved, which is an approval, so the confirmation must cover it.", annotations = @Tool.Annotations(destructiveHint = true))
+    public ToolResponse shiftSeries(
+            @ToolArg(description = "Series slug.") String series,
+            @ToolArg(description = "First day to move (YYYY-MM-DD), in the time zone of the series.") String from,
+            @ToolArg(description = "Days to move, negative to go back, never zero. Quiet weekdays are not counted.") int byDays,
+            @ToolArg(description = "When true, apply the plan the human confirmed (default false).", required = false, defaultValue = "false") boolean apply,
+            @ToolArg(description = "When true, keep approved publications approved (default false).", required = false, defaultValue = "false") boolean keepApproved,
+            @ToolArg(description = "confirmationHash of the plan the human confirmed. Required with apply=true.", required = false) String confirmationHash) {
+        return support.execute(() -> {
+            String slug = support.requireNonBlank(series, "series");
+            LocalDate start = support.parseRequiredDate(from, "from");
+            String hash = apply ? support.requireNonBlank(confirmationHash, "confirmationHash") : null;
+            String auth = support.authorizationHeader();
+            boolean keep = keepApproved && support.allowApproval()
+                    && support.call(() -> serverClient.me(auth)).roles().contains(McpApprovalTools.APPROVER_ROLE);
+            SeriesShiftRequest request = new SeriesShiftRequest(start, byDays, apply, keep, hash);
+            SeriesShiftResponse shifted = support.call(() -> serverClient.shiftSeries(auth, slug, request));
+            boolean keptOnYouTube = shifted.publications().stream()
+                    .anyMatch(publication -> "youtube".equals(publication.network())
+                            && "APPROVED".equals(publication.statusAfter()));
+            return support.ok(new ShiftSeriesResult(shifted, keptOnYouTube ? YouTubeNotice.UPLOAD : null,
+                    keepApproved && !keep ? KEEP_REFUSED : null));
         });
     }
 

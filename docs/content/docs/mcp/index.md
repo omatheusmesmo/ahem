@@ -167,8 +167,10 @@ An agent can send an image, a video or a PDF from its own machine, with no CLI s
 2. Send the raw bytes with one `PUT` to `uploadUrl` before `expiresAt`:
 
    ```shell
-   curl -fsS -X PUT --data-binary @teaser.mp4 -H 'Content-Type: application/octet-stream' '<uploadUrl>'
+   curl -fsS -T teaser.mp4 -H 'Content-Type: application/octet-stream' '<uploadUrl>'
    ```
+
+   `-T` sends the file with `PUT` and reads it from disk as it goes, so a large video is never held in memory.
 
 3. Use the `id` of the answer as `mediaAssetId` in `create_publication`.
 

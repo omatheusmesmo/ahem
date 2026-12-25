@@ -118,6 +118,8 @@ The lines about a publication step or status, an account or a circuit breaker ha
 | `vault.rotated`, `vault.migrated` | `INFO` | `keyProvider`, `keyVersion`, `credentials` |
 | `vault.unavailable` | `WARN` | `keyProvider`, `accountId`, `credentialKind` |
 | `vault.decrypt_failed` | `ERROR` | `keyProvider`, `keyVersion`, `accountId`, `credentialKind`. The key of that version is wrong or missing. |
+| `media.uploaded` | `INFO` | A file arrived through an upload URL. `mediaId`, `clientAddress`. |
+| `media.upload_spool_left` | `WARN` | The temporary file of such an upload could not be deleted. `reason`. |
 | `passkey.refused` | `INFO` | `reason`. A passkey answer was refused. |
 | `metrics.collected` | `INFO` | `publicationId`, `checkpointHours`, `outcome` |
 | `metrics.retry` | `WARN` | `publicationId`, `checkpointHours`, `attempt`, `nextAttemptAt`, `reason` |

@@ -21,6 +21,8 @@ The server itself stays on loopback (`AHEM_HTTP_BIND=127.0.0.1`). A reverse prox
 - `/public/media/` for the signed files
 - `/oauth/callback/` for the OAuth redirect
 
+A third prefix, `/public/uploads/`, is also anonymous. Publish it only when agents [upload media over MCP](/docs/mcp/#upload-media) from outside your network: see [Uploads](#uploads).
+
 `/api` and `/ui` stay private, and so does the separate MCP server (`/mcp`). Do not put the whole origin on the internet.
 
 `AHEM_PUBLIC_MEDIA_BASE_URL` is the https origin of that tunnel, with no trailing path unless Ahem is mounted there. It defaults to `AHEM_PUBLIC_BASE_URL`, the address you open Ahem at, so set only the latter when both are the same. When you open Ahem on a private network name, keep it in `AHEM_PUBLIC_BASE_URL` and put the tunnel in `AHEM_PUBLIC_MEDIA_BASE_URL`: the tunnel then only has to publish `/public/media/`. Instagram is enabled with `AHEM_NETWORKS_INSTAGRAM_ENABLED=true`. If that flag is on and the media address is not https, the process logs a warning and the readiness check `Public media gateway` repeats it. Readiness stays up so you can still sign in and fix the URL.
@@ -32,6 +34,17 @@ openssl rand -base64 32
 ```
 
 Set it as `AHEM_PUBLIC_MEDIA_SIGNING_KEY`. Replacing the key drops every link that has not expired yet. It does not re-encrypt stored files.
+
+## Uploads
+
+`PUT /public/uploads/{ticket}` takes a file without an API key. What protects it:
+
+- a ticket signed with `AHEM_PUBLIC_MEDIA_SIGNING_KEY`, which only an `editor` credential gets
+- a short lifetime, 15 minutes by default (`AHEM_MEDIA_UPLOAD_TICKET_TTL`)
+- the ticket is bound to the owner, the size and the SHA-256 of one file, and anything else is refused
+- [rate limits](#rate-limits) for tickets that do not verify
+
+The body is as large as the file, so a body limit of a proxy in front of Ahem (`client_max_body_size` in nginx, the plan limit of Cloudflare) caps the file size. The address in the ticket is `AHEM_PUBLIC_BASE_URL`, so publish the prefix on that address: add a `^/public/uploads/` rule to the tunnel, or a `location /public/uploads/` to the proxy, like the two below.
 
 ## Cloudflare Tunnel
 
@@ -143,6 +156,7 @@ Ahem limits the surfaces that anonymous visitors and credential checks can reach
 | OAuth callback | `GET /oauth/callback/*` | 10 per minute | client address | 100 per minute |
 | OAuth metadata | `GET /.well-known/oauth-authorization-server` | 30 per minute | client address | none |
 | Invalid public media links | `GET` and `HEAD /public/media/*` with a token that does not verify | 20 per minute | client address | 200 per minute |
+| Invalid upload tickets | `/public/uploads/*` with a ticket that does not verify | shares the limit of invalid public media links | client address | shares it |
 | Unauthenticated API traffic | 401 responses on `/api/*`, `/mcp/*` and `/q/openapi` | 10 per minute | client address | 100 per minute |
 | Authenticated API traffic | `/api/*` with a valid API key or OAuth grant | 300 per minute | API key or OAuth grant | 3000 per minute |
 | TOTP confirmation | `POST /ui/security/totp/confirm` | 5 per minute | signed-in user | none |

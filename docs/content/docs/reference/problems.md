@@ -57,7 +57,7 @@ The CLI prints `title`, `detail`, each violation as `field: message` and the `er
 | `urn:ahem:problem:last-instance-admin` | 409 | Last instance admin | The change would leave no active instance administrator. | Make another user an administrator first. |
 | `urn:ahem:problem:lockdown-active` | 409 | Lock down in effect | Publishing is locked down. | An administrator lifts the lock down. |
 | `urn:ahem:problem:media-in-use` | 409 | Media in use | A publication still uses the file. | Remove it from the publication first. |
-| `urn:ahem:problem:media-link-not-found` | 404 | Not Found | A public media link is invalid or has expired. | Nothing: the server says no more on purpose. |
+| `urn:ahem:problem:media-link-not-found` | 404 | Not Found | A public media link or an upload URL is invalid or has expired. | Nothing: the server says no more on purpose. |
 | `urn:ahem:problem:metrics-unavailable` | 503 | Metrics temporarily unavailable | The network did not give its metrics. | Retry later, after `retryAfterSeconds` when present. |
 | `urn:ahem:problem:network-not-configured` | 422 | Network not configured | The network is off or has no client credentials. | Set the settings that `detail` names. |
 | `urn:ahem:problem:oauth-callback-failed` | 400 | Account connection failed | The return from the network cannot be accepted, or the network refused to say which account signed in. | Read `detail`, then start connecting the account again. |
@@ -71,6 +71,8 @@ The CLI prints `title`, `detail`, each violation as `field: message` and the `er
 | `urn:ahem:problem:second-factor-required` | 403 | Second factor required | The action needs an enrolled second factor. | Enrol one in the web UI under Security. |
 | `urn:ahem:problem:step-up-required` | 403 | Step-up authentication required | The action needs a fresh code from the second factor. | Send it in the `X-Ahem-Totp` header. With [passkey only](/docs/self-hosting/passkeys/#passkey-only) on, do it in the web UI. |
 | `urn:ahem:problem:unsupported-media-file` | 415 | Unsupported media file | The uploaded file is not of an accepted format. | Upload a file of an accepted format. |
+| `urn:ahem:problem:upload-length-mismatch` | 400 | Upload length mismatch | The `Content-Length` of an upload differs from the size the URL was requested for. | Send that exact file. |
+| `urn:ahem:problem:upload-too-large` | 413 | Upload too large | The file is larger than the server accepts, or the body is longer than the size the URL was requested for. | Send a smaller file, or request a URL for the file you send. |
 | `urn:ahem:problem:vault-key-missing` | 409 | Vault key missing | A stored credential needs a key version that is not configured. | Configure that version again, then rotate. |
 
 ## Plain HTTP errors

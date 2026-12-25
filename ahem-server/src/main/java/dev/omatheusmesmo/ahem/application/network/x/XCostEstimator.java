@@ -28,6 +28,13 @@ public class XCostEstimator {
         return publication.withEstimatedCost(estimateThread(publication.items()), now);
     }
 
+    /**
+     * The publication with a price when it has none, which is how one stored before every path priced it arrives.
+     */
+    public Publication pricedWhenMissing(Publication publication, Instant now) {
+        return publication.estimatedCostUsd() == null ? priced(publication, now) : publication;
+    }
+
     public BigDecimal estimateThread(List<PublicationItem> items) {
         BigDecimal total = BigDecimal.ZERO;
         for (PublicationItem item : items) {

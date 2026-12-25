@@ -49,9 +49,7 @@ public class XBudgetGuard {
         if (budget.isEmpty()) {
             return Optional.empty();
         }
-        BigDecimal cost = publication.estimatedCostUsd() != null
-                ? publication.estimatedCostUsd()
-                : estimator.estimateThread(publication.items());
+        BigDecimal cost = estimator.pricedWhenMissing(publication, clock.instant()).estimatedCostUsd();
         BigDecimal spent = monthlySpend(publication.ownerId(), clock.instant(), publication.id());
         BigDecimal projected = spent.add(cost);
         if (projected.compareTo(budget.get()) > 0) {
@@ -59,6 +57,13 @@ public class XBudgetGuard {
                     + projected + " USD)");
         }
         return Optional.empty();
+    }
+
+    /**
+     * The publication as it is stored when it goes out: with its price, so that the month's spend counts it.
+     */
+    public Publication priced(Publication publication, Instant now) {
+        return estimator.pricedWhenMissing(publication, now);
     }
 
     public Optional<String> budgetExceededReasonForRead(UUID ownerId, BigDecimal readCost) {

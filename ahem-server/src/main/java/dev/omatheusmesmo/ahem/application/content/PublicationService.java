@@ -290,7 +290,7 @@ public class PublicationService {
 
     private Publication saveWithinDailyLimit(Publication previous, Publication next) {
         limits.requireRoomForPublication(previous, next);
-        return publications.save(next.estimatedCostUsd() == null ? xCostEstimator.priced(next, clock.instant()) : next);
+        return publications.save(xCostEstimator.pricedWhenMissing(next, clock.instant()));
     }
 
     private Publication requirePublication(UUID ownerId, UUID id) {

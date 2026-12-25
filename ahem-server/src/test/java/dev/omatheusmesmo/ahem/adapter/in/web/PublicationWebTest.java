@@ -8,12 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -46,6 +48,7 @@ import dev.omatheusmesmo.ahem.support.Owners;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.TenantRows;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.http.ContentType;
 import io.restassured.response.ExtractableResponse;
 import io.restassured.response.Response;
 
@@ -153,6 +156,38 @@ class PublicationWebTest {
                 .then()
                 .statusCode(200)
                 .contentType("application/pdf");
+    }
+
+    @Test
+    void detailOffersTheDocumentBuiltFromImageSlidesForDownload() {
+        String slug = "ui-slides-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        UUID owner = Owners.freshAdmin();
+        UUID account = accounts.save(new SocialAccount(UUID.randomUUID(), owner, Network.LINKEDIN, "ext-li-" + slug,
+                "@li", "LinkedIn", AccountStatus.ACTIVE, now, now)).id();
+        Series series = seriesRepository.save(new Series(UUID.randomUUID(), owner, slug, "UI slides",
+                ZoneId.of(Series.DEFAULT_TIMEZONE)));
+        Post post = posts.save(owner, new Post(UUID.randomUUID(), series.id(), 1, "p1", "Slides headline",
+                LocalDate.now().plusDays(2)));
+        String publication = composeDocumentFromSlides(post.id(), account,
+                List.of(uploadSlide(), uploadSlide()));
+        String session = login();
+
+        String page = given().cookie(SESSION_COOKIE, session)
+                .queryParam("id", publication)
+                .when().get("/ui/publication")
+                .then()
+                .statusCode(200)
+                .extract().asString();
+        Matcher download = DOWNLOAD_PDF.matcher(page);
+        assertTrue(download.find(), page);
+        byte[] document = given().cookie(SESSION_COOKIE, session)
+                .when().get(download.group(1))
+                .then()
+                .statusCode(200)
+                .contentType("application/pdf")
+                .extract().asByteArray();
+        assertTrue(new String(document, StandardCharsets.ISO_8859_1).startsWith("%PDF"));
     }
 
     @Test
@@ -416,6 +451,32 @@ class PublicationWebTest {
                 .then()
                 .statusCode(201)
                 .extract().path("id"));
+    }
+
+    private UUID uploadSlide() {
+        return UUID.fromString(ApiKeys.asAdmin()
+                .multiPart("file", "slide.png", MediaFixtures.slidePng(1080, 1350), "image/png")
+                .when().post("/api/v1/media")
+                .then()
+                .statusCode(201)
+                .extract().path("id"));
+    }
+
+    private static String composeDocumentFromSlides(UUID postId, UUID accountId, List<UUID> slides) {
+        String url = "/api/v1/posts/" + postId + "/composition";
+        ApiKeys.asAdmin()
+                .contentType(ContentType.JSON)
+                .body(Map.of("body", "Document commentary", "media", slides,
+                        "targets", List.of(Map.of("accountId", accountId, "format", "LINKEDIN_DOCUMENT"))))
+                .when().put(url)
+                .then().statusCode(200);
+        return ApiKeys.asAdmin()
+                .contentType(ContentType.JSON)
+                .body(Map.of())
+                .when().post(url + "/apply")
+                .then()
+                .statusCode(200)
+                .extract().path("created[0].publicationId");
     }
 
     private static Publication scheduledX(UUID postId, UUID accountId, String text, Instant now) {

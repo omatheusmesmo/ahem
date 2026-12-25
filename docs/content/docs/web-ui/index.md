@@ -76,8 +76,11 @@ dashboard offers **Write your first post**.
    chooses **Update schedule**, and the publication waits for an approver.
 6. To send it at once, an `approver` chooses **Publish now** on the draft instead.
 
+A new series can also have [quiet days](/docs/calendar-rules/#keep-a-weekday-free): tick the weekdays on
+which nothing of it is published.
+
 The series of a post appear in the series list of the **Calendar** page. The web UI cannot rename or
-delete a series.
+delete a series, or change its quiet days.
 
 ## Review and approve
 

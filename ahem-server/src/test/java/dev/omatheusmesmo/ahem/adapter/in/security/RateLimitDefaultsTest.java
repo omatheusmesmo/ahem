@@ -140,6 +140,17 @@ class RateLimitDefaultsTest {
     }
 
     @Test
+    void invalidUploadTicketsAreLimitedPerAddress() {
+        String address = uniqueIpv4();
+        for (int attempt = 1; attempt <= 20; attempt++) {
+            assertNotEquals(TOO_MANY_REQUESTS, invalidUploadRequest(address).statusCode());
+        }
+        Response refused = invalidUploadRequest(address);
+        assertProblemRefusal(refused);
+        assertEquals("/public/uploads/redacted", refused.jsonPath().getString("instance"));
+    }
+
+    @Test
     void unauthorizedApiRequestsStopBeforeTheCredentialIsCheckedEvenForAValidKey() {
         String address = uniqueIpv4();
         for (int attempt = 1; attempt <= 10; attempt++) {
@@ -234,6 +245,13 @@ class RateLimitDefaultsTest {
         return given()
                 .header(FORWARDED_FOR, forwardedFor(address))
                 .when().get("/public/media/not-a-valid-token/file.jpg")
+                .then().extract().response();
+    }
+
+    private static Response invalidUploadRequest(String address) {
+        return given()
+                .header(FORWARDED_FOR, forwardedFor(address))
+                .when().put("/public/uploads/not-a-valid.ticket")
                 .then().extract().response();
     }
 

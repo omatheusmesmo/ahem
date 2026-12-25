@@ -141,6 +141,9 @@ class RequestLogTest {
 
         String media = given().when().get("/public/media/" + mediaToken + "/photo.jpg")
                 .then().statusCode(404).extract().header(REQUEST_ID);
+        String ticket = "ticket-" + UUID.randomUUID();
+        String upload = given().when().put("/public/uploads/" + ticket)
+                .then().statusCode(404).extract().header(REQUEST_ID);
         String callback = given().redirects().follow(false)
                 .queryParam("code", code).queryParam("state", state)
                 .when().get("/oauth/callback/x")
@@ -154,10 +157,14 @@ class RequestLogTest {
             assertEquals("/public/media/[redacted]/photo.jpg",
                     LOG.await(event, "requestId", media).getString("mdc.path"));
         }
+        for (String event : new String[] { "request.problem", "request.completed" }) {
+            assertEquals("/public/uploads/[redacted]",
+                    LOG.await(event, "requestId", upload).getString("mdc.path"));
+        }
         LOG.await("request.completed", "requestId", callback);
         LOG.await("request.completed", "requestId", page);
         String log = LOG.text();
-        for (String secret : new String[] { mediaToken, code, state, invitation }) {
+        for (String secret : new String[] { mediaToken, ticket, code, state, invitation }) {
             assertFalse(log.contains(secret), "The log holds " + secret);
         }
     }

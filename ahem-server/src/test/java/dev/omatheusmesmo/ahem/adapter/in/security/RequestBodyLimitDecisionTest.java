@@ -19,6 +19,20 @@ class RequestBodyLimitDecisionTest {
     }
 
     @Test
+    void aTicketUploadIsExemptFromTheSmallLimitOnlyForPutOnItsExactPath() {
+        assertFalse(RequestBodyLimit.check("PUT", "/public/uploads/pay-load.m_ac", "9000000", false, false, LIMIT)
+                .isPresent());
+        assertFalse(RequestBodyLimit.check("PUT", "/public/uploads/a.b", null, true, false, LIMIT).isPresent());
+        for (String path : new String[] { "/public/uploads/a", "/public/uploads/../../api/v1/posts",
+                "/public/uploads/a.b/../../../api/v1/posts", "/public/uploads/a.b/c" }) {
+            assertTrue(RequestBodyLimit.check("PUT", path, "9000000", false, false, LIMIT).isPresent(), path);
+        }
+        assertTrue(RequestBodyLimit.check("POST", "/public/uploads/a.b", "9000000", false, false, LIMIT).isPresent());
+        assertEquals(413, RequestBodyLimit.checkUpload("PUT", "/public/uploads/a.b", "9000000", LIMIT).orElseThrow()
+                .status());
+    }
+
+    @Test
     void mediaExemptionAppliesOnlyToPost() {
         Optional<RequestBodyLimit.Refusal> refusal = RequestBodyLimit.check("GET", "/api/v1/media", "2000000", false,
                 false, LIMIT);

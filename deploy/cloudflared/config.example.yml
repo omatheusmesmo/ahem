@@ -21,6 +21,12 @@ ingress:
     path: ^/oauth/callback/
     service: http://ahem:8080
 
+  # Opt-in only. Files that an agent sends with a signed upload ticket (request_media_upload over MCP).
+  # Public on purpose when enabled: also add /public/uploads/* to the public paths of the Access application.
+  # - hostname: ahem.example.com
+  #   path: ^/public/uploads/
+  #   service: http://ahem:8080
+
   # Owner web UI, its static assets and the OAuth consent page. Behind Cloudflare Access.
   # access.required makes cloudflared reject any request without a valid Access token for this application.
   - hostname: ahem.example.com

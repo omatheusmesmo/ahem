@@ -29,6 +29,7 @@ The setup is the Compose overlay `deploy/compose.cloudflared.yaml`. The project 
 | --- | --- | --- | --- |
 | `/public/media/*` | Yes | No Access check. Each link is signed and expires (15 minutes by default). | Instagram downloads media without logging in. The signature is the protection. Cloudflare's edge country rules and bot rules must not block it (see the edge rules below). |
 | `/oauth/callback/*` | Yes | No Access check. Ahem's single-use `state` value and its rate limit protect it. | The network sends the browser back here with a plain GET. If Access stood in front, a browser without an Access session would see Access's login page instead of Ahem's callback. |
+| `/public/uploads/*` | No, unless you opt in | No Access check. Each upload needs a signed ticket that names one file and expires (15 minutes by default). | Only an agent that [uploads media over MCP](/docs/mcp/#upload-media) from outside your network needs it. See "Command line and MCP clients". |
 | `/ui/*`, `/_static/*`, `/oauth/authorize` | Yes, after Access | Cloudflare Access with an allow list, then Ahem's own sign-in | The owner web UI and the consent page. |
 | `/api/*`, `/q/openapi`, `/oauth/register`, `/oauth/token`, `/oauth/revoke`, `/.well-known/oauth-authorization-server` | No, unless you opt in | See "Command line and MCP clients" | Friends do not need them. A client behind Access also needs a proxy credential. |
 | `/mcp/*` | No | Not routed | The MCP server is a separate process (`ahem-mcp`). The tunnel does not route to it, even when the stack runs it with the `mcp` profile. |
@@ -206,6 +207,14 @@ If you need the API from outside, create a separate Access application for the A
 - **A person on a command line.** Use an **Allow** policy with the same allow list as the owner UI. `cloudflared access login https://ahem.example.com` opens the normal Access sign-in and returns a token tied to that person. It is valid for the session duration of the application. Send it in the `cf-access-token` header, or print it with `cloudflared access token -app=https://ahem.example.com`. A service token is not the way to give a person access from a command line.
 
 Uncomment the opt-in rule in `config.yml` only after you have created that application. Keep the list of paths in that rule as short as you can.
+
+An agent that [uploads media over MCP](/docs/mcp/#upload-media) sends the file to `PUT /public/uploads/{ticket}` on `AHEM_PUBLIC_BASE_URL`. That request carries no Ahem credential and no Access credential: the signed ticket is the authorization ([Uploads](/docs/self-hosting/public-access/#uploads)). To allow it:
+
+1. Uncomment the `^/public/uploads/` rule in `config.yml`.
+2. Add `/public/uploads/*` to the public paths of the Access application of Step 3.
+3. Send one file and check that the answer is `201`. A sign-in page in the answer means step 2 is missing, and a `404` from the connector means step 1 is missing.
+
+Cloudflare refuses a request body above the limit of your plan (100 MB on the Free plan). Send a larger file with `ahem media upload` on a private address.
 
 A proxy credential never replaces Ahem's own authentication. Behind Access, the API key, or Ahem's built-in OAuth server with PKCE, still decides what the caller may do.
 

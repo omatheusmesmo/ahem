@@ -139,7 +139,8 @@ public class ApiGateway {
             response = oauthClient.refresh(connection, metadata.tokenEndpoint(), session.clientId(),
                     session.refreshToken());
         } catch (CliException failure) {
-            if (failure.exitCode() == CliException.UNREACHABLE || failure instanceof ProxyRefusedCliException) {
+            if (failure.exitCode() == CliException.UNREACHABLE || failure instanceof ProxyRefusedCliException
+                    || failure instanceof RateLimitedCliException) {
                 throw failure;
             }
             throw ended(failure);
@@ -213,6 +214,13 @@ public class ApiGateway {
             return new CompositionBlockedException(status, blocked);
         }
         ProblemResponse problem = parseProblem(body);
+        Long wait = status == RateLimitedCliException.STATUS
+                ? RateLimitedCliException.waitSeconds(response.getHeaderString(HttpHeaders.RETRY_AFTER),
+                        clock.instant())
+                : null;
+        if (problem == null && status == RateLimitedCliException.STATUS) {
+            return RateLimitedCliException.inFrontOfAhem(wait);
+        }
         if (problem == null) {
             boolean html = ProxyRefusal.isHtml(response.getHeaderString(HttpHeaders.CONTENT_TYPE))
                     || body.stripLeading().startsWith("<");
@@ -221,6 +229,9 @@ public class ApiGateway {
         }
         String title = connection.proxy().redact(problem.title());
         String detail = connection.proxy().redact(detailOf(problem));
+        if (status == RateLimitedCliException.STATUS) {
+            return RateLimitedCliException.byAhem(title, detail, problem.instance(), problem.errorId(), wait);
+        }
         if (StepUpRequiredCliException.PROBLEM_TYPE.equals(problem.type())) {
             return new StepUpRequiredCliException(status, title, detail, problem.instance(),
                     problem.errorId());

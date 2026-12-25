@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -39,9 +40,11 @@ public class OAuthClient {
     private final JqMapper mapper;
     private final HttpClient http;
     private final SecureRandom random;
+    private final Clock clock;
 
-    public OAuthClient(JqMapper mapper) {
+    public OAuthClient(JqMapper mapper, Clock clock) {
         this.mapper = mapper;
+        this.clock = clock;
         this.http = HttpClient.newBuilder()
                 .connectTimeout(TIMEOUT)
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -211,6 +214,9 @@ public class OAuthClient {
         if (refusal.isPresent()) {
             throw connection.refused(refusal.get());
         }
+        if (response.statusCode() == RateLimitedCliException.STATUS) {
+            throw rateLimited(response);
+        }
         return response;
     }
 
@@ -254,16 +260,30 @@ public class OAuthClient {
     }
 
     private CliException problemError(HttpResponse<String> response, int exitCode, String defaultTitle) {
+        return parseProblem(response.body())
+                .map(problem -> new CliException(exitCode, response.statusCode(),
+                        problem.title() == null ? defaultTitle : problem.title(), ApiGateway.detailOf(problem),
+                        problem.instance(), problem.errorId()))
+                .orElseGet(() -> new CliException(exitCode, response.statusCode(), defaultTitle,
+                        "HTTP " + response.statusCode()));
+    }
+
+    private CliException rateLimited(HttpResponse<String> response) {
+        Long wait = RateLimitedCliException.waitSeconds(response.headers().firstValue("Retry-After").orElse(null),
+                clock.instant());
+        return parseProblem(response.body())
+                .map(problem -> RateLimitedCliException.byAhem(problem.title(), ApiGateway.detailOf(problem),
+                        problem.instance(), problem.errorId(), wait))
+                .orElseGet(() -> RateLimitedCliException.inFrontOfAhem(wait));
+    }
+
+    private Optional<ProblemResponse> parseProblem(String body) {
         try {
-            ProblemResponse problem = mapper.fromJson(response.body(), ProblemResponse.class);
-            if (problem != null && (problem.title() != null || problem.detail() != null)) {
-                String title = problem.title() == null ? defaultTitle : problem.title();
-                return new CliException(exitCode, response.statusCode(), title, ApiGateway.detailOf(problem),
-                        problem.instance(), problem.errorId());
-            }
+            return Optional.ofNullable(mapper.fromJson(body, ProblemResponse.class))
+                    .filter(problem -> problem.title() != null || problem.detail() != null);
         } catch (RuntimeException ignored) {
+            return Optional.empty();
         }
-        return new CliException(exitCode, response.statusCode(), defaultTitle, "HTTP " + response.statusCode());
     }
 
     private String randomBase64Url(int byteLength) {

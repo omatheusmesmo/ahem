@@ -109,8 +109,6 @@
           <option value="false" {#if card.madeForKids == 'false'}selected{/if}>No, not made for kids</option>
           <option value="true" {#if card.madeForKids == 'true'}selected{/if}>Yes, made for kids</option>
         </select>
-        {#else if card.madeForKids != ''}
-        <input type="hidden" name="madeForKids-{card.id}" value="{card.madeForKids}">
         {/if}
 
         {#if card.custom}

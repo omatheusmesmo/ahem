@@ -157,7 +157,7 @@ The web UI, the [CLI](/docs/cli/#youtube-publications) and the MCP approval prev
 ### Made for Kids, synthetic media, and paid promotion
 
 - **Made for Kids (`selfDeclaredMadeForKids`)**: explicitly designate whether the video is made for kids before upload (or notify immediately after upload to set it in YouTube Studio). Never hardcode `false` silently without explicit confirmation at approval time.
-  You can declare the value beforehand in a [kit](/docs/kit-format/), with `ahem pub set --made-for-kids`, in the web UI or over MCP. The approval shows the stored value for you to confirm.
+  You can declare the value beforehand in a [kit](/docs/kit-format/), with `ahem pub set --made-for-kids`, in the web UI or over MCP. The approval shows the stored value for you to confirm. A publication of another network that is given a value is refused.
 - **Synthetic media (`status.containsSyntheticMedia`)**: set to `true` when `aiGenerated=true` to disclose realistic altered or synthetic content. YouTube echoes this field on write responses but does **not** return it from `videos.list`.
 - **Paid promotion (`paidProductPlacementDetails.hasPaidProductPlacement`)**: since 2026-11-16, this field no longer defaults to `false`; send it explicitly on `videos.insert`.
 

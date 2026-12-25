@@ -46,6 +46,7 @@ import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.domain.AudienceNotApplicableException;
 import dev.omatheusmesmo.ahem.domain.CalendarEvaluationPolicy;
 import dev.omatheusmesmo.ahem.domain.CalendarFinding;
 import dev.omatheusmesmo.ahem.domain.Composition;
@@ -223,7 +224,6 @@ public class KitImportService {
                 }
                 for (KitPublicationDescriptor publicationDescriptor : postDescriptor.publications()) {
                     PublicationFormat format = PublicationFormat.valueOf(publicationDescriptor.format().name());
-                    requireMadeForKidsOnYouTube(format, publicationDescriptor);
                     SocialAccount account = resolveAccount(ownerId, format.network(), accountHandles);
                     Optional<KitImportLink> existingLink = kitLinks.find(
                             ownerId,
@@ -436,19 +436,19 @@ public class KitImportService {
         return updated;
     }
 
-    private static void requireMadeForKidsOnYouTube(PublicationFormat format, KitPublicationDescriptor publication) {
-        if (publication.madeForKids() != null && format.network() != Network.YOUTUBE) {
-            throw new DomainException("madeForKids is only for YouTube publications: " + publication.kitFolder());
-        }
-    }
-
     /** A kit that says nothing keeps the value that the publication already has. */
     private static Publication declaringAudience(
             Publication publication,
             KitPublicationDescriptor descriptor,
             Instant now) {
-        return descriptor.madeForKids() == null ? publication
-                : publication.withMadeForKids(descriptor.madeForKids(), now);
+        if (descriptor.madeForKids() == null) {
+            return publication;
+        }
+        try {
+            return publication.withMadeForKids(descriptor.madeForKids(), now);
+        } catch (AudienceNotApplicableException refused) {
+            throw refused.at(descriptor.kitFolder());
+        }
     }
 
     private List<PublicationItem> toItems(UUID ownerId, KitPublicationDescriptor publicationDescriptor, KitMedia kitMedia) {

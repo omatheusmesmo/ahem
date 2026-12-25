@@ -6,6 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 
+import dev.omatheusmesmo.ahem.application.media.MediaUploads;
 import dev.omatheusmesmo.ahem.application.port.PublicMediaLinks;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.Future;
@@ -35,6 +36,7 @@ public class RateLimitFilter {
     private static final String OAUTH_REGISTER_PATH = "/oauth/register";
     private static final String OAUTH_CALLBACK_PREFIX = "/oauth/callback/";
     private static final String PUBLIC_MEDIA_PREFIX = "/public/media/";
+    private static final String PUBLIC_UPLOADS_PREFIX = "/public/uploads/";
     private static final String UI_PREFIX = "/ui/";
     private static final String API_PREFIX = "/api/";
     private static final String GUARDED = "ahem.rate-limit.unauthorized-guarded";
@@ -43,9 +45,12 @@ public class RateLimitFilter {
     private final RateLimitService limits;
     private final RateLimitResponseWriter writer;
     private final PublicMediaLinks mediaLinks;
+    private final MediaUploads uploads;
 
     @Inject
-    RateLimitFilter(RateLimitService limits, RateLimitResponseWriter writer, PublicMediaLinks mediaLinks) {
+    RateLimitFilter(RateLimitService limits, RateLimitResponseWriter writer, PublicMediaLinks mediaLinks,
+            MediaUploads uploads) {
+        this.uploads = uploads;
         this.limits = limits;
         this.writer = writer;
         this.mediaLinks = mediaLinks;
@@ -76,7 +81,7 @@ public class RateLimitFilter {
             enforce(context, RateLimitBuckets.OAUTH_REGISTER, address, RateLimitBuckets.OAUTH_REGISTER_INSTANCE);
         } else if (GET.equals(method) && path.startsWith(OAUTH_CALLBACK_PREFIX)) {
             enforceInstance(context, RateLimitBuckets.OAUTH_CALLBACK_INSTANCE);
-        } else if (path.startsWith(PUBLIC_MEDIA_PREFIX) && !mediaLinks.isValid(mediaToken(path))) {
+        } else if (isInvalidCapabilityUrl(path)) {
             enforce(context, RateLimitBuckets.PUBLIC_MEDIA_INVALID, address,
                     RateLimitBuckets.PUBLIC_MEDIA_INVALID_INSTANCE);
         } else if (isApiPath(path)) {
@@ -194,6 +199,14 @@ public class RateLimitFilter {
             writer.reject(context, bucket, retryAfterSeconds);
             return Future.succeededFuture();
         });
+    }
+
+    private boolean isInvalidCapabilityUrl(String path) {
+        if (path.startsWith(PUBLIC_MEDIA_PREFIX)) {
+            return !mediaLinks.isValid(mediaToken(path));
+        }
+        return path.startsWith(PUBLIC_UPLOADS_PREFIX)
+                && !uploads.isValid(path.substring(PUBLIC_UPLOADS_PREFIX.length()));
     }
 
     private static boolean isAnonymousUiPage(String path) {

@@ -158,7 +158,7 @@ See [Public access](/docs/self-hosting/public-access/).
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY` | required | Signs the short lived media links. | Replacing it breaks links that are still valid. |
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY_FILE` | empty | File with that key. | With Docker secrets. |
 | `AHEM_PUBLIC_MEDIA_TTL` | `PT15M` | How long a media link works. | Rarely. |
-| `AHEM_REQUEST_MAX_BODY_SIZE` | `1M` | Largest request body, except media uploads. | If a long request is refused with 413. |
+| `AHEM_REQUEST_MAX_BODY_SIZE` | `1M` | Largest request body, except media uploads (also [by upload URL](/docs/mcp/#upload-media)). | If a long request is refused with 413. |
 | `AHEM_HTTP_BIND` | `127.0.0.1` | Host address the server is published on. | 0.0.0.0 only on a trusted network. |
 | `AHEM_HTTP_PORT` | `8080` | Host port. | When 8080 is taken. |
 | `QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING` | `false` | Read the client address from proxy headers. | Only behind a proxy you control. |
@@ -315,6 +315,7 @@ See [YouTube](/docs/networks/youtube/).
 | --- | --- | --- | --- |
 | `AHEM_MEDIA_ROOT` | `/data/media` | Folder of the media files, on the data volume. | Keep it on the volume. |
 | `AHEM_MEDIA_UPLOADS_DIR` | `/data/media/.uploads` | Folder for uploads in progress. | Rarely. |
+| `AHEM_MEDIA_UPLOAD_TICKET_TTL` | `PT15M` | How long the [upload URL](/docs/mcp/#upload-media) of an agent is accepted. | Rarely. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_BACKGROUND` | `#FFFFFF` | Background when a PNG becomes a JPEG. | Rarely. |
 | `AHEM_MEDIA_INSTAGRAM_JPEG_QUALITY` | `0.92` | JPEG quality, 0 to 1. | Rarely. |
 | `AHEM_MEDIA_MIN_FREE_SPACE` | `5G` | Free space kept on the media volume. Uploads that would leave less are refused. `0` turns it off. | On a small or shared disk. |

@@ -23,6 +23,14 @@ class LogTextTest {
     }
 
     @Test
+    void anUploadTicketIsMaskedInLogsAndInProblemInstances() {
+        assertEquals("PUT /public/uploads/[redacted] failed", LogText.redact("PUT /public/uploads/abc.def failed"));
+        assertEquals("/public/uploads/redacted", LogText.maskUploadTicket("/public/uploads/abc.def"));
+        assertEquals("public/uploads/redacted", LogText.maskUploadTicket("public/uploads/abc.def"));
+        assertEquals("/public/media/abc", LogText.maskUploadTicket("/public/media/abc"));
+    }
+
+    @Test
     void longTextIsCutAndStaysFast() {
         String hostile = "?".repeat(200_000) + "password=".repeat(10_000);
 

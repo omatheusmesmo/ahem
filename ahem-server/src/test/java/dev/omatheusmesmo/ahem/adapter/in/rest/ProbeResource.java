@@ -22,6 +22,7 @@ import dev.omatheusmesmo.ahem.application.content.composition.CompositionRefused
 import dev.omatheusmesmo.ahem.application.media.MediaInUseException;
 import dev.omatheusmesmo.ahem.application.media.PublicMediaNotFoundException;
 import dev.omatheusmesmo.ahem.application.media.UnsupportedMediaTypeException;
+import dev.omatheusmesmo.ahem.application.media.UploadRefusedException;
 import dev.omatheusmesmo.ahem.application.metrics.MetricsRetryableException;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkNotConfiguredException;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthCallbackException;
@@ -123,6 +124,10 @@ public class ProbeResource {
             case SECOND_FACTOR_REQUIRED -> new SecondFactorRequiredException();
             case STEP_UP_REQUIRED -> new StepUpRequiredException("Send a fresh code");
             case UNSUPPORTED_MEDIA_FILE -> new UnsupportedMediaTypeException("Only PNG files are accepted");
+            case UPLOAD_LENGTH_MISMATCH ->
+                new UploadRefusedException(UploadRefusedException.Reason.LENGTH_MISMATCH, "Send that exact file");
+            case UPLOAD_TOO_LARGE ->
+                new UploadRefusedException(UploadRefusedException.Reason.TOO_LARGE, "Send a smaller file");
             case VAULT_KEY_MISSING -> new UnknownVaultKeyException(7);
             case CSRF_TOKEN_INVALID, INVALID_REQUEST, PROXY_ASSERTION_REFUSED, PROXY_ASSERTION_UNAVAILABLE ->
                 throw new NotFoundException("Not raised by an exception mapper of its own");

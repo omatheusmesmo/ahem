@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.adapter.in.problem;
 
 import java.net.URI;
 
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import io.hyperfoil.tools.jjq.mapper.JqMapped;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
@@ -21,7 +22,8 @@ public record ProblemDocument(String type, String title, int status, String deta
     public static ProblemDocument logged(URI type, String title, int status, String detail, String path,
             Throwable cause) {
         String errorId = ProblemLog.write(status, type.toString(), path, detail == null ? title : detail, null, cause);
-        return new ProblemDocument(type.toString(), title, status, detail, path, errorId);
+        String instance = path == null ? null : LogText.maskUploadTicket(path);
+        return new ProblemDocument(type.toString(), title, status, detail, instance, errorId);
     }
 
     public static ProblemDocument logged(ProblemType type, String detail, String path) {

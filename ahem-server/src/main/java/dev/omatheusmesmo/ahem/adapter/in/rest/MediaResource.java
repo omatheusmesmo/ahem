@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.annotation.security.RolesAllowed;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
@@ -29,13 +31,20 @@ import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.RestResponse;
 import org.jboss.resteasy.reactive.multipart.FileUpload;
 
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
+import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver.ActorInfo;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
 import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
+import dev.omatheusmesmo.ahem.api.MediaUploadTicketRequest;
+import dev.omatheusmesmo.ahem.api.MediaUploadTicketResponse;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
+import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.media.MediaContent;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.application.media.MediaService.UploadOutcome;
+import dev.omatheusmesmo.ahem.application.media.MediaUploads;
+import dev.omatheusmesmo.ahem.application.media.MediaUploads.IssuedUpload;
 import dev.omatheusmesmo.ahem.application.media.MediaVariantContent;
 import dev.omatheusmesmo.ahem.application.media.MediaVariantService;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
@@ -45,13 +54,22 @@ import dev.omatheusmesmo.ahem.domain.Roles;
 @Path("/api/v1/media")
 public class MediaResource {
 
+    private static final String TICKET_ISSUED = "MEDIA_UPLOAD_TICKET_ISSUED";
+
     private final MediaService mediaService;
     private final MediaVariantService mediaVariantService;
 
     private final CurrentActor currentActor;
+    private final MediaUploads mediaUploads;
+    private final AuditService audit;
+    private final AuditActorResolver actors;
 
-    public MediaResource(MediaService mediaService, MediaVariantService mediaVariantService, CurrentActor currentActor) {
+    public MediaResource(MediaService mediaService, MediaVariantService mediaVariantService, CurrentActor currentActor,
+            MediaUploads mediaUploads, AuditService audit, AuditActorResolver actors) {
         this.currentActor = currentActor;
+        this.mediaUploads = mediaUploads;
+        this.audit = audit;
+        this.actors = actors;
         this.mediaService = mediaService;
         this.mediaVariantService = mediaVariantService;
     }
@@ -77,6 +95,23 @@ public class MediaResource {
                     .build();
         }
         return RestResponse.ok(response);
+    }
+
+    @POST
+    @Path("/upload-tickets")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed(Roles.EDITOR)
+    public MediaUploadTicketResponse requestUpload(@NotNull @Valid MediaUploadTicketRequest request) {
+        IssuedUpload issued = mediaUploads.issue(currentActor.userId(), request.filename(), request.sizeBytes(),
+                request.sha256());
+        if (issued.existing() != null) {
+            return new MediaUploadTicketResponse(true, toResponse(issued.existing()), null, null, null);
+        }
+        ActorInfo actor = actors.current();
+        audit.record(actor.actor(), actor.actorType(), TICKET_ISSUED,
+                "sha256=" + request.sha256() + " size=" + request.sizeBytes(), "SUCCESS", actor.clientAddress());
+        return new MediaUploadTicketResponse(false, null, issued.uploadUrl().toString(), "PUT", issued.expiresAt());
     }
 
     @GET
@@ -169,7 +204,7 @@ public class MediaResource {
                 .header(HttpHeaders.CONTENT_TYPE, resolved.asset().contentType());
     }
 
-    private static MediaAssetResponse toResponse(MediaAsset asset) {
+    static MediaAssetResponse toResponse(MediaAsset asset) {
         return new MediaAssetResponse(
                 asset.id(),
                 asset.sha256(),

@@ -9,6 +9,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import dev.omatheusmesmo.ahem.adapter.in.problem.ErrorPages;
 import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
+import dev.omatheusmesmo.ahem.application.media.MediaUploads;
 import dev.omatheusmesmo.ahem.application.security.RequestLimitsConfig;
 import io.hyperfoil.tools.jjq.mapper.JqMapper;
 import io.quarkus.runtime.configuration.MemorySize;
@@ -37,10 +38,12 @@ public class RequestGuardFilter {
     private final JqMapper json;
     private final MemorySize uploadLimit;
     private final ErrorPages pages;
+    private final MediaUploads uploads;
 
     public RequestGuardFilter(RequestLimitsConfig limits, JqMapper json,
             @ConfigProperty(name = "quarkus.http.limits.max-body-size") MemorySize uploadLimit,
-            ErrorPages pages) {
+            ErrorPages pages, MediaUploads uploads) {
+        this.uploads = uploads;
         this.pages = pages;
         this.limits = limits;
         this.json = json;
@@ -62,9 +65,10 @@ public class RequestGuardFilter {
                 request.getHeader(HttpHeaders.CONTENT_LENGTH),
                 request.getHeader(HttpHeaders.TRANSFER_ENCODING) != null,
                 request.version() == HttpVersion.HTTP_2,
-                limits.maxBodySize().asLongValue())
+                limits.maxBodySize().asLongValue(),
+                uploads::isValid)
                 .or(() -> RequestBodyLimit.checkUpload(request.method().name(), request.path(),
-                        request.getHeader(HttpHeaders.CONTENT_LENGTH), uploadLimit.asLongValue()));
+                        request.getHeader(HttpHeaders.CONTENT_LENGTH), uploadLimit.asLongValue(), uploads::isValid));
         if (refusal.isPresent()) {
             refuse(context, refusal.get());
             return;

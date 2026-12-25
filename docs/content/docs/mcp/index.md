@@ -149,6 +149,7 @@ The names of these fields vary between clients. The endpoint URL and the header 
 | `compose_post` | Save a composition and create or update one draft per account. Never schedules, approves or publishes |
 | `scan_kit` | Read a kit folder on the machine of `ahem-mcp` |
 | `import_kit` | Import a kit folder read on the server, under its kits root, not on the agent's machine |
+| `request_media_upload` | [Upload](#upload-media) one file from the agent's machine. Needs `editor` |
 | `create_publication` | New draft or scheduled publication, in any format, `LINKEDIN_POST` with `altText` on each media entry included |
 | `update_publication` | Change a draft or scheduled publication |
 | `schedule_publication` | Set date and time. Never approves, unless [approval](#approval) is enabled and asked for |
@@ -157,6 +158,26 @@ The names of these fields vary between clients. The endpoint URL and the header 
 | `approve_publication` | Approve, only when approval is enabled |
 
 There is one resource, `ahem://rules/calendar`: default lead time, time slots, rule severities, daily caps and the text and media limits of each network. No tool publishes immediately. To retry a failed publication, use the CLI (`ahem pub retry <id>`): MCP has no tool for it.
+
+### Upload media
+
+An agent can send an image, a video or a PDF from its own machine, with no CLI session.
+
+1. `request_media_upload` with the `filename`, the `sizeBytes` and the `sha256` of the file. When the answer says `alreadyStored: true`, skip step 2 and use `asset.id`.
+2. Send the raw bytes with one `PUT` to `uploadUrl` before `expiresAt`:
+
+   ```shell
+   curl -fsS -X PUT --data-binary @teaser.mp4 -H 'Content-Type: application/octet-stream' '<uploadUrl>'
+   ```
+
+3. Use the `id` of the answer as `mediaAssetId` in `create_publication`.
+
+Limits:
+
+- The credential needs the `editor` role. Uploading publishes nothing.
+- The URL needs no key: whoever holds it can send that one file, so treat it as a credential. It works only for the size and SHA-256 you gave, and for 15 minutes by default (`AHEM_MEDIA_UPLOAD_TICKET_TTL`).
+- The largest file is the largest upload the server accepts (2 GB), further bounded by the media limit of the user and by any proxy body limit in front of Ahem.
+- The URL starts with `AHEM_PUBLIC_BASE_URL`, so the agent has to reach that address. See [Public access](/docs/self-hosting/public-access/#uploads).
 
 ### Media roles
 

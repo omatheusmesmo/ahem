@@ -15,6 +15,7 @@ import org.jboss.logging.Logger;
 
 import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemDocument;
 import dev.omatheusmesmo.ahem.adapter.in.problem.ProblemType;
+import dev.omatheusmesmo.ahem.application.logging.LogText;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyAssertionResult;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyAssertionService;
 import dev.omatheusmesmo.ahem.application.security.proxy.ProxyAssertionSettings;
@@ -141,7 +142,7 @@ public class ProxyAssertionFilter {
      * Refusals reach anyone who can reach the origin, so each reason warns once a minute and the rest is debug.
      */
     private void log(String path, ProxyAssertionResult.Rejected rejected) {
-        String where = path.startsWith("/public/media/") ? "/public/media/" : printable(path);
+        String where = path.startsWith("/public/media/") ? "/public/media/" : printable(LogText.maskUploadTicket(path));
         String hint = rejected.reason() == ProxyAssertionResult.Reason.MISSING
                 ? ": check the Access application for this path"
                 : "";

@@ -15,6 +15,10 @@ public interface MediaConfig {
     @WithDefault("/data/media/.uploads")
     String uploadsDir();
 
+    /** How long the URL of an upload ticket is accepted. */
+    @WithDefault("PT15M")
+    Duration uploadTicketTtl();
+
     @WithDefault("#FFFFFF")
     String instagramJpegBackground();
 

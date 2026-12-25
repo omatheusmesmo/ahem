@@ -27,13 +27,14 @@ Publications created or changed through these tools are not approved by doing so
 | `scan_kit` | Read a kit folder on the machine that runs the MCP server |
 | `import_kit` | Import a kit under the server's kits root. Run with `dryRun` first |
 | `compose_post` | Save a composition (the post as UUID or `<series>/<post>`) and create or update one draft per account. An ERROR finding creates no drafts unless `onlyValid` is true; the composition stays saved. Never schedules, approves or publishes |
+| `request_media_upload` | Prepare the upload of one local file. Give its name, size and SHA-256. Needs the `editor` role |
 | `create_publication` | New draft or scheduled publication. Media is referenced by asset id. A `LINKEDIN_POST` image takes its `altText` on the media entry |
 | `update_publication` | Change a draft or scheduled publication. Pass the current version |
 | `schedule_publication` | Set the date and time. Never approves unless `approve` is sent (see Approval) |
 | `apply_calendar` | Give default slots to the unscheduled drafts of a series |
 | `cancel_publication` | Cancel. Only when the human asks |
 
-MCP has no upload tool. Upload files with `ahem media upload` or import them as part of a kit.
+To upload a local file over MCP, call `request_media_upload`. When `alreadyStored` is true use `asset.id`. Otherwise send the raw bytes with one `PUT` to `uploadUrl` before `expiresAt` (`curl -fsS -X PUT --data-binary @<file> -H 'Content-Type: application/octet-stream' '<uploadUrl>'`) and use the `id` of the answer as `mediaAssetId`. The URL is a credential: do not print it. `ahem media upload` and kit import work too.
 
 ## Approval
 

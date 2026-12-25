@@ -17,8 +17,11 @@ public final class LogText {
     private static final Pattern URL = Pattern.compile("(?i)(https?://[^/\\s\"'?#]++)[^\\s\"']++");
     private static final Pattern OPAQUE = Pattern.compile("[A-Za-z0-9_+/=-]{40,}+");
 
+    private static final Pattern UPLOAD_TICKET = Pattern.compile("(?i)(public/uploads/)[^/?\\s\"]++");
+
     private static final List<Redaction> REDACTIONS = List.of(
             new Redaction("(?i)(/public/media/)[^/?\\s\"]++", "$1" + MASK),
+            new Redaction("(?i)(/public/uploads/)[^/?\\s\"]++", "$1" + MASK),
             new Redaction("\\b(ah(?:m|t|r|mi|code)_)[A-Za-z0-9_-]{8,}+", "$1" + MASK),
             new Redaction("(?i)\\b(bearer\\s{1,3})[A-Za-z0-9._~+/=-]{16,}+", "$1" + MASK),
             new Redaction("\\beyJ[A-Za-z0-9_-]{8,}+\\.[A-Za-z0-9_-]++(?:\\.[A-Za-z0-9_-]*+)?", MASK),
@@ -32,6 +35,13 @@ public final class LogText {
     }
 
     /**
+     * Takes the ticket out of an upload path and keeps the path a valid URI, for the {@code instance} of a problem.
+     */
+    public static String maskUploadTicket(String path) {
+        return UPLOAD_TICKET.matcher(path).replaceAll("$1redacted");
+    }
+
+    /**
      * Replaces control characters and line separators by a space, so that a value cannot start a line of its own.
      */
     public static String printable(String value) {
@@ -41,7 +51,8 @@ public final class LogText {
     }
 
     /**
-     * Masks what looks like a credential: Ahem keys and tokens, bearer values, JSON Web Tokens, public media tokens,
+     * Masks what looks like a credential: Ahem keys and tokens, bearer values, JSON Web Tokens, public media tokens, upload
+     * tickets,
      * query strings and the values of parameters named like a secret. It is a safety net. Code that logs still leaves
      * secrets out in the first place.
      */

@@ -61,6 +61,8 @@ class McpIsolationTest {
             Map.entry("get_lockdown_status", Map.of()),
             Map.entry("scan_kit", Map.of("path", "/nowhere")),
             Map.entry("import_kit", Map.of("path", SERIES)),
+            Map.entry("request_media_upload",
+                    Map.of("filename", "made-up.png", "sizeBytes", 10, "sha256", "a".repeat(64))),
             Map.entry("create_publication", Map.of("accountId", ID, "format", "X_THREAD",
                     "items", List.of(Map.of("position", 0, "text", "made up")))),
             Map.entry("update_publication", Map.of("id", ID, "expectedVersion", 1,

@@ -10,6 +10,9 @@
 # permit /public/media/*: reaches the resource, which answers an invalid token as not found.
 404	GET	/public/media/not-a-token/slide.png
 404	HEAD	/public/media/not-a-token/slide.png
+# permit /public/uploads/*: reaches the resource, which answers an invalid upload ticket as not found, and takes PUT only.
+404	PUT	/public/uploads/not-a-ticket
+405	GET	/public/uploads/not-a-ticket
 # permit /.well-known/oauth-authorization-server: the OAuth server metadata.
 200	GET	/.well-known/oauth-authorization-server
 # permit /oauth/register: an empty registration is refused by validation (no redirect URI), not by auth.

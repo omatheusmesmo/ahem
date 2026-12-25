@@ -95,7 +95,8 @@ class PublicationStepTransactions {
         if (state.holds(publication)) {
             return hold(publication, now, transitions);
         }
-        if (publication.heldUntil(capsConfig.gracePeriod()).filter(now::isBefore).isPresent()) {
+        if (movedToALaterTime(publication, now)
+                || publication.heldUntil(capsConfig.gracePeriod()).filter(now::isBefore).isPresent()) {
             claims.releaseLease(publicationId);
             return new PreparedRun(null, List.of(), List.of());
         }
@@ -196,6 +197,12 @@ class PublicationStepTransactions {
 
         claims.releaseLease(publicationId);
         return new PreparedRun(null, List.of(), List.of());
+    }
+
+    private boolean movedToALaterTime(Publication publication, Instant now) {
+        return publication.status() != PublicationStatus.PUBLISHING
+                && publication.scheduledAt() != null
+                && publication.scheduledAt().isAfter(now);
     }
 
     private boolean ownsAccount(Publication publication) {

@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.application.publishing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.application.media.ImageTranscodingUnavailableException;
+import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
@@ -56,6 +58,12 @@ class PublicationEngineTest {
 
     @Inject
     PublicationDispatcher dispatcher;
+
+    @Inject
+    PublicationStepExecutor executor;
+
+    @Inject
+    PublicationClaimRepository claims;
 
     @Inject
     PublicationRepository publications;
@@ -129,6 +137,31 @@ class PublicationEngineTest {
         assertEquals(PublicationStatus.PUBLISHING, statusEvents.get(0).to());
         assertEquals(PublicationStatus.PUBLISHING, statusEvents.get(1).from());
         assertEquals(PublicationStatus.PUBLISHED, statusEvents.get(1).to());
+    }
+
+    @Test
+    void aClaimedPublicationMovedToALaterTimeIsSentAtTheNewTimeOnly() {
+        UUID pubId = insertApproved(createdAccountId, Network.X, PublicationFormat.X_THREAD, T0);
+        assertTrue(claims.claimDuePublicationsAcrossOwners(T0, false, "moved-test", T0.plusSeconds(600), 100)
+                .contains(pubId));
+        Instant later = T0.plus(Duration.ofHours(1));
+        Publication claimed = publications.findByIdAcrossOwners(pubId).orElseThrow();
+        Rows.across(() -> publications.save(claimed.transitionTo(PublicationStatus.SCHEDULED, T0)
+                .scheduledFor(later, T0)
+                .transitionTo(PublicationStatus.APPROVED, T0)));
+
+        executor.execute(pubId, "moved-test");
+
+        assertTrue(fakePublisher.callsFor(pubId).isEmpty());
+        assertTrue(events.forPublication(pubId).isEmpty());
+        Publication waiting = publications.findByIdAcrossOwners(pubId).orElseThrow();
+        assertEquals(PublicationStatus.APPROVED, waiting.status());
+        assertEquals(later, waiting.scheduledAt());
+        assertNull(lockedBy(pubId));
+
+        clock.advance(Duration.ofHours(1));
+        assertEquals(1, dispatcher.dispatchDue());
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     @Test
@@ -407,6 +440,12 @@ class PublicationEngineTest {
         } finally {
             deleteAccountData(igAccountId);
         }
+    }
+
+    private Object lockedBy(UUID publicationId) {
+        return Rows.across(() -> QuarkusTransaction.requiringNew().call(() -> entityManager
+                .createNativeQuery("select locked_by from publication where id = :id")
+                .setParameter("id", publicationId).getSingleResult()));
     }
 
     private UUID insertUser() {

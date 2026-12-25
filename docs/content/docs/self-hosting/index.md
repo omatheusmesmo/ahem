@@ -648,7 +648,7 @@ When the binary reaches Ahem at another address than clients do, set `AHEM_MCP_S
 
 Every image that the publish workflow pushes to `ghcr.io/omatheusmesmo/ahem` is signed and carries attestations that you can check before you run it:
 
-- a keyless [cosign](https://docs.sigstore.dev/cosign/installation/) signature made by the publish workflow of this repository. Sigstore also records it in its public transparency log;
+- a keyless [cosign](https://docs.sigstore.dev/cosign/installation/) signature made by the publish workflow of this repository. Sigstore also records it in its public transparency log. Use cosign 3 or later: the signature is stored in the bundle format that an older cosign does not read, and it answers `no signatures found`;
 - a GitHub build provenance attestation, which records the repository, the commit and the workflow run that built the image;
 - a CycloneDX SBOM attestation for each platform image (`linux/amd64` and `linux/arm64`);
 - a CycloneDX SBOM attestation of the Maven dependencies of the build, made from the same commit and attached to the index digest.

@@ -72,7 +72,7 @@ A rootless engine means that escaping the container lands in an unprivileged acc
 
 ## Verify the images
 
-`docker buildx imagetools inspect ghcr.io/omatheusmesmo/ahem:<version>` prints the digest of a tag. The published images are signed with cosign by the publish workflow of the repository.
+`docker buildx imagetools inspect ghcr.io/omatheusmesmo/ahem:<version>` prints the digest of a tag. The published images are signed with cosign by the publish workflow of the repository; verify them with cosign 3 or later.
 
 ## Upgrade an existing installation
 

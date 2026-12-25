@@ -26,19 +26,7 @@
   <input type="hidden" name="code_challenge_method" value="{codeChallengeMethod}">
   <input type="hidden" name="resource" value="{resource}">
   {#if !stepUpUrl}
-  <fieldset class="ui-panel">
-    <legend>Granted role</legend>
-    {#if notice}
-    <p>{notice}</p>
-    {/if}
-    {#for option in roles}
-    <label>
-      <input type="radio" name="role" value="{option.value}" {#if option.selected}checked{/if}>
-      <span>{option.label}</span>
-    </label>
-    {/for}
-  </fieldset>
-  <p>Outward publishing still requires explicit human approval. Approver grants only enable approval endpoints where configured.</p>
+  {#roleChoice roles=roles notice=notice /}
   <button type="submit" name="decision" value="approve">Authorize</button>
   {/if}
   <button type="submit" name="decision" value="deny" class="ui-button-secondary">Deny</button>

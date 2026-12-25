@@ -106,9 +106,13 @@ class RetentionCleanupTest {
         UUID recentCode = insertCode(client, now.minus(GRACE).plus(MARGIN));
         String oldState = insertPending(now.minus(GRACE).minus(MARGIN));
         String recentState = insertPending(now.minus(GRACE).plus(MARGIN));
+        UUID oldDevice = insertDeviceAuthorization(client, now.minus(GRACE).minus(MARGIN));
+        UUID recentDevice = insertDeviceAuthorization(client, now.minus(GRACE).plus(MARGIN));
 
         retention.purge();
 
+        assertEquals(0, count("oauth_device_authorization", "id", oldDevice));
+        assertEquals(1, count("oauth_device_authorization", "id", recentDevice));
         assertEquals(0, count("oauth_authorization_code", "id", oldCode));
         assertEquals(1, count("oauth_authorization_code", "id", recentCode));
         assertEquals(0, count("oauth_pending", "state", oldState));
@@ -200,6 +204,14 @@ class RetentionCleanupTest {
                 + " values (?, ?, ?, 'http://127.0.0.1/callback', 'challenge', 'S256', 'READER', ?, ?, "
                 + BOOTSTRAP_ADMIN_ID + ")",
                 id, id.toString(), client, expiresAt, expiresAt);
+        return id;
+    }
+
+    private UUID insertDeviceAuthorization(String client, Instant expiresAt) throws SQLException {
+        UUID id = UUID.randomUUID();
+        update("insert into oauth_device_authorization (id, device_code_hash, user_code_hash, client_id, status,"
+                + " created_at, expires_at, interval_seconds) values (?, ?, ?, ?, 'PENDING', ?, ?, 10)",
+                id, id.toString(), id.toString(), client, expiresAt, expiresAt);
         return id;
     }
 

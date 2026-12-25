@@ -15,6 +15,10 @@ public final class RateLimitBuckets {
     public static final String UI_ANONYMOUS = "ui-anonymous";
     public static final String OAUTH_TOKEN = "oauth-token";
     public static final String OAUTH_TOKEN_INSTANCE = "oauth-token-instance";
+    public static final String OAUTH_DEVICE = "oauth-device";
+    public static final String OAUTH_DEVICE_INSTANCE = "oauth-device-instance";
+    public static final String DEVICE_CODE = "device-code";
+    public static final String DEVICE_CODE_INSTANCE = "device-code-instance";
     public static final String OAUTH_REVOKE = "oauth-revoke";
     public static final String OAUTH_REVOKE_INSTANCE = "oauth-revoke-instance";
     public static final String OAUTH_REGISTER = "oauth-register";

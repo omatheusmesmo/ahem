@@ -1,0 +1,20 @@
+{#include ui/auth title='Sign in a device'}
+<h1 class="ui-title">Sign in a device</h1>
+{#if done}
+<p class="ui-note" role="status">{done}</p>
+{#else}
+<p class="tagline">Type the code that the program you want to sign in is showing.</p>
+{#if error}
+<p class="ui-alert" role="alert">{error}</p>
+{/if}
+<p class="ui-alert" role="alert">Only continue if you started this sign-in yourself. Never type a code that somebody sent you.</p>
+<form method="post" action="/ui/device">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  <label>
+    <span>Code</span>
+    <input type="text" name="code" required maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  </label>
+  <button type="submit">Continue</button>
+</form>
+{/if}
+{/include}

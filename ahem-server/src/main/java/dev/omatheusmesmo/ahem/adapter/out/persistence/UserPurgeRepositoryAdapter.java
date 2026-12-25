@@ -39,6 +39,7 @@ class UserPurgeRepositoryAdapter implements UserPurgeRepository {
                        or lower(email) = (select lower(email) from app_user where id = :owner)
                     """,
             "delete from oauth_authorization_code where owner_user_id = :owner",
+            "delete from oauth_device_authorization where owner_user_id = :owner",
             "delete from oauth_grant where owner_user_id = :owner",
             "delete from api_key where owner_user_id = :owner",
             "delete from app_user where id = :owner");

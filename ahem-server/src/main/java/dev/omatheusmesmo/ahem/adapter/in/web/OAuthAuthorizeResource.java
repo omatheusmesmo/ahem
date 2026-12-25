@@ -4,9 +4,6 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Stream;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -20,21 +17,16 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import dev.omatheusmesmo.ahem.adapter.in.security.AuditActorResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.CurrentActor;
-import dev.omatheusmesmo.ahem.adapter.in.security.StepUpGuard;
-import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.AuthorizationContext;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthProtocolException;
-import dev.omatheusmesmo.ahem.application.security.oauth.OAuthScopeRole;
 import dev.omatheusmesmo.ahem.application.security.oauth.RedirectUriValidator;
 import dev.omatheusmesmo.ahem.domain.Role;
 import dev.omatheusmesmo.ahem.domain.Roles;
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
-import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.ext.web.RoutingContext;
 
 @RolesAllowed(Roles.READER)
@@ -43,19 +35,12 @@ public class OAuthAuthorizeResource {
 
     private static final String DECISION_APPROVE = "approve";
     private static final String RESPONSE_TYPE_CODE = "code";
-    private static final String APPROVER_NOTICE = "Approver is never preselected. If you want to grant it, select approver "
-            + "and authorize again. Granting it may ask for an authenticator check first.";
-    private static final String NO_WEB_SESSION_MESSAGE = "Granting approver access needs a signed-in web session. "
-            + "Sign in to the web UI at /ui/login, then restart the sign-in flow from your client.";
-
     private final Template authorizeTemplate;
     private final Template errorTemplate;
     private final OAuthAuthorizationServerService oauthServer;
-    private final StepUpGuard stepUp;
     private final UiCsrf csrf;
     private final RoutingContext routingContext;
-    private final AuditService audit;
-    private final AuditActorResolver actorResolver;
+    private final RoleConsent consent;
     private final CurrentActor currentActor;
 
     @Inject
@@ -63,21 +48,17 @@ public class OAuthAuthorizeResource {
             @Location("ui/oauth-authorize.html") Template authorizeTemplate,
             @Location("ui/oauth-error.html") Template errorTemplate,
             OAuthAuthorizationServerService oauthServer,
-            StepUpGuard stepUp,
             UiCsrf csrf,
             RoutingContext routingContext,
-            AuditService audit,
-            AuditActorResolver actorResolver,
+            RoleConsent consent,
             CurrentActor currentActor) {
         this.currentActor = currentActor;
         this.authorizeTemplate = authorizeTemplate;
         this.errorTemplate = errorTemplate;
         this.oauthServer = oauthServer;
-        this.stepUp = stepUp;
         this.csrf = csrf;
         this.routingContext = routingContext;
-        this.audit = audit;
-        this.actorResolver = actorResolver;
+        this.consent = consent;
     }
 
     @GET
@@ -94,8 +75,7 @@ public class OAuthAuthorizeResource {
         try {
             AuthorizationContext context = oauthServer.validateAuthorizationRequest(
                     clientId, redirectUri, responseType, codeChallenge, codeChallengeMethod, scope, resource);
-            String notice = OAuthScopeRole.requests(scope, Role.APPROVER) ? APPROVER_NOTICE : null;
-            return renderConsent(context, state, null, null, notice);
+            return renderConsent(context, state, null, null, consent.noticeFor(scope));
         } catch (OAuthProtocolException invalid) {
             return renderError(invalid.description());
         }
@@ -128,21 +108,13 @@ public class OAuthAuthorizeResource {
                     .location(appendQuery(validated.redirectUri(), "error", "access_denied", "state", state))
                     .build();
         }
-        Optional<Role> chosen = OAuthScopeRole.parseChosenRole(rawRole);
-        if (chosen.isEmpty()) {
-            return renderError("Select a valid role: reader, editor or approver.");
+        RoleConsent.Choice choice = consent.choose(rawRole);
+        if (choice.refusal() != null) {
+            return renderError(choice.refusal());
         }
-        if (!currentActor.roles().contains(chosen.get())) {
-            return renderError("Your account cannot grant the " + chosen.get().roleName() + " role.");
-        }
-        if (chosen.get() == Role.APPROVER) {
-            if (stepUp.currentSession() == null) {
-                return renderError(NO_WEB_SESSION_MESSAGE);
-            }
-            if (!stepUp.isApproverGrantAllowed()) {
-                String returnTo = authorizationReturnTo(validated, state, Role.APPROVER);
-                return renderConsent(validated, state, UiSecurityResource.oauthStepUpUrl(returnTo), returnTo, null);
-            }
+        if (choice.needsStepUp()) {
+            String returnTo = authorizationReturnTo(validated, state, choice.role());
+            return renderConsent(validated, state, UiSecurityResource.oauthStepUpUrl(returnTo), returnTo, null);
         }
         try {
             String code = oauthServer.issueAuthorizationCode(
@@ -152,12 +124,8 @@ public class OAuthAuthorizeResource {
                     validated.codeChallenge(),
                     validated.codeChallengeMethod(),
                     validated.resource(),
-                    chosen.get());
-            if (chosen.get() == Role.APPROVER) {
-                AuditActorResolver.ActorInfo actor = actorResolver.current();
-                audit.record(actor.actor(), actor.actorType(), "OAUTH_APPROVER_GRANTED", validated.client().id(),
-                        "SUCCESS", actor.clientAddress());
-            }
+                    choice.role());
+            consent.recordApproverGrant(choice.role(), validated.client().id());
             return Response.status(Response.Status.FOUND)
                     .location(appendQuery(validated.redirectUri(), "code", code, "state", state))
                     .build();
@@ -168,15 +136,7 @@ public class OAuthAuthorizeResource {
 
     private Response renderConsent(AuthorizationContext context, String state, String stepUpUrl, String chooseRoleUrl,
             String notice) {
-        Set<Role> mine = currentActor.roles();
-        Role preselected = Stream.of(context.defaultRole(), Role.EDITOR, Role.READER)
-                .filter(mine::contains)
-                .findFirst()
-                .orElse(Role.READER);
-        List<RoleOption> roles = OAuthScopeRole.allowedRoles().stream()
-                .filter(mine::contains)
-                .map(role -> new RoleOption(role.roleName(), roleLabel(role), role == preselected))
-                .toList();
+        List<RoleOption> roles = consent.options(context.defaultRole());
         String redirectHost = RedirectUriValidator.hostOf(context.redirectUri());
         boolean nonLoopback = redirectHost != null && !RedirectUriValidator.isLoopbackHost(redirectHost);
         TemplateInstance page = authorizeTemplate
@@ -240,18 +200,5 @@ public class OAuthAuthorizeResource {
 
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
-    }
-
-    private static String roleLabel(Role role) {
-        return switch (role) {
-            case READER -> "reader (read-only access)";
-            case EDITOR -> "editor (draft and schedule; cannot approve or publish)";
-            case APPROVER -> "approver (includes approval and publishing when enabled)";
-            case ADMIN -> "admin";
-        };
-    }
-
-    @RegisterForReflection
-    public record RoleOption(String value, String label, boolean selected) {
     }
 }

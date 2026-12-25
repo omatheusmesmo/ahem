@@ -15,6 +15,7 @@ public final class OAuthTokenSecret {
     public static final String REFRESH_MARKER = "ahr_";
     public static final String CODE_MARKER = "ahcode_";
     public static final String CLIENT_ID_MARKER = "ahc_";
+    public static final String DEVICE_CODE_MARKER = "ahdc_";
     private static final int RANDOM_BYTES = 32;
     private static final int CLIENT_ID_BYTES = 18;
     private static final int MINIMUM_TOKEN_LENGTH = 36;
@@ -34,6 +35,10 @@ public final class OAuthTokenSecret {
         return CODE_MARKER + randomBase64Url(random, RANDOM_BYTES);
     }
 
+    public static String generateDeviceCode(SecureRandom random) {
+        return DEVICE_CODE_MARKER + randomBase64Url(random, RANDOM_BYTES);
+    }
+
     public static String generateClientId(SecureRandom random) {
         return CLIENT_ID_MARKER + randomBase64Url(random, CLIENT_ID_BYTES);
     }
@@ -48,6 +53,10 @@ public final class OAuthTokenSecret {
 
     public static boolean isCodeFormat(String code) {
         return hasMarkerAndEntropy(code, CODE_MARKER);
+    }
+
+    public static boolean isDeviceCodeFormat(String code) {
+        return hasMarkerAndEntropy(code, DEVICE_CODE_MARKER);
     }
 
     public static String hash(String value) {

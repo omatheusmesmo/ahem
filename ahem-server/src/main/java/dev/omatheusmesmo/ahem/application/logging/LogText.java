@@ -22,7 +22,7 @@ public final class LogText {
     private static final List<Redaction> REDACTIONS = List.of(
             new Redaction("(?i)(/public/media/)[^/?\\s\"]++", "$1" + MASK),
             new Redaction("(?i)(/public/uploads/)[^/?\\s\"]++", "$1" + MASK),
-            new Redaction("\\b(ah(?:m|t|r|mi|code)_)[A-Za-z0-9_-]{8,}+", "$1" + MASK),
+            new Redaction("\\b(ah(?:m|t|r|mi|code|dc)_)[A-Za-z0-9_-]{8,}+", "$1" + MASK),
             new Redaction("(?i)\\b(bearer\\s{1,3})[A-Za-z0-9._~+/=-]{16,}+", "$1" + MASK),
             new Redaction("\\beyJ[A-Za-z0-9_-]{8,}+\\.[A-Za-z0-9_-]++(?:\\.[A-Za-z0-9_-]*+)?", MASK),
             new Redaction("\\?[^\\s\"'<>=?]{1,100}+=[^\\s\"'<>]*+", "?" + MASK),

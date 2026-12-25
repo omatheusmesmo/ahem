@@ -173,7 +173,9 @@ There is one resource, `ahem://rules/calendar`: default lead time, time slots, r
 `shift_series` follows the [rules of a shift](/docs/calendar-rules/#move-a-whole-series). Called with `series`, `from`
 and `byDays` it changes nothing and returns the plan with its `confirmationHash`. After you confirm the plan, the agent
 calls it again with `apply: true` and that hash. `keepApproved: true` keeps approved publications approved only with
-[approval](#approval) enabled and an `approver` key. Otherwise they are left `SCHEDULED`.
+[approval](#approval) enabled and an `approver` key. Otherwise they are left `SCHEDULED`, which takes their approval
+back: like `unapprove_publication`, that needs an `approver` key, and with another key a shift that holds an approved
+publication is refused.
 
 ### Upload media
 

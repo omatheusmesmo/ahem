@@ -331,6 +331,44 @@ class McpApprovalGateTest {
         }
     }
 
+    @Test
+    void anEditorCannotTakeApprovalsBackThroughASeriesShift() {
+        stubMe(EDITOR_KEY, "\"reader\",\"editor\"");
+        stubShiftPlan("calm", "\"%s\"".formatted(PUB_ID));
+        stubShiftPlan("open", "");
+
+        try (McpStreamableTestClient client = clientWithKey(EDITOR_KEY)) {
+            client.when()
+                    .toolsCall("shift_series", applying("calm"), response -> {
+                        assertTrue(response.isError());
+                        assertTrue(firstText(response).contains("approver role"), firstText(response));
+                    })
+                    .toolsCall("shift_series", applying("open"),
+                            response -> assertFalse(response.isError(), () -> firstText(response)))
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/api/v1/series/calm/shift"))
+                .withRequestBody(matchingJsonPath("$[?(@.apply == true)]")));
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/series/open/shift"))
+                .withRequestBody(matchingJsonPath("$[?(@.apply == true)]")));
+    }
+
+    private void stubShiftPlan(String slug, String needsApproval) {
+        wiremock.register(post(urlPathEqualTo("/api/v1/series/" + slug + "/shift"))
+                .withHeader("Authorization", equalTo("Bearer " + EDITOR_KEY))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"applied":false,"blocked":false,"timezone":"UTC","confirmationHash":"abc",
+                                 "publications":[],"skipped":[],"needsApproval":[%s],"findings":[]}
+                                """.formatted(needsApproval))));
+    }
+
+    private static Map<String, Object> applying(String slug) {
+        return Map.of("series", slug, "from", "2027-01-08", "byDays", 1, "apply", true, "confirmationHash", "abc");
+    }
+
     private void stubAllowedActions(String key, String actions) {
         wiremock.register(get(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
                 .withHeader("Authorization", equalTo("Bearer " + key))

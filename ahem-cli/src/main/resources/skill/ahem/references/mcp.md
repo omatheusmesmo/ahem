@@ -47,7 +47,7 @@ To upload a local file over MCP, call `request_media_upload`. When `alreadyStore
 
 With MCP approval on, `schedule_publication` also takes `approve: true` with that `confirmationHash`, to schedule and approve in one step. The human must confirm the preview and the new date and time. It needs the `approver` role, and when it is refused nothing is scheduled. Without MCP approval the argument does not exist and is refused.
 
-`shift_series` with `keepApproved: true` keeps approved publications approved, which is an approval: the human must confirm the whole plan, and it needs MCP approval and the `approver` role. Otherwise they are left `SCHEDULED`.
+`shift_series` with `keepApproved: true` keeps approved publications approved, which is an approval: the human must confirm the whole plan, and it needs MCP approval and the `approver` role. Otherwise they are left `SCHEDULED`, and applying such a plan needs the `approver` role, as `unapprove_publication` does.
 
 The same call moves an approved publication to a new time: it stays approved, and a refusal leaves it approved at its old time.
 

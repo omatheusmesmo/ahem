@@ -63,6 +63,8 @@ public class McpWriteTools {
     private static final String INSTANCE_ADMIN = "INSTANCE_ADMIN";
     private static final String KEEP_REFUSED = "Approved publications are not kept approved: MCP approval is disabled "
             + "or this key lacks the approver role. They are left SCHEDULED.";
+    private static final String TAKE_BACK_REFUSED = "HTTP 403: this shift takes back the approval of %d "
+            + "publication(s), which requires the approver role. Nothing was changed.";
     private static final String MEDIA_ARGUMENT = " Each entry of an item's media needs mediaAssetId, position and "
             + "role. The role is required: PRIMARY (the content to publish: images, video or PDF) or THUMBNAIL (the "
             + "cover image of a YouTube video or Short, or of an Instagram Reel: PNG or JPEG, at most one per item, "
@@ -230,7 +232,7 @@ public class McpWriteTools {
         });
     }
 
-    @Tool(name = "shift_series", description = "Move every publication of a series from a date on by a number of days, all or nothing, only when the human asks. Quiet weekdays are not counted and each publication keeps its time of day. First call without apply: it changes nothing and returns the plan with a confirmationHash. Show the human the full plan (old and new time and status after of every publication, the skipped ones and the findings, and the YouTube API ToS Sec 9.1 notice when present), and only after explicit confirmation call again with apply=true, the same arguments and that confirmationHash. Approved publications are left SCHEDULED, unless keepApproved=true, ahem.mcp.allow-approval=true and the key has the approver role: then they stay approved, which is an approval, so the confirmation must cover it.", annotations = @Tool.Annotations(destructiveHint = true))
+    @Tool(name = "shift_series", description = "Move every publication of a series from a date on by a number of days, all or nothing, only when the human asks. Quiet weekdays are not counted and each publication keeps its time of day. First call without apply: it changes nothing and returns the plan with a confirmationHash. Show the human the full plan (old and new time and status after of every publication, the skipped ones and the findings, and the YouTube API ToS Sec 9.1 notice when present), and only after explicit confirmation call again with apply=true, the same arguments and that confirmationHash. Approved publications are left SCHEDULED, which takes their approval back and requires the approver role, unless keepApproved=true, ahem.mcp.allow-approval=true and the key has the approver role: then they stay approved, which is an approval, so the confirmation must cover it.", annotations = @Tool.Annotations(destructiveHint = true))
     public ToolResponse shiftSeries(
             @ToolArg(description = "Series slug.") String series,
             @ToolArg(description = "First day to move (YYYY-MM-DD), in the time zone of the series.") String from,
@@ -243,8 +245,17 @@ public class McpWriteTools {
             LocalDate start = support.parseRequiredDate(from, "from");
             String hash = apply ? support.requireNonBlank(confirmationHash, "confirmationHash") : null;
             String auth = support.authorizationHeader();
-            boolean keep = keepApproved && support.allowApproval()
+            boolean approver = (apply || (keepApproved && support.allowApproval()))
                     && support.call(() -> serverClient.me(auth)).roles().contains(McpApprovalTools.APPROVER_ROLE);
+            boolean keep = keepApproved && approver && support.allowApproval();
+            if (apply && !approver) {
+                SeriesShiftRequest preview = new SeriesShiftRequest(start, byDays, false, false, null);
+                int takenBack = support.call(() -> serverClient.shiftSeries(auth, slug, preview)).needsApproval()
+                        .size();
+                if (takenBack > 0) {
+                    return ToolResponse.error(TAKE_BACK_REFUSED.formatted(takenBack));
+                }
+            }
             SeriesShiftRequest request = new SeriesShiftRequest(start, byDays, apply, keep, hash);
             SeriesShiftResponse shifted = support.call(() -> serverClient.shiftSeries(auth, slug, request));
             boolean keptOnYouTube = shifted.publications().stream()

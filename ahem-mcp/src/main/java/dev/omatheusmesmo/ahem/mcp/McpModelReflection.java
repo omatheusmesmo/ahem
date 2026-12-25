@@ -34,7 +34,10 @@ import dev.omatheusmesmo.ahem.api.KitScanProblemResponse;
 import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
 import dev.omatheusmesmo.ahem.api.MeResponse;
+import dev.omatheusmesmo.ahem.api.MediaAssetResponse;
 import dev.omatheusmesmo.ahem.api.MediaRulesResponse;
+import dev.omatheusmesmo.ahem.api.MediaUploadTicketRequest;
+import dev.omatheusmesmo.ahem.api.MediaUploadTicketResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.NetworkRulesResponse;
 import dev.omatheusmesmo.ahem.api.PostResponse;
@@ -166,6 +169,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         CalendarSlotResponse.class,
         FormatRulesResponse.class,
         MediaRulesResponse.class,
+        MediaAssetResponse.class,
+        MediaUploadTicketRequest.class,
+        MediaUploadTicketResponse.class,
         NetworkRulesResponse.class,
         PublishingRulesResponse.class,
         TextRulesResponse.class

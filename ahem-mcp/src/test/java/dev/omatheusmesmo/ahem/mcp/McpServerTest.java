@@ -4,9 +4,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -144,6 +146,38 @@ class McpServerTest {
                             .count()))
                     .thenAssertResults();
         }
+    }
+
+    @Test
+    void relaysAnUploadRequestAndDescribesThePutStep() {
+        String sha256 = "a".repeat(64);
+        String uploadUrl = "https://ahem.example.org/public/uploads/made-up.ticket";
+        wiremock.register(post(urlPathEqualTo("/api/v1/media/upload-tickets"))
+                .withHeader("Authorization", equalTo("Bearer " + TEST_KEY))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"alreadyStored\":false,\"asset\":null,\"uploadUrl\":\"" + uploadUrl
+                                + "\",\"method\":\"PUT\",\"expiresAt\":\"2030-01-01T00:00:00Z\"}")));
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            assertTrue(client.initResult().instructions().contains("request_media_upload"));
+            client.when()
+                    .toolsCall("request_media_upload",
+                            Map.of("filename", "teaser.mp4", "sizeBytes", 42, "sha256", sha256), response -> {
+                                assertFalse(response.isError(), () -> firstText(response));
+                                JsonObject ticket = new JsonObject(firstText(response));
+                                assertEquals(uploadUrl, ticket.getString("uploadUrl"));
+                                assertEquals("PUT", ticket.getString("method"));
+                            })
+                    .toolsList(page -> assertTrue(page.tools().stream()
+                            .filter(tool -> "request_media_upload".equals(tool.name()))
+                            .anyMatch(tool -> tool.description().contains("ONE HTTP PUT to uploadUrl"))))
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/api/v1/media/upload-tickets"))
+                .withRequestBody(equalToJson("{\"filename\":\"teaser.mp4\",\"sizeBytes\":42,\"sha256\":\""
+                        + sha256 + "\"}")));
     }
 
     @Test

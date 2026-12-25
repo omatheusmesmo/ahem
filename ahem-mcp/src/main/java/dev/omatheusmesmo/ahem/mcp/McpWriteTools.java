@@ -20,6 +20,7 @@ import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsRequest;
 import dev.omatheusmesmo.ahem.api.ApplyDefaultSlotsResponse;
 import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
+import dev.omatheusmesmo.ahem.api.MediaUploadTicketRequest;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationItemRequest;
 import dev.omatheusmesmo.ahem.api.PublicationMediaRequest;
@@ -105,6 +106,20 @@ public class McpWriteTools {
                 }
                 return support.structured(true, refusal);
             }
+        });
+    }
+
+    @Tool(name = "request_media_upload", description = "Prepare the upload of one local file (image, video or PDF) to Ahem, before create_publication. Give the file's name, its size in bytes and its SHA-256 (64 lower-case hex characters). When the answer has alreadyStored=true there is nothing to send: use asset.id as mediaAssetId. Otherwise send the file's raw bytes with ONE HTTP PUT to uploadUrl before expiresAt, for example: curl -fsS -X PUT --data-binary @<file> -H 'Content-Type: application/octet-stream' '<uploadUrl>'. The JSON answer of that PUT carries the id to use as mediaAssetId in create_publication. The URL works only for that exact file (size and SHA-256). Asking for it needs the editor role, and uploading publishes nothing. Treat the URL as a credential: do not print it for the user.", annotations = @Tool.Annotations(destructiveHint = false))
+    public ToolResponse requestMediaUpload(
+            @ToolArg(description = "File name, for example teaser.mp4.") String filename,
+            @ToolArg(description = "Exact size of the file in bytes.") long sizeBytes,
+            @ToolArg(description = "SHA-256 of the file, 64 lower-case hex characters.") String sha256) {
+        return support.execute(() -> {
+            MediaUploadTicketRequest request = new MediaUploadTicketRequest(
+                    support.requireNonBlank(filename, "filename"), sizeBytes,
+                    support.requireNonBlank(sha256, "sha256"));
+            String auth = support.authorizationHeader();
+            return support.ok(support.call(() -> serverClient.requestMediaUpload(auth, request)));
         });
     }
 

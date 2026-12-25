@@ -30,6 +30,8 @@ import dev.omatheusmesmo.ahem.api.KitImportPathRequest;
 import dev.omatheusmesmo.ahem.api.KitImportResponse;
 import dev.omatheusmesmo.ahem.api.LockdownResponse;
 import dev.omatheusmesmo.ahem.api.ManualTaskResponse;
+import dev.omatheusmesmo.ahem.api.MediaUploadTicketRequest;
+import dev.omatheusmesmo.ahem.api.MediaUploadTicketResponse;
 import dev.omatheusmesmo.ahem.api.MetricSnapshotResponse;
 import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.api.PublicationPageResponse;
@@ -115,6 +117,13 @@ public interface AhemServerClient extends IdentityApi, CompositionApi {
     PublicationResponse getPublication(
             @HeaderParam("Authorization") String authorization,
             @PathParam("id") UUID id);
+
+    @POST
+    @Path("/media/upload-tickets")
+    @Consumes(MediaType.APPLICATION_JSON)
+    MediaUploadTicketResponse requestMediaUpload(
+            @HeaderParam("Authorization") String authorization,
+            MediaUploadTicketRequest request);
 
     @POST
     @Path("/publications")

@@ -29,12 +29,15 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import com.github.tomakehurst.wiremock.client.BasicCredentials;
 import com.github.tomakehurst.wiremock.client.WireMock;
 
 import dev.omatheusmesmo.ahem.application.media.MediaService;
 import dev.omatheusmesmo.ahem.application.network.x.XCostEstimator;
+import dev.omatheusmesmo.ahem.application.oauth.OAuthProviderIndex;
 import dev.omatheusmesmo.ahem.application.port.CredentialVault;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationStepRepository;
@@ -105,6 +108,9 @@ class XPublisherTest {
 
     @Inject
     EntityManager entityManager;
+
+    @Inject
+    OAuthProviderIndex providers;
 
     private UUID accountId;
     private final AtomicInteger tweetCounter = new AtomicInteger(1000);
@@ -420,6 +426,69 @@ class XPublisherTest {
         assertEquals(1, dispatcher.dispatchDue("x-test"));
         wiremock.verify(postRequestedFor(urlPathEqualTo("/2/tweets"))
                 .withRequestBody(containing("\"made_with_ai\":true")));
+    }
+
+    @Test
+    void aLongPostIsSentAsOnePost() {
+        String text = "a".repeat(1000);
+        UUID pubId = insertSingleItem(null, text, false);
+
+        assertEquals(1, dispatcher.dispatchDue("x-test"));
+
+        assertEquals(PublicationStatus.PUBLISHED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/2/tweets")).withRequestBody(containing(text)));
+    }
+
+    @Test
+    void aRefusedLongPostFailsWithTheLikelyCauseAndIsNotSentAgain() {
+        UUID pubId = insertSingleItem(null, "a".repeat(281), false);
+        wiremock.register(post(urlPathEqualTo("/2/tweets")).atPriority(1)
+                .willReturn(aResponse().withStatus(403).withHeader("Content-Type", "application/problem+json")
+                        .withBody("""
+                                {"title":"Forbidden","detail":"You are not permitted to perform this action.",
+                                 "type":"about:blank","status":403}
+                                """)));
+
+        assertEquals(1, dispatcher.dispatchDue("x-test"));
+        clock.advance(Duration.ofHours(1));
+        dispatcher.dispatchDue("x-test");
+
+        assertEquals(PublicationStatus.FAILED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
+        String reason = steps.findByPublication(Owners.admin(), pubId).getFirst().lastError();
+        assertTrue(reason.contains("281 characters") && reason.contains("X Premium")
+                && reason.contains("not permitted"), reason);
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo("/2/tweets")));
+    }
+
+    @Test
+    void anInterruptedLongPostIsFoundByItsFullText() {
+        String text = "a".repeat(400);
+        UUID pubId = insertSingleItem(null, text, false);
+        stubTimelineLookup("{\"data\":[{\"id\":\"2001\",\"text\":\"aaa https://t.co/x\","
+                + "\"note_tweet\":{\"text\":\"" + text + "\"}}]}");
+        QuarkusTransaction.requiringNew().run(() -> {
+            Publication pub = publications.findByIdAcrossOwners(pubId).orElseThrow();
+            publications.save(pub.transitionTo(PublicationStatus.PUBLISHING, T0));
+            steps.save(PublicationStep.pending(UUID.randomUUID(), pubId, 0, XStepAction.createPost(0), T0)
+                    .markInProgress(T0));
+        });
+
+        assertEquals(1, dispatcher.dispatchDue("x-test"));
+
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/2/tweets")));
+        assertEquals("2001", steps.findByPublication(Owners.admin(), pubId).getFirst().externalRef());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "Basic, true", "Premium, true", "PremiumPlus, true", "None, false", ", false" })
+    void connectingReadsWhetherTheAccountHasLongPosts(String subscription, boolean longPosts) {
+        String field = subscription == null ? "" : ",\"subscription_type\":\"" + subscription + "\"";
+        wiremock.register(get(urlPathEqualTo("/2/users/me"))
+                .withQueryParam("user.fields", containing("subscription_type"))
+                .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                        .withBody("{\"data\":{\"id\":\"7\",\"username\":\"p\",\"name\":\"P\"" + field + "}}")));
+
+        assertEquals(longPosts, providers.require(Network.X).fetchIdentity(Secret.of(ACCESS)).longPosts());
     }
 
     private UUID insertThread(UUID videoId, UUID imageId, boolean aiGenerated) {

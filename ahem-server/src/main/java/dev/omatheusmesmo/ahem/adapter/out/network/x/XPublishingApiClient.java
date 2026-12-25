@@ -75,7 +75,16 @@ public interface XPublishingApiClient {
     record TweetData(
             String id,
             String text,
-            @JqName("referenced_tweets") List<ReferencedTweet> referencedTweets) {
+            @JqName("referenced_tweets") List<ReferencedTweet> referencedTweets,
+            @JqName("note_tweet") NoteTweet noteTweet) {
+
+        /** The whole text: X shortens {@code text} for a long post and gives the rest in {@code note_tweet}. */
+        String fullText() {
+            return noteTweet == null || noteTweet.text() == null ? text : noteTweet.text();
+        }
+    }
+
+    record NoteTweet(String text) {
     }
 
     record ReferencedTweet(String type, String id) {

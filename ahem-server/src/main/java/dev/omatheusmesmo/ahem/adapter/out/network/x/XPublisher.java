@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +34,7 @@ import dev.omatheusmesmo.ahem.adapter.out.network.x.XPublishingApiClient.MediaPa
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XPublishingApiClient.ReplyPayload;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XPublishingApiClient.TweetData;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XPublishingApiClient.UserTweetsResponse;
+import dev.omatheusmesmo.ahem.application.content.XTextLength;
 import dev.omatheusmesmo.ahem.application.media.MediaConfig;
 import dev.omatheusmesmo.ahem.application.port.MediaAssetRepository;
 import dev.omatheusmesmo.ahem.application.port.MediaStore;
@@ -125,7 +127,7 @@ public class XPublisher implements PublisherPort {
                 case CREATE_POST -> createPost(context, parsed.get());
             };
         } catch (WebApplicationException failure) {
-            return errors.toStepResult(failure);
+            return refusal(context, parsed.get(), failure);
         } catch (IOException | UncheckedIOException io) {
             String message = io.getMessage() != null ? io.getMessage() : "Media I/O failed";
             return new StepResult.Retryable(message);
@@ -135,6 +137,37 @@ public class XPublisher implements PublisherPort {
             }
             throw failure;
         }
+    }
+
+    /**
+     * X does not document how it refuses a long post from an account without Premium, so any refusal of one
+     * that would otherwise be final names that likely cause next to what X said.
+     */
+    private StepResult refusal(StepContext context, XStepAction action, WebApplicationException failure) {
+        StepResult result = errors.toStepResult(failure);
+        int status = failure.getResponse().getStatus();
+        if (action.kind() != XStepAction.Kind.CREATE_POST || (status != 400 && status != 403)
+                || !(result instanceof StepResult.Fatal fatal) || isDuplicate(fatal.reason())) {
+            return result;
+        }
+        int length = XTextLength.length(itemAt(context.publication(), action.itemPosition()).text());
+        if (length <= XTextLength.MAX_LENGTH) {
+            return result;
+        }
+        return new StepResult.Fatal("X refused a post of " + length + " characters. More than "
+                + XTextLength.MAX_LENGTH + " needs X Premium on the posting account: if it has ended, shorten the"
+                + " text and reconnect the account. X said: " + fatal.reason());
+    }
+
+    private static boolean isDuplicate(String reason) {
+        return reason.toLowerCase(Locale.ROOT).contains("duplicate");
+    }
+
+    private static PublicationItem itemAt(Publication publication, int position) {
+        return publication.items().stream()
+                .filter(candidate -> candidate.position() == position)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Missing item at position " + position));
     }
 
     private StepResult uploadMedia(StepContext context, XStepAction action) throws IOException {
@@ -188,10 +221,7 @@ public class XPublisher implements PublisherPort {
 
     private StepResult createPost(StepContext context, XStepAction action) {
         Publication publication = context.publication();
-        PublicationItem item = publication.items().stream()
-                .filter(candidate -> candidate.position() == action.itemPosition())
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("Missing item at position " + action.itemPosition()));
+        PublicationItem item = itemAt(publication, action.itemPosition());
         PublicationStep step = context.step();
         if (step.status() == PublicationStepStatus.IN_PROGRESS && step.externalRef() == null) {
             Optional<String> existing = lookupExistingTweet(publication, item, context.steps());
@@ -238,12 +268,12 @@ public class XPublisher implements PublisherPort {
         String replyTo = replyTarget(steps, item.position());
         return auth.call(publication.accountId(), authorization -> {
             UserTweetsResponse response = publishingApi.listUserTweets(authorization, account.externalId(), 20,
-                    "text,in_reply_to_user_id,referenced_tweets");
+                    "text,note_tweet,in_reply_to_user_id,referenced_tweets");
             if (response.data() == null) {
                 return Optional.<String> empty();
             }
             for (TweetData tweet : response.data()) {
-                if (!item.text().equals(tweet.text())) {
+                if (!item.text().equals(tweet.fullText())) {
                     continue;
                 }
                 if (replyTo == null && (tweet.referencedTweets() == null || tweet.referencedTweets().isEmpty())) {
@@ -293,10 +323,7 @@ public class XPublisher implements PublisherPort {
     }
 
     private MediaAsset resolveMedia(Publication publication, int itemPosition, int mediaPosition) {
-        PublicationItem item = publication.items().stream()
-                .filter(candidate -> candidate.position() == itemPosition)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("Missing item at position " + itemPosition));
+        PublicationItem item = itemAt(publication, itemPosition);
         PublicationItemMedia ref = item.media().stream()
                 .filter(media -> media.position() == mediaPosition)
                 .findFirst()

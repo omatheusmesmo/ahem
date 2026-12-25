@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.mcp;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -74,6 +75,10 @@ public class McpWriteTools {
             if (!INSTANCE_ADMIN.equals(support.call(() -> serverClient.me(auth)).instanceRole())) {
                 return ToolResponse.error("scan_kit reads directories of the MCP server's host and is for the instance "
                         + "administrator. Scan with `ahem kit scan` on your own computer.");
+            }
+            if (!Files.isDirectory(Path.of(kitPath))) {
+                return ToolResponse.error("No kit folder at " + kitPath + " on the host of the MCP server. scan_kit "
+                        + "does not read the agent's machine: scan a folder there with `ahem kit scan`.");
             }
             try {
                 KitScanResult result = KitScanner.scan(Path.of(kitPath));

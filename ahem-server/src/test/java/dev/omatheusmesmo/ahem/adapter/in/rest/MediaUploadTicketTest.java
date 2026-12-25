@@ -211,6 +211,18 @@ class MediaUploadTicketTest {
     }
 
     @Test
+    void anOwnerLoweredToReaderCannotRedeemATicket() {
+        TestUsers.TestUser user = TestUsers.create("editor");
+        String token = user.authorize("editor").accessToken();
+        byte[] png = png(24);
+        String path = pathOf(ticket(TestUsers.withBearer(token), "lowered.png", png));
+        ApiKeys.asAdmin().contentType(ContentType.JSON).body(Map.of("role", "reader"))
+                .when().put("/api/v1/admin/users/" + user.id() + "/role-ceiling").then().statusCode(200);
+
+        assertRefused(put(path, png), 404, path);
+    }
+
+    @Test
     void aDisabledOwnerCannotRedeemATicket() {
         TestUsers.TestUser user = TestUsers.create("editor");
         String token = user.authorize("editor").accessToken();

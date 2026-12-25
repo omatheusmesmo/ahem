@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.adapter.in.security;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -15,7 +16,9 @@ final class RequestBodyLimit {
 
     private static final String POST = "POST";
     private static final String PUT = "PUT";
-    private static final Pattern TICKET_UPLOAD_PATH = Pattern.compile("/public/uploads/[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
+    private static final String TICKET_UPLOAD_PREFIX = "/public/uploads/";
+    private static final Pattern TICKET_UPLOAD_PATH = Pattern
+            .compile(TICKET_UPLOAD_PREFIX + "[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
     private static final Set<String> BODY_METHODS = Set.of("POST", "PUT", "PATCH");
 
     private RequestBodyLimit() {
@@ -24,9 +27,12 @@ final class RequestBodyLimit {
     record Refusal(int status, String title, String detail) {
     }
 
+    /**
+     * @param liveTicket whether an upload ticket has a good signature and has not expired
+     */
     static Optional<Refusal> check(String method, String path, String contentLength, boolean transferEncoding,
-            boolean http2, long limit) {
-        if (isMediaUpload(method, path)) {
+            boolean http2, long limit, Predicate<String> liveTicket) {
+        if (isMediaUpload(method, path, liveTicket)) {
             return Optional.empty();
         }
         if (transferEncoding) {
@@ -51,8 +57,9 @@ final class RequestBodyLimit {
      * A media upload keeps the large limit of the server. Quarkus would refuse a larger one with an empty
      * body, so it is refused here first.
      */
-    static Optional<Refusal> checkUpload(String method, String path, String contentLength, long uploadLimit) {
-        if (!isMediaUpload(method, path) || contentLength == null) {
+    static Optional<Refusal> checkUpload(String method, String path, String contentLength, long uploadLimit,
+            Predicate<String> liveTicket) {
+        if (!isMediaUpload(method, path, liveTicket) || contentLength == null) {
             return Optional.empty();
         }
         try {
@@ -68,13 +75,15 @@ final class RequestBodyLimit {
 
     /**
      * The path of a ticket upload is matched whole and in the shape of a ticket, so that a path that routes
-     * elsewhere after normalization never gets the large limit.
+     * elsewhere after normalization never gets the large limit. Only a live ticket gets it: a made-up one is capped
+     * like any other route, so nobody without a ticket can make the server read a large body.
      */
-    private static boolean isMediaUpload(String method, String path) {
+    private static boolean isMediaUpload(String method, String path, Predicate<String> liveTicket) {
         if (POST.equals(method)) {
             return MEDIA_UPLOAD_PATH.equals(path);
         }
-        return PUT.equals(method) && TICKET_UPLOAD_PATH.matcher(path).matches();
+        return PUT.equals(method) && TICKET_UPLOAD_PATH.matcher(path).matches()
+                && liveTicket.test(path.substring(TICKET_UPLOAD_PREFIX.length()));
     }
 
     private static Refusal malformedLength() {

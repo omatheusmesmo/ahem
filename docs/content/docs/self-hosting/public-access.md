@@ -42,7 +42,8 @@ Set it as `AHEM_PUBLIC_MEDIA_SIGNING_KEY`. Replacing the key drops every link th
 - a ticket signed with `AHEM_PUBLIC_MEDIA_SIGNING_KEY`, which only an `editor` credential gets
 - a short lifetime, 15 minutes by default (`AHEM_MEDIA_UPLOAD_TICKET_TTL`)
 - the ticket is bound to the owner, the size and the SHA-256 of one file, and anything else is refused
-- [rate limits](#rate-limits) for tickets that do not verify
+- the owner still has to be active and to have `editor` when the file arrives
+- a ticket that does not verify gets the small body limit of every other route, and [rate limits](#rate-limits)
 
 The body is as large as the file, so a body limit of a proxy in front of Ahem (`client_max_body_size` in nginx, the plan limit of Cloudflare) caps the file size. The address in the ticket is `AHEM_PUBLIC_BASE_URL`, so publish the prefix on that address: add a `^/public/uploads/` rule to the tunnel, or a `location /public/uploads/` to the proxy, like the two below.
 

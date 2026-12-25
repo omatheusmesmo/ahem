@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -33,6 +34,7 @@ import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.DomainException;
 import dev.omatheusmesmo.ahem.domain.MediaAsset;
+import dev.omatheusmesmo.ahem.domain.Role;
 import io.quarkus.runtime.configuration.MemorySize;
 
 /**
@@ -45,6 +47,7 @@ public class MediaUploads {
     private static final Logger LOG = Logger.getLogger(MediaUploads.class);
     private static final int BUFFER_SIZE = 8192;
     private static final int COPIES_DURING_UPLOAD = 2;
+    private static final Set<Role> UPLOAD_ROLE = Set.of(Role.EDITOR);
 
     private final byte[] signingKey;
     private final long maxBytes;
@@ -150,6 +153,7 @@ public class MediaUploads {
     private void requireActiveOwner(UUID ownerId) {
         ownerScope.actingAs(ownerId, () -> users.findById(ownerId))
                 .filter(AppUser::isActive)
+                .filter(owner -> owner.effectiveRoles(UPLOAD_ROLE).contains(Role.EDITOR))
                 .orElseThrow(PublicMediaNotFoundException::new);
     }
 

@@ -27,16 +27,15 @@ import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.AuditEventRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
-import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.application.security.FailureWindowLimiter;
 import dev.omatheusmesmo.ahem.application.task.AgendaLanguage;
 import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
+import dev.omatheusmesmo.ahem.domain.AuditedAccount;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
 import dev.omatheusmesmo.ahem.domain.Publication;
-import dev.omatheusmesmo.ahem.domain.SocialAccount;
 import io.quarkus.runtime.StartupEvent;
 
 /**
@@ -99,14 +98,13 @@ public class SecurityAlertNotifier {
     private final AppUserRepository users;
     private final PublicationRepository publications;
     private final PostRepository posts;
-    private final SocialAccountRepository accounts;
     private final FailureWindowLimiter windows;
     private final ThreadPoolExecutor delivery;
     private final AtomicLong dropped = new AtomicLong();
 
     public SecurityAlertNotifier(NotifyConfig config, SignedWebhook webhook, ChatCards cards, AuditEventRepository events,
-            AppUserRepository users, PublicationRepository publications, PostRepository posts,
-            SocialAccountRepository accounts, Clock clock, OwnerScope ownerScope) {
+            AppUserRepository users, PublicationRepository publications, PostRepository posts, Clock clock,
+            OwnerScope ownerScope) {
         this.ownerScope = ownerScope;
         validate(config.alerts());
         this.config = config;
@@ -116,7 +114,6 @@ public class SecurityAlertNotifier {
         this.users = users;
         this.publications = publications;
         this.posts = posts;
-        this.accounts = accounts;
         this.windows = new FailureWindowLimiter(clock);
         this.delivery = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(config.alerts().queueCapacity()),
@@ -223,15 +220,15 @@ public class SecurityAlertNotifier {
     private SecurityAlertPayload payload(String alert, AuditEvent event) {
         String address = event.clientAddress();
         Optional<Publication> publication = operatorPublication(event);
-        Optional<SocialAccount> account = operatorAccount(event);
+        Optional<AuditedAccount> account = operatorAccount(event);
         Optional<Network> network = publication.map(Publication::network)
-                .or(() -> account.map(SocialAccount::network));
+                .or(() -> account.map(AuditedAccount::network));
         String actor = event.exportedActor();
         String owner = ownerOf(event);
         String target = targetOf(event);
         String title = publication.map(found -> titleOf(found, event)).orElse(null);
         Optional<AlertNotice> notice = AlertNotice.of(alert);
-        String text = textOf(alert, notice, event, account.map(SocialAccount::network).orElse(null));
+        String text = textOf(alert, notice, event, account.map(AuditedAccount::network).orElse(null));
         List<ChatAttachment> attachments = cards.card(
                 notice.map(AlertNotice::severity).orElse(Severity.ATTENTION),
                 notice.map(AlertNotice::title).orElse(UNKNOWN_ALERT_TITLE),
@@ -243,7 +240,7 @@ public class SecurityAlertNotifier {
                 account.isPresent() ? null : ChatField.untrusted("Target", target),
                 network.map(found -> ChatField.trusted("Network", AgendaLanguage.EN.networkLabel(found))).orElse(null),
                 ChatField.untrusted("Publication", title),
-                account.map(found -> ChatField.untrusted("Account", found.handle())).orElse(null));
+                account.map(found -> ChatField.untrusted("Account", nameOf(found))).orElse(null));
         return new SecurityAlertPayload(
                 EVENT_NAME,
                 alert,
@@ -303,9 +300,13 @@ public class SecurityAlertNotifier {
     }
 
     /**
-     * The webhook belongs to the operator, so the series slug another user imported does not reach it.
+     * The webhook belongs to the operator, so the series slug another user imported does not reach it. The target of
+     * an account event is cut to the id: the network is sent apart, and only for an account of the operator.
      */
     private String targetOf(AuditEvent event) {
+        if (ACCOUNT_ACTIONS.contains(event.action()) && event.target() != null) {
+            return event.target().split(" ", 2)[0];
+        }
         if (KIT_IMPORTED.equals(event.action()) && !belongsToOperator(event.actorUserId(), event)) {
             return null;
         }
@@ -330,21 +331,18 @@ public class SecurityAlertNotifier {
     }
 
     /**
-     * Only an account of an instance administrator: nobody else's handle reaches the operator webhook. A disconnected
-     * account is deleted before its audit event is recorded, so it is not found here.
+     * Only an account of an instance administrator: nobody else's handle reaches the operator webhook.
      */
-    private Optional<SocialAccount> operatorAccount(AuditEvent event) {
-        String target = event.target();
-        if (target == null || !ACCOUNT_ACTIONS.contains(event.action()) || !ID.matcher(target).matches()) {
-            return Optional.empty();
-        }
-        try {
-            return accounts.findByIdAcrossOwners(UUID.fromString(target))
-                    .filter(account -> belongsToOperator(account.ownerId(), event));
-        } catch (RuntimeException unreadable) {
-            warnUnreadable("the account", event, unreadable);
-            return Optional.empty();
-        }
+    private Optional<AuditedAccount> operatorAccount(AuditEvent event) {
+        return Optional.ofNullable(event.account())
+                .filter(account -> belongsToOperator(account.ownerId(), event));
+    }
+
+    /**
+     * Some networks give no handle worth showing, so the display name stands in for it.
+     */
+    private static String nameOf(AuditedAccount account) {
+        return ChatText.code(account.handle()) == null ? account.displayName() : account.handle();
     }
 
     private boolean belongsToOperator(UUID userId, AuditEvent event) {

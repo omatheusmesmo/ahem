@@ -6,6 +6,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
+import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
@@ -124,6 +126,24 @@ class PastedTokenWebTest {
         String panel = ConnectGuidanceWebTest.panel(after, "INSTAGRAM");
         assertTrue(panel.contains("@pasted.ig"), panel);
         assertTrue(panel.contains("href=\"#paste-INSTAGRAM\""), panel);
+
+        String id = TestUsers.withBearer(user.authorize("approver").accessToken())
+                .when().get("/api/v1/accounts")
+                .then().statusCode(200)
+                .extract().path("[0].id");
+        given().redirects().follow(false).cookie(TestUsers.SESSION_COOKIE, session)
+                .formParam("csrf-token", TestUsers.csrfOf(session, "/ui/accounts"))
+                .formParam("id", id)
+                .when().post("/ui/accounts/disconnect")
+                .then().statusCode(303)
+                .header("Location", containsString("flash=account-disconnected"));
+
+        ApiKeys.asAdmin()
+                .when().get("/api/v1/admin/audit?size=100")
+                .then().statusCode(200)
+                .body("findAll { it.action == 'ACCOUNT_CONNECTED' }.target", hasItem(id + " Instagram"))
+                .body("findAll { it.action == 'ACCOUNT_DISCONNECTED' }.target", hasItem(id + " Instagram"))
+                .body(not(containsString("pasted.ig")));
     }
 
     private static ValidatableResponse paste(TestUser user, String bearer, String token) {

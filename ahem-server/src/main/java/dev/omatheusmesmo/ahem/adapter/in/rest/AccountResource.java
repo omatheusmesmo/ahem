@@ -98,7 +98,7 @@ public class AccountResource {
         SocialAccount account = pastedTokens.connect(currentActor.userId(), NetworkPathParser.parse(rawNetwork),
                 Secret.of(request.token().strip()));
         AuditActorResolver.ActorInfo actor = actorResolver.current();
-        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECTED", account.id().toString(), "SUCCESS",
+        audit.recordAccount(actor.actor(), actor.actorType(), "ACCOUNT_CONNECTED", account, "SUCCESS",
                 actor.clientAddress());
         return toResponse(account);
     }
@@ -140,11 +140,13 @@ public class AccountResource {
             @PathParam("id") UUID id,
             @HeaderParam(StepUpGuard.TOTP_HEADER) String totpCode) {
         stepUp.requireRestStepUp(totpCode);
+        SocialAccount account = accountService.findById(currentActor.userId(), id)
+                .orElseThrow(() -> new ResourceNotFoundException("There is no account " + id));
         if (!accountService.delete(currentActor.userId(), id)) {
             throw new ResourceNotFoundException("There is no account " + id);
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
-        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id.toString(), "SUCCESS",
+        audit.recordAccount(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", account, "SUCCESS",
                 actor.clientAddress());
     }
 

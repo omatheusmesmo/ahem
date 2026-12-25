@@ -1,6 +1,5 @@
 package dev.omatheusmesmo.ahem.application.content.composition;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -187,7 +186,7 @@ public class CompositionService {
             Publication recomposed = existing.recomposed(planned.format(), items, planned.scheduledAt(),
                     composition.aiGenerated(), planned.madeForKids(), composition.revision(), now);
             updated.add(new CompositionOutcome(planned.accountId(),
-                    publications.save(withCost(recomposed, now)).id(), null));
+                    publications.save(xCostEstimator.priced(recomposed, now)).id(), null));
         }
         return new CompositionApplyResult(List.copyOf(created), List.copyOf(updated), List.copyOf(skipped),
                 List.copyOf(refused), List.copyOf(findings));
@@ -231,15 +230,7 @@ public class CompositionService {
         if (planned.scheduledAt() != null) {
             draft = draft.scheduledFor(planned.scheduledAt(), now);
         }
-        return withCost(draft.composedAt(composition.revision()), now);
-    }
-
-    private Publication withCost(Publication publication, Instant now) {
-        if (publication.network() != Network.X) {
-            return publication;
-        }
-        BigDecimal cost = xCostEstimator.estimateThread(publication.items());
-        return publication.withEstimatedCost(cost, now);
+        return xCostEstimator.priced(draft.composedAt(composition.revision()), now);
     }
 
     private static List<PublicationItem> withIds(List<PublicationItem> planned, List<PublicationItem> existing) {

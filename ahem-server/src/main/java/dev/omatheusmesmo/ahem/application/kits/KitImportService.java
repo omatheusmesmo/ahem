@@ -41,6 +41,7 @@ import dev.omatheusmesmo.ahem.application.limits.LimitsService;
 import dev.omatheusmesmo.ahem.application.media.DiskReserve;
 import dev.omatheusmesmo.ahem.application.media.MediaConfig;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
+import dev.omatheusmesmo.ahem.application.network.x.XCostEstimator;
 import dev.omatheusmesmo.ahem.application.port.KitImportLinkRepository;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
@@ -100,6 +101,7 @@ public class KitImportService {
     private final Clock clock;
     private final TransactionManager transactionManager;
     private final LimitsService limits;
+    private final XCostEstimator xCostEstimator;
 
     KitImportService(
             SeriesRepository seriesRepository,
@@ -119,8 +121,10 @@ public class KitImportService {
             KitCompositionImporter compositionImporter,
             Clock clock,
             TransactionManager transactionManager,
-            LimitsService limits) {
+            LimitsService limits,
+            XCostEstimator xCostEstimator) {
         this.limits = limits;
+        this.xCostEstimator = xCostEstimator;
         this.seriesRepository = seriesRepository;
         this.seriesService = seriesService;
         this.posts = posts;
@@ -405,7 +409,7 @@ public class KitImportService {
         if (scheduledAt != null) {
             draft = draft.scheduledFor(scheduledAt, now).transitionTo(PublicationStatus.SCHEDULED, now);
         }
-        return draft;
+        return xCostEstimator.priced(draft, now);
     }
 
     private Publication applyPublication(
@@ -433,7 +437,7 @@ public class KitImportService {
                 updated = updated.transitionTo(PublicationStatus.SCHEDULED, now);
             }
         }
-        return updated;
+        return xCostEstimator.priced(updated, now);
     }
 
     /** A kit that says nothing keeps the value that the publication already has. */

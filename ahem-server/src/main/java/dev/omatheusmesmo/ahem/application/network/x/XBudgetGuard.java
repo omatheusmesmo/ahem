@@ -24,13 +24,16 @@ public class XBudgetGuard {
     private final XNetworkPricingConfig pricing;
     private final UserSettingsService settings;
     private final Clock clock;
+    private final XCostEstimator estimator;
 
     XBudgetGuard(
             PublicationRepository publications,
             XReadCostRepository readCosts,
             XNetworkPricingConfig pricing,
             UserSettingsService settings,
-            Clock clock) {
+            Clock clock,
+            XCostEstimator estimator) {
+        this.estimator = estimator;
         this.publications = publications;
         this.readCosts = readCosts;
         this.pricing = pricing;
@@ -43,16 +46,24 @@ public class XBudgetGuard {
             return Optional.empty();
         }
         Optional<BigDecimal> budget = budgetOf(publication.ownerId());
-        if (budget.isEmpty() || publication.estimatedCostUsd() == null) {
+        if (budget.isEmpty()) {
             return Optional.empty();
         }
+        BigDecimal cost = estimator.pricedWhenMissing(publication, clock.instant()).estimatedCostUsd();
         BigDecimal spent = monthlySpend(publication.ownerId(), clock.instant(), publication.id());
-        BigDecimal projected = spent.add(publication.estimatedCostUsd());
+        BigDecimal projected = spent.add(cost);
         if (projected.compareTo(budget.get()) > 0) {
             return Optional.of("X monthly budget (" + budget.get() + " USD) would be exceeded (projected "
                     + projected + " USD)");
         }
         return Optional.empty();
+    }
+
+    /**
+     * The publication as it is stored when it goes out: with its price, so that the month's spend counts it.
+     */
+    public Publication priced(Publication publication, Instant now) {
+        return estimator.pricedWhenMissing(publication, now);
     }
 
     public Optional<String> budgetExceededReasonForRead(UUID ownerId, BigDecimal readCost) {

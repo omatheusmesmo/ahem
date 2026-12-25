@@ -137,6 +137,7 @@ class PublicationStepTransactions {
             }
 
             if (publication.network() == Network.X) {
+                publication = xBudgetGuard.priced(publication, now);
                 Optional<String> budgetExceeded = xBudgetGuard.budgetExceededReason(publication);
                 if (budgetExceeded.isPresent()) {
                     return prepareNeedsAttention(publication, budgetExceeded.get(), now, transitions);

@@ -34,4 +34,6 @@ Scanned without a manifest, a series uses the time zone `America/Sao_Paulo` and 
 
 `ahem.json` at the root of the kit is optional. `ahem kit scan` and `ahem kit import` read it; the `scan_kit` MCP tool does not.
 
+A publication of a `youtube-short` or `youtube` folder may set `madeForKids` in `posts[].publications[]`, for example `{ "folder": "4-youtube-short", "madeForKids": false }`. It is the author's declaration to YouTube: set it only with the value the human gave, never a guess. The import stores it and the human still confirms it at approval. On another network it is a scan problem and is ignored.
+
 A post may carry a `composition` in it instead of publication folders: a base `title`, `text` or `textFile` and `media`, and `targets`, one per `network`. A target may set its own `account`, `format`, `at`, `single`, `madeForKids`, `title`, `text` or `textFile` and `media`. Paths are relative to the post folder and stay inside the kit. The import writes drafts with a proposed time, never scheduled publications. An error finding on one target imports nothing of the kit. To see the findings without saving a draft, use `ahem kit import --dry-run`, which uploads missing media, or `import_kit` with `dryRun`, which reads the copy under the server's kits directory and needs the instance administrator.

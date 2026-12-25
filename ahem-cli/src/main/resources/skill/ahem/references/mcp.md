@@ -11,6 +11,7 @@ Publications created or changed through these tools are not approved by doing so
 | `list_series` | Series and their slugs and time zones |
 | `list_publications` | Filter by status, network, account, series and dates. Page with `cursor` |
 | `get_publication` | Full text, media, steps, failure reason and confirmation hash |
+| `review_publications` | The same for many publications, for example a series. At most 20 per page. Approval stays one call per publication |
 | `get_calendar` | A series calendar by local day, with findings |
 | `validate_calendar` | Calendar rule findings only |
 | `get_agenda` | Agenda of a series with open manual tasks |

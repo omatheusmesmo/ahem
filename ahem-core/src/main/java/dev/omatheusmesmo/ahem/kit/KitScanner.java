@@ -157,8 +157,17 @@ public final class KitScanner {
                         "Unknown network folder suffix: " + suffix));
                 continue;
             }
-            LocalTime scheduled = manifestPublicationTime(manifestPost, folderName);
-            Boolean pubAi = manifestPublicationAi(manifestPost, folderName);
+            Optional<KitManifest.KitManifestPublication> declared = manifestPublication(manifestPost, folderName);
+            LocalTime scheduled = declared.map(KitManifest.KitManifestPublication::at).orElse(null);
+            Boolean pubAi = declared.map(KitManifest.KitManifestPublication::aiGenerated).orElse(null);
+            Boolean madeForKids = declared.map(KitManifest.KitManifestPublication::madeForKids).orElse(null);
+            if (madeForKids != null && !kind.get().format().youTube()) {
+                problems.add(new KitProblem(
+                        KitProblemKind.INVALID_LAYOUT,
+                        KitFiles.relativePath(seriesRoot, networkDir),
+                        "madeForKids is only for YouTube publications: it is ignored"));
+                madeForKids = null;
+            }
             Optional<List<KitItemDescriptor>> items = parsePublication(
                     seriesRoot,
                     networkDir,
@@ -173,32 +182,20 @@ public final class KitScanner {
                     kind.get().format(),
                     scheduled,
                     pubAi,
+                    madeForKids,
                     items.get()));
         }
         publications.sort(Comparator.comparingInt(KitPublicationDescriptor::folderOrder));
         return publications;
     }
 
-    private static LocalTime manifestPublicationTime(KitManifest.KitManifestPost manifestPost, String folderName) {
+    private static Optional<KitManifest.KitManifestPublication> manifestPublication(
+            KitManifest.KitManifestPost manifestPost,
+            String folderName) {
         if (manifestPost == null || manifestPost.publications() == null) {
-            return null;
+            return Optional.empty();
         }
-        return manifestPost.publications().stream()
-                .filter(pub -> folderName.equals(pub.folder()))
-                .findFirst()
-                .map(KitManifest.KitManifestPublication::at)
-                .orElse(null);
-    }
-
-    private static Boolean manifestPublicationAi(KitManifest.KitManifestPost manifestPost, String folderName) {
-        if (manifestPost == null || manifestPost.publications() == null) {
-            return null;
-        }
-        return manifestPost.publications().stream()
-                .filter(pub -> folderName.equals(pub.folder()))
-                .findFirst()
-                .map(KitManifest.KitManifestPublication::aiGenerated)
-                .orElse(null);
+        return manifestPost.publications().stream().filter(pub -> folderName.equals(pub.folder())).findFirst();
     }
 
     private static Optional<List<KitItemDescriptor>> parsePublication(

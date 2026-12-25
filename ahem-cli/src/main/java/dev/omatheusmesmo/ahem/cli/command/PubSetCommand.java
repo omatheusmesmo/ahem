@@ -23,8 +23,11 @@ public class PubSetCommand extends AhemCommand {
     @Argument(description = "Publication id")
     String id;
 
-    @Option(name = "ai-generated", description = "Set AI-generated disclosure flag: true or false", required = true)
+    @Option(name = "ai-generated", description = "Set AI-generated disclosure flag: true or false")
     String aiGenerated;
+
+    @Option(name = YouTubeApproval.OPTION, description = "Declare whether a YouTube publication is made for kids: true or false")
+    String madeForKids;
 
     @Override
     protected GlobalOptions options() {
@@ -34,18 +37,22 @@ public class PubSetCommand extends AhemCommand {
     @Override
     protected void run(Session session) throws CliException {
         UUID publicationId = PubCommand.parseId(id);
-        boolean flag = parseBoolean(aiGenerated);
+        if (aiGenerated == null && madeForKids == null) {
+            throw CliException.usage("Pass --ai-generated, --made-for-kids or both");
+        }
+        Boolean flag = aiGenerated == null ? null : parseBoolean(aiGenerated);
+        Boolean audience = YouTubeApproval.declaration(madeForKids);
         PublicationResponse current = session.api().call(session.settings(),
                 (api, auth) -> api.publication(auth, publicationId));
         String ifMatch = "\"" + current.version() + "\"";
         PublicationResponse updated = session.api().call(session.settings(),
                 (api, auth) -> api.updatePublication(auth, ifMatch, publicationId,
-                        new PublicationUpdateRequest(null, flag, null)));
+                        new PublicationUpdateRequest(null, flag, audience, null)));
         session.output().print(PubCommand.fields(updated, ZoneOffset.UTC, options.table()));
     }
 
     private static boolean parseBoolean(String value) throws CliException {
-        String normalized = value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
+        String normalized = value.strip().toLowerCase(Locale.ROOT);
         if ("true".equals(normalized)) {
             return true;
         }

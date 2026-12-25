@@ -234,6 +234,11 @@ public final class McpModels {
             String approvalNote) {
     }
 
+    public record PublicationReviewResult(
+            List<PublicationDetailResult> items,
+            String nextCursor) {
+    }
+
     public record KitProblemSummary(
             String kind,
             String path,
@@ -245,6 +250,7 @@ public final class McpModels {
             String format,
             String scheduledTime,
             Boolean aiGenerated,
+            Boolean madeForKids,
             int itemCount,
             String textPreview,
             int mediaCount) {
@@ -276,7 +282,8 @@ public final class McpModels {
             String postFolder,
             String publicationFolder,
             String format,
-            boolean aiGenerated) {
+            boolean aiGenerated,
+            Boolean madeForKids) {
     }
 
     public record KitSkippedPublication(

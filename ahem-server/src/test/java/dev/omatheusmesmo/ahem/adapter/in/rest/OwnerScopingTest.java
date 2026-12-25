@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -24,12 +25,15 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +49,7 @@ import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import dev.omatheusmesmo.ahem.support.TestUsers;
 import dev.omatheusmesmo.ahem.support.TestUsers.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 
@@ -128,6 +133,62 @@ class OwnerScopingTest {
                 .body("items", empty());
         asA().get(base + a.publicationId()).then().statusCode(200).body("status",
                 equalTo("SCHEDULED"));
+    }
+
+    @Test
+    void theReviewViewPagesTheSingleReadsAndOnlyOfTheOwner() throws SQLException {
+        insertStep(a.publishedId());
+
+        List<Map<String, Object>> reviewed = new ArrayList<>();
+        String cursor = null;
+        for (int page = 0; page < 2; page++) {
+            RequestSpecification request = asA().queryParam("view", "review").queryParam("series", a.slug())
+                    .queryParam("size", 1);
+            if (cursor != null) {
+                request.queryParam("cursor", cursor);
+            }
+            JsonPath answer = request.get("/api/v1/publications").then().statusCode(200).extract().jsonPath();
+            reviewed.addAll(answer.getList("items"));
+            cursor = answer.getString("nextCursor");
+        }
+
+        assertNull(cursor);
+        assertEquals(Set.of(a.publicationId().toString(), a.publishedId().toString()),
+                reviewed.stream().map(item -> item.get("id")).collect(Collectors.toSet()));
+        for (Map<String, Object> item : reviewed) {
+            assertEquals(asA().get("/api/v1/publications/" + item.get("id")).then().statusCode(200)
+                    .extract().jsonPath().getMap("$"), item);
+        }
+        asA().queryParam("series", a.slug()).get("/api/v1/publications").then().statusCode(200)
+                .body("items.steps.flatten()", empty());
+        asB().queryParam("view", "review").queryParam("series", a.slug()).get("/api/v1/publications")
+                .then().statusCode(200).body("items", empty());
+        asB().queryParam("view", "review").get("/api/v1/publications").then().statusCode(200)
+                .body("items.id", not(hasItem(a.publicationId().toString())));
+    }
+
+    @Test
+    void theReviewViewRefusesALargerPageAndAnUnknownView() {
+        asA().queryParam("view", "review").queryParam("size", 20).get("/api/v1/publications")
+                .then().statusCode(200);
+        asA().queryParam("view", "review").queryParam("size", 21).get("/api/v1/publications")
+                .then().statusCode(400).contentType("application/problem+json")
+                .body("detail", containsString("at most 20"));
+        asA().queryParam("view", "everything").get("/api/v1/publications")
+                .then().statusCode(400).contentType("application/problem+json");
+        asA().queryParam("size", 21).get("/api/v1/publications").then().statusCode(200);
+    }
+
+    private void insertStep(UUID publicationId) throws SQLException {
+        try (Connection db = database();
+                PreparedStatement step = db.prepareStatement(
+                        "insert into publication_step (id, publication_id, position, action, status, updated_at)"
+                                + " values (?, ?, 0, 'POST', 'DONE', ?)")) {
+            step.setObject(1, UUID.randomUUID());
+            step.setObject(2, publicationId);
+            step.setObject(3, OffsetDateTime.ofInstant(Instant.parse("2027-01-10T12:00:00Z"), ZoneOffset.UTC));
+            step.executeUpdate();
+        }
     }
 
     @Test

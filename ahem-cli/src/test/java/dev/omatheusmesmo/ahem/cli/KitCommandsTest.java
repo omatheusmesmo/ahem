@@ -227,6 +227,30 @@ class KitCommandsTest {
     }
 
     @Test
+    void kitScanShowsTheAudienceOfYouTubePublicationsOnly(QuarkusMainLauncher launcher) throws IOException {
+        Path video = Files.createDirectories(ROOT.resolve("01-hello/02-youtube-short"));
+        Files.writeString(video.resolve("title.txt"), "A short");
+        Files.writeString(video.resolve("description.txt"), "A description");
+        Files.writeString(video.resolve("short.mp4"), "video");
+        Files.writeString(ROOT.resolve("ahem.json"), """
+                {"posts":[{"folder":"01-hello","publications":[{"folder":"02-youtube-short","madeForKids":false}]}]}
+                """);
+
+        LaunchResult json = launcher.launch("kit", "scan", ROOT.toString());
+        LaunchResult table = launcher.launch("kit", "scan", ROOT.toString(), "--output", "table");
+
+        assertEquals(0, json.exitCode(), json::getErrorOutput);
+        assertEquals(1, json.getOutput().split("\"madeForKids\"\\s*:\\s*false", -1).length - 1, json::getOutput);
+        assertEquals(1, json.getOutput().split("\"madeForKids\"", -1).length - 1, json::getOutput);
+        assertEquals(0, table.exitCode(), table::getErrorOutput);
+        List<String> lines = table.getOutput().lines().filter(line -> line.contains("publication")).toList();
+        assertTrue(lines.stream().anyMatch(line -> line.contains("YOUTUBE_SHORT") && line.contains("made-for-kids=false")),
+                table::getOutput);
+        assertTrue(lines.stream().noneMatch(line -> line.contains("LINKEDIN_DOCUMENT") && line.contains("made-for-kids")),
+                table::getOutput);
+    }
+
+    @Test
     void kitImportUploadsMissingMediaOnceAndIsIdempotent(QuarkusMainLauncher launcher) throws IOException {
         String sha256 = KitFiles.sha256(carousel());
         wiremock.stubFor(get(urlPathEqualTo("/api/v1/media")).withQueryParam("sha256", equalTo(sha256))

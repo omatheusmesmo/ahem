@@ -86,7 +86,7 @@ class KitScannerTest {
     @Test
     void scansAManifestPublicationThatSetsOnlyTheTime(@TempDir Path root) throws IOException {
         KitPublicationDescriptor publication = scanSinglePublication(root,
-                new KitManifest.KitManifestPublication("1-x-thread", LocalTime.of(10, 0), null));
+                new KitManifest.KitManifestPublication("1-x-thread", LocalTime.of(10, 0), null, null));
 
         assertEquals(LocalTime.of(10, 0), publication.scheduledTime());
         assertNull(publication.aiGenerated());
@@ -95,10 +95,37 @@ class KitScannerTest {
     @Test
     void scansAManifestPublicationThatSetsOnlyTheAiDisclosure(@TempDir Path root) throws IOException {
         KitPublicationDescriptor publication = scanSinglePublication(root,
-                new KitManifest.KitManifestPublication("1-x-thread", null, true));
+                new KitManifest.KitManifestPublication("1-x-thread", null, true, null));
 
         assertNull(publication.scheduledTime());
         assertEquals(Boolean.TRUE, publication.aiGenerated());
+    }
+
+    @Test
+    void readsTheAudienceDeclarationOfYouTubeFoldersOnly(@TempDir Path root) throws IOException {
+        Path post = root.resolve("post-01");
+        for (String folder : List.of("1-youtube-short", "2-youtube")) {
+            Path dir = Files.createDirectories(post.resolve(folder));
+            Files.writeString(dir.resolve("title.txt"), "A title");
+            Files.writeString(dir.resolve("description.txt"), "A description");
+            Files.writeString(dir.resolve(folder.endsWith("short") ? "short.mp4" : "video.mp4"), "video");
+        }
+        Path xDir = Files.createDirectories(post.resolve("3-x-thread"));
+        Files.writeString(xDir.resolve("1-post.txt"), "Hi");
+        KitManifest manifest = new KitManifest(null, Map.of(), List.of(new KitManifest.KitManifestPost("post-01",
+                null, null,
+                List.of(new KitManifest.KitManifestPublication("1-youtube-short", null, null, false),
+                        new KitManifest.KitManifestPublication("3-x-thread", null, null, true)),
+                null)));
+
+        KitScanResult result = KitScanner.scan(root, manifest);
+
+        List<KitPublicationDescriptor> publications = result.descriptor().posts().getFirst().publications();
+        assertEquals(Boolean.FALSE, publications.get(0).madeForKids());
+        assertNull(publications.get(1).madeForKids());
+        assertNull(publications.get(2).madeForKids());
+        assertEquals(List.of(new KitProblem(KitProblemKind.INVALID_LAYOUT, "post-01/3-x-thread",
+                "madeForKids is only for YouTube publications: it is ignored")), result.problems());
     }
 
     private static KitPublicationDescriptor scanSinglePublication(Path root,

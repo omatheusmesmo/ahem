@@ -46,6 +46,7 @@ import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SeriesRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
+import dev.omatheusmesmo.ahem.domain.AudienceNotApplicableException;
 import dev.omatheusmesmo.ahem.domain.CalendarEvaluationPolicy;
 import dev.omatheusmesmo.ahem.domain.CalendarFinding;
 import dev.omatheusmesmo.ahem.domain.Composition;
@@ -399,6 +400,7 @@ public class KitImportService {
                 aiGenerated,
                 items,
                 now);
+        draft = declaringAudience(draft, publicationDescriptor, now);
         Instant scheduledAt = scheduleInstant(publicationDescriptor, format, plannedDate, zone, policy);
         if (scheduledAt != null) {
             draft = draft.scheduledFor(scheduledAt, now).transitionTo(PublicationStatus.SCHEDULED, now);
@@ -423,7 +425,8 @@ public class KitImportService {
         boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, publicationDescriptor, importAiGenerated);
         publicationValidator.validateContent(existing.ownerId(), accountId, format, items);
         Instant scheduledAt = scheduleInstant(publicationDescriptor, format, plannedDate, zone, policy);
-        Publication updated = existing.withItems(items, now).withAiGenerated(aiGenerated, now);
+        Publication updated = declaringAudience(
+                existing.withItems(items, now).withAiGenerated(aiGenerated, now), publicationDescriptor, now);
         if (scheduledAt != null) {
             updated = updated.scheduledFor(scheduledAt, now);
             if (updated.status() == PublicationStatus.DRAFT) {
@@ -431,6 +434,21 @@ public class KitImportService {
             }
         }
         return updated;
+    }
+
+    /** A kit that says nothing keeps the value that the publication already has. */
+    private static Publication declaringAudience(
+            Publication publication,
+            KitPublicationDescriptor descriptor,
+            Instant now) {
+        if (descriptor.madeForKids() == null) {
+            return publication;
+        }
+        try {
+            return publication.withMadeForKids(descriptor.madeForKids(), now);
+        } catch (AudienceNotApplicableException refused) {
+            throw refused.at(descriptor.kitFolder());
+        }
     }
 
     private List<PublicationItem> toItems(UUID ownerId, KitPublicationDescriptor publicationDescriptor, KitMedia kitMedia) {
@@ -633,7 +651,8 @@ public class KitImportService {
                 post.kitFolder(),
                 publication.kitFolder(),
                 publication.format().name(),
-                saved.aiGenerated());
+                saved.aiGenerated(),
+                saved.madeForKids());
     }
 
     private void markRollback() {

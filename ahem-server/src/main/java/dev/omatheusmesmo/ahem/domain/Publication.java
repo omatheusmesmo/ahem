@@ -244,6 +244,7 @@ public record Publication(
 
     public Publication withMadeForKids(Boolean value, Instant now) {
         requireEditable("The Made for Kids designation");
+        requireAudienceApplies(value);
         return new Publication(id, ownerId, postId, accountId, network, format, status, scheduledAt, approvedAt, publishedAt,
                 externalId, permalink, failureReason, aiGenerated, value, estimatedCostUsd, items, version, createdAt,
                 now, compositionRevision, customized);
@@ -312,9 +313,16 @@ public record Publication(
         if (status != PublicationStatus.DRAFT || customized) {
             throw new DomainException("Only a draft that was not edited directly can be recomposed");
         }
+        requireAudienceApplies(newMadeForKids);
         return new Publication(id, ownerId, postId, accountId, network, newFormat, status, slot, approvedAt,
                 publishedAt, externalId, permalink, null, newAiGenerated, newMadeForKids, estimatedCostUsd, newItems,
                 version, createdAt, now, revision, false);
+    }
+
+    private void requireAudienceApplies(Boolean value) {
+        if (network.refusesAudience(value)) {
+            throw new AudienceNotApplicableException();
+        }
     }
 
     private void requireEditable(String what) {

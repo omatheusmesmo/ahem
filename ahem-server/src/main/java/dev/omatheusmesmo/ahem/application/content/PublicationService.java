@@ -188,7 +188,7 @@ public class PublicationService {
      * <p>
      * An approved publication is moved the same way: the approval is taken back, then renewed at the new time. A
      * refusal leaves it approved at its old time. The guard of {@link #unapprove} does not apply, because the
-     * publication is never stored without an approval.
+     * publication is never committed without an approval.
      *
      * @param reviewedVersion the version the person was shown; without it nothing is approved
      */

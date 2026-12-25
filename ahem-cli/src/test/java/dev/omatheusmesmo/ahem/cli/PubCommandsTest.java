@@ -400,6 +400,30 @@ class PubCommandsTest {
     }
 
     @Test
+    void setDeclaresTheAudienceAndRefusesAnythingButTrueOrFalse(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, youTubeJson(PUB_ID, "DRAFT", null));
+        wiremock.stubFor(patch(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(youTubeJson(PUB_ID, "DRAFT", false))));
+
+        LaunchResult unset = launchPub(launcher, "set", PUB_ID, "--made-for-kids", "unset");
+        LaunchResult nothing = launchPub(launcher, "set", PUB_ID);
+
+        assertEquals(2, unset.exitCode(), unset::getErrorOutput);
+        assertEquals(2, nothing.exitCode(), nothing::getErrorOutput);
+        wiremock.verify(0, anyRequestedFor(anyUrl()));
+
+        LaunchResult result = launchPub(launcher, "set", PUB_ID, "--made-for-kids", "false");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        PublicationUpdateRequest body = MAPPER.fromJson(wiremock
+                .findAll(patchRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID)))
+                .getFirst().getBodyAsString(), PublicationUpdateRequest.class);
+        assertEquals(Boolean.FALSE, body.madeForKids());
+        assertNull(body.aiGenerated());
+    }
+
+    @Test
     void scheduleSendsOffsetOrLocalDateTimeAndHandlesFailure(QuarkusMainLauncher launcher) {
         wiremock.stubFor(post(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule"))
                 .willReturn(aResponse().withHeader("Content-Type", "application/json")

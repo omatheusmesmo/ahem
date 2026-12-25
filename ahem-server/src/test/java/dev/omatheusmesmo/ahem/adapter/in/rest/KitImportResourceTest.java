@@ -164,6 +164,45 @@ class KitImportResourceTest {
     }
 
     @Test
+    void storesTheAudienceThatTheKitDeclaresForAYouTubePublication() throws Exception {
+        UUID youTubeAccount = UUID.randomUUID();
+        String slug = "audience-" + UUID.randomUUID().toString().substring(0, 8);
+        try (Connection db = database()) {
+            insertAccount(db, youTubeAccount, "YOUTUBE");
+        }
+        Path series = Path.of(ConfigProvider.getConfig().getValue("ahem.kits.root", String.class)).resolve(slug);
+        Path video = Files.createDirectories(series.resolve("post-01-audience/1-youtube-short"));
+        Files.writeString(video.resolve("title.txt"), "A short");
+        Files.writeString(video.resolve("description.txt"), "A description");
+        Files.write(video.resolve("short.mp4"),
+                MediaFixtures.mp4Header(1080, 1920, 1000, 30_000));
+        Files.writeString(series.resolve("ahem.json"), """
+                {
+                  "series": { "slug": "%s", "title": "Audience kit", "timezone": "UTC" },
+                  "accounts": { "youtube": "youtube-%s" },
+                  "posts": [ { "folder": "post-01-audience",
+                    "publications": [ { "folder": "1-youtube-short", "madeForKids": false } ] } ]
+                }
+                """.formatted(slug, youTubeAccount));
+        String editorKey = ApiKeys.secretWith("editor");
+
+        String id = ApiKeys.withKey(editorKey)
+                .contentType(ContentType.JSON)
+                .body(Map.of("path", slug, "startDate", "2028-03-01"))
+                .when().post("/api/v1/kits/import-path")
+                .then()
+                .statusCode(200)
+                .body("created.madeForKids", contains(false))
+                .extract().path("created[0].publicationId");
+
+        ApiKeys.withKey(editorKey)
+                .when().get("/api/v1/publications/" + id)
+                .then()
+                .statusCode(200)
+                .body("madeForKids", equalTo(false));
+    }
+
+    @Test
     void importsACompositionAsDraftsAndReportsTheSameFindingsDryOrNot() throws Exception {
         UUID xAccount = UUID.randomUUID();
         try (Connection db = database()) {

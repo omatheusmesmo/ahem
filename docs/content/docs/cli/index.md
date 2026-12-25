@@ -122,7 +122,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem pub list` | Publications (`--status`, `--network`, `--series`, `--from`, `--to`, `--cursor`, `--size`) |
 | `ahem pub get` | One publication |
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
-| `ahem pub set` | Set the AI-generated flag |
+| `ahem pub set` | Set the AI-generated flag or the Made for Kids value (`--ai-generated`, `--made-for-kids`) |
 | `ahem pub schedule` | Schedule (`--at`, `--zone`); with `--approve`, also approve (`--force`, `--yes`, `--made-for-kids`) |
 | `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--made-for-kids`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
@@ -217,7 +217,14 @@ Service before the confirmation, and the Made for Kids value of each YouTube pub
 ahem pub approve <publication-id> --yes --made-for-kids false
 ```
 
-The option only confirms the value that is stored: it never changes it, and nothing is approved when it
+To declare or change the value of a draft or scheduled publication, pass `true` or `false` to `ahem pub set`.
+Only a YouTube publication uses it.
+
+```shell
+ahem pub set <publication-id> --made-for-kids false
+```
+
+At approval the option only confirms the value that is stored: it never changes it, and nothing is approved when it
 differs from one of the YouTube publications. Approve publications with different values separately. With
 `unset`, a task reminds you after the upload to set the value in YouTube Studio.
 

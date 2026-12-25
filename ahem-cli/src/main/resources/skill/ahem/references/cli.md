@@ -68,9 +68,12 @@ ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.t
 ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt --media one.png,two.png --alt-text-file one.txt,two.txt
 ahem pub schedule <publication-id> --at 2027-01-11T09:00 --zone America/Sao_Paulo
 ahem pub set <publication-id> --ai-generated true
+ahem pub set <publication-id> --made-for-kids false
 ahem pub cancel <publication-id>
 ahem pub unapprove <publication-id>
 ```
+
+`--made-for-kids` declares to YouTube whether a video is made for kids: use only the value the human gave.
 
 `ahem pub schedule` only schedules. Its `--approve` option approves too and is for the human: do not use it.
 

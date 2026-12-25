@@ -185,7 +185,7 @@ public class KitImportCommand extends AhemCommand {
         Boolean publicationAi = aiGenerated ? Boolean.TRUE : publication.aiGenerated();
         List<KitItemRequest> items = publication.items().stream().map(KitImportCommand::toItem).toList();
         return new KitPublicationRequest(publication.kitFolder(), publication.format().name(),
-                publication.scheduledTime(), publicationAi, items);
+                publication.scheduledTime(), publicationAi, publication.madeForKids(), items);
     }
 
     private static KitItemRequest toItem(KitItemDescriptor item) {
@@ -278,6 +278,9 @@ public class KitImportCommand extends AhemCommand {
         out.put("publicationKitFolder", result.publicationKitFolder());
         out.put("format", result.format());
         out.put("aiGenerated", result.aiGenerated());
+        if (result.format().startsWith("YOUTUBE")) {
+            out.put("madeForKids", result.madeForKids());
+        }
         return out;
     }
 

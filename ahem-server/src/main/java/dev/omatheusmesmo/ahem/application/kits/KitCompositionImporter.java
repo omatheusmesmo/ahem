@@ -76,7 +76,8 @@ class KitCompositionImporter {
         Publication publication = publications.findById(post.ownerId(), outcome.publicationId()).orElseThrow();
         saveLink(post, outcome);
         return new KitImportPublicationResult(publication.id(), post.kitFolder(), post.publicationFolder(outcome),
-                publication.format().name(), publication.aiGenerated());
+                publication.format().name(), publication.aiGenerated(),
+                publication.madeForKids());
     }
 
     private KitImportSkippedResult skipped(Post post, CompositionOutcome outcome) {

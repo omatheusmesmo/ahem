@@ -153,6 +153,9 @@ class PublicationRepositoryAdapter implements PublicationRepository {
     @Override
     @Transactional
     public SearchPage search(UUID ownerId, Filter filter, Cursor cursor, int size) {
+        if (size < 1 || size > PageRequest.MAX_SIZE) {
+            throw new IllegalArgumentException("size must be between 1 and " + PageRequest.MAX_SIZE + ", got " + size);
+        }
         StringBuilder jpql = new StringBuilder("select p from PublicationEntity p");
         List<String> where = new ArrayList<>();
         Map<String, Object> params = new HashMap<>();

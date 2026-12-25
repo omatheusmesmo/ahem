@@ -44,6 +44,6 @@ public record KitManifest(
             List<String> media) {
     }
 
-    public record KitManifestPublication(String folder, LocalTime at, Boolean aiGenerated) {
+    public record KitManifestPublication(String folder, LocalTime at, Boolean aiGenerated, Boolean madeForKids) {
     }
 }

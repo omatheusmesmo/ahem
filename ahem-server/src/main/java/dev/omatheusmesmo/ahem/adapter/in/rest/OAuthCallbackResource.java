@@ -78,7 +78,7 @@ public class OAuthCallbackResource {
         } catch (OAuthProviderException refused) {
             return failurePage(network, refused.failure(), Response.Status.BAD_GATEWAY, refused);
         }
-        audit.record("oauth-callback", "web", "ACCOUNT_CONNECTED", account.id().toString(), "SUCCESS", clientAddress);
+        audit.recordAccount("oauth-callback", "web", "ACCOUNT_CONNECTED", account, "SUCCESS", clientAddress);
         return toAccounts("flash=account-connected&connected=" + account.id());
     }
 

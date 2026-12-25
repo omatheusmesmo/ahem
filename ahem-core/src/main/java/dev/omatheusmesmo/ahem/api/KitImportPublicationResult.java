@@ -7,5 +7,6 @@ public record KitImportPublicationResult(
         String postKitFolder,
         String publicationKitFolder,
         String format,
-        boolean aiGenerated) {
+        boolean aiGenerated,
+        Boolean madeForKids) {
 }

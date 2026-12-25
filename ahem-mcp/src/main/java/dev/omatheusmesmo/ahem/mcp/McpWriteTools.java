@@ -248,6 +248,7 @@ public class McpWriteTools {
                         pub.format().name(),
                         pub.scheduledTime() == null ? null : pub.scheduledTime().toString(),
                         pub.aiGenerated(),
+                        pub.madeForKids(),
                         pub.items().size(),
                         support.truncate(text).text(),
                         mediaCount));
@@ -282,7 +283,8 @@ public class McpWriteTools {
                         item.postKitFolder(),
                         item.publicationKitFolder(),
                         item.format(),
-                        item.aiGenerated()))
+                        item.aiGenerated(),
+                        item.madeForKids()))
                 .toList();
         List<KitImportedPublication> updated = response.updated().stream()
                 .map(item -> new KitImportedPublication(
@@ -290,7 +292,8 @@ public class McpWriteTools {
                         item.postKitFolder(),
                         item.publicationKitFolder(),
                         item.format(),
-                        item.aiGenerated()))
+                        item.aiGenerated(),
+                        item.madeForKids()))
                 .toList();
         List<KitSkippedPublication> skipped = response.skipped().stream()
                 .map(item -> new KitSkippedPublication(

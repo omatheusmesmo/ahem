@@ -9,6 +9,7 @@ public record KitPublicationDescriptor(
         KitPublicationFormat format,
         LocalTime scheduledTime,
         Boolean aiGenerated,
+        Boolean madeForKids,
         List<KitItemDescriptor> items) {
 
     public KitPublicationDescriptor {

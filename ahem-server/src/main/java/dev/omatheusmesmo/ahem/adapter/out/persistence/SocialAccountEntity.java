@@ -61,4 +61,7 @@ public class SocialAccountEntity extends PanacheEntityBase {
 
     @Column(name = "long_posts", nullable = false)
     public boolean longPosts;
+
+    @Column(name = "long_posts_checked_at")
+    public Instant longPostsCheckedAt;
 }

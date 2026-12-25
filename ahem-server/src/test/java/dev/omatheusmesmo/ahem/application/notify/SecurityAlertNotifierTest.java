@@ -10,6 +10,7 @@ import static dev.omatheusmesmo.ahem.support.SecurityTestResource.ADMIN_USERNAME
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -44,6 +45,7 @@ import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
+import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
@@ -55,6 +57,7 @@ import dev.omatheusmesmo.ahem.application.tenancy.OwnerScope;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.AuditEvent;
+import dev.omatheusmesmo.ahem.domain.AuditedAccount;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.Post;
 import dev.omatheusmesmo.ahem.domain.Publication;
@@ -425,13 +428,14 @@ class SecurityAlertNotifierTest {
     @Test
     void anOperatorAccountIsNamedByNetworkAndItsHandleStaysInsideACodeSpan() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        UUID account = account(Owners.admin(), "@everyone <!channel> `" + suffix + "` [x](https://evil.example)");
+        SocialAccount account = account(Owners.freshAdmin(),
+                "@everyone <!channel> `" + suffix + "` [x](https://evil.example)", "Alerts");
 
-        AuditEvent event = record("connector-" + suffix, "ACCOUNT_CONNECTED", account.toString());
+        AuditEvent event = recordAccount("connector-" + suffix, "ACCOUNT_CONNECTED", account);
 
         JqValue json = JqValues.parse(await("ACCOUNT_CONNECTED", event).getBodyAsString());
         assertEquals("An Instagram account was connected from " + ADDRESS, json.getField("text").asText());
-        assertEquals(account.toString(), json.getField("target").asText());
+        assertEquals(account.id().toString(), json.getField("target").asText());
         assertEquals(List.of("Who", "Address", "Network", "Account", "When"), fieldTitles(json));
         assertEquals("Instagram", fieldValue(json, 2));
         assertEquals("`@everyone \u2039!channel\u203a " + suffix + " [x](https://evil.example)`",
@@ -442,27 +446,54 @@ class SecurityAlertNotifierTest {
     void anotherUsersAccountIsNotNamed() {
         TestUser other = TestUsers.create("approver");
         String handle = "private-" + UUID.randomUUID();
-        UUID account = account(other.id(), handle);
+        SocialAccount account = account(other.id(), handle, "Alerts");
 
-        AuditEvent event = record(other.username(), "ACCOUNT_CONNECTED", account.toString());
+        AuditEvent event = recordAccount(other.username(), "ACCOUNT_DISCONNECTED", account);
 
-        String body = await("ACCOUNT_CONNECTED", event).getBodyAsString();
+        String body = await("ACCOUNT_DISCONNECTED", event).getBodyAsString();
         JqValue json = JqValues.parse(body);
-        assertEquals("A social account was connected from " + ADDRESS, json.getField("text").asText());
+        assertEquals("A social account was disconnected from " + ADDRESS, json.getField("text").asText());
         assertEquals(List.of("Who", "Address", "Target", "When"), fieldTitles(json));
+        assertEquals(account.id().toString(), json.getField("target").asText());
         assertFalse(body.contains(handle), "The operator sees the handle of another user");
+        assertFalse(body.contains("Instagram"), "The operator sees the network of another user");
     }
 
     @Test
-    void anAccountThatIsGoneWhenTheAlertIsSentIsAlertedByItsIdOnly() {
-        UUID account = account(Owners.admin(), "gone-" + UUID.randomUUID());
-        Rows.across(() -> accounts.deleteById(Owners.admin(), account));
+    void aDisconnectedAccountIsNamedInTheAlertButItsHandleIsNotStored() {
+        nextWindow();
+        String handle = "@everyone\n<!here> " + UUID.randomUUID() + " " + "a".repeat(300);
+        SocialAccount account = account(Owners.freshAdmin(), handle, "Alerts");
 
-        AuditEvent event = record("disconnector", "ACCOUNT_DISCONNECTED", account.toString());
+        AuditEvent event = recordAccount("disconnector", "ACCOUNT_DISCONNECTED", account);
 
         JqValue json = JqValues.parse(await("ACCOUNT_DISCONNECTED", event).getBodyAsString());
-        assertEquals("A social account was disconnected from " + ADDRESS, json.getField("text").asText());
-        assertEquals(List.of("Who", "Address", "Target", "When"), fieldTitles(json));
+        assertEquals("An Instagram account was disconnected from " + ADDRESS, json.getField("text").asText());
+        assertEquals(List.of("Who", "Address", "Network", "Account", "When"), fieldTitles(json));
+        String shown = fieldValue(json, 3);
+        assertEquals(ChatText.code(handle), shown);
+        assertFalse(shown.contains("\n") || shown.contains("<"), shown);
+        assertTrue(shown.length() <= ChatText.MAX_LENGTH + "`...`".length(), shown);
+        AuditEvent stored = Rows.across(() -> audit.list(new PageRequest(0, PageRequest.MAX_SIZE))).stream()
+                .filter(found -> found.id().equals(event.id()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(account.id() + " Instagram", stored.target());
+        assertNull(stored.account());
+        assertFalse(AuditedAccount.of(account).toString().contains("everyone"));
+    }
+
+    @Test
+    void theDisplayNameStandsInForAHandleWithNothingToShow() {
+        UUID admin = Owners.freshAdmin();
+
+        AuditEvent named = recordAccount("namer", "ACCOUNT_CONNECTED", account(admin, "\u200b", "Example Person"));
+        AuditEvent unnamed = recordAccount("namer", "ACCOUNT_CONNECTED", account(admin, "\u200b", null));
+
+        JqValue withName = JqValues.parse(await("ACCOUNT_CONNECTED", named).getBodyAsString());
+        assertEquals("`Example Person`", fieldValue(withName, 3));
+        JqValue networkOnly = JqValues.parse(await("ACCOUNT_CONNECTED", unnamed).getBodyAsString());
+        assertEquals(List.of("Who", "Address", "Network", "When"), fieldTitles(networkOnly));
     }
 
     static Stream<Arguments> brokenWebhooks() {
@@ -520,11 +551,15 @@ class SecurityAlertNotifierTest {
         return json -> alert.equals(json.getField("alert").asText()) && value.equals(json.getField(field).asText());
     }
 
-    private UUID account(UUID owner, String handle) {
+    private static SocialAccount account(UUID owner, String handle, String displayName) {
         Instant now = Instant.now();
         UUID id = UUID.randomUUID();
-        return Rows.across(() -> accounts.save(new SocialAccount(id, owner, Network.INSTAGRAM, "alerts-" + id, handle,
-                "Alerts", AccountStatus.ACTIVE, now, now))).id();
+        return new SocialAccount(id, owner, Network.INSTAGRAM, "alerts-" + id, handle, displayName,
+                AccountStatus.ACTIVE, now, now);
+    }
+
+    private AuditEvent recordAccount(String actor, String action, SocialAccount account) {
+        return audit.recordAccount(actor, "web", action, account, "SUCCESS", ADDRESS);
     }
 
     private static List<String> fieldTitles(JqValue json) {

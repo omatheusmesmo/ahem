@@ -38,8 +38,11 @@ jobs:
             m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Compile, check formatting and run the unit and Quarkus tests with coverage
         # install, not verify: the analysis step is a second Maven run and resolves the modules from the local repository.
-        # test-slices: the server tests run in three JVMs, because one JVM for the whole suite outgrows the runner.
+        # test-slices: the server tests run in five JVMs, because one JVM for the whole suite outgrows the runner.
         run: ./mvnw -B install -DskipITs=true -Pcoverage,test-slices
+      - name: Report the peak memory of each server test JVM
+        if: always()
+        run: cat ahem-server/target/test-jvm-memory.txt 2>/dev/null || echo "No server test JVM reported its peak memory."
       - name: Analyse with SonarQube Cloud
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

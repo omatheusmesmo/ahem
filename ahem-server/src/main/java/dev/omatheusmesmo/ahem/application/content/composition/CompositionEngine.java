@@ -12,6 +12,7 @@ import dev.omatheusmesmo.ahem.api.PublicationCreateRequest;
 import dev.omatheusmesmo.ahem.application.content.FormatLimits;
 import dev.omatheusmesmo.ahem.application.content.PublicationValidator;
 import dev.omatheusmesmo.ahem.application.content.XTextLength;
+import dev.omatheusmesmo.ahem.domain.AudienceNotApplicableException;
 import dev.omatheusmesmo.ahem.domain.Composition;
 import dev.omatheusmesmo.ahem.domain.CompositionFinding;
 import dev.omatheusmesmo.ahem.domain.CompositionTarget;
@@ -146,6 +147,9 @@ public final class CompositionEngine {
         }
 
         private CompositionPlan.Planned plan() {
+            if (network.refusesAudience(target.madeForKids())) {
+                error(AudienceNotApplicableException.FIELD, AudienceNotApplicableException.RULE);
+            }
             PublicationFormat format = target.format() != null ? target.format() : defaultFormat();
             if (format == null) {
                 return planned(null, List.of());

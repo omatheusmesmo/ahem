@@ -73,7 +73,7 @@ public class CalendarShowCommand extends AhemCommand {
         do {
             String currentCursor = cursor;
             PublicationPageResponse page = session.api().call(session.settings(),
-                    (api, auth) -> api.publications(auth, null, null, slug, null, null, currentCursor, 100));
+                    (api, auth) -> api.publications(auth, null, null, slug, null, null, currentCursor, 100, null));
             if (page.items() != null) {
                 for (PublicationResponse publication : page.items()) {
                     byId.put(publication.id(), publication);

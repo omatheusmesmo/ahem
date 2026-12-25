@@ -63,6 +63,14 @@ The answer is `201 Created` with the series:
 
 The slug takes lowercase letters, digits and hyphens. Sending the same request again answers `409`.
 
+## Review many publications
+
+`GET /api/v1/publications` lists publications, newest first, with the filters `status`, `network`,
+`accountId`, `series`, `from` and `to`, and pages with `cursor` and `size` (at most 100). The items carry
+their text and media but not their publishing steps. With `view=review` every item is exactly what
+`GET /api/v1/publications/{id}` answers, steps included, and `size` is at most 20: a larger one answers
+`400`. Approval stays one request per publication or a bulk request with each reviewed `version`.
+
 ## Media, tasks, agenda and metrics
 
 These are the endpoints behind the CLI and the web UI. The OpenAPI document has the full list.

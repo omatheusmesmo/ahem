@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -20,6 +22,7 @@ public class SettingsStore {
 
     private final CliConfig config;
     private final JqMapper mapper;
+    private final Lock sessionThreads = new ReentrantLock();
 
     public SettingsStore(CliConfig config, JqMapper mapper) {
         this.config = config;
@@ -67,6 +70,24 @@ public class SettingsStore {
         } catch (IOException unreadable) {
             return true;
         }
+    }
+
+    /**
+     * Waits until no other command holds the stored session. Whoever replaces a single-use token reads it again after
+     * this returns, and writes the new one before closing the lock.
+     */
+    public SessionLock lockSession() throws CliException {
+        Path file = lockFile();
+        try {
+            return SessionLock.acquire(sessionThreads, file);
+        } catch (IOException e) {
+            throw new CliException(CliException.FAILURE, 0, "Cannot lock the configuration file", file.toString());
+        }
+    }
+
+    public Path lockFile() {
+        Path file = configFile();
+        return file.resolveSibling(file.getFileName() + ".lock");
     }
 
     public boolean clear() throws CliException {

@@ -1,10 +1,12 @@
 package dev.omatheusmesmo.ahem.cli;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
@@ -32,6 +34,8 @@ import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
 public class ApiGateway {
 
     private static final Duration REFRESH_SKEW = Duration.ofSeconds(60);
+    private static final String REUSE_DETECTED = "reuse detected";
+    private static final String SIGN_IN_AGAIN = "Run ahem auth login to sign in again";
     private static final String UNREADABLE = "The server answered with a body that cannot be read: check the server URL and any proxy in front of the server";
     private static final String NOT_A_PROBLEM = "The answer is not an Ahem error document: check the server URL and any proxy in front of the server";
 
@@ -54,10 +58,12 @@ public class ApiGateway {
         ServerConnection connection = connections.open(settings);
         boolean refreshed = false;
         String token = settings.apiKey();
+        OAuthSession held = null;
         if (settings.authMode() == AuthMode.OAUTH && settings.oauth() != null) {
-            OAuthSession session = settings.oauth();
-            if (session.refreshToken() != null && (token == null || isExpiringSoon(session.expiresAt()))) {
-                token = refreshAndPersist(connection, session).accessToken();
+            held = storedSession().orElse(settings.oauth());
+            token = held.accessToken();
+            if (held.refreshToken() != null && (token == null || isExpiringSoon(held.expiresAt()))) {
+                token = renew(connection, null);
                 refreshed = true;
             }
         }
@@ -67,11 +73,9 @@ public class ApiGateway {
             if (failure.status() == 401
                     && !(failure instanceof ProxyRefusedCliException)
                     && !refreshed
-                    && settings.authMode() == AuthMode.OAUTH
-                    && settings.oauth() != null
-                    && settings.oauth().refreshToken() != null) {
-                String renewed = refreshAndPersist(connection, settings.oauth()).accessToken();
-                return send(connection, renewed, request);
+                    && held != null
+                    && held.refreshToken() != null) {
+                return send(connection, renew(connection, token), request);
             }
             throw failure;
         }
@@ -104,8 +108,35 @@ public class ApiGateway {
         return !expiresAt.isAfter(clock.instant().plus(REFRESH_SKEW));
     }
 
-    private OAuthTokenResponse refreshAndPersist(ServerConnection connection, OAuthSession session)
-            throws CliException {
+    private Optional<OAuthSession> storedSession() {
+        return store.read().map(SettingsResolver::oauthSession);
+    }
+
+    /**
+     * The server revokes the grant when a refresh token is sent twice. The settings of a command keep the tokens it
+     * started with, and other commands replace the stored ones, so only the session read under the lock is refreshed,
+     * and not at all when its access token is still good.
+     *
+     * @param rejected the access token the server answered 401 to, or null
+     */
+    private String renew(ServerConnection connection, String rejected) throws CliException {
+        try (SessionLock lock = store.lockSession()) {
+            store.requireReadable();
+            OAuthSession current = storedSession()
+                    .filter(session -> session.refreshToken() != null)
+                    .orElseThrow(() -> expired(401));
+            String token = current.accessToken();
+            if (token != null && !token.equals(rejected) && !isExpiringSoon(current.expiresAt())) {
+                return token;
+            }
+            return refreshAndPersist(connection, current);
+        } catch (IOException e) {
+            throw new CliException(CliException.FAILURE, 0, "Cannot unlock the configuration file",
+                    store.lockFile().toString());
+        }
+    }
+
+    private String refreshAndPersist(ServerConnection connection, OAuthSession session) throws CliException {
         OAuthTokenResponse response;
         try {
             OAuthServerMetadata metadata = oauthClient.discover(connection);
@@ -115,12 +146,10 @@ public class ApiGateway {
             if (failure.exitCode() == CliException.UNREACHABLE || failure instanceof ProxyRefusedCliException) {
                 throw failure;
             }
-            throw new CliException(CliException.AUTHENTICATION, failure.status() == 0 ? 401 : failure.status(),
-                    "OAuth session expired", "Run ahem auth login to sign in again");
+            throw ended(failure);
         }
         if (response.accessToken() == null || response.accessToken().isBlank()) {
-            throw new CliException(CliException.AUTHENTICATION, 401,
-                    "OAuth session expired", "Run ahem auth login to sign in again");
+            throw expired(401);
         }
         Instant expiresAt = response.expiresIn() == null
                 ? null
@@ -138,7 +167,20 @@ public class ApiGateway {
                 expiresAt == null ? null : expiresAt.toString(),
                 session.clientId(),
                 role));
-        return response;
+        return response.accessToken();
+    }
+
+    private static CliException ended(CliException failure) {
+        int status = failure.status() == 0 ? 401 : failure.status();
+        if (failure.detail() != null && failure.detail().contains(REUSE_DETECTED)) {
+            return new CliException(CliException.AUTHENTICATION, status, "OAuth session revoked",
+                    "The server revoked the grant because a refresh token was used twice. " + SIGN_IN_AGAIN);
+        }
+        return expired(status);
+    }
+
+    private static CliException expired(int status) {
+        return new CliException(CliException.AUTHENTICATION, status, "OAuth session expired", SIGN_IN_AGAIN);
     }
 
     private <T> T execute(ServerConnection connection, Map<String, Secret> headers, String token,

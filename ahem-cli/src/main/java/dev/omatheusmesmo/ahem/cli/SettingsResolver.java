@@ -57,22 +57,26 @@ public class SettingsResolver {
         if (explicitApiKey != null) {
             return new Settings(server, explicitApiKey, AuthMode.API_KEY, null);
         }
-        String storedAccessToken = firstPresent(stored.accessToken());
-        String storedRefreshToken = firstPresent(stored.refreshToken());
-        if (storedAccessToken != null || storedRefreshToken != null) {
-            OAuthSession oauth = new OAuthSession(
-                    storedAccessToken,
-                    storedRefreshToken,
-                    parseInstant(stored.expiresAt()),
-                    firstPresent(stored.clientId()),
-                    firstPresent(stored.role()));
-            return new Settings(server, storedAccessToken, AuthMode.OAUTH, oauth);
+        OAuthSession oauth = oauthSession(stored);
+        if (oauth != null) {
+            return new Settings(server, oauth.accessToken(), AuthMode.OAUTH, oauth);
         }
         String storedApiKey = firstPresent(stored.apiKey());
         if (storedApiKey != null) {
             return new Settings(server, storedApiKey, AuthMode.API_KEY, null);
         }
         return new Settings(server, null, AuthMode.NONE, null);
+    }
+
+    /** The OAuth session kept in the configuration file, or null when there is none. */
+    static OAuthSession oauthSession(StoredSettings stored) {
+        String accessToken = firstPresent(stored.accessToken());
+        String refreshToken = firstPresent(stored.refreshToken());
+        if (accessToken == null && refreshToken == null) {
+            return null;
+        }
+        return new OAuthSession(accessToken, refreshToken, parseInstant(stored.expiresAt()),
+                firstPresent(stored.clientId()), firstPresent(stored.role()));
     }
 
     public String resolveOutput(String outputFlag) {

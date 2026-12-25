@@ -1,6 +1,5 @@
 package dev.omatheusmesmo.ahem.cli;
 
-import java.io.IOException;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -120,7 +119,7 @@ public class ApiGateway {
      * @param rejected the access token the server answered 401 to, or null
      */
     private String renew(ServerConnection connection, String rejected) throws CliException {
-        try (SessionLock lock = store.lockSession()) {
+        return store.holdingSession(() -> {
             store.requireReadable();
             OAuthSession current = storedSession()
                     .filter(session -> session.refreshToken() != null)
@@ -130,10 +129,7 @@ public class ApiGateway {
                 return token;
             }
             return refreshAndPersist(connection, current);
-        } catch (IOException e) {
-            throw new CliException(CliException.FAILURE, 0, "Cannot unlock the configuration file",
-                    store.lockFile().toString());
-        }
+        });
     }
 
     private String refreshAndPersist(ServerConnection connection, OAuthSession session) throws CliException {

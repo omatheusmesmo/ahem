@@ -186,7 +186,7 @@ class SessionRefreshTest {
     @Test
     void waitsForAnotherProcessAndUsesTheSessionItStored(@TempDir Path directory) throws Exception {
         Settings settings = sessionAtStart();
-        store.lockSession().close();
+        store.holdingSession(() -> null);
         Path source = Files.writeString(directory.resolve("LockHolder.java"), LOCK_HOLDER);
         Process holder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 source.toString(), store.lockFile().toAbsolutePath().toString()).start();
@@ -247,11 +247,10 @@ class SessionRefreshTest {
         assumeTrue(OwnerOnlyFiles.supported(store.lockFile()));
         Files.deleteIfExists(store.lockFile());
 
-        try (SessionLock lock = store.lockSession()) {
-            assertEquals(store.configFile().resolveSibling("config.json.lock"), store.lockFile());
-            assertEquals(PosixFilePermissions.fromString("rw-------"),
-                    Files.getPosixFilePermissions(store.lockFile()));
-        }
+        store.holdingSession(() -> null);
+
+        assertEquals(store.configFile().resolveSibling("config.json.lock"), store.lockFile());
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(store.lockFile()));
     }
 
     @Test

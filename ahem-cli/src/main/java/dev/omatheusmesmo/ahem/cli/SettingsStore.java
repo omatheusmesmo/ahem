@@ -73,13 +73,13 @@ public class SettingsStore {
     }
 
     /**
-     * Waits until no other command holds the stored session. Whoever replaces a single-use token reads it again after
-     * this returns, and writes the new one before closing the lock.
+     * Runs {@code action} once no other command holds the stored session. Whoever replaces a single-use token reads
+     * it again inside the action, and writes the new one before the action ends.
      */
-    public SessionLock lockSession() throws CliException {
+    <T> T holdingSession(SessionLock.Action<T> action) throws CliException {
         Path file = lockFile();
         try {
-            return SessionLock.acquire(sessionThreads, file);
+            return SessionLock.holding(sessionThreads, file, action);
         } catch (IOException e) {
             throw new CliException(CliException.FAILURE, 0, "Cannot lock the configuration file", file.toString());
         }

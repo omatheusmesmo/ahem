@@ -59,21 +59,20 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
-import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
-import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
 import dev.omatheusmesmo.ahem.api.UserResponse;
 import dev.omatheusmesmo.ahem.api.UserSettingsRequest;
 import dev.omatheusmesmo.ahem.api.UserSettingsResponse;
 import dev.omatheusmesmo.ahem.api.WebSessionResponse;
 import dev.omatheusmesmo.ahem.client.CompositionApi;
 import dev.omatheusmesmo.ahem.client.IdentityApi;
+import dev.omatheusmesmo.ahem.client.SeriesApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
-public interface AhemApi extends IdentityApi, CompositionApi {
+public interface AhemApi extends IdentityApi, CompositionApi, SeriesApi {
 
     @GET
     @Path("/info")
@@ -161,17 +160,6 @@ public interface AhemApi extends IdentityApi, CompositionApi {
     @GET
     @Path("/series/{slug}")
     SeriesResponse series(@HeaderParam("Authorization") String authorization, @PathParam("slug") String slug);
-
-    @POST
-    @Path("/series")
-    @Consumes(MediaType.APPLICATION_JSON)
-    SeriesResponse createSeries(@HeaderParam("Authorization") String authorization, SeriesCreateRequest request);
-
-    @PATCH
-    @Path("/series/{slug}")
-    @Consumes(MediaType.APPLICATION_JSON)
-    SeriesResponse updateSeries(@HeaderParam("Authorization") String authorization, @PathParam("slug") String slug,
-            SeriesUpdateRequest request);
 
     @GET
     @Path("/publications")

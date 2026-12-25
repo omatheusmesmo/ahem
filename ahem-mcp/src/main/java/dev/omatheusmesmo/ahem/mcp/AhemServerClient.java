@@ -39,19 +39,18 @@ import dev.omatheusmesmo.ahem.api.PublicationResponse;
 import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.api.PublicationUpdateRequest;
 import dev.omatheusmesmo.ahem.api.PublishingRulesResponse;
-import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
-import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
 import dev.omatheusmesmo.ahem.client.CompositionApi;
 import dev.omatheusmesmo.ahem.client.IdentityApi;
+import dev.omatheusmesmo.ahem.client.SeriesApi;
 
 @RegisterRestClient(configKey = "ahem-api")
 @RegisterProvider(value = McpProxyClientFilter.class, priority = Priorities.USER + 100)
 @RegisterProvider(value = McpServerCallLogFilter.class, priority = Priorities.USER + 200)
 @Path("/api/v1")
 @Produces(MediaType.APPLICATION_JSON)
-public interface AhemServerClient extends IdentityApi, CompositionApi {
+public interface AhemServerClient extends IdentityApi, CompositionApi, SeriesApi {
 
     @GET
     @Path("/rules")
@@ -76,21 +75,6 @@ public interface AhemServerClient extends IdentityApi, CompositionApi {
     SeriesResponse getSeries(
             @HeaderParam("Authorization") String authorization,
             @PathParam("slug") String slug);
-
-    @POST
-    @Path("/series")
-    @Consumes(MediaType.APPLICATION_JSON)
-    SeriesResponse createSeries(
-            @HeaderParam("Authorization") String authorization,
-            SeriesCreateRequest request);
-
-    @PATCH
-    @Path("/series/{slug}")
-    @Consumes(MediaType.APPLICATION_JSON)
-    SeriesResponse updateSeries(
-            @HeaderParam("Authorization") String authorization,
-            @PathParam("slug") String slug,
-            SeriesUpdateRequest request);
 
     @GET
     @Path("/series/{slug}/calendar")

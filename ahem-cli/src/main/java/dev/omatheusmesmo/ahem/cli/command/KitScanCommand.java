@@ -103,9 +103,12 @@ public class KitScanCommand extends AhemCommand {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("kitFolder", publication.kitFolder());
         out.put("folderOrder", publication.folderOrder());
-        out.put("format", publication.format() == null ? null : publication.format().name());
+        out.put("format", publication.format().name());
         out.put("scheduledTime", publication.scheduledTime() == null ? null : publication.scheduledTime().toString());
         out.put("aiGenerated", publication.aiGenerated());
+        if (publication.format().youTube()) {
+            out.put("madeForKids", publication.madeForKids());
+        }
         out.put("items", publication.items().stream().map(KitScanCommand::toItemMap).toList());
         return out;
     }
@@ -149,6 +152,10 @@ public class KitScanCommand extends AhemCommand {
         return directory.strip();
     }
 
+    private static String audience(KitPublicationDescriptor publication) {
+        return publication.format().youTube() ? YouTubeApproval.label(publication.madeForKids()) : "";
+    }
+
     private static void printTable(KitScanResult result) {
         KitSeriesDescriptor series = result.descriptor().series();
         System.out.println("series  slug=" + series.slug() + "  title=" + series.title()
@@ -157,7 +164,8 @@ public class KitScanCommand extends AhemCommand {
             System.out.println("post  " + post.ordinal() + "  " + post.kitFolder() + "  " + post.title());
             for (KitPublicationDescriptor publication : post.publications()) {
                 System.out.println("  publication  " + publication.format().name() + "  " + publication.kitFolder()
-                        + "  items=" + publication.items().size());
+                        + "  items=" + publication.items().size()
+                        + audience(publication));
             }
             if (post.composition() != null) {
                 System.out.println("  composition  " + post.composition().targets().stream()

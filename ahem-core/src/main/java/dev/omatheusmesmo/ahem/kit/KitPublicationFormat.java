@@ -9,5 +9,9 @@ public enum KitPublicationFormat {
     INSTAGRAM_REEL,
     INSTAGRAM_IMAGE,
     YOUTUBE_SHORT,
-    YOUTUBE_VIDEO
+    YOUTUBE_VIDEO;
+
+    public boolean youTube() {
+        return this == YOUTUBE_SHORT || this == YOUTUBE_VIDEO;
+    }
 }

@@ -10,7 +10,7 @@
 <h2>Created ({response.created.size()})</h2>
 <ul class="ui-list">
   {#for row in response.created}
-  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format.human} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
+  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format.human} · AI {#if row.aiGenerated}yes{#else}no{/if}{#if row.format == 'YOUTUBE_SHORT' || row.format == 'YOUTUBE_VIDEO'} · Made for Kids {#if row.madeForKids == null}unset{#else if row.madeForKids}yes{#else}no{/if}{/if}</li>
   {/for}
 </ul>
 </section>
@@ -19,7 +19,7 @@
 <h2>Updated ({response.updated.size()})</h2>
 <ul class="ui-list">
   {#for row in response.updated}
-  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format.human} · AI {#if row.aiGenerated}yes{#else}no{/if}</li>
+  <li>{row.postKitFolder} / {row.publicationKitFolder} · {row.format.human} · AI {#if row.aiGenerated}yes{#else}no{/if}{#if row.format == 'YOUTUBE_SHORT' || row.format == 'YOUTUBE_VIDEO'} · Made for Kids {#if row.madeForKids == null}unset{#else if row.madeForKids}yes{#else}no{/if}{/if}</li>
   {/for}
 </ul>
 </section>

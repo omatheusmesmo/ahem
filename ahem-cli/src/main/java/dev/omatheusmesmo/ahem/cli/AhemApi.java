@@ -183,7 +183,8 @@ public interface AhemApi extends IdentityApi, CompositionApi {
             @QueryParam("from") String from,
             @QueryParam("to") String to,
             @QueryParam("cursor") String cursor,
-            @QueryParam("size") int size);
+            @QueryParam("size") int size,
+            @QueryParam("view") String view);
 
     @GET
     @Path("/publications/{id}")

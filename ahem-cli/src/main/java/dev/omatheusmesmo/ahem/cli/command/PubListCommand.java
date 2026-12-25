@@ -38,8 +38,11 @@ public class PubListCommand extends AhemCommand {
     @Option(name = "cursor", description = "Pagination cursor from a previous call")
     String cursor;
 
-    @Option(name = "size", description = "Page size", defaultValue = "20")
+    @Option(name = "size", description = "Page size, at most 20 with --full", defaultValue = "20")
     int size;
+
+    @Option(name = "full", hasValue = false, description = "Show each publication in full, with text, media and steps")
+    boolean full;
 
     @Override
     protected GlobalOptions options() {
@@ -57,9 +60,18 @@ public class PubListCommand extends AhemCommand {
         String fromParam = fromTime == null ? null : fromTime.toString();
         String toParam = toTime == null ? null : toTime.toString();
 
+        String view = full ? "review" : null;
         PublicationPageResponse page = session.api().call(session.settings(),
-                (api, auth) -> api.publications(auth, status, network, series, fromParam, toParam, cursor, size));
+                (api, auth) -> api.publications(auth, status, network, series, fromParam, toParam, cursor, size,
+                        view));
         boolean table = options.table();
+        if (table && full) {
+            page.items().forEach(publication -> session.output().print(PubCommand.reviewFields(publication, zone)));
+            if (page.nextCursor() != null) {
+                session.output().print(Map.of("nextCursor", page.nextCursor()));
+            }
+            return;
+        }
         if (table) {
             List<Map<String, Object>> rows = page.items().stream()
                     .map(publication -> PubCommand.summaryRow(publication, zone, true))

@@ -19,6 +19,8 @@
         <jetbrains-mono.version>5.3.1</jetbrains-mono.version>
         <!-- Not managed by the BOM: kept equal to the BOM version of webauthn4j-core-async. -->
         <webauthn4j-test.version>0.31.11.RELEASE</webauthn4j-test.version>
+        <!-- The heap of one Surefire JVM. TestSlicesTest bounds how many applications one of them starts. -->
+        <test.jvm.heap-args>-Xmx3g</test.jvm.heap-args>
     </properties>
 
     <dependencies>
@@ -283,11 +285,18 @@
             </dependencies>
         </profile>
         <profile>
-            <!-- Runs the tests in three JVMs. Every test profile restarts the application inside the
-                 test JVM and the classes of the earlier start are not all released, so one JVM for the
-                 whole suite outgrows the memory of a CI runner. Together the three executions select
-                 the same classes as the default one. -->
+            <!-- Runs the tests in five JVMs. Every test profile starts the application again inside the
+                 test JVM and the earlier starts are not released (#361, quarkusio/quarkus#57146), so the
+                 memory of one JVM grows with the profiles it runs. Together the executions select the
+                 same classes as the default one, and TestSlicesTest fails the build when one of them has
+                 too many profiles. Surefire's -Dtest replaces the selection of every execution, so the
+                 profile is off when it is given. -->
             <id>test-slices</id>
+            <activation>
+                <property>
+                    <name>!test</name>
+                </property>
+            </activation>
             <build>
                 <plugins>
                     <plugin>
@@ -299,10 +308,13 @@
                                     <excludes>
                                         <exclude>**/adapter/**</exclude>
                                     </excludes>
+                                    <systemPropertyVariables>
+                                        <test.jvm.slice>outside-adapters</test.jvm.slice>
+                                    </systemPropertyVariables>
                                 </configuration>
                             </execution>
                             <execution>
-                                <id>web-and-outbound-adapters</id>
+                                <id>web-adapter</id>
                                 <goals>
                                     <goal>test</goal>
                                 </goals>
@@ -312,11 +324,44 @@
                                         <include>**/adapter/in/web/**/*Test.java</include>
                                         <include>**/adapter/in/web/**/*Tests.java</include>
                                         <include>**/adapter/in/web/**/*TestCase.java</include>
+                                    </includes>
+                                    <systemPropertyVariables>
+                                        <test.jvm.slice>web-adapter</test.jvm.slice>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>outbound-adapters</id>
+                                <goals>
+                                    <goal>test</goal>
+                                </goals>
+                                <configuration>
+                                    <includes>
                                         <include>**/adapter/out/**/Test*.java</include>
                                         <include>**/adapter/out/**/*Test.java</include>
                                         <include>**/adapter/out/**/*Tests.java</include>
                                         <include>**/adapter/out/**/*TestCase.java</include>
                                     </includes>
+                                    <systemPropertyVariables>
+                                        <test.jvm.slice>outbound-adapters</test.jvm.slice>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>security-adapter</id>
+                                <goals>
+                                    <goal>test</goal>
+                                </goals>
+                                <configuration>
+                                    <includes>
+                                        <include>**/adapter/in/security/**/Test*.java</include>
+                                        <include>**/adapter/in/security/**/*Test.java</include>
+                                        <include>**/adapter/in/security/**/*Tests.java</include>
+                                        <include>**/adapter/in/security/**/*TestCase.java</include>
+                                    </includes>
+                                    <systemPropertyVariables>
+                                        <test.jvm.slice>security-adapter</test.jvm.slice>
+                                    </systemPropertyVariables>
                                 </configuration>
                             </execution>
                             <execution>
@@ -334,7 +379,11 @@
                                     <excludes>
                                         <exclude>**/adapter/in/web/**</exclude>
                                         <exclude>**/adapter/out/**</exclude>
+                                        <exclude>**/adapter/in/security/**</exclude>
                                     </excludes>
+                                    <systemPropertyVariables>
+                                        <test.jvm.slice>other-adapters</test.jvm.slice>
+                                    </systemPropertyVariables>
                                 </configuration>
                             </execution>
                         </executions>

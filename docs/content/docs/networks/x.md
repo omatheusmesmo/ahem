@@ -13,7 +13,7 @@ Ahem connects to X with OAuth 2.0 Authorization Code flow with PKCE and publishe
 4. Buy credits and set a spending limit: X bills each request.
 5. In Ahem, **Add your developer app**, **Save**, then **Continue to X authorization**.
 
-A post holds 280 weighted characters, or 25,000 when the account has [X Premium](#long-posts-with-x-premium). Ahem learns that when you connect the account.
+A post holds 280 weighted characters, or 25,000 when the account has [X Premium](#long-posts-with-x-premium). Ahem learns that when you connect the account and asks X again once a day.
 
 The reference sections were verified against the official X documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
@@ -70,11 +70,15 @@ The connection has no fixed date while Ahem keeps renewing it: see [When a conne
 
 X says a post holds "At most 280 characters unless the account has X Premium" ([Create Post](https://docs.x.com/x-api/posts/create-post), checked 2026-12-25), and its changelog of 2024-08-20 gives longform posts a length of 25,000 characters ([changelog](https://docs.x.com/changelog), checked 2026-12-25).
 
-**How to enable it:** there is no setting. When you connect an account, Ahem asks X for the `subscription_type` of the account, with the scopes it already requests. `Basic`, `Premium` and `PremiumPlus` allow long posts, anything else keeps 280. If you connected the account before this was added, or bought or ended Premium since, **reconnect it** from the Accounts page. The panel shows the **Post limit** of each X account.
+**How to enable it:** there is no setting. Ahem asks X for the `subscription_type` of the account, with the scopes it already requests. `Basic`, `Premium` and `PremiumPlus` allow long posts, anything else keeps 280. The panel shows the **Post limit** of each X account.
+
+**When the limit is refreshed:** when you connect the account, and after that when Ahem renews its access token, at most once every 24 hours per account. So an account connected before this was added, or a Premium subscription bought or ended later, is picked up within about a day while the connection is being renewed. **Reconnect** the account from the Accounts page to apply it at once. If X does not answer, or its answer has no `subscription_type`, Ahem keeps the stored value, logs `account.long_posts_check_failed` when the request fails, and asks again a day later. The renewal and your publications are not affected.
+
+The limit is once a day because X bills reads: [X API pricing](https://docs.x.com/x-api/getting-started/pricing) lists a user read at `$0.010` per resource and says a resource is billed once per UTC day, without promising it (checked 2026-12-25). It does not say how it bills `GET /2/users/me`. At that price the daily check costs at most about `$0.30` per account in 30 days.
 
 For such an account, composing keeps a text of up to 25,000 characters in one post and splits into a thread only above that. Set the items of a publication yourself if you prefer a thread. Ahem counts weighted characters for long posts too (a link counts 23, emoji and CJK count 2). X documents that counting for the 280 limit and does not say whether it applies above it, so Ahem may refuse a text that X would accept.
 
-**What is refused:** Ahem refuses a text over the limit of the account before anything is sent. If X refuses a post longer than 280 characters with HTTP 400 or 403, for example because Premium ended after you connected, the publication fails, the message names X Premium as the likely cause next to what X said, and Ahem does not retry. X does not document the answer it gives in this case.
+**What is refused:** Ahem refuses a text over the limit of the account before anything is sent. If X refuses a post longer than 280 characters with HTTP 400 or 403, for example because Premium ended since Ahem last asked, the publication fails, the message names X Premium as the likely cause next to what X said, and Ahem does not retry. X does not document the answer it gives in this case.
 
 `GET /api/v1/formats` shows both limits (`maxText` and `maxTextLongPosts`), or the limit of one account with `?accountId=`. The account API and `ahem accounts` show `longPosts`.
 
@@ -158,6 +162,7 @@ Set `AHEM_NETWORKS_X_MONTHLY_BUDGET` to guard against accidental overspend. Each
 - **Rate limits** ([X API v2 Rate Limits](https://docs.x.com/x-api/fundamentals/rate-limits)):
   - `POST /2/tweets`: 10,000 requests per 24 hours per app, 100 requests per 15 minutes per user.
   - `GET /2/users/:id/tweets`: 10,000 requests per 15 minutes per app, 900 requests per 15 minutes per user.
+  - `GET /2/users/me`: 75 requests per 15 minutes per user.
 - **Ahem local daily cap**: default `30` posts per day per account (`AHEM_PUBLISHING_NETWORK_DAILY_CAPS_X`).
 
 ## Compliance rules (ADR 0002)

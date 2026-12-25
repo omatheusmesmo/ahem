@@ -43,6 +43,7 @@ public class AccountTokenRefresher {
     private final RefreshBackoff backoff;
     private final Clock clock;
     private final NetworkAppService apps;
+    private final LongPostsRefresher longPosts;
 
     public AccountTokenRefresher(
             SocialAccountRepository accounts,
@@ -51,7 +52,9 @@ public class AccountTokenRefresher {
             OAuthProviderIndex providers,
             NetworkAppService apps,
             RefreshBackoff backoff,
-            Clock clock) {
+            Clock clock,
+            LongPostsRefresher longPosts) {
+        this.longPosts = longPosts;
         this.clock = clock;
         this.apps = apps;
         this.accounts = accounts;
@@ -77,6 +80,9 @@ public class AccountTokenRefresher {
         if (outcome.failure() != null) {
             throw outcome.failure();
         }
+        if (outcome.renewed() != null) {
+            longPosts.afterRenewal(accountId, outcome.renewed());
+        }
         return outcome.usable();
     }
 
@@ -96,20 +102,20 @@ public class AccountTokenRefresher {
     private Outcome refreshLocked(UUID accountId, Secret used) {
         SocialAccount account = lock(accountId);
         if (!isStored(accountId, used)) {
-            return new Outcome(true, null);
+            return new Outcome(true, null, null);
         }
         if (account.status() == AccountStatus.NEEDS_REAUTH) {
-            return new Outcome(false, null);
+            return new Outcome(false, null, null);
         }
         Duration held = backoff.remaining(accountId);
         if (held != null) {
-            return new Outcome(false, deferred(account, "waiting after an earlier failure", held));
+            return new Outcome(false, deferred(account, "waiting after an earlier failure", held), null);
         }
         Optional<Credential> refreshToken = vault.read(accountId, CredentialKind.REFRESH_TOKEN);
         if (refreshToken.isEmpty()) {
             logFailure(account, "no refresh token", null);
             accountService.markNeedsReauth(accountId);
-            return new Outcome(false, null);
+            return new Outcome(false, null, null);
         }
         OAuthProviderPort provider = providers.require(account.network());
         OAuthTokens tokens;
@@ -122,16 +128,16 @@ public class AccountTokenRefresher {
             logFailure(account, unusable.getClass().getSimpleName(), null);
             accountService.markNeedsReauth(accountId);
             backoff.clear(accountId);
-            return new Outcome(false, unusable);
+            return new Outcome(false, unusable, null);
         } catch (RuntimeException failure) {
             Duration asked = failure instanceof TokenRefreshDeferredException later ? later.retryAfter() : null;
             Duration wait = backoff.failed(accountId, asked);
             logFailure(account, failure.getClass().getSimpleName(), clock.instant().plus(wait));
-            return new Outcome(false, deferred(account, failure.getClass().getSimpleName(), wait));
+            return new Outcome(false, deferred(account, failure.getClass().getSimpleName(), wait), null);
         }
         accountService.storeRefreshedTokens(accountId, tokens);
         backoff.clear(accountId);
-        return new Outcome(true, null);
+        return new Outcome(true, null, tokens.accessToken());
     }
 
     private static TokenRefreshDeferredException deferred(SocialAccount account, String reason, Duration wait) {
@@ -159,6 +165,6 @@ public class AccountTokenRefresher {
         return token == null ? stored.isEmpty() : stored.filter(token::matches).isPresent();
     }
 
-    private record Outcome(boolean usable, RuntimeException failure) {
+    private record Outcome(boolean usable, RuntimeException failure, Secret renewed) {
     }
 }

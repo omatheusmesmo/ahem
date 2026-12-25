@@ -65,6 +65,7 @@ ahem post composition get <series>/<post>
 
 ```shell
 ahem pub list --series <slug> --status DRAFT --size 50
+ahem pub list --series <slug> --full
 ahem pub list --network linkedin --from 2027-01-01 --to 2027-01-31
 ahem pub get <publication-id>
 ahem pub create --account <account-id> --format X_THREAD --text-file post.txt
@@ -73,9 +74,14 @@ ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.t
 ahem pub create --account <account-id> --format LINKEDIN_POST --text-file post.txt --media one.png,two.png --alt-text-file one.txt,two.txt
 ahem pub schedule <publication-id> --at 2027-01-11T09:00 --zone America/Sao_Paulo
 ahem pub set <publication-id> --ai-generated true
+ahem pub set <publication-id> --made-for-kids false
 ahem pub cancel <publication-id>
 ahem pub unapprove <publication-id>
 ```
+
+`--full` shows every publication of the page with its text, media and steps, for review. A page then holds at most 20.
+
+`--made-for-kids` declares to YouTube whether a video is made for kids: use only the value the human gave. Only a YouTube publication takes it. `pub get` and `pub list --full` show it as `madeForKids`.
 
 `ahem pub schedule` only schedules. Its `--approve` option approves too and is for the human: do not use it.
 

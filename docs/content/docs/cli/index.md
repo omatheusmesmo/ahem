@@ -141,10 +141,10 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem kit import` | Import a kit (`--start`, `--dry-run`, `--ai-generated`) |
 | `ahem post compose` | [Compose once](/docs/compose-once/#command-line) and get one draft per account (`--title`, `--text`, `--text-file`, `--media`, `--to`, `--override`, `--schedule`, `--ai-generated`, `--file`, `--dry-run`, `--apply`, `--only-valid`) |
 | `ahem post composition get` | The stored composition of a post |
-| `ahem pub list` | Publications (`--status`, `--network`, `--series`, `--from`, `--to`, `--cursor`, `--size`) |
+| `ahem pub list` | Publications (`--status`, `--network`, `--series`, `--from`, `--to`, `--cursor`, `--size`, `--full`) |
 | `ahem pub get` | One publication |
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
-| `ahem pub set` | Set the AI-generated flag |
+| `ahem pub set` | Set the AI-generated flag or the Made for Kids value (`--ai-generated`, `--made-for-kids`) |
 | `ahem pub schedule` | Schedule (`--at`, `--zone`); with `--approve`, also approve (`--force`, `--yes`, `--made-for-kids`) |
 | `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--made-for-kids`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
@@ -193,6 +193,10 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 `ahem pub list` and `ahem pub get` show the link of a published post in the `permalink` field, as
 `ahem agenda` does. In the `pub list` table, `-` means there is no link yet.
 
+To review a series, `ahem pub list --series <slug> --full` shows each publication with its full text, media
+and steps, also with `--output table`. A page holds at most 20. Pass the `nextCursor` of the answer to
+`--cursor` for the next one.
+
 ## Retry a failed publication
 
 `ahem pub retry <publication-id>` queues a failed publication again. It needs the `approver` role, and nothing is retried unless a person asks for it. Publishing continues from the step that failed.
@@ -239,7 +243,16 @@ Service before the confirmation, and the Made for Kids value of each YouTube pub
 ahem pub approve <publication-id> --yes --made-for-kids false
 ```
 
-The option only confirms the value that is stored: it never changes it, and nothing is approved when it
+To declare or change the value of a draft or scheduled publication, pass `true` or `false` to `ahem pub set`.
+Only a YouTube publication takes it: the server refuses the value on any other format. `ahem pub get` and
+`ahem pub list --full` show `madeForKids` for YouTube publications (`unset` in the table output when nobody
+declared it).
+
+```shell
+ahem pub set <publication-id> --made-for-kids false
+```
+
+At approval the option only confirms the value that is stored: it never changes it, and nothing is approved when it
 differs from one of the YouTube publications. Approve publications with different values separately. With
 `unset`, a task reminds you after the upload to set the value in YouTube Studio.
 

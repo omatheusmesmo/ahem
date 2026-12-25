@@ -14,5 +14,6 @@ public record KitPublicationRequest(
         @NotBlank(message = "is required: one of X_THREAD, LINKEDIN_DOCUMENT, LINKEDIN_VIDEO, LINKEDIN_POST, INSTAGRAM_CAROUSEL, INSTAGRAM_REEL, INSTAGRAM_IMAGE, YOUTUBE_SHORT, YOUTUBE_VIDEO") @Size(max = 32, message = "must have at most {max} characters") @Pattern(regexp = "X_THREAD|LINKEDIN_DOCUMENT|LINKEDIN_VIDEO|LINKEDIN_POST|INSTAGRAM_CAROUSEL|INSTAGRAM_REEL|INSTAGRAM_IMAGE|YOUTUBE_SHORT|YOUTUBE_VIDEO", message = "must be one of X_THREAD, LINKEDIN_DOCUMENT, LINKEDIN_VIDEO, LINKEDIN_POST, INSTAGRAM_CAROUSEL, INSTAGRAM_REEL, INSTAGRAM_IMAGE, YOUTUBE_SHORT, YOUTUBE_VIDEO") String format,
         LocalTime scheduledTime,
         Boolean aiGenerated,
+        Boolean madeForKids,
         @NotEmpty(message = "must not be empty; give at least one entry") @Size(max = 50, message = "must have at most {max} entries") List<@Valid KitItemRequest> items) {
 }

@@ -17,6 +17,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
@@ -75,6 +76,9 @@ import io.quarkus.security.identity.SecurityIdentity;
 @Produces(MediaType.APPLICATION_JSON)
 public class PublicationResource {
 
+    private static final String REVIEW_VIEW = "review";
+    private static final int MAX_REVIEW_SIZE = 20;
+
     private final PublicationService publicationService;
     private final SecurityIdentity identity;
     private final StepUpGuard stepUp;
@@ -120,7 +124,9 @@ public class PublicationResource {
             @QueryParam("from") String rawFrom,
             @QueryParam("to") String rawTo,
             @QueryParam("cursor") String rawCursor,
-            @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size) {
+            @QueryParam("size") @DefaultValue("20") @Min(1) @Max(PageRequest.MAX_SIZE) int size,
+            @QueryParam("view") String view) {
+        boolean review = isReview(view, size);
         PublicationStatus status = rawStatus == null || rawStatus.isBlank() ? null
                 : parseEnum(PublicationStatus.class, rawStatus, "status");
         Network network = rawNetwork == null || rawNetwork.isBlank() ? null
@@ -131,10 +137,13 @@ public class PublicationResource {
 
         Filter filter = new Filter(status, network, accountId,
                 seriesSlug == null || seriesSlug.isBlank() ? null : seriesSlug, from, to);
-        SearchPage page = publicationService.search(currentActor.userId(), filter, cursor, size);
+        UUID userId = currentActor.userId();
+        SearchPage page = publicationService.search(userId, filter, cursor, size);
+        List<PublicationDetail> details = review ? publicationService.details(userId, page.items())
+                : page.items().stream().map(pub -> new PublicationDetail(pub, List.of())).toList();
         Set<String> roles = identity.getRoles();
-        List<PublicationResponse> responses = page.items().stream()
-                .map(pub -> toResponse(pub, List.of(), roles))
+        List<PublicationResponse> responses = details.stream()
+                .map(detail -> toResponse(detail.publication(), detail.steps(), roles))
                 .toList();
         return new PublicationPageResponse(responses, encodeCursor(page.nextCursor()));
     }
@@ -258,6 +267,20 @@ public class PublicationResource {
         approval.due().forEach(due -> audit.record(actor.actor(), actor.actorType(), "PUBLICATION_APPROVED_DUE",
                 due.toString(), "SUCCESS", actor.clientAddress()));
         return RestResponse.ok(new BulkApproveResponse(approved, approved.size()));
+    }
+
+    private static boolean isReview(String view, int size) {
+        if (view == null || view.isBlank()) {
+            return false;
+        }
+        if (!REVIEW_VIEW.equals(view)) {
+            throw new BadRequestException("Invalid view: " + view + ". Accepted values: " + REVIEW_VIEW);
+        }
+        if (size > MAX_REVIEW_SIZE) {
+            throw new BadRequestException(
+                    "size must be at most " + MAX_REVIEW_SIZE + " with view=" + REVIEW_VIEW + ", got " + size);
+        }
+        return true;
     }
 
     private void recordApproval(PublicationDetail detail) {

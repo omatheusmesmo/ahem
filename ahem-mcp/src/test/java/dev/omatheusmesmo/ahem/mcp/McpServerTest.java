@@ -266,6 +266,44 @@ class McpServerTest {
     }
 
     @Test
+    void reviewReturnsFullTextAndTheSameHashAsTheSingleRead() {
+        String text = "word ".repeat(200).trim();
+        String publication = """
+                {"id":"%s","accountId":"%s","network":"x","format":"X_THREAD","status":"SCHEDULED","aiGenerated":false,"version":3,"items":[{"id":"%s","position":0,"text":"%s","media":[]}],"steps":[],"allowedActions":[]}
+                """
+                .formatted(PUB_ID, ACCOUNT_ID, PUB_ID, text);
+        wiremock.register(get(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(publication)));
+        wiremock.register(get(urlPathEqualTo("/api/v1/publications"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"items\":[" + publication + "],\"nextCursor\":\"next\"}")));
+        List<String> hashes = new CopyOnWriteArrayList<>();
+
+        try (McpStreamableTestClient client = clientWithKey(TEST_KEY)) {
+            client.when()
+                    .toolsCall("get_publication", Map.of("id", PUB_ID.toString()), response -> {
+                        assertFalse(response.isError(), () -> firstText(response));
+                        hashes.add(new JsonObject(firstText(response)).getString("confirmationHash"));
+                    })
+                    .toolsCall("review_publications", Map.of(), response -> {
+                        assertFalse(response.isError(), () -> firstText(response));
+                        JsonObject page = new JsonObject(firstText(response));
+                        assertEquals("next", page.getString("nextCursor"));
+                        JsonObject item = page.getJsonArray("items").getJsonObject(0);
+                        assertEquals(text, item.getJsonArray("items").getJsonObject(0).getString("text"));
+                        hashes.add(item.getString("confirmationHash"));
+                    })
+                    .thenAssertResults();
+        }
+
+        assertEquals(2, hashes.size());
+        assertEquals(hashes.getFirst(), hashes.getLast());
+        wiremock.verifyThat(getRequestedFor(urlPathEqualTo("/api/v1/publications"))
+                .withQueryParam("view", equalTo("review"))
+                .withQueryParam("size", equalTo("20")));
+    }
+
+    @Test
     void hidesApprovalAndPublishToolsAndExposesCalendarResource() {
         stubRules("PT5M", 5);
 
@@ -288,6 +326,7 @@ class McpServerTest {
                                 "validate_calendar",
                                 "list_publications",
                                 "get_publication",
+                                "review_publications",
                                 "get_metrics",
                                 "list_manual_tasks",
                                 "get_agenda",

@@ -140,6 +140,7 @@ The names of these fields vary between clients. The endpoint URL and the header 
 | `update_series` | Replace the quiet weekdays of a series. Needs `editor` |
 | `list_publications` | Publications with filters |
 | `get_publication` | One publication in full, with its confirmation hash |
+| `review_publications` | [Many publications in full](#review-a-series), each with its confirmation hash, at most 20 per page |
 | `get_calendar` | Calendar of a series with findings |
 | `validate_calendar` | Calendar findings only |
 | `get_agenda` | Agenda with open manual tasks |
@@ -161,6 +162,10 @@ The names of these fields vary between clients. The endpoint URL and the header 
 
 There is one resource, `ahem://rules/calendar`: default lead time, time slots, rule severities, daily caps and the text and media limits of each network. No tool publishes immediately. To retry a failed publication, use the CLI (`ahem pub retry <id>`): MCP has no tool for it.
 
+### Review a series
+
+`review_publications` with `series` returns, for each publication of the series, what `get_publication` returns: the full text, the media with their roles, the schedule, the steps and the `confirmationHash`. It takes the other filters of `list_publications` too. A page holds at most 20 publications, newest first, and `nextCursor` gives the next one. It approves nothing. Approval stays one call per publication, with the hash of the version you saw, and that hash can come from this tool or from `get_publication`.
+
 ### Upload media
 
 An agent can send an image, a video or a PDF from its own machine, with no CLI session.
@@ -169,8 +174,10 @@ An agent can send an image, a video or a PDF from its own machine, with no CLI s
 2. Send the raw bytes with one `PUT` to `uploadUrl` before `expiresAt`:
 
    ```shell
-   curl -fsS -X PUT --data-binary @teaser.mp4 -H 'Content-Type: application/octet-stream' '<uploadUrl>'
+   curl -fsS -T teaser.mp4 -H 'Content-Type: application/octet-stream' '<uploadUrl>'
    ```
+
+   `-T` sends the file with `PUT` and reads it from disk as it goes, so a large video is never held in memory.
 
 3. Use the `id` of the answer as `mediaAssetId` in `create_publication`.
 

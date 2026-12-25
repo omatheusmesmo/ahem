@@ -55,6 +55,7 @@ class McpIsolationTest {
             Map.entry("get_calendar", Map.of("series", SERIES)),
             Map.entry("validate_calendar", Map.of("series", SERIES)),
             Map.entry("list_publications", Map.of()),
+            Map.entry("review_publications", Map.of()),
             Map.entry("get_publication", Map.of("id", ID)),
             Map.entry("get_metrics", Map.of("series", SERIES)),
             Map.entry("list_manual_tasks", Map.of()),

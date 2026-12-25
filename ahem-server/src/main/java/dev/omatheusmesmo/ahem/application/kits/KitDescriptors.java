@@ -91,6 +91,7 @@ final class KitDescriptors {
                 format,
                 publication.scheduledTime(),
                 publication.aiGenerated(),
+                publication.madeForKids(),
                 items);
     }
 
@@ -149,6 +150,7 @@ final class KitDescriptors {
                 publication.format().name(),
                 publication.scheduledTime(),
                 publication.aiGenerated(),
+                publication.madeForKids(),
                 items);
     }
 

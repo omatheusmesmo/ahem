@@ -153,7 +153,7 @@ public class PubApproveCommand extends AhemCommand {
             String currentCursor = cursor;
             PublicationPageResponse page = session.api().call(session.settings(),
                     (api, auth) -> api.publications(auth, "SCHEDULED", null, seriesSlug, fromParam, toParam,
-                            currentCursor, 100));
+                            currentCursor, 100, null));
             if (page.items() != null) {
                 results.addAll(page.items());
             }

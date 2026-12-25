@@ -62,6 +62,9 @@ class PubCommandsTest {
     record PubPage(List<Pub> items, String nextCursor) {
     }
 
+    record Audience(Boolean madeForKids) {
+    }
+
     record BulkApproved(List<String> approvedIds, int count) {
     }
 
@@ -211,6 +214,67 @@ class PubCommandsTest {
         assertEquals(0, table.exitCode(), table::getErrorOutput);
         assertTrue(table.getOutput().contains("permalink"), table::getOutput);
         assertTrue(table.getOutput().contains(link), table::getOutput);
+    }
+
+    @Test
+    void listFullAsksForTheReviewViewAndShowsTheWholeText(QuarkusMainLauncher launcher) {
+        String text = "A text that the plain table never shows";
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/publications"))
+                .withQueryParam("view", equalTo("review"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"items\":[" + pubJson(PUB_ID, "SCHEDULED", false, 2, text).replace(
+                                "\"media\":[]", "\"media\":[{\"mediaAssetId\":\"" + MEDIA_ID
+                                        + "\",\"position\":0,\"role\":\"PRIMARY\",\"altText\":\"A chart\"}]")
+                                + "],\"nextCursor\":\"next-page\"}")));
+
+        LaunchResult json = launchPub(launcher, "list", "--full");
+        LaunchResult table = launchPub(launcher, "list", "--full", "--output", "table");
+
+        assertEquals(0, json.exitCode(), json::getErrorOutput);
+        assertTrue(json.getOutput().contains(text), json::getOutput);
+        assertEquals(0, table.exitCode(), table::getErrorOutput);
+        assertTrue(table.getOutput().contains(text), table::getOutput);
+        assertTrue(table.getOutput().contains("PRIMARY " + MEDIA_ID + " (A chart)"), table::getOutput);
+        assertTrue(table.getOutput().contains("next-page"), table::getOutput);
+    }
+
+    @Test
+    void getAndListFullShowTheAudienceOfAYouTubePublicationOnly(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, youTubeJson(PUB_ID, "SCHEDULED", false));
+        stubPublication(SECOND_PUB_ID, pubJson(SECOND_PUB_ID, "SCHEDULED", false, 2, "Body"));
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/publications"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"items\":[" + youTubeJson(PUB_ID, "SCHEDULED", null) + ","
+                                + pubJson(SECOND_PUB_ID, "SCHEDULED", false, 2, "Body")
+                                + "],\"nextCursor\":null}")));
+
+        LaunchResult json = launchPub(launcher, "get", PUB_ID);
+        LaunchResult table = launchPub(launcher, "get", PUB_ID, "--output", "table");
+        LaunchResult listJson = launchPub(launcher, "list", "--full");
+        LaunchResult listTable = launchPub(launcher, "list", "--full", "--output", "table");
+        LaunchResult otherJson = launchPub(launcher, "get", SECOND_PUB_ID);
+        LaunchResult otherTable = launchPub(launcher, "get", SECOND_PUB_ID, "--output", "table");
+
+        assertEquals(Boolean.FALSE, MAPPER.fromJson(json.getOutput(), Audience.class).madeForKids());
+        assertEquals(List.of("false"), audienceValues(table));
+        assertEquals(1, occurrences(listJson.getOutput(), "\"madeForKids\""), listJson::getOutput);
+        assertEquals(List.of("unset"), audienceValues(listTable));
+        assertEquals(0, otherJson.exitCode(), otherJson::getErrorOutput);
+        assertEquals(0, occurrences(otherJson.getOutput(), "madeForKids"), otherJson::getOutput);
+        assertEquals(0, otherTable.exitCode(), otherTable::getErrorOutput);
+        assertEquals(List.of(), audienceValues(otherTable));
+    }
+
+    private static List<String> audienceValues(LaunchResult table) {
+        return table.getOutput().lines()
+                .filter(line -> line.contains("madeForKids"))
+                .map(line -> line.substring(line.indexOf("madeForKids") + "madeForKids".length())
+                        .replaceAll("[^a-z]", ""))
+                .toList();
+    }
+
+    private static int occurrences(String text, String part) {
+        return (text.length() - text.replace(part, "").length()) / part.length();
     }
 
     private static String seriesJson(String slug, String timezone) {
@@ -397,6 +461,30 @@ class PubCommandsTest {
         stubProblem("PATCH", "/api/v1/publications/" + PUB_ID, 409, "Conflict");
         assertEquals(1, launcher.launch("pub", "set", "--server", server, "--api-key", "ahm_test",
                 PUB_ID, "--ai-generated", "false").exitCode());
+    }
+
+    @Test
+    void setDeclaresTheAudienceAndRefusesAnythingButTrueOrFalse(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, youTubeJson(PUB_ID, "DRAFT", null));
+        wiremock.stubFor(patch(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody(youTubeJson(PUB_ID, "DRAFT", false))));
+
+        LaunchResult unset = launchPub(launcher, "set", PUB_ID, "--made-for-kids", "unset");
+        LaunchResult nothing = launchPub(launcher, "set", PUB_ID);
+
+        assertEquals(2, unset.exitCode(), unset::getErrorOutput);
+        assertEquals(2, nothing.exitCode(), nothing::getErrorOutput);
+        wiremock.verify(0, anyRequestedFor(anyUrl()));
+
+        LaunchResult result = launchPub(launcher, "set", PUB_ID, "--made-for-kids", "false");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        PublicationUpdateRequest body = MAPPER.fromJson(wiremock
+                .findAll(patchRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID)))
+                .getFirst().getBodyAsString(), PublicationUpdateRequest.class);
+        assertEquals(Boolean.FALSE, body.madeForKids());
+        assertNull(body.aiGenerated());
     }
 
     @Test

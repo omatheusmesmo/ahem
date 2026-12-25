@@ -16,10 +16,17 @@ public record AuditEvent(
         String target,
         String outcome,
         String clientAddress,
-        UUID actorUserId) {
+        UUID actorUserId,
+        AuditedAccount account) {
 
     /** Actor type of an event whose actor is a name somebody typed and no account has. */
     public static final String UNVERIFIED = "unverified";
+
+    /** An event without a connected account to describe, such as every stored one. */
+    public AuditEvent(UUID id, Instant at, String actor, String actorType, String action, String target,
+            String outcome, String clientAddress, UUID actorUserId) {
+        this(id, at, actor, actorType, action, target, outcome, clientAddress, actorUserId, null);
+    }
 
     /** An event no user id is known for. */
     public AuditEvent(UUID id, Instant at, String actor, String actorType, String action, String target,

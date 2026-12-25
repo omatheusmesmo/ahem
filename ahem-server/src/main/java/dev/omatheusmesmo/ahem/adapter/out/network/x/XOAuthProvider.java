@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -18,6 +19,7 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 import dev.omatheusmesmo.ahem.adapter.out.network.TokenRefreshFailures;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.TokenResponse;
+import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.UserData;
 import dev.omatheusmesmo.ahem.adapter.out.network.x.XOAuthApiClient.UserMeResponse;
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
@@ -96,9 +98,23 @@ public class XOAuthProvider implements OAuthProviderPort {
             throw new IllegalStateException("X users/me returned no identity");
         }
         String handle = response.data().username() == null ? "" : "@" + response.data().username();
-        String subscription = response.data().subscriptionType();
-        boolean longPosts = subscription != null && PREMIUM_SUBSCRIPTIONS.contains(subscription);
+        boolean longPosts = longPosts(response.data()).orElse(false);
         return new OAuthIdentity(response.data().id(), handle, response.data().name(), null, longPosts);
+    }
+
+    @Override
+    public boolean readsLongPosts() {
+        return true;
+    }
+
+    @Override
+    public Optional<Boolean> fetchLongPosts(Secret accessToken) {
+        UserMeResponse response = api.usersMe("Bearer " + accessToken.reveal(), "subscription_type");
+        return Optional.ofNullable(response.data()).flatMap(XOAuthProvider::longPosts);
+    }
+
+    private static Optional<Boolean> longPosts(UserData user) {
+        return Optional.ofNullable(user.subscriptionType()).map(PREMIUM_SUBSCRIPTIONS::contains);
     }
 
     /**

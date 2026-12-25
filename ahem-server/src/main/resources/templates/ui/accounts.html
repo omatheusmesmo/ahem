@@ -47,7 +47,7 @@
         <div><dt>Connection expires</dt><dd class="ui-when">{#if account.expiresAt}{account.expiresAt} UTC{#else}no fixed date{/if}</dd></div>
         <div><dt>Renewal</dt><dd>{#if account.renewable}Ahem renews it{#else}You have to reconnect{/if}</dd></div>
         {#if account.xPostLimit}
-        <div><dt>Post limit</dt><dd>{account.xPostLimit} characters{#if account.xPostLimit == 280}. Reconnect if the account now has X Premium.{/if}</dd></div>
+        <div><dt>Post limit</dt><dd>{account.xPostLimit} characters{#if account.renewable}. Ahem asks X again about X Premium when it renews the connection, at most once a day. Reconnect to apply a change at once.{/if}</dd></div>
         {/if}
       </dl>
       {#if account.attention}

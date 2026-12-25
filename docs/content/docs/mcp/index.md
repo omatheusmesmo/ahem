@@ -158,6 +158,7 @@ The names of these fields vary between clients. The endpoint URL and the header 
 | `schedule_publication` | Set date and time. Never approves, unless [approval](#approval) is enabled and asked for |
 | `apply_calendar` | Default slots for unscheduled drafts |
 | `cancel_publication` | Cancel |
+| `unapprove_publication` | Take back an approval, which returns the publication to `SCHEDULED`. Needs `approver` |
 | `approve_publication` | Approve, only when approval is enabled |
 
 There is one resource, `ahem://rules/calendar`: default lead time, time slots, rule severities, daily caps and the text and media limits of each network. No tool publishes immediately. To retry a failed publication, use the CLI (`ahem pub retry <id>`): MCP has no tool for it.
@@ -204,3 +205,13 @@ With `AHEM_MCP_ALLOW_APPROVAL=false`, the default, `approve_publication` is not 
 When you set it to `true`, approval takes two steps. The agent calls `get_publication`, shows you the preview and gets your explicit yes. Then it calls `approve_publication` with the `confirmationHash` of what you saw. A publication that changed in between has a different hash and is refused. The key also needs the `approver` role. The hash shows that the content did not change. It cannot prove that a person read it, so leave approval off unless you trust the client to ask you.
 
 With the option on, `schedule_publication` can also approve in the same step (`approve: true` with the `confirmationHash`), so an approver does not need a second call. The agent shows you the preview together with the new date and time, and you confirm both. The hash covers the publication as it was when you saw it (content, status, current time and version), so anything changed since then is refused. The new time is not part of the hash, because it does not exist yet when the preview is read: it is an argument of the call, which the agent must tell you and which your client can show before running the tool. Without the `approver` role, or with a stale or missing hash, nothing is scheduled. Calendar rule errors stop the whole operation. There is no `force` here: overriding them takes `approve_publication` or another interface.
+
+The same call moves a publication that is already approved:
+
+1. Ask the agent to read the publication with `get_publication`.
+2. Check the preview and the new date and time, then confirm.
+3. The agent calls `schedule_publication` with the new time, `approve: true` and the `confirmationHash`.
+
+The publication stays `APPROVED` at the new time. A refusal leaves it approved at its old time.
+
+`unapprove_publication` only takes the approval back, so the publication waits in `SCHEDULED` and is not sent. It needs the `approver` role and works with approval on or off.

@@ -117,6 +117,99 @@ class ScheduleApprovalTest {
     }
 
     @Test
+    void anApproverMovesAnApprovedPublicationInOneRequest() throws SQLException {
+        Fixture fixture = fixture();
+        String approver = ApiKeys.secretWith("approver");
+        UUID publication = fixture.draft(approver);
+        approveAt(approver, publication, "2031-09-01T09:00:00Z");
+
+        schedule(approver, publication, Map.of("scheduledAt", "2031-09-08T09:00:00Z", "approve", true,
+                "version", Versions.of(publication)))
+                .statusCode(200)
+                .body("status", equalTo("APPROVED"))
+                .body("scheduledAt", equalTo("2031-09-08T09:00:00Z"))
+                .body("approvedAt", notNullValue());
+
+        assertEquals(List.of("PUBLICATION_APPROVED", "PUBLICATION_APPROVED"), approvalsOf(publication));
+    }
+
+    @Test
+    void anApprovedPublicationMovesOnlyForAnApproverThatAsksForTheApproval() throws SQLException {
+        Fixture fixture = fixture();
+        String approver = ApiKeys.secretWith("approver");
+        UUID publication = fixture.draft(approver);
+        approveAt(approver, publication, "2031-10-06T09:00:00Z");
+        long version = Versions.of(publication);
+
+        schedule(ApiKeys.secretWith("editor"), publication,
+                Map.of("scheduledAt", "2031-10-13T09:00:00Z", "approve", true, "version", version))
+                .statusCode(403);
+        schedule(approver, publication, Map.of("scheduledAt", "2031-10-13T09:00:00Z"))
+                .statusCode(422)
+                .contentType("application/problem+json");
+        schedule(approver, publication,
+                Map.of("scheduledAt", "2031-10-13T09:00:00Z", "approve", true, "version", version - 1))
+                .statusCode(409)
+                .body("type", equalTo(CHANGED));
+
+        assertApprovedAt(publication, "2031-10-06T09:00:00Z", version);
+        assertEquals(List.of("PUBLICATION_APPROVED"), approvalsOf(publication));
+    }
+
+    @Test
+    void aMoveThatTheCalendarRefusesLeavesThePublicationApprovedAtItsOldTime() throws SQLException {
+        Fixture fixture = fixture();
+        String approver = ApiKeys.secretWith("approver");
+        UUID first = fixture.draft(approver);
+        UUID second = fixture.draft(approver);
+        approveAt(approver, first, "2031-11-03T12:00:00Z");
+        approveAt(approver, second, "2031-11-10T12:00:00Z");
+        long version = Versions.of(second);
+
+        schedule(approver, second,
+                Map.of("scheduledAt", "2031-11-03T13:00:00Z", "approve", true, "version", version))
+                .statusCode(409)
+                .contentType("application/problem+json");
+
+        assertApprovedAt(second, "2031-11-10T12:00:00Z", version);
+        assertEquals(List.of("PUBLICATION_APPROVED"), approvalsOf(second));
+
+        schedule(approver, second, Map.of("scheduledAt", "2031-11-03T13:00:00Z", "approve", true, "force", true,
+                "version", version))
+                .statusCode(200)
+                .body("status", equalTo("APPROVED"))
+                .body("scheduledAt", equalTo("2031-11-03T13:00:00Z"));
+    }
+
+    @Test
+    void aPublicationThatWasSentOrStoppedIsNotMoved() throws SQLException {
+        Fixture fixture = fixture();
+        String approver = ApiKeys.secretWith("approver");
+        UUID publication = fixture.draft(approver);
+        approveAt(approver, publication, "2031-12-01T09:00:00Z");
+
+        for (String status : List.of("PUBLISHING", "PUBLISHED", "FAILED", "NEEDS_ATTENTION", "CANCELLED")) {
+            try (Connection database = database();
+                    PreparedStatement update = database.prepareStatement(
+                            "update publication set status = ? where id = ?")) {
+                update.setString(1, status);
+                update.setObject(2, publication);
+                update.executeUpdate();
+            }
+
+            schedule(approver, publication, Map.of("scheduledAt", "2031-12-08T09:00:00Z", "approve", true,
+                    "version", Versions.of(publication)))
+                    .statusCode(422);
+
+            ApiKeys.withKey(approver).when().get("/api/v1/publications/" + publication)
+                    .then().statusCode(200)
+                    .body("status", equalTo(status))
+                    .body("scheduledAt", equalTo("2031-12-01T09:00:00Z"));
+        }
+        assertEquals(List.of("PUBLICATION_APPROVED"), approvalsOf(publication));
+    }
+
+    @Test
     void forceWithoutApproveIsAnInvalidRequest() throws SQLException {
         Fixture fixture = fixture();
         String approver = ApiKeys.secretWith("approver");
@@ -193,6 +286,20 @@ class ScheduleApprovalTest {
             ApiKeys.withKey(approver).when().get("/api/v1/publications/" + publication)
                     .then().statusCode(200).body("status", equalTo("SCHEDULED"));
         }
+    }
+
+    private static void approveAt(String key, UUID publication, String slot) {
+        schedule(key, publication, Map.of("scheduledAt", slot, "approve", true, "version", 0))
+                .statusCode(200)
+                .body("status", equalTo("APPROVED"));
+    }
+
+    private static void assertApprovedAt(UUID publication, String slot, long version) {
+        ApiKeys.asAdmin().when().get("/api/v1/publications/" + publication)
+                .then().statusCode(200)
+                .body("status", equalTo("APPROVED"))
+                .body("scheduledAt", equalTo(slot));
+        assertEquals(version, Versions.of(publication));
     }
 
     private static void edit(String key, UUID publication, long version, String text) {

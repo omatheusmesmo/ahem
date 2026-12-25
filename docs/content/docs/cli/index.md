@@ -145,7 +145,7 @@ Every command that calls the server takes `--server`, `--api-key`, `--profile`, 
 | `ahem pub get` | One publication |
 | `ahem pub create` | New draft (`--account`, `--format`, `--text-file`, `--title-file`, `--alt-text-file`, `--media`, `--ai-generated`) |
 | `ahem pub set` | Set the AI-generated flag or the Made for Kids value (`--ai-generated`, `--made-for-kids`) |
-| `ahem pub schedule` | Schedule (`--at`, `--zone`); with `--approve`, also approve (`--force`, `--yes`, `--made-for-kids`) |
+| `ahem pub schedule` | Schedule (`--at`, `--zone`); with `--approve`, also approve (`--force`, `--yes`, `--made-for-kids`) and [move an approved publication](#move-an-approved-publication) |
 | `ahem pub approve` | Approve publications (`--series`, `--from`, `--to`, `--force`, `--yes`, `--made-for-kids`, `--totp`) |
 | `ahem pub unapprove` | Back to scheduled |
 | `ahem pub cancel` | Cancel |
@@ -230,6 +230,18 @@ summary. With `--series`, a publication that joined the series after the summary
 `ahem pub publish-now` takes a publication that is already approved. For a draft or a scheduled one, approve it
 with `ahem pub approve` first. Both commands write one line on stderr after the output that says what happened
 and how to stop it, so stdout stays machine readable.
+
+### Move an approved publication
+
+With the `approver` role, one command gives an approved publication a new time.
+
+1. Run `ahem pub schedule <publication-id> --at 2027-01-12T09:00 --zone America/Sao_Paulo --approve`.
+2. Read the summary: it shows the time the publication is approved for and the new time.
+3. Answer the prompt. Without a terminal, pass `--yes`.
+
+The publication stays `APPROVED`, now at the new time. When the server refuses, for example because of the
+calendar rules or the daily limit, it stays approved at its old time. Without `--approve`, or without the
+`approver` role, an approved publication is not moved.
 
 ## YouTube publications
 

@@ -25,7 +25,7 @@ import dev.omatheusmesmo.ahem.api.PublicationScheduleRequest;
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
 
-@CommandDefinition(generateHelp = true, name = "schedule", description = "Schedule a draft or scheduled publication")
+@CommandDefinition(generateHelp = true, name = "schedule", description = "Schedule a draft or scheduled publication; with --approve also move an approved one")
 public class PubScheduleCommand extends AhemCommand {
 
     private static final DateTimeFormatter SPACE_LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -105,6 +105,7 @@ public class PubScheduleCommand extends AhemCommand {
                 (api, auth) -> api.publication(auth, publicationId));
         System.err.println(preview.network()
                 + "  " + preview.format()
+                + currentApproval(preview, zone)
                 + "  new time " + at.strip() + (this.zone == null || this.zone.isBlank() ? "" : " " + this.zone)
                 + "  ai=" + (preview.aiGenerated() ? "yes" : "no")
                 + YouTubeApproval.label(preview)
@@ -119,6 +120,12 @@ public class PubScheduleCommand extends AhemCommand {
         }
         String normalized = answer.strip().toLowerCase(Locale.ROOT);
         return "y".equals(normalized) || "yes".equals(normalized) ? Optional.of(preview) : Optional.empty();
+    }
+
+    private static String currentApproval(PublicationResponse preview, ZoneId zone) {
+        return "APPROVED".equals(preview.status())
+                ? "  approved for " + PubCommand.formatIso(preview.scheduledAt(), zone)
+                : "";
     }
 
     private PublicationScheduleRequest parseSchedule(String raw, String zone) throws CliException {

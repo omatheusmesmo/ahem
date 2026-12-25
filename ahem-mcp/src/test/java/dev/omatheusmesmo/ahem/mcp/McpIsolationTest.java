@@ -73,6 +73,7 @@ class McpIsolationTest {
             Map.entry("schedule_publication", Map.of("id", ID, "scheduledAt", "2027-01-05T10:00:00Z")),
             Map.entry("apply_calendar", Map.of("series", SERIES, "startDate", "2027-01-05")),
             Map.entry("cancel_publication", Map.of("id", ID)),
+            Map.entry("unapprove_publication", Map.of("id", ID)),
             Map.entry("preview_composition", Map.of("post", ID)),
             Map.entry("compose_post", Map.of("post", ID)),
             Map.entry("approve_publication", Map.of("id", ID, "confirmationHash", "made-up")));

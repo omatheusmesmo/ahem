@@ -16,6 +16,8 @@ import io.quarkiverse.mcp.server.ToolResponse;
 @ApplicationScoped
 public class McpApprovalTools {
 
+    private static final String APPROVER_ROLE = "approver";
+
     private final AhemServerClient serverClient;
     private final McpSupport support;
 
@@ -45,6 +47,21 @@ public class McpApprovalTools {
             PublicationResponse approved = support
                     .call(() -> serverClient.approvePublication(auth, publicationId, version, force));
             return support.ok(support.toDetail(approved, ZoneId.of("UTC")));
+        });
+    }
+
+    @Tool(name = "unapprove_publication", description = "Take back the approval of one APPROVED publication, which returns to SCHEDULED and is not sent. Only when the human asks. Requires approver role. To move an approved publication to another time, use schedule_publication with approve=true instead.", annotations = @Tool.Annotations(destructiveHint = true))
+    public ToolResponse unapprovePublication(
+            @ToolArg(description = "Publication UUID.") String id) {
+        return support.execute(() -> {
+            UUID publicationId = support.parseRequiredUuid(id, "id");
+            String auth = support.authorizationHeader();
+            if (!support.call(() -> serverClient.me(auth)).roles().contains(APPROVER_ROLE)) {
+                return ToolResponse.error("HTTP 403: unapproving requires the approver role. Nothing was changed.");
+            }
+            PublicationResponse unapproved = support
+                    .call(() -> serverClient.unapprovePublication(auth, publicationId));
+            return support.ok(support.toSummary(unapproved, ZoneId.of("UTC")));
         });
     }
 

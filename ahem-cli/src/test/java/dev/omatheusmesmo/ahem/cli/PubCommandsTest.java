@@ -532,6 +532,23 @@ class PubCommandsTest {
     }
 
     @Test
+    void scheduleWithApproveMovesAnApprovedPublicationAfterShowingItsCurrentTime(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, pubJson(PUB_ID, "APPROVED", false, 3, "Body"));
+        stubAction(PUB_ID, "schedule", pubJson(PUB_ID, "APPROVED", false, 5, "Body"));
+
+        LaunchResult result = launchPub(launcher, "schedule", PUB_ID, "--at", "2031-01-01T12:00:00Z", "--approve",
+                "--yes");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        assertTrue(result.getErrorOutput().contains("approved for 2026-12-20T12:00:00Z"), result::getErrorOutput);
+        PublicationScheduleRequest sent = MAPPER.fromJson(wiremock
+                .findAll(postRequestedFor(urlPathEqualTo("/api/v1/publications/" + PUB_ID + "/schedule")))
+                .getFirst().getBodyAsString(), PublicationScheduleRequest.class);
+        assertTrue(sent.approve());
+        assertEquals(3L, sent.version());
+    }
+
+    @Test
     void scheduleWithApproveWithoutTtyNorYesAndForceWithoutApproveSendNothing(QuarkusMainLauncher launcher) {
         LaunchResult unconfirmed = launcher.launch("pub", "schedule", "--server", server, "--api-key", "ahm_test",
                 PUB_ID, "--at", "2031-01-01T12:00:00Z", "--approve");

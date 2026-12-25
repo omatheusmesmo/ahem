@@ -36,7 +36,7 @@ public class McpScheduleTool {
     private static final String SCHEDULE_ONLY = SCHEDULE
             + " Never approves, whatever the role of the key: publishing still requires human approval.";
     private static final String SCHEDULE_OR_APPROVE = SCHEDULE
-            + " Without approve=true it never approves, whatever the role of the key. With approve=true it schedules and approves in one step: first call get_publication, show the human the full preview (and the YouTube API ToS Sec 9.1 notice when applicable) together with the new date, time and time zone, and only after explicit confirmation of both pass approve=true with the returned confirmationHash. Approving requires the approver role, otherwise nothing is scheduled.";
+            + " Without approve=true it never approves, whatever the role of the key. With approve=true it schedules and approves in one step: first call get_publication, show the human the full preview (and the YouTube API ToS Sec 9.1 notice when applicable) together with the new date, time and time zone, and only after explicit confirmation of both pass approve=true with the returned confirmationHash. Approving requires the approver role, otherwise nothing is scheduled. An APPROVED publication is moved only this way: its approval is renewed at the new time, and a refusal leaves it approved at the old one.";
 
     private static final String APPROVAL_DISABLED = "MCP approval is disabled, so nothing was scheduled. Call again without approve and ask a human to approve in the CLI or web UI, or set ahem.mcp.allow-approval=true.";
     private static final String APPROVAL_FORBIDDEN = "HTTP 403: approving requires the approver role. Nothing was scheduled or approved.";

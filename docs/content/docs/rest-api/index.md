@@ -166,6 +166,9 @@ calendar rule reports an error, the answer is `409` and nothing is scheduled; `"
 and is only accepted together with `approve`. Another role gets `403` and nothing changes. For YouTube,
 approving certifies the upload notice of the YouTube Terms of Service, as the web UI shows it.
 
+The same request moves a publication that is already `APPROVED` to the new time, and it stays approved. A
+refusal leaves it approved at its old time. Without `"approve": true` the answer is `422`.
+
 To change a publication with `PATCH`, send the version from the `ETag` header back in `If-Match`.
 
 Uploading media and importing kits from another machine are easier with the [CLI](/docs/cli/).

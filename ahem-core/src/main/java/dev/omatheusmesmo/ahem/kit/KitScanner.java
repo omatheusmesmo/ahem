@@ -185,8 +185,8 @@ public final class KitScanner {
         }
         return manifestPost.publications().stream()
                 .filter(pub -> folderName.equals(pub.folder()))
-                .map(KitManifest.KitManifestPublication::at)
                 .findFirst()
+                .map(KitManifest.KitManifestPublication::at)
                 .orElse(null);
     }
 
@@ -196,8 +196,8 @@ public final class KitScanner {
         }
         return manifestPost.publications().stream()
                 .filter(pub -> folderName.equals(pub.folder()))
-                .map(KitManifest.KitManifestPublication::aiGenerated)
                 .findFirst()
+                .map(KitManifest.KitManifestPublication::aiGenerated)
                 .orElse(null);
     }
 

@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
@@ -79,6 +81,40 @@ class KitScannerTest {
 
         assertEquals("from-manifest", result.descriptor().series().slug());
         assertEquals(1, result.descriptor().posts().getFirst().publications().size());
+    }
+
+    @Test
+    void scansAManifestPublicationThatSetsOnlyTheTime(@TempDir Path root) throws IOException {
+        KitPublicationDescriptor publication = scanSinglePublication(root,
+                new KitManifest.KitManifestPublication("1-x-thread", LocalTime.of(10, 0), null));
+
+        assertEquals(LocalTime.of(10, 0), publication.scheduledTime());
+        assertNull(publication.aiGenerated());
+    }
+
+    @Test
+    void scansAManifestPublicationThatSetsOnlyTheAiDisclosure(@TempDir Path root) throws IOException {
+        KitPublicationDescriptor publication = scanSinglePublication(root,
+                new KitManifest.KitManifestPublication("1-x-thread", null, true));
+
+        assertNull(publication.scheduledTime());
+        assertEquals(Boolean.TRUE, publication.aiGenerated());
+    }
+
+    private static KitPublicationDescriptor scanSinglePublication(Path root,
+            KitManifest.KitManifestPublication manifestPublication) throws IOException {
+        KitManifest manifest = new KitManifest(
+                new KitManifest.KitManifestSeries("demo", "Demo", "UTC", null),
+                Map.of(),
+                List.of(new KitManifest.KitManifestPost("post-01", LocalDate.of(2027, 1, 10), null,
+                        List.of(manifestPublication), null)));
+        Path xDir = root.resolve("post-01").resolve("1-x-thread");
+        Files.createDirectories(xDir);
+        Files.writeString(xDir.resolve("1-post.txt"), "Hi");
+
+        KitScanResult result = KitScanner.scan(root, manifest);
+
+        return result.descriptor().posts().getFirst().publications().getFirst();
     }
 
     @Test

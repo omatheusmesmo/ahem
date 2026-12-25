@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,8 +27,10 @@ import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
+import dev.omatheusmesmo.ahem.domain.CredentialKind;
 import dev.omatheusmesmo.ahem.domain.Publication;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
+import dev.omatheusmesmo.ahem.domain.Secret;
 import dev.omatheusmesmo.ahem.support.OAuthTestResource;
 import dev.omatheusmesmo.ahem.support.Owners;
 import io.quarkiverse.wiremock.devservice.ConnectWireMock;
@@ -250,6 +254,55 @@ class InstagramReelPublisherTest extends InstagramCarouselPublisherTestSupport {
         assertEquals(PublicationStatus.FAILED, failed.status());
         assertTrue(failed.failureReason().contains("2207009"));
         assertTrue(wiremock.findAll(postRequestedFor(urlPathEqualTo(PUBLISH_PATH))).isEmpty());
+    }
+
+    @Test
+    void processingErrorWithoutADownloadHintsThatThePublicMediaPathIsBlocked() {
+        UUID publicationId = createLaterReelPublication("Never fetched Reel");
+
+        Publication failed = failReelContainer(publicationId, "unfetched-container", false);
+
+        String videoPath = URI.create(formValue(reelCreateRequests().getFirst(), "video_url")).getPath();
+        String token = videoPath.split("/")[3];
+        assertTrue(failed.failureReason().endsWith("failed: 2207076. Instagram never requested the file from Ahem. "
+                + "Check that http://localhost:8080/public/media/ is reachable from the internet with no country "
+                + "block, bot challenge or login in front of it."), failed.failureReason());
+        assertFalse(failed.failureReason().contains(token), failed.failureReason());
+    }
+
+    @Test
+    void processingErrorAfterADownloadKeepsOnlyInstagramsReason() {
+        UUID publicationId = createLaterReelPublication("Fetched Reel");
+
+        Publication failed = failReelContainer(publicationId, "fetched-container", true);
+
+        assertEquals("Instagram Reel container processing failed: 2207076", failed.failureReason());
+    }
+
+    private UUID createLaterReelPublication(String caption) {
+        clock.fix(Instant.now().plus(Duration.ofMinutes(1)).truncatedTo(ChronoUnit.SECONDS));
+        vault.store(accountId, CredentialKind.ACCESS_TOKEN, Secret.of(ACCESS),
+                clock.instant().plus(Duration.ofDays(30)));
+        return createReelPublication(caption, false, uploadReelVideo(), null, clock.instant());
+    }
+
+    private Publication failReelContainer(UUID publicationId, String containerId, boolean download) {
+        stubReelCreate(containerId, false);
+        wiremock.register(get(urlPathEqualTo(VERSION + "/" + containerId))
+                .withQueryParam("fields", equalTo("status_code,status"))
+                .willReturn(json("{\"status_code\":\"ERROR\",\"status\":\"2207076\"}")));
+
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+        if (download) {
+            given().when().get(URI.create(formValue(reelCreateRequests().getFirst(), "video_url")).getPath())
+                    .then().statusCode(200);
+        }
+        clock.advance(Duration.ofSeconds(1));
+        assertEquals(1, dispatcher.dispatchDue("instagram-reel-test"));
+
+        Publication failed = publications.findByIdAcrossOwners(publicationId).orElseThrow();
+        assertEquals(PublicationStatus.FAILED, failed.status());
+        return failed;
     }
 
     @Test

@@ -43,10 +43,11 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
     private final PublicationRepository publications;
     private final MediaStore store;
     private final MediaVariantRepository variants;
+    private final PublicMediaRequests requests;
 
     public HmacPublicMediaLinks(PublicMediaConfig config, PublicMediaAddress address, Clock clock,
             MediaAssetRepository assets, PublicationRepository publications, MediaStore store,
-            MediaVariantRepository variants, OwnerScope ownerScope) {
+            MediaVariantRepository variants, OwnerScope ownerScope, PublicMediaRequests requests) {
         this.ownerScope = ownerScope;
         this.signingKey = config.signingKey().map(PublicMediaToken::keyBytes)
                 .orElseThrow(PublicMediaToken::missingKey);
@@ -57,6 +58,7 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         this.publications = publications;
         this.store = store;
         this.variants = variants;
+        this.requests = requests;
     }
 
     @Override
@@ -89,8 +91,14 @@ public class HmacPublicMediaLinks implements PublicMediaLinks {
         }
         Resolved found = resolved.get();
         String address = clientAddress == null || clientAddress.isBlank() ? "unknown" : clientAddress;
+        requests.served(found.claims().publicationId());
         LOG.infof("Public media access asset=%s client=%s", found.claims().assetId(), address);
         return Optional.of(new ServedPublicMedia(found.file(), found.contentType(), found.sizeBytes()));
+    }
+
+    @Override
+    public boolean neverRequested(UUID publicationId, Instant since) {
+        return requests.neverRequested(publicationId, since);
     }
 
     @Override

@@ -49,18 +49,21 @@ public class InstagramImagePublisher implements PublisherPort {
     private final InstagramPublishingGate gate;
     private final InstagramFeedPublishing feed;
     private final Clock clock;
+    private final InstagramFetchHint fetchHint;
 
     InstagramImagePublisher(
             InstagramGraphApiResponseHandler errors,
             InstagramNetworkConfig config,
             InstagramPublishingGate gate,
             InstagramFeedPublishing feed,
-            Clock clock) {
+            Clock clock,
+            InstagramFetchHint fetchHint) {
         this.errors = errors;
         this.config = config;
         this.gate = gate;
         this.feed = feed;
         this.clock = clock;
+        this.fetchHint = fetchHint;
     }
 
     @Override
@@ -186,7 +189,8 @@ public class InstagramImagePublisher implements PublisherPort {
                             "Instagram was still processing the image after five minutes; retry the publication");
             case "FINISHED" -> StepResult.Done.appendSteps(creationStep.externalRef(), status,
                     List.of(action(Kind.PUBLISH_IMAGE, action.cycle())));
-            case "ERROR" -> InstagramFailedContainer.failure(containerFailure(response.status()), response.status());
+            case "ERROR" -> fetchHint.failure(containerFailure(response.status()), response.status(),
+                    context.publication().id(), creationStep.updatedAt());
             case "EXPIRED" -> expiredContainer(context, creationStep, action);
             case "PUBLISHED" -> new StepResult.NeedsAttention(
                     "Instagram reports this image as already published; check the account before retrying");

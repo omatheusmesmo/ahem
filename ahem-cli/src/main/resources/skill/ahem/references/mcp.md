@@ -34,7 +34,7 @@ Publications created or changed through these tools are not approved by doing so
 | `apply_calendar` | Give default slots to the unscheduled drafts of a series |
 | `cancel_publication` | Cancel. Only when the human asks |
 
-To upload a local file over MCP, call `request_media_upload`. When `alreadyStored` is true use `asset.id`. Otherwise send the raw bytes with one `PUT` to `uploadUrl` before `expiresAt` (`curl -fsS -X PUT --data-binary @<file> -H 'Content-Type: application/octet-stream' '<uploadUrl>'`) and use the `id` of the answer as `mediaAssetId`. The URL is a credential: do not print it. `ahem media upload` and kit import work too.
+To upload a local file over MCP, call `request_media_upload`. When `alreadyStored` is true use `asset.id`. Otherwise send the raw bytes with one `PUT` to `uploadUrl` before `expiresAt` (`curl -fsS -T <file> -H 'Content-Type: application/octet-stream' '<uploadUrl>'`, which streams the file from disk) and use the `id` of the answer as `mediaAssetId`. The URL is a credential: do not print it. `ahem media upload` and kit import work too.
 
 ## Approval
 

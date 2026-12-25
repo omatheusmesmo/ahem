@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.Optional;
 
 import org.junit.jupiter.api.AfterAll;
@@ -58,7 +59,7 @@ class OAuthCliUnitTest {
         String expected = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
         assertEquals(expected, OAuthClient.computeCodeChallenge(verifier));
 
-        OAuthClient client = new OAuthClient(MAPPER);
+        OAuthClient client = new OAuthClient(MAPPER, Clock.systemUTC());
         String url = client.buildAuthorizationUrl(
                 "http://localhost:8080/oauth/authorize",
                 "ahc_123",
@@ -144,7 +145,7 @@ class OAuthCliUnitTest {
         wiremock.stubFor(post(urlPathEqualTo("/oauth/revoke"))
                 .willReturn(aResponse().withStatus(200)));
 
-        OAuthClient client = new OAuthClient(MAPPER);
+        OAuthClient client = new OAuthClient(MAPPER, Clock.systemUTC());
         ServerConnection connection = new ServerConnection(server, ProxyCredentials.none(), false);
         OAuthServerMetadata meta = client.discover(connection);
         ClientRegistrationResponse reg = client.register(connection, meta.registrationEndpoint(), "ahem-cli",

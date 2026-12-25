@@ -5,6 +5,7 @@ import static dev.omatheusmesmo.ahem.adapter.in.security.RateLimitClients.loginA
 import static dev.omatheusmesmo.ahem.adapter.in.security.RateLimitClients.registration;
 import static dev.omatheusmesmo.ahem.adapter.in.security.RateLimitClients.uniqueIpv4;
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.omatheusmesmo.ahem.support.ApiKeys;
 import dev.omatheusmesmo.ahem.support.CapturedLog;
+import dev.omatheusmesmo.ahem.support.DeviceSignIns;
 import dev.omatheusmesmo.ahem.support.SecurityTestResource;
 import io.quarkus.test.junit.DisabledOnIntegrationTest;
 import io.quarkus.test.junit.QuarkusTest;
@@ -199,6 +201,41 @@ class RateLimitDefaultsTest {
                 .filter(event -> address.equals(event.get("clientAddress")))
                 .count();
         assertEquals(1, refusals);
+    }
+
+    @Test
+    void deviceSignInRequestsAreLimitedPerAddress() {
+        String address = RateLimitClients.uniqueIpv4();
+        for (int request = 0; request < 5; request++) {
+            assertEquals(400, deviceRequest(address).statusCode());
+        }
+
+        Response refused = deviceRequest(address);
+
+        assertEquals(TOO_MANY_REQUESTS, refused.statusCode());
+        assertNotNull(refused.header("Retry-After"));
+    }
+
+    @Test
+    void guessingDeviceCodesIsLimitedPerUser() {
+        String session = DeviceSignIns.adminSession(RateLimitClients.forwardedFor(RateLimitClients.uniqueIpv4()));
+        for (int guess = 0; guess < 5; guess++) {
+            DeviceSignIns.lookUp(session, "BCDF-GHJK").then().statusCode(400);
+            DeviceSignIns.decide(session, "BCDF-GHJK", "approve", "reader").then().statusCode(400);
+        }
+
+        DeviceSignIns.lookUp(session, "BCDF-GHJK")
+                .then()
+                .statusCode(TOO_MANY_REQUESTS)
+                .header("Retry-After", notNullValue());
+    }
+
+    private static Response deviceRequest(String address) {
+        return given()
+                .header(FORWARDED_FOR, forwardedFor(address))
+                .formParam("client_id", "ahc_unknown")
+                .when().post("/oauth/device_authorization")
+                .then().extract().response();
     }
 
     private static Response anonymousLoginPage(String address) {

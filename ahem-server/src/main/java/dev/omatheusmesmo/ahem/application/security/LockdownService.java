@@ -10,6 +10,7 @@ import jakarta.transaction.Transactional;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.ApiKeyRepository;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
+import dev.omatheusmesmo.ahem.application.port.DeviceAuthorizationRepository;
 import dev.omatheusmesmo.ahem.application.port.InvitationRepository;
 import dev.omatheusmesmo.ahem.application.port.LockdownRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthAuthorizationCodeRepository;
@@ -39,6 +40,7 @@ public class LockdownService {
     private final OAuthGrantRepository grants;
     private final OAuthTokenRepository tokens;
     private final OAuthAuthorizationCodeRepository codes;
+    private final DeviceAuthorizationRepository devices;
     private final ApiKeyRepository apiKeys;
     private final PublicationRepository publications;
     private final InvitationRepository invitations;
@@ -46,13 +48,15 @@ public class LockdownService {
     private final Clock clock;
 
     public LockdownService(LockdownRepository lockdowns, AppUserRepository users, OAuthGrantRepository grants,
-            OAuthTokenRepository tokens, OAuthAuthorizationCodeRepository codes, ApiKeyRepository apiKeys,
+            OAuthTokenRepository tokens, OAuthAuthorizationCodeRepository codes, DeviceAuthorizationRepository devices,
+            ApiKeyRepository apiKeys,
             PublicationRepository publications, InvitationRepository invitations, AuditService audit, Clock clock) {
         this.lockdowns = lockdowns;
         this.users = users;
         this.grants = grants;
         this.tokens = tokens;
         this.codes = codes;
+        this.devices = devices;
         this.apiKeys = apiKeys;
         this.publications = publications;
         this.invitations = invitations;
@@ -87,7 +91,8 @@ public class LockdownService {
     }
 
     /**
-     * Pauses publishing and revokes every web session, every OAuth grant, token and pending code and every pending
+     * Pauses publishing and revokes every web session, every OAuth grant, token, pending code and device sign-in and every
+     * pending
      * invitation. Calling it during a lock down revokes again.
      *
      * @param revokeApiKeys revoke the API keys too, which cannot be undone
@@ -104,6 +109,7 @@ public class LockdownService {
         grants.revokeAll(now, REVOCATION_REASON);
         tokens.revokeAll(now);
         codes.consumeAll(now);
+        devices.denyAll();
         invitations.revokeAllPending(now);
         int keysRevoked = revokeApiKeys ? apiKeys.revokeAllExcept(callingKeyId, now) : 0;
         audit.recordInCurrentTransaction(actor, actorType, ENTERED,

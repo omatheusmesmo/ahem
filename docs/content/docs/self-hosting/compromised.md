@@ -27,7 +27,7 @@ It does all of this in one database transaction:
 - Publishing is paused. Publish now and retry answer `409` with the problem `urn:ahem:problem:lockdown-active`.
 - No new access is given. Creating an API key, inviting a user, enabling a user and raising a user's role answer `409` with the same problem over REST, and `ahem keys create` reports it. Revoking a key, disabling a user and lowering a role still work.
 - Every web session ends, including the one you used.
-- Every OAuth grant, access token, refresh token and pending authorization code of Ahem's own authorization server is revoked. MCP clients and `ahem auth login` have to authorize again after you lift the lock down.
+- Every OAuth grant, access token, refresh token and pending authorization code of Ahem's own authorization server is revoked, and every sign-in from another device that is still open is denied. MCP clients and `ahem auth login` have to authorize again after you lift the lock down.
 - Every pending invitation is revoked.
 - No API key can be created on the **Access** page until you lift it.
 - API keys are kept, unless you tick **Also revoke every API key** (web UI) or pass `--revoke-keys` (CLI) or `"revokeApiKeys": true` (REST). Revoking a key cannot be undone. From the CLI and REST the key making the call survives. From the web UI no key does.

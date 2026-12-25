@@ -78,6 +78,22 @@ public interface WebSecurityConfig {
         @WithDefault("100")
         int oauthTokenInstancePerMinute();
 
+        @WithName("oauth-device-per-minute")
+        @WithDefault("5")
+        int oauthDevicePerMinute();
+
+        @WithName("oauth-device-instance-per-minute")
+        @WithDefault("30")
+        int oauthDeviceInstancePerMinute();
+
+        @WithName("device-code-per-minute")
+        @WithDefault("10")
+        int deviceCodePerMinute();
+
+        @WithName("device-code-instance-per-minute")
+        @WithDefault("30")
+        int deviceCodeInstancePerMinute();
+
         @WithName("oauth-revoke-per-minute")
         @WithDefault("10")
         int oauthRevokePerMinute();

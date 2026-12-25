@@ -4,7 +4,6 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,14 +12,12 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import dev.omatheusmesmo.ahem.application.PageRequest;
-import dev.omatheusmesmo.ahem.application.oauth.OAuthConfig;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthAuthorizationCodeRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthClientRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthTokenRepository;
 import dev.omatheusmesmo.ahem.application.retention.RetentionConfig;
-import dev.omatheusmesmo.ahem.application.security.LockdownService;
 import dev.omatheusmesmo.ahem.application.tenancy.AcrossOwners;
 import dev.omatheusmesmo.ahem.domain.AppUser;
 import dev.omatheusmesmo.ahem.domain.OAuthAuthorizationCode;
@@ -32,8 +29,8 @@ import dev.omatheusmesmo.ahem.domain.Role;
 
 /**
  * Shared OAuth 2.1 authorization server supporting RFC 8414 metadata, RFC 7591 dynamic client
- * registration, PKCE S256 authorization codes, rotating refresh tokens with reuse revocation, and
- * RFC 7009 token revocation.
+ * registration, PKCE S256 authorization codes, rotating refresh tokens with reuse revocation,
+ * RFC 7009 token revocation and, through {@link DeviceAuthorizationService}, RFC 8628.
  */
 @ApplicationScoped
 public class OAuthAuthorizationServerService {
@@ -41,6 +38,7 @@ public class OAuthAuthorizationServerService {
     private static final String AUTH_METHOD_NONE = "none";
     private static final String GRANT_TYPE_AUTHORIZATION_CODE = "authorization_code";
     private static final String GRANT_TYPE_REFRESH_TOKEN = "refresh_token";
+    public static final String GRANT_TYPE_DEVICE_CODE = "urn:ietf:params:oauth:grant-type:device_code";
     private static final String RESPONSE_TYPE_CODE = "code";
     private static final Duration USE_RESOLUTION = Duration.ofMinutes(1);
     private static final int MAX_CLIENT_NAME_LENGTH = 256;
@@ -53,10 +51,9 @@ public class OAuthAuthorizationServerService {
     private final OAuthGrantRepository grants;
     private final OAuthTokenRepository tokens;
     private final OAuthGrantRevoker revoker;
-    private final OAuthConfig oauthConfig;
     private final OAuthServerConfig serverConfig;
     private final RetentionConfig retentionConfig;
-    private final LockdownService lockdown;
+    private final OAuthGrantIssuer issuer;
     private final Clock clock;
     private final SecureRandom random;
 
@@ -66,10 +63,9 @@ public class OAuthAuthorizationServerService {
             OAuthGrantRepository grants,
             OAuthTokenRepository tokens,
             OAuthGrantRevoker revoker,
-            OAuthConfig oauthConfig,
             OAuthServerConfig serverConfig,
             RetentionConfig retentionConfig,
-            LockdownService lockdown,
+            OAuthGrantIssuer issuer,
             AppUserRepository users,
             Clock clock) {
         this.users = users;
@@ -78,24 +74,24 @@ public class OAuthAuthorizationServerService {
         this.grants = grants;
         this.tokens = tokens;
         this.revoker = revoker;
-        this.oauthConfig = oauthConfig;
         this.serverConfig = serverConfig;
         this.retentionConfig = retentionConfig;
-        this.lockdown = lockdown;
+        this.issuer = issuer;
         this.clock = clock;
         this.random = new SecureRandom();
     }
 
     public ServerMetadata metadata() {
-        String base = baseUrl();
+        String base = issuer.baseUrl();
         return new ServerMetadata(
                 base,
                 base + "/oauth/authorize",
                 base + "/oauth/token",
                 serverConfig.registrationEnabled() ? base + "/oauth/register" : null,
                 base + "/oauth/revoke",
+                base + "/oauth/device_authorization",
                 List.of(RESPONSE_TYPE_CODE),
-                List.of(GRANT_TYPE_AUTHORIZATION_CODE, GRANT_TYPE_REFRESH_TOKEN),
+                List.of(GRANT_TYPE_AUTHORIZATION_CODE, GRANT_TYPE_REFRESH_TOKEN, GRANT_TYPE_DEVICE_CODE),
                 List.of(PkceVerifier.METHOD_S256),
                 List.of(AUTH_METHOD_NONE),
                 OAuthScopeRole.allowedScopeNames());
@@ -159,7 +155,7 @@ public class OAuthAuthorizationServerService {
         if (!RESPONSE_TYPE_CODE.equals(responseType)) {
             throw new OAuthProtocolException(400, "unsupported_response_type", "response_type must be code");
         }
-        OAuthClient client = findClientOrFail(clientId);
+        OAuthClient client = issuer.requireClient(clientId);
         if (!RedirectUriValidator.matchesRegistered(client.redirectUris(), redirectUri)) {
             throw new OAuthProtocolException(400, "invalid_request",
                     "redirect_uri does not match registered URIs for this client");
@@ -185,18 +181,10 @@ public class OAuthAuthorizationServerService {
             String codeChallengeMethod,
             String resource,
             Role chosenRole) {
-        refuseWhileLockedDown();
+        issuer.refuseWhileLockedDown();
         AuthorizationContext validated = validateAuthorizationRequest(clientId, redirectUri, RESPONSE_TYPE_CODE,
                 codeChallenge, codeChallengeMethod, null, resource);
-        if (!OAuthScopeRole.allowedRoles().contains(chosenRole)) {
-            throw new OAuthProtocolException(400, "invalid_scope", "Requested role is not allowed");
-        }
-        AppUser owner = users.lockShared(ownerUserId).filter(AppUser::isActive)
-                .orElseThrow(() -> new OAuthProtocolException(400, "access_denied", "This account cannot authorize"));
-        if (!owner.effectiveRoles(Role.ADMIN.implied()).contains(chosenRole)) {
-            throw new OAuthProtocolException(400, "invalid_scope",
-                    "Your account cannot grant the " + chosenRole.roleName() + " role");
-        }
+        issuer.requireMayGrant(ownerUserId, chosenRole);
         Instant now = clock.instant();
         String plaintextCode = OAuthTokenSecret.generateCode(random);
         OAuthAuthorizationCode entity = new OAuthAuthorizationCode(
@@ -223,7 +211,7 @@ public class OAuthAuthorizationServerService {
             String redirectUri,
             String clientId,
             String codeVerifier) {
-        refuseWhileLockedDown();
+        issuer.refuseWhileLockedDown();
         if (!OAuthTokenSecret.isCodeFormat(code)) {
             throw new OAuthProtocolException(400, "invalid_grant", "Invalid authorization code");
         }
@@ -249,23 +237,11 @@ public class OAuthAuthorizationServerService {
                 || !PkceVerifier.verifyS256(codeVerifier, stored.codeChallenge())) {
             throw new OAuthProtocolException(400, "invalid_grant", "Invalid PKCE code_verifier");
         }
-        AppUser owner = activeOwner(stored.ownerUserId());
+        AppUser owner = issuer.activeOwner(stored.ownerUserId());
         if (!codes.markConsumed(stored.id(), now)) {
             throw new OAuthProtocolException(400, "invalid_grant", "Authorization code was already used");
         }
-        OAuthClient client = findClientOrFail(clientId);
-        OAuthGrant grant = grants.save(new OAuthGrant(
-                UUID.randomUUID(),
-                stored.ownerUserId(),
-                client.id(),
-                client.clientName(),
-                stored.role(),
-                stored.resource(),
-                now,
-                now,
-                null,
-                null));
-        return mintTokenPair(grant, owner, 1, now);
+        return issuer.openGrant(issuer.requireClient(clientId), owner, stored.role(), stored.resource(), now);
     }
 
     @AcrossOwners
@@ -290,13 +266,13 @@ public class OAuthAuthorizationServerService {
         if (grant.isRevoked() || stored.isExpired(now)) {
             throw new OAuthProtocolException(400, "invalid_grant", "Refresh token is expired or revoked");
         }
-        AppUser owner = activeOwner(grant.ownerUserId());
+        AppUser owner = issuer.activeOwner(grant.ownerUserId());
         if (!tokens.markRotated(stored.id(), now)) {
             revoker.revokeFamily(grant.id(), now, "refresh_token_reuse");
             throw new OAuthProtocolException(400, "invalid_grant", "Refresh token reuse detected; grant revoked");
         }
         grants.recordUse(grant.id(), now, now.minus(USE_RESOLUTION));
-        return mintTokenPair(grant, owner, stored.generation() + 1, now);
+        return issuer.mintTokenPair(grant, owner, stored.generation() + 1, now);
     }
 
     @AcrossOwners
@@ -355,62 +331,6 @@ public class OAuthAuthorizationServerService {
                 && revoker.revokeFamily(grantId, clock.instant(), reason);
     }
 
-    private AppUser activeOwner(UUID ownerUserId) {
-        return users.lockShared(ownerUserId).filter(AppUser::isActive)
-                .orElseThrow(() -> new OAuthProtocolException(400, "invalid_grant",
-                        "The authorization is expired or revoked"));
-    }
-
-    private void refuseWhileLockedDown() {
-        if (!lockdown.tryAllowNewGrant()) {
-            throw new OAuthProtocolException(400, "access_denied",
-                    "Ahem is locked down: no new authorization until the lock down is lifted");
-        }
-    }
-
-    private IssuedTokens mintTokenPair(OAuthGrant grant, AppUser owner, int generation, Instant now) {
-        String accessToken = OAuthTokenSecret.generateAccessToken(random);
-        String refreshToken = OAuthTokenSecret.generateRefreshToken(random);
-        Duration accessTtl = serverConfig.accessTokenTtl();
-        Duration refreshTtl = serverConfig.refreshTokenTtl();
-        tokens.save(new OAuthToken(
-                UUID.randomUUID(),
-                grant.id(),
-                OAuthTokenSecret.hash(accessToken),
-                OAuthTokenKind.ACCESS,
-                generation,
-                now,
-                now.plus(accessTtl),
-                null,
-                null));
-        tokens.save(new OAuthToken(
-                UUID.randomUUID(),
-                grant.id(),
-                OAuthTokenSecret.hash(refreshToken),
-                OAuthTokenKind.REFRESH,
-                generation,
-                now,
-                now.plus(refreshTtl),
-                null,
-                null));
-        String scope = owner.effectiveRoles(grant.grantedRoles()).stream().max(Comparator.naturalOrder())
-                .orElse(Role.READER).roleName();
-        return new IssuedTokens(accessToken, refreshToken, "Bearer", accessTtl.toSeconds(), scope);
-    }
-
-    private OAuthClient findClientOrFail(String clientId) {
-        if (clientId == null || clientId.isBlank()) {
-            throw new OAuthProtocolException(400, "invalid_client", "client_id is required");
-        }
-        return clients.findById(clientId)
-                .orElseThrow(() -> new OAuthProtocolException(400, "invalid_client", "Unknown client_id"));
-    }
-
-    private String baseUrl() {
-        String url = oauthConfig.publicBaseUrl().strip();
-        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
-    }
-
     private static String normalizeOptional(String value, int maxLength) {
         if (value == null || value.isBlank()) {
             return null;
@@ -429,6 +349,7 @@ public class OAuthAuthorizationServerService {
             String tokenEndpoint,
             String registrationEndpoint,
             String revocationEndpoint,
+            String deviceAuthorizationEndpoint,
             List<String> responseTypesSupported,
             List<String> grantTypesSupported,
             List<String> codeChallengeMethodsSupported,

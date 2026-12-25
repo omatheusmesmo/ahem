@@ -25,6 +25,10 @@ public class RateLimitDefaultsTestProfile implements QuarkusTestProfile {
         overrides.put("ahem.security.rate-limit.ui-anonymous-per-minute", "30");
         overrides.put("ahem.security.rate-limit.oauth-token-per-minute", "10");
         overrides.put("ahem.security.rate-limit.oauth-token-instance-per-minute", "100");
+        overrides.put("ahem.security.rate-limit.oauth-device-per-minute", "5");
+        overrides.put("ahem.security.rate-limit.oauth-device-instance-per-minute", "30");
+        overrides.put("ahem.security.rate-limit.device-code-per-minute", "10");
+        overrides.put("ahem.security.rate-limit.device-code-instance-per-minute", "30");
         overrides.put("ahem.security.rate-limit.oauth-revoke-per-minute", "10");
         overrides.put("ahem.security.rate-limit.oauth-revoke-instance-per-minute", "100");
         overrides.put("ahem.security.rate-limit.oauth-register-per-minute", "3");

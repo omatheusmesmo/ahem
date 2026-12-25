@@ -253,6 +253,26 @@ class OAuthAuthorizationServerServiceTest {
             public boolean registrationEnabled() {
                 return true;
             }
+
+            @Override
+            public Duration deviceCodeTtl() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Duration devicePollInterval() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public int maxDeviceAuthorizations() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public int maxDeviceAuthorizationsPerClient() {
+                throw new UnsupportedOperationException();
+            }
         };
         RetentionConfig retentionConfig = new RetentionConfig() {
             @Override
@@ -327,10 +347,12 @@ class OAuthAuthorizationServerServiceTest {
             }
         };
         LockdownService lockdownService = new LockdownService(lockdowns, null, null, null, null, null, null, null,
-                null, clock);
+                null, null, clock);
+        AppUserRepository users = ownerRepository();
+        OAuthGrantIssuer issuer = new OAuthGrantIssuer(users, clients, grants, tokens, oauthConfig, serverConfig,
+                lockdownService, clock);
         service = new OAuthAuthorizationServerService(clients, codes, grants, tokens,
-                new OAuthGrantRevoker(grants, tokens), oauthConfig, serverConfig, retentionConfig, lockdownService,
-                ownerRepository(), clock);
+                new OAuthGrantRevoker(grants, tokens), serverConfig, retentionConfig, issuer, users, clock);
     }
 
     private AppUserRepository ownerRepository() {

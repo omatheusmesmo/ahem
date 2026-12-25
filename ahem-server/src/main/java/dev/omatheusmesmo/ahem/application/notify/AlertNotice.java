@@ -25,6 +25,7 @@ public enum AlertNotice {
     API_KEY_CREATED(Severity.ATTENTION, "API key created", "An API key was created"),
     API_KEY_REVOKED(Severity.ATTENTION, "API key revoked", "An API key was revoked"),
     OAUTH_APPROVER_GRANTED(Severity.ATTENTION, "Approver role granted", "An app was granted the approver role"),
+    OAUTH_DEVICE_APPROVED(Severity.ATTENTION, "Device sign-in approved", "A sign-in from another device was approved"),
     ACCOUNT_DISCONNECTED(Severity.ATTENTION, "Account disconnected", "A social account was disconnected"),
     VAULT_ROTATED(Severity.ATTENTION, "Vault rotated", "The vault keys were rotated"),
     VAULT_MIGRATED(Severity.ATTENTION, "Vault migrated", "The vault was migrated to another key provider"),

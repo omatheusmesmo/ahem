@@ -70,6 +70,10 @@ Durations are ISO-8601, for example PT15M is 15 minutes and P7D is 7 days.
 | `AHEM_SECURITY_STEP_UP_BULK_APPROVE_THRESHOLD` | `5` | The REST bulk approve asks for a code above this many ids, and always for a series. | Rarely. |
 | `AHEM_SECURITY_API_KEY_STALE_WARNING_DAYS` | `90` | Keys unused for this many days are flagged on the Access page. | To review keys sooner. |
 | `AHEM_OAUTH_SERVER_REGISTRATION_ENABLED` | `true` | Lets OAuth clients register themselves. | Set false when you only use API keys. |
+| `AHEM_OAUTH_SERVER_DEVICE_CODE_TTL` | `PT10M` | How long a code of a [sign-in from another device](/docs/cli/#sign-in-from-another-device) works. | Rarely. |
+| `AHEM_OAUTH_SERVER_DEVICE_POLL_INTERVAL` | `PT10S` | How often a waiting device may ask for its token. | Lower it only if you also raise the token endpoint rate limit. |
+| `AHEM_OAUTH_SERVER_MAX_DEVICE_AUTHORIZATIONS` | `500` | Most device sign-ins waiting at once, whole instance. | Rarely. |
+| `AHEM_OAUTH_SERVER_MAX_DEVICE_AUTHORIZATIONS_PER_CLIENT` | `5` | Most device sign-ins waiting at once for one client. | Rarely. |
 
 ## Rate limits
 
@@ -82,6 +86,10 @@ Raise a limit only when a normal use of yours hits it. The surfaces are describe
 | `AHEM_SECURITY_RATE_LIMIT_UI_ANONYMOUS_PER_MINUTE` | `30` | Web pages without a session. | Rarely. |
 | `AHEM_SECURITY_RATE_LIMIT_OAUTH_TOKEN_PER_MINUTE` | `10` | OAuth token requests. | Rarely. |
 | `AHEM_SECURITY_RATE_LIMIT_OAUTH_TOKEN_INSTANCE_PER_MINUTE` | `100` | OAuth token requests, whole instance. | Rarely. |
+| `AHEM_SECURITY_RATE_LIMIT_OAUTH_DEVICE_PER_MINUTE` | `5` | Device sign-in requests. | Rarely. |
+| `AHEM_SECURITY_RATE_LIMIT_OAUTH_DEVICE_INSTANCE_PER_MINUTE` | `30` | Device sign-in requests, whole instance. | Rarely. |
+| `AHEM_SECURITY_RATE_LIMIT_DEVICE_CODE_PER_MINUTE` | `10` | Codes typed on the device page. | Rarely. |
+| `AHEM_SECURITY_RATE_LIMIT_DEVICE_CODE_INSTANCE_PER_MINUTE` | `30` | Codes typed on the device page, whole instance. | Rarely. |
 | `AHEM_SECURITY_RATE_LIMIT_OAUTH_REVOKE_PER_MINUTE` | `10` | OAuth revocations. | Rarely. |
 | `AHEM_SECURITY_RATE_LIMIT_OAUTH_REVOKE_INSTANCE_PER_MINUTE` | `100` | OAuth revocations, whole instance. | Rarely. |
 | `AHEM_SECURITY_RATE_LIMIT_OAUTH_REGISTER_PER_MINUTE` | `3` | Client registrations. | Rarely. |

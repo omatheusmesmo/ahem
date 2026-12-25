@@ -188,6 +188,40 @@ class OAuthCommandsTest {
     }
 
     @Test
+    void authLogoutClearsTheLocalSessionWhenTheServerCannotBeReached(QuarkusMainLauncher launcher)
+            throws IOException {
+        String future = Instant.now().plusSeconds(600).toString();
+        StoredSettings initial = StoredSettings.empty()
+                .withServer("http://127.0.0.1:1")
+                .withOAuth("aht_active", "ahr_active", future, "ahc_cli", "editor");
+        Files.write(CONFIG, MAPPER.toJsonBytes(initial));
+
+        LaunchResult result = launcher.launch("auth", "logout");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        LogoutResult logout = MAPPER.fromJson(result.getOutput(), LogoutResult.class);
+        assertTrue(logout.loggedOut());
+        assertFalse(logout.revoked());
+        StoredSettings after = MAPPER.fromJson(Files.readAllBytes(CONFIG), StoredSettings.class);
+        assertNull(after.accessToken());
+        assertNull(after.refreshToken());
+    }
+
+    @Test
+    void authLogoutWithoutAStoredSessionAsksTheServerForNothing(QuarkusMainLauncher launcher) throws IOException {
+        Files.write(CONFIG, MAPPER.toJsonBytes(StoredSettings.empty().withServer(server).withOutput("json")));
+
+        LaunchResult result = launcher.launch("auth", "logout");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        LogoutResult logout = MAPPER.fromJson(result.getOutput(), LogoutResult.class);
+        assertTrue(logout.loggedOut());
+        assertFalse(logout.revoked());
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/oauth/revoke")));
+        assertEquals("json", MAPPER.fromJson(Files.readAllBytes(CONFIG), StoredSettings.class).output());
+    }
+
+    @Test
     void explicitApiKeyOverridesStoredOAuthToken(QuarkusMainLauncher launcher) throws IOException {
         String future = Instant.now().plusSeconds(600).toString();
         StoredSettings initial = StoredSettings.empty()
@@ -241,6 +275,84 @@ class OAuthCommandsTest {
         assertEquals(0, result.exitCode(), result::getErrorOutput);
         assertEquals("approver", MAPPER.fromJson(result.getOutput(), LoginResult.class).role());
         assertFalse(result.getErrorOutput().contains("Warning"), result::getErrorOutput);
+    }
+
+    record PendingDeviceLogin(String userCode, String verificationUri, long expiresIn) {
+    }
+
+    @Test
+    void deviceLoginShowsTheCodeThenStoresTheSession(QuarkusMainLauncher launcher) throws IOException {
+        Files.write(CONFIG, MAPPER.toJsonBytes(StoredSettings.empty().withServer(server)));
+        stubDeviceSignIn();
+        wiremock.stubFor(post(urlPathEqualTo("/oauth/token"))
+                .withRequestBody(containing("device_code=ahdc_cli"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(
+                        """
+                                {"access_token":"aht_device","refresh_token":"ahr_device","token_type":"Bearer","expires_in":900,"scope":"editor"}
+                                """)));
+
+        LaunchResult result = launcher.launch("auth", "login", "--device", "--role", "editor");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        String[] documents = result.getOutput().strip().split("\n");
+        PendingDeviceLogin pending = MAPPER.fromJson(documents[0], PendingDeviceLogin.class);
+        assertEquals("BCDF-GHJK", pending.userCode());
+        assertEquals("https://ahem.example/ui/device", pending.verificationUri());
+        LoginResult login = MAPPER.fromJson(documents[1], LoginResult.class);
+        assertTrue(login.authenticated());
+        assertEquals("editor", login.role());
+        assertTrue(result.getErrorOutput().contains("BCDF-GHJK"), result::getErrorOutput);
+        assertFalse(result.getOutput().contains("ahdc_cli"));
+        assertFalse(result.getErrorOutput().contains("ahdc_cli"));
+        StoredSettings stored = MAPPER.fromJson(Files.readAllBytes(CONFIG), StoredSettings.class);
+        assertEquals("aht_device", stored.accessToken());
+        assertEquals("ahr_device", stored.refreshToken());
+        assertEquals("ahc_login", stored.clientId());
+    }
+
+    @Test
+    void deniedDeviceLoginExitsAsAnAuthenticationFailureAndStoresNothing(QuarkusMainLauncher launcher)
+            throws IOException {
+        Files.write(CONFIG, MAPPER.toJsonBytes(StoredSettings.empty().withServer(server)));
+        stubDeviceSignIn();
+        wiremock.stubFor(post(urlPathEqualTo("/oauth/token"))
+                .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":\"access_denied\"}")));
+
+        LaunchResult result = launcher.launch("auth", "login", "--device");
+
+        assertEquals(3, result.exitCode(), result::getErrorOutput);
+        assertNull(MAPPER.fromJson(Files.readAllBytes(CONFIG), StoredSettings.class).accessToken());
+    }
+
+    @Test
+    void deviceLoginSaysWhenTheServerIsTooOld(QuarkusMainLauncher launcher) throws IOException {
+        Files.write(CONFIG, MAPPER.toJsonBytes(StoredSettings.empty().withServer(server)));
+
+        LaunchResult result = launcher.launch("auth", "login", "--device");
+
+        assertEquals(1, result.exitCode());
+        assertTrue(result.getErrorOutput().contains("does not offer device sign-in"), result::getErrorOutput);
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/oauth/register")));
+    }
+
+    private static void stubDeviceSignIn() {
+        wiremock.stubFor(get(urlPathEqualTo("/.well-known/oauth-authorization-server"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
+                        {
+                          "token_endpoint": "%s/oauth/token",
+                          "registration_endpoint": "%s/oauth/register",
+                          "device_authorization_endpoint": "%s/oauth/device_authorization"
+                        }
+                        """.formatted(server, server, server))));
+        wiremock.stubFor(post(urlPathEqualTo("/oauth/register"))
+                .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json")
+                        .withBody("{\"client_id\":\"ahc_login\",\"client_name\":\"ahem-cli\"}")));
+        wiremock.stubFor(post(urlPathEqualTo("/oauth/device_authorization"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
+                        {"device_code":"ahdc_cli","user_code":"BCDF-GHJK",
+                        "verification_uri":"https://ahem.example/ui/device","expires_in":600,"interval":0}
+                        """)));
     }
 
     /** Runs a command while the test browser answers the consent page with this authorization code. */

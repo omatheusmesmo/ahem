@@ -1,0 +1,27 @@
+{#include ui/auth title='Sign in a device'}
+<h1 class="ui-title">Sign in a device</h1>
+<p class="tagline">A program that calls itself <strong>{clientName}</strong> asks to access your Ahem server.</p>
+<dl class="ui-panel">
+  <dt class="status-label">Code</dt>
+  <dd><code>{userCode}</code></dd>
+</dl>
+<p class="ui-alert" role="alert">Check that the program shows this same code, and that you started the sign-in yourself. If somebody sent you the code, choose Deny.</p>
+{#if stepUpUrl}
+<p class="ui-note" role="status">Nothing is granted yet. Approver needs a fresh authenticator check. After it you come back to the code page: type the code again, select approver, then authorize.</p>
+<p><a class="ui-button" href="{stepUpUrl}">Verify with your authenticator and continue</a></p>
+<form method="post" action="/ui/device">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  <input type="hidden" name="code" value="{userCode}">
+  <button type="submit" class="ui-button-secondary">Choose another role</button>
+</form>
+{/if}
+<form method="post" action="/ui/device/decision">
+  <input type="hidden" name="csrf-token" value="{csrfToken}">
+  <input type="hidden" name="code" value="{userCode}">
+  {#if !stepUpUrl}
+  {#roleChoice roles=roles notice=notice /}
+  <button type="submit" name="decision" value="approve">Authorize</button>
+  {/if}
+  <button type="submit" name="decision" value="deny" class="ui-button-secondary">Deny</button>
+</form>
+{/include}

@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.adapter.in.web;
 
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -192,7 +193,7 @@ public class UiAccountsResource {
                     : UiNotice.TOKEN_REFUSED);
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
-        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_CONNECTED", account.id().toString(), "SUCCESS",
+        audit.recordAccount(actor.actor(), actor.actorType(), "ACCOUNT_CONNECTED", account, "SUCCESS",
                 actor.clientAddress());
         return UiWebFlash.redirect("/ui/accounts", UiNotice.TOKEN_CONNECTED);
     }
@@ -206,11 +207,13 @@ public class UiAccountsResource {
         if (!stepUp.isWebStepUpFresh()) {
             return UiSecurityResource.redirectToStepUp("/ui/accounts/disconnect-confirm?id=" + id);
         }
-        if (id == null || !accountService.delete(currentActor.userId(), id)) {
+        Optional<SocialAccount> account = Optional.ofNullable(id)
+                .flatMap(known -> accountService.findById(currentActor.userId(), known));
+        if (account.isEmpty() || !accountService.delete(currentActor.userId(), id)) {
             throw new NotFoundException("There is no account " + id);
         }
         AuditActorResolver.ActorInfo actor = actorResolver.current();
-        audit.record(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", id.toString(),
+        audit.recordAccount(actor.actor(), actor.actorType(), "ACCOUNT_DISCONNECTED", account.get(),
                 "SUCCESS", actor.clientAddress());
         return UiWebFlash.redirect("/ui/accounts", UiNotice.ACCOUNT_DISCONNECTED);
     }

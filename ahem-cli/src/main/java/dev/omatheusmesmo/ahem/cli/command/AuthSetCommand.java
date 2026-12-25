@@ -13,7 +13,6 @@ import org.aesh.command.option.Mixin;
 
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
-import dev.omatheusmesmo.ahem.cli.StoredSettings;
 
 @CommandDefinition(generateHelp = true, name = "set", description = "Store the server and API key in the configuration file")
 public class AuthSetCommand extends DefaultAccountCommand {
@@ -32,8 +31,7 @@ public class AuthSetCommand extends DefaultAccountCommand {
     @Override
     protected void run(Session session) throws CliException {
         String apiKey = key != null ? key : readKeyFromStandardInput();
-        StoredSettings existing = session.store().read().orElse(StoredSettings.empty());
-        session.store().write(existing.withServer(session.settings().server()).withApiKey(apiKey));
+        session.store().update(stored -> stored.withServer(session.settings().server()).withApiKey(apiKey));
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("stored", true);
         fields.put("server", session.settings().server());

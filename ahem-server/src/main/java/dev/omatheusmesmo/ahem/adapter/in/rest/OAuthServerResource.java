@@ -14,6 +14,8 @@ import org.jboss.resteasy.reactive.RestResponse;
 
 import dev.omatheusmesmo.ahem.adapter.in.security.ClientAddressPrefixResolver;
 import dev.omatheusmesmo.ahem.adapter.in.security.RateLimitBuckets;
+import dev.omatheusmesmo.ahem.application.security.oauth.DeviceAuthorizationService;
+import dev.omatheusmesmo.ahem.application.security.oauth.DeviceAuthorizationService.IssuedDeviceCode;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.IssuedTokens;
 import dev.omatheusmesmo.ahem.application.security.oauth.OAuthAuthorizationServerService.ServerMetadata;
@@ -32,10 +34,13 @@ public class OAuthServerResource {
     private static final String GRANT_REFRESH_TOKEN = "refresh_token";
 
     private final OAuthAuthorizationServerService service;
+    private final DeviceAuthorizationService devices;
     private final JqMapper json;
 
-    public OAuthServerResource(OAuthAuthorizationServerService service, JqMapper json) {
+    public OAuthServerResource(OAuthAuthorizationServerService service, DeviceAuthorizationService devices,
+            JqMapper json) {
         this.service = service;
+        this.devices = devices;
         this.json = json;
     }
 
@@ -52,6 +57,7 @@ public class OAuthServerResource {
                     meta.authorizationEndpoint(),
                     meta.tokenEndpoint(),
                     meta.revocationEndpoint(),
+                    meta.deviceAuthorizationEndpoint(),
                     meta.responseTypesSupported(),
                     meta.grantTypesSupported(),
                     meta.codeChallengeMethodsSupported(),
@@ -64,6 +70,7 @@ public class OAuthServerResource {
                     meta.tokenEndpoint(),
                     meta.registrationEndpoint(),
                     meta.revocationEndpoint(),
+                    meta.deviceAuthorizationEndpoint(),
                     meta.responseTypesSupported(),
                     meta.grantTypesSupported(),
                     meta.codeChallengeMethodsSupported(),
@@ -107,15 +114,18 @@ public class OAuthServerResource {
             @FormParam("redirect_uri") String redirectUri,
             @FormParam("client_id") String clientId,
             @FormParam("code_verifier") String codeVerifier,
-            @FormParam("refresh_token") String refreshToken) {
+            @FormParam("refresh_token") String refreshToken,
+            @FormParam("device_code") String deviceCode) {
         IssuedTokens issued;
         if (GRANT_AUTHORIZATION_CODE.equals(grantType)) {
             issued = service.exchangeAuthorizationCode(code, redirectUri, clientId, codeVerifier);
         } else if (GRANT_REFRESH_TOKEN.equals(grantType)) {
             issued = service.refreshTokens(refreshToken, clientId);
+        } else if (OAuthAuthorizationServerService.GRANT_TYPE_DEVICE_CODE.equals(grantType)) {
+            issued = devices.redeem(deviceCode, clientId);
         } else {
             throw new OAuthProtocolException(400, "unsupported_grant_type",
-                    "Supported grant types are authorization_code and refresh_token");
+                    "Supported grant types are authorization_code, refresh_token and device_code");
         }
         return RestResponse.ResponseBuilder.ok(new TokenResponse(
                 issued.accessToken(),
@@ -123,6 +133,26 @@ public class OAuthServerResource {
                 issued.tokenType(),
                 issued.expiresIn(),
                 issued.scope()))
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .build();
+    }
+
+    @POST
+    @Path("oauth/device_authorization")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    public RestResponse<DeviceAuthorizationResponse> deviceAuthorization(
+            @FormParam("client_id") String clientId,
+            @FormParam("scope") String scope,
+            @FormParam("resource") String resource) {
+        IssuedDeviceCode issued = devices.request(clientId, scope, resource);
+        return RestResponse.ResponseBuilder.ok(new DeviceAuthorizationResponse(
+                issued.deviceCode(),
+                issued.userCode(),
+                issued.verificationUri(),
+                issued.expiresIn(),
+                issued.interval()))
                 .header("Cache-Control", "no-store")
                 .header("Pragma", "no-cache")
                 .build();
@@ -149,6 +179,7 @@ public class OAuthServerResource {
             @JqName("token_endpoint") String tokenEndpoint,
             @JqName("registration_endpoint") String registrationEndpoint,
             @JqName("revocation_endpoint") String revocationEndpoint,
+            @JqName("device_authorization_endpoint") String deviceAuthorizationEndpoint,
             @JqName("response_types_supported") List<String> responseTypesSupported,
             @JqName("grant_types_supported") List<String> grantTypesSupported,
             @JqName("code_challenge_methods_supported") List<String> codeChallengeMethodsSupported,
@@ -163,6 +194,7 @@ public class OAuthServerResource {
             @JqName("authorization_endpoint") String authorizationEndpoint,
             @JqName("token_endpoint") String tokenEndpoint,
             @JqName("revocation_endpoint") String revocationEndpoint,
+            @JqName("device_authorization_endpoint") String deviceAuthorizationEndpoint,
             @JqName("response_types_supported") List<String> responseTypesSupported,
             @JqName("grant_types_supported") List<String> grantTypesSupported,
             @JqName("code_challenge_methods_supported") List<String> codeChallengeMethodsSupported,
@@ -186,6 +218,16 @@ public class OAuthServerResource {
             @JqName("redirect_uris") List<String> redirectUris,
             @JqName("token_endpoint_auth_method") String tokenEndpointAuthMethod,
             @JqName("client_id_issued_at") long clientIdIssuedAt) {
+    }
+
+    @JqMapped
+    @RegisterForReflection
+    public record DeviceAuthorizationResponse(
+            @JqName("device_code") String deviceCode,
+            @JqName("user_code") String userCode,
+            @JqName("verification_uri") String verificationUri,
+            @JqName("expires_in") long expiresIn,
+            long interval) {
     }
 
     @JqMapped

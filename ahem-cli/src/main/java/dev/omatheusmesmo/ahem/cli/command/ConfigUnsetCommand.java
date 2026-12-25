@@ -9,7 +9,7 @@ import org.aesh.command.option.Mixin;
 
 import dev.omatheusmesmo.ahem.cli.CliException;
 import dev.omatheusmesmo.ahem.cli.Session;
-import dev.omatheusmesmo.ahem.cli.StoredSettings;
+import dev.omatheusmesmo.ahem.cli.SettingsStore;
 
 @CommandDefinition(generateHelp = true, name = "unset", description = "Clear one setting from the global CLI configuration file")
 public class ConfigUnsetCommand extends LocalCommand {
@@ -27,18 +27,17 @@ public class ConfigUnsetCommand extends LocalCommand {
 
     @Override
     protected void run(Session session) throws CliException {
-        StoredSettings existing = session.store().read().orElse(StoredSettings.empty());
-        StoredSettings updated = switch (key) {
-            case "server" -> existing.withServer(null);
-            case "output" -> existing.withOutput(null);
-            case "pretty" -> existing.withPretty(null);
-            case "no-color" -> existing.withNoColor(null);
-            case "default-series" -> existing.withDefaultSeries(null);
+        SettingsStore.Change change = switch (key) {
+            case "server" -> stored -> stored.withServer(null);
+            case "output" -> stored -> stored.withOutput(null);
+            case "pretty" -> stored -> stored.withPretty(null);
+            case "no-color" -> stored -> stored.withNoColor(null);
+            case "default-series" -> stored -> stored.withDefaultSeries(null);
             case "api-key" -> throw CliException.usage("Use ahem auth clear to remove the stored API key");
             default -> throw CliException.usage("Unknown config key: " + key
                     + " (expected server, output, pretty, no-color or default-series)");
         };
-        session.store().write(updated);
+        session.store().update(change);
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("unset", key);
         fields.put("file", session.store().configFile().toString());

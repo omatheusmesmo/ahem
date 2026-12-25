@@ -160,6 +160,12 @@ public record TenantRows(UUID user, UUID account, UUID series, UUID post, UUID p
                             'made-up', 'S256', 'reader', now(), now() + interval '1 hour')
                         """.formatted(user, client),
                 """
+                        insert into oauth_device_authorization (id, device_code_hash, user_code_hash, client_id,
+                            status, owner_user_id, role, created_at, expires_at, interval_seconds)
+                        values (gen_random_uuid(), replace('%1$s', '-', ''), replace('%1$s', '-', ''), '%2$s',
+                            'APPROVED', '%1$s', 'reader', now(), now() + interval '1 hour', 10)
+                        """.formatted(user, client),
+                """
                         insert into oauth_token (id, grant_id, token_hash, kind, generation, created_at, expires_at)
                         values (gen_random_uuid(), '%s', replace('%1$s', '-', ''), 'ACCESS', 1, now(),
                             now() + interval '1 hour')
@@ -210,6 +216,7 @@ public record TenantRows(UUID user, UUID account, UUID series, UUID post, UUID p
                 "delete from oauth_pending where owner_user_id = '" + user + "'",
                 "delete from social_account where owner_user_id = '" + user + "'",
                 "delete from oauth_authorization_code where owner_user_id = '" + user + "'",
+                "delete from oauth_device_authorization where owner_user_id = '" + user + "'",
                 "delete from oauth_grant where owner_user_id = '" + user + "'",
                 "delete from oauth_client where id = '" + client + "'",
                 "delete from api_key where owner_user_id = '" + user + "'",

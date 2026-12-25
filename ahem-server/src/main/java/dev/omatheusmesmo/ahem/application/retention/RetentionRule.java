@@ -8,6 +8,7 @@ public enum RetentionRule {
 
     AUDIT_EVENTS("audit_event"),
     AUTHORIZATION_CODES("oauth_authorization_code expired"),
+    DEVICE_AUTHORIZATIONS("oauth_device_authorization expired"),
     TOKENS("oauth_token expired"),
     PENDING_AUTHORIZATIONS("oauth_pending expired"),
     REVOKED_GRANT_TOKENS("oauth_token of revoked grants"),

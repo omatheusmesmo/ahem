@@ -60,4 +60,9 @@ public class CliException extends Exception {
     public String detail() {
         return detail;
     }
+
+    /** How long the server, or something in front of it, asks to wait, or null when it did not say. */
+    public Long retryAfterSeconds() {
+        return null;
+    }
 }

@@ -14,6 +14,7 @@ import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
 import dev.omatheusmesmo.ahem.application.audit.AuditService;
 import dev.omatheusmesmo.ahem.application.port.ApiKeyRepository;
 import dev.omatheusmesmo.ahem.application.port.AppUserRepository;
+import dev.omatheusmesmo.ahem.application.port.DeviceAuthorizationRepository;
 import dev.omatheusmesmo.ahem.application.port.InvitationRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthAuthorizationCodeRepository;
 import dev.omatheusmesmo.ahem.application.port.OAuthGrantRepository;
@@ -37,6 +38,7 @@ public class UserAdminService {
     private final OAuthGrantRepository grants;
     private final OAuthTokenRepository tokens;
     private final OAuthAuthorizationCodeRepository codes;
+    private final DeviceAuthorizationRepository devices;
     private final InvitationRepository invitations;
     private final UserPurgeRepository purge;
     private final LockdownService lockdown;
@@ -44,7 +46,8 @@ public class UserAdminService {
     private final Clock clock;
 
     public UserAdminService(AppUserRepository users, ApiKeyRepository apiKeys, OAuthGrantRepository grants,
-            OAuthTokenRepository tokens, OAuthAuthorizationCodeRepository codes, InvitationRepository invitations,
+            OAuthTokenRepository tokens, OAuthAuthorizationCodeRepository codes, DeviceAuthorizationRepository devices,
+            InvitationRepository invitations,
             UserPurgeRepository purge, LockdownService lockdown, AuditService audit, Clock clock) {
         this.purge = purge;
         this.users = users;
@@ -52,6 +55,7 @@ public class UserAdminService {
         this.grants = grants;
         this.tokens = tokens;
         this.codes = codes;
+        this.devices = devices;
         this.invitations = invitations;
         this.lockdown = lockdown;
         this.audit = audit;
@@ -148,7 +152,7 @@ public class UserAdminService {
     }
 
     private String revokeEverything(UUID id, Instant now) {
-        int codesConsumed = codes.consumeAllForOwner(id, now);
+        int codesConsumed = codes.consumeAllForOwner(id, now) + devices.denyAllForOwner(id);
         int tokensRevoked = tokens.revokeAllForOwner(id, now);
         int grantsRevoked = grants.revokeAllForOwner(id, now, REVOCATION_REASON);
         int keysRevoked = apiKeys.revokeAllForOwner(id, now);

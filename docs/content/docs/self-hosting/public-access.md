@@ -152,6 +152,7 @@ Ahem limits the surfaces that anonymous visitors and credential checks can reach
 | Web sign-in | `POST /ui/j_security_check`, `POST /ui/login/totp`, `POST /ui/invitation`, `POST /ui/invitation/confirm` | 5 per minute | client address | 50 per minute |
 | Anonymous sign-in pages | `GET /ui/login`, `GET /ui/session-expired` | 30 per minute | client address | none |
 | Token endpoint | `POST /oauth/token` | 10 per minute | client address | 100 per minute |
+| Device sign-in request | `POST /oauth/device_authorization` | 5 per minute | client address | 30 per minute |
 | Token revocation | `POST /oauth/revoke` | 10 per minute | client address | 100 per minute |
 | Client registration | `POST /oauth/register` | 3 per minute | client address | 30 per minute and 50 per day |
 | OAuth callback | `GET /oauth/callback/*` | 10 per minute | client address | 100 per minute |
@@ -161,6 +162,7 @@ Ahem limits the surfaces that anonymous visitors and credential checks can reach
 | Unauthenticated API traffic | 401 responses on `/api/*`, `/mcp/*` and `/q/openapi` | 10 per minute | client address | 100 per minute |
 | Authenticated API traffic | `/api/*` with a valid API key or OAuth grant | 300 per minute | API key or OAuth grant | 3000 per minute |
 | TOTP confirmation | `POST /ui/security/totp/confirm` | 5 per minute | signed-in user | none |
+| Device code entry | `POST /ui/device` and `POST /ui/device/decision` | 10 per minute | signed-in user | 30 per minute |
 | Password checks | Sign-in while the hashing queue is full | 4 queued checks | none | refused with `Retry-After: 5` |
 
 The two limits of unauthenticated API traffic behave differently. An address that has used up its own 10 is refused before any credential is looked at, so even a valid key from that address waits. The instance backstop of 100 never stops a valid API key or OAuth access token: while it is used up, requests are still authenticated, and only those that would answer `401` answer `429` instead. Bad tokens from many addresses therefore cannot lock you out of the API, CLI or MCP.

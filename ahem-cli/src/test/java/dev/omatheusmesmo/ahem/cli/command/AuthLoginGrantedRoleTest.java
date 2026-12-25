@@ -8,12 +8,12 @@ class AuthLoginGrantedRoleTest {
 
     @Test
     void saysNothingWhenTheServerGrantedTheRequestedRole() {
-        assertTrue(AuthLoginCommand.grantedRoleNotice("approver", "approver").isEmpty());
+        assertTrue(AuthLoginCommand.grantedRoleNotice("approver", "approver", false).isEmpty());
     }
 
     @Test
     void namesBothRolesAndTheCommandToRunWhenTheGrantDiffers() {
-        String notice = AuthLoginCommand.grantedRoleNotice("approver", "reader").orElseThrow();
+        String notice = AuthLoginCommand.grantedRoleNotice("approver", "reader", false).orElseThrow();
 
         assertTrue(notice.contains("asked for approver"), notice);
         assertTrue(notice.contains("granted reader"), notice);

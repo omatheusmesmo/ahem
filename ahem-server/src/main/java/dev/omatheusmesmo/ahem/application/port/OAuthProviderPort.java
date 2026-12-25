@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.ahem.application.port;
 
 import java.net.URI;
+import java.util.Optional;
 
 import dev.omatheusmesmo.ahem.application.oauth.NetworkClientSettings.ResolvedClientCredentials;
 import dev.omatheusmesmo.ahem.application.oauth.OAuthIdentity;
@@ -28,6 +29,20 @@ public interface OAuthProviderPort {
     /** The identity right after a code exchange, for a provider that needs more of the answer than the token. */
     default OAuthIdentity fetchIdentity(OAuthTokens tokens) {
         return fetchIdentity(tokens.accessToken());
+    }
+
+    /** Whether {@link #fetchLongPosts} can tell anything about an account of this network. */
+    default boolean readsLongPosts() {
+        return false;
+    }
+
+    /**
+     * Asks the network again whether the account may write long posts.
+     *
+     * @return empty when the answer does not say, so that the stored value is kept
+     */
+    default Optional<Boolean> fetchLongPosts(Secret accessToken) {
+        return Optional.empty();
     }
 
     RefreshPolicy refreshPolicy();

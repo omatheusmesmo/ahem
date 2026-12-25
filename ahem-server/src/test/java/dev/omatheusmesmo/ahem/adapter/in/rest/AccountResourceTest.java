@@ -138,6 +138,12 @@ class AccountResourceTest {
                     .when().delete("/api/v1/accounts/" + first)
                     .then().statusCode(204);
 
+            ApiKeys.asAdmin()
+                    .when().get("/api/v1/admin/audit?size=100")
+                    .then().statusCode(200)
+                    .body("findAll { it.action == 'ACCOUNT_DISCONNECTED' }.target", hasItem(first + " LinkedIn"))
+                    .body(not(containsString("@first-" + first)));
+
             ApiKeys.withKey(ApiKeys.secretWith("reader"))
                     .when().get("/api/v1/accounts/" + first)
                     .then().statusCode(404);

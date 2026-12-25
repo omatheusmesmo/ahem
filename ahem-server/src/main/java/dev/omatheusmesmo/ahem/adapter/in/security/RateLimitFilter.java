@@ -33,6 +33,7 @@ public class RateLimitFilter {
     private static final String UI_SESSION_EXPIRED = "/ui/session-expired";
     private static final String OAUTH_TOKEN_PATH = "/oauth/token";
     private static final String OAUTH_REVOKE_PATH = "/oauth/revoke";
+    private static final String OAUTH_DEVICE_PATH = "/oauth/device_authorization";
     private static final String OAUTH_REGISTER_PATH = "/oauth/register";
     private static final String OAUTH_CALLBACK_PREFIX = "/oauth/callback/";
     private static final String PUBLIC_MEDIA_PREFIX = "/public/media/";
@@ -75,6 +76,8 @@ public class RateLimitFilter {
             enforce(context, RateLimitBuckets.UI_ANONYMOUS, address, null);
         } else if (POST.equals(method) && OAUTH_TOKEN_PATH.equals(path)) {
             enforce(context, RateLimitBuckets.OAUTH_TOKEN, address, RateLimitBuckets.OAUTH_TOKEN_INSTANCE);
+        } else if (POST.equals(method) && OAUTH_DEVICE_PATH.equals(path)) {
+            enforce(context, RateLimitBuckets.OAUTH_DEVICE, address, RateLimitBuckets.OAUTH_DEVICE_INSTANCE);
         } else if (POST.equals(method) && OAUTH_REVOKE_PATH.equals(path)) {
             enforce(context, RateLimitBuckets.OAUTH_REVOKE, address, RateLimitBuckets.OAUTH_REVOKE_INSTANCE);
         } else if (POST.equals(method) && OAUTH_REGISTER_PATH.equals(path)) {

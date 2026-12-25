@@ -19,4 +19,20 @@ public interface OAuthServerConfig {
 
     @WithDefault("true")
     boolean registrationEnabled();
+
+    /** How long a device sign-in waits for a person to enter its code. */
+    @WithDefault("PT10M")
+    Duration deviceCodeTtl();
+
+    /** The wait between two polls of the token endpoint that a device is told to keep. */
+    @WithDefault("PT10S")
+    Duration devicePollInterval();
+
+    /** Most device sign-ins waiting at once on the instance. */
+    @WithDefault("500")
+    int maxDeviceAuthorizations();
+
+    /** Most device sign-ins waiting at once for one client. */
+    @WithDefault("5")
+    int maxDeviceAuthorizationsPerClient();
 }

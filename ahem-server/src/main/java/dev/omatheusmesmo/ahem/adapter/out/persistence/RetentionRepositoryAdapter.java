@@ -28,6 +28,12 @@ class RetentionRepositoryAdapter implements RetentionRepository {
                 order by c.expires_at limit :limit))
             """;
 
+    private static final String DEVICE_AUTHORIZATIONS = """
+            delete from oauth_device_authorization where id = any(array(
+                select d.id from oauth_device_authorization d where d.expires_at < :cutoff
+                order by d.expires_at limit :limit))
+            """;
+
     private static final String TOKENS = """
             delete from oauth_token where id = any(array(
                 select t.id from oauth_token t where t.expires_at < :cutoff order by t.expires_at limit :limit))
@@ -109,6 +115,7 @@ class RetentionRepositoryAdapter implements RetentionRepository {
         return switch (rule) {
             case AUDIT_EVENTS -> AUDIT_EVENTS;
             case AUTHORIZATION_CODES -> AUTHORIZATION_CODES;
+            case DEVICE_AUTHORIZATIONS -> DEVICE_AUTHORIZATIONS;
             case TOKENS -> TOKENS;
             case PENDING_AUTHORIZATIONS -> PENDING_AUTHORIZATIONS;
             case REVOKED_GRANT_TOKENS -> REVOKED_GRANT_TOKENS;

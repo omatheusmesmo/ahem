@@ -188,6 +188,40 @@ class OAuthCommandsTest {
     }
 
     @Test
+    void authLogoutClearsTheLocalSessionWhenTheServerCannotBeReached(QuarkusMainLauncher launcher)
+            throws IOException {
+        String future = Instant.now().plusSeconds(600).toString();
+        StoredSettings initial = StoredSettings.empty()
+                .withServer("http://127.0.0.1:1")
+                .withOAuth("aht_active", "ahr_active", future, "ahc_cli", "editor");
+        Files.write(CONFIG, MAPPER.toJsonBytes(initial));
+
+        LaunchResult result = launcher.launch("auth", "logout");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        LogoutResult logout = MAPPER.fromJson(result.getOutput(), LogoutResult.class);
+        assertTrue(logout.loggedOut());
+        assertFalse(logout.revoked());
+        StoredSettings after = MAPPER.fromJson(Files.readAllBytes(CONFIG), StoredSettings.class);
+        assertNull(after.accessToken());
+        assertNull(after.refreshToken());
+    }
+
+    @Test
+    void authLogoutWithoutAStoredSessionAsksTheServerForNothing(QuarkusMainLauncher launcher) throws IOException {
+        Files.write(CONFIG, MAPPER.toJsonBytes(StoredSettings.empty().withServer(server).withOutput("json")));
+
+        LaunchResult result = launcher.launch("auth", "logout");
+
+        assertEquals(0, result.exitCode(), result::getErrorOutput);
+        LogoutResult logout = MAPPER.fromJson(result.getOutput(), LogoutResult.class);
+        assertTrue(logout.loggedOut());
+        assertFalse(logout.revoked());
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/oauth/revoke")));
+        assertEquals("json", MAPPER.fromJson(Files.readAllBytes(CONFIG), StoredSettings.class).output());
+    }
+
+    @Test
     void explicitApiKeyOverridesStoredOAuthToken(QuarkusMainLauncher launcher) throws IOException {
         String future = Instant.now().plusSeconds(600).toString();
         StoredSettings initial = StoredSettings.empty()

@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -390,6 +391,33 @@ class AhemCliTest {
         LaunchResult afterUnset = launcher.launch("config", "get", "server");
         assertEquals(0, afterUnset.exitCode(), afterUnset::getErrorOutput);
         assertEquals(null, read(afterUnset.getOutput(), ConfigEntry.class).value());
+    }
+
+    @Test
+    void configUnsetClearsOnlyTheNamedSetting(QuarkusMainLauncher launcher) {
+        assertEquals(0, launcher.launch("config", "set", "server", server).exitCode());
+        assertEquals(0, launcher.launch("config", "set", "output", "json").exitCode());
+        assertEquals(0, launcher.launch("config", "set", "pretty", "true").exitCode());
+        assertEquals(0, launcher.launch("config", "set", "no-color", "true").exitCode());
+        assertEquals(0, launcher.launch("config", "set", "default-series", "my-series").exitCode());
+
+        ConfigShown all = read(launcher.launch("config", "show").getOutput(), ConfigShown.class);
+        assertEquals(Boolean.TRUE, all.noColor());
+
+        assertEquals(0, launcher.launch("config", "unset", "pretty").exitCode());
+        assertEquals(0, launcher.launch("config", "unset", "no-color").exitCode());
+        ConfigShown withoutFlags = read(launcher.launch("config", "show").getOutput(), ConfigShown.class);
+        assertNull(withoutFlags.pretty());
+        assertNull(withoutFlags.noColor());
+        assertEquals("json", withoutFlags.output());
+        assertEquals("my-series", withoutFlags.defaultSeries());
+
+        assertEquals(0, launcher.launch("config", "unset", "output").exitCode());
+        assertEquals(0, launcher.launch("config", "unset", "default-series").exitCode());
+        ConfigShown bare = read(launcher.launch("config", "show").getOutput(), ConfigShown.class);
+        assertNull(bare.output());
+        assertNull(bare.defaultSeries());
+        assertEquals(server, bare.server());
     }
 
     @Test

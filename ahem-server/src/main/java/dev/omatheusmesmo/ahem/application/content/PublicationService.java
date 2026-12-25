@@ -185,13 +185,21 @@ public class PublicationService {
     /**
      * Schedules and approves in one transaction, so a refused approval leaves nothing scheduled. It follows the
      * same rules as {@link #schedule} and {@link #approve}. The caller checks the approver role.
+     * <p>
+     * An approved publication is moved the same way: the approval is taken back, then renewed at the new time. A
+     * refusal leaves it approved at its old time. The guard of {@link #unapprove} does not apply, because the
+     * publication is never stored without an approval.
      *
      * @param reviewedVersion the version the person was shown; without it nothing is approved
      */
     @Transactional
     public PublicationDetail scheduleAndApprove(UUID ownerId, UUID id, Instant explicitInstant,
             LocalDateTime localDateTime, String zone, boolean force, Long reviewedVersion) {
-        requireReviewed(requirePublication(ownerId, id), reviewedVersion);
+        Publication current = requirePublication(ownerId, id);
+        requireReviewed(current, reviewedVersion);
+        if (current.status() == PublicationStatus.APPROVED) {
+            publications.save(current.transitionTo(PublicationStatus.SCHEDULED, clock.instant()));
+        }
         schedule(ownerId, id, explicitInstant, localDateTime, zone);
         return approveCurrent(ownerId, id, force);
     }

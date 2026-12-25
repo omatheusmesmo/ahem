@@ -13,6 +13,8 @@ Ahem connects to X with OAuth 2.0 Authorization Code flow with PKCE and publishe
 4. Buy credits and set a spending limit: X bills each request.
 5. In Ahem, **Add your developer app**, **Save**, then **Continue to X authorization**.
 
+A post holds 280 weighted characters, or 25,000 when the account has [X Premium](#long-posts-with-x-premium). Ahem learns that when you connect the account.
+
 The reference sections were verified against the official X documentation on 2026-12-17 in [ADR 0001](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0001-platform-capabilities.md) and [ADR 0002](https://github.com/omatheusmesmo/ahem/blob/main/docs/adr/0002-platform-terms.md).
 
 The walkthrough (Before you start to If connecting fails) was checked against the official pages it links, on the date next to each link. The portal changes often: if a label differs, follow the official page.
@@ -63,6 +65,18 @@ The connection has no fixed date while Ahem keeps renewing it: see [When a conne
 - Because Ahem requests `offline.access`, X issues a refresh token so Ahem refreshes automatically before expiry (within `ahem.oauth.refresh-window`, default `PT30M`).
 - Ahem persists whatever refresh token X returns on refresh, so rotation is handled safely.
 - X refresh tokens are single use. Ahem refreshes one account at a time, also with more than one server instance, so a publication and the scheduled refresh that run together do not ask you to reconnect.
+
+## Long posts with X Premium
+
+X says a post holds "At most 280 characters unless the account has X Premium" ([Create Post](https://docs.x.com/x-api/posts/create-post), checked 2026-12-25), and its changelog of 2024-08-20 gives longform posts a length of 25,000 characters ([changelog](https://docs.x.com/changelog), checked 2026-12-25).
+
+**How to enable it:** there is no setting. When you connect an account, Ahem asks X for the `subscription_type` of the account, with the scopes it already requests. `Basic`, `Premium` and `PremiumPlus` allow long posts, anything else keeps 280. If you connected the account before this was added, or bought or ended Premium since, **reconnect it** from the Accounts page. The panel shows the **Post limit** of each X account.
+
+For such an account, composing keeps a text of up to 25,000 characters in one post and splits into a thread only above that. Set the items of a publication yourself if you prefer a thread. Ahem counts weighted characters for long posts too (a link counts 23, emoji and CJK count 2). X documents that counting for the 280 limit and does not say whether it applies above it, so Ahem may refuse a text that X would accept.
+
+**What is refused:** Ahem refuses a text over the limit of the account before anything is sent. If X refuses a post longer than 280 characters with HTTP 400 or 403, for example because Premium ended after you connected, the publication fails, the message names X Premium as the likely cause next to what X said, and Ahem does not retry. X does not document the answer it gives in this case.
+
+`GET /api/v1/formats` shows both limits (`maxText` and `maxTextLongPosts`), or the limit of one account with `?accountId=`. The account API and `ahem accounts` show `longPosts`.
 
 ## If connecting fails
 
@@ -159,6 +173,7 @@ Set `AHEM_NETWORKS_X_MONTHLY_BUDGET` to guard against accidental overspend. Each
 | HTTP / error | Cause | Ahem behavior |
 | --- | --- | --- |
 | `402` or type containing `credits-depleted` | X pay-per-use credits are exhausted. | Marked `NeedsAttention` (`X API credits depleted`). Does not retry automatically. |
+| `400` or `403` on a post longer than 280 characters | Usually an account without X Premium, see [Long posts](#long-posts-with-x-premium). | `Fatal`, the message names the likely cause. Does not retry. |
 | `429` with type containing `usage-capped` | Monthly usage cap reached in X Console. | Marked `NeedsAttention` (`X monthly usage cap reached`). Does not retry automatically. |
 | `429` (rate limit) or `5xx` | Temporary rate limit or server error. | `Retryable`, honoring `retry-after` (seconds or timestamp), falling back to `x-rate-limit-reset`, then 1 minute. |
 | `403` duplicate content | Duplicate post rejected by X. | Marked `Fatal` (never retried). |

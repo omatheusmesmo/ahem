@@ -58,4 +58,7 @@ public class SocialAccountEntity extends PanacheEntityBase {
 
     @Column(name = "granted_scopes")
     public String grantedScopes;
+
+    @Column(name = "long_posts", nullable = false)
+    public boolean longPosts;
 }

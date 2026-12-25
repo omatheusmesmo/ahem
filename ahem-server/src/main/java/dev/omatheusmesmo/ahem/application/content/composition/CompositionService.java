@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -206,7 +207,7 @@ public class CompositionService {
             PublicationItem item = planned.items().getFirst();
             List<PublicationItem> items = List.of(new PublicationItem(item.id(), item.position(), item.title(),
                     item.text(), List.of(new PublicationItemMedia(document.id(), 0, MediaRole.PRIMARY))));
-            validator.validateContent(ownerId, planned.format(), items);
+            validator.validateContent(ownerId, planned.accountId(), planned.format(), items);
             return planned.withItems(items);
         } catch (DomainException rejected) {
             findings.add(CompositionFinding.error(planned.accountId(), "media", rejected.getMessage()));
@@ -280,7 +281,12 @@ public class CompositionService {
         References references = references(ownerId, composition);
         Map<UUID, Network> networks = references.accounts().values().stream()
                 .collect(Collectors.toMap(SocialAccount::id, SocialAccount::network));
-        CompositionPlan plan = CompositionEngine.plan(composition, post.title(), networks, references.assets());
+        Set<UUID> longPostAccounts = references.accounts().values().stream()
+                .filter(SocialAccount::longPosts)
+                .map(SocialAccount::id)
+                .collect(Collectors.toSet());
+        CompositionPlan plan = CompositionEngine.plan(composition, post.title(), networks, longPostAccounts,
+                references.assets());
         List<CompositionFinding> findings = new ArrayList<>(plan.findings());
         Instant now = clock.instant();
         boolean removed = references.assets().values().stream().anyMatch(MediaAsset::purged);
@@ -308,7 +314,7 @@ public class CompositionService {
                         planned.slides().stream().map(references.assets()::get).toList()));
             } else if (valid) {
                 try {
-                    validator.validateContent(ownerId, planned.format(), planned.items());
+                    validator.validateContent(ownerId, planned.accountId(), planned.format(), planned.items());
                 } catch (DomainException rejected) {
                     findings.add(CompositionFinding.error(planned.accountId(), "publication", rejected.getMessage()));
                 }

@@ -19,14 +19,14 @@ final class XThreadSplitter {
     private XThreadSplitter() {
     }
 
-    static List<String> split(String body) {
+    static List<String> split(String body, int maxLength) {
         String text = body.strip();
-        if (XTextLength.length(text) <= XTextLength.MAX_LENGTH) {
+        if (XTextLength.length(text) <= maxLength) {
             return List.of(text);
         }
         List<Span> units = new ArrayList<>();
         for (Span paragraph : paragraphs(text)) {
-            if (fits(text, paragraph.start(), paragraph.end())) {
+            if (fits(text, paragraph.start(), paragraph.end(), maxLength)) {
                 units.add(paragraph);
             } else {
                 units.addAll(sentences(text, paragraph));
@@ -36,7 +36,7 @@ final class XThreadSplitter {
         int start = units.getFirst().start();
         int end = units.getFirst().end();
         for (Span unit : units.subList(1, units.size())) {
-            if (fits(text, start, unit.end())) {
+            if (fits(text, start, unit.end(), maxLength)) {
                 end = unit.end();
             } else {
                 posts.add(text.substring(start, end));
@@ -48,8 +48,8 @@ final class XThreadSplitter {
         return List.copyOf(posts);
     }
 
-    private static boolean fits(String text, int start, int end) {
-        return XTextLength.length(text.substring(start, end)) <= XTextLength.MAX_LENGTH;
+    private static boolean fits(String text, int start, int end, int maxLength) {
+        return XTextLength.length(text.substring(start, end)) <= maxLength;
     }
 
     private static List<Span> paragraphs(String text) {

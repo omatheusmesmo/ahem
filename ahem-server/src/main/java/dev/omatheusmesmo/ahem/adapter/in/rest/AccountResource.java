@@ -157,7 +157,8 @@ public class AccountResource {
                 account.displayName(),
                 account.status().name(),
                 account.createdAt(),
-                account.updatedAt());
+                account.updatedAt(),
+                account.longPosts());
     }
 
     private static AccountHealthResponse toHealthResponse(AccountHealth health) {

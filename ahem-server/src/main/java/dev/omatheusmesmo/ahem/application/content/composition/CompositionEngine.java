@@ -48,6 +48,14 @@ public final class CompositionEngine {
      */
     public static CompositionPlan plan(Composition composition, String postTitle, Map<UUID, Network> networks,
             Map<UUID, MediaAsset> assets) {
+        return plan(composition, postTitle, networks, Set.of(), assets);
+    }
+
+    /**
+     * @param longPostAccounts the target accounts that may write longer X posts than usual
+     */
+    public static CompositionPlan plan(Composition composition, String postTitle, Map<UUID, Network> networks,
+            Set<UUID> longPostAccounts, Map<UUID, MediaAsset> assets) {
         List<CompositionFinding> findings = new ArrayList<>();
         List<CompositionPlan.Planned> publications = new ArrayList<>();
         Map<Network, Long> targetsPerNetwork = composition.targets().stream()
@@ -59,7 +67,8 @@ public final class CompositionEngine {
                         "Only one account per network can receive a composition: the same content through two "
                                 + network + " accounts counts as duplicate posting. Remove all but one."));
             }
-            publications.add(new Target(composition, target, network, postTitle, assets, findings).plan());
+            boolean longPosts = longPostAccounts.contains(target.accountId());
+            publications.add(new Target(composition, target, network, longPosts, postTitle, assets, findings).plan());
         }
         warnUnusedMedia(composition, publications, assets, findings);
         return new CompositionPlan(publications, findings);
@@ -119,16 +128,18 @@ public final class CompositionEngine {
         private final Composition composition;
         private final CompositionTarget target;
         private final Network network;
+        private final boolean longPosts;
         private final String postTitle;
         private final Map<UUID, MediaAsset> assets;
         private final List<CompositionFinding> findings;
         private List<MediaAsset> slides = List.of();
 
-        private Target(Composition composition, CompositionTarget target, Network network, String postTitle,
-                Map<UUID, MediaAsset> assets, List<CompositionFinding> findings) {
+        private Target(Composition composition, CompositionTarget target, Network network, boolean longPosts,
+                String postTitle, Map<UUID, MediaAsset> assets, List<CompositionFinding> findings) {
             this.composition = composition;
             this.target = target;
             this.network = network;
+            this.longPosts = longPosts;
             this.postTitle = postTitle;
             this.assets = assets;
             this.findings = findings;
@@ -144,7 +155,7 @@ public final class CompositionEngine {
                         + network + ". Choose a " + network + " format or leave the format out.");
                 return planned(null, List.of());
             }
-            FormatLimits limits = FormatLimits.of(format);
+            FormatLimits limits = FormatLimits.of(format, longPosts);
             slides = slidesFor(format);
             List<PublicationItem> items = target.items() != null ? target.items() : build(limits);
             check(limits, items);
@@ -243,7 +254,7 @@ public final class CompositionEngine {
             if (format != PublicationFormat.X_THREAD) {
                 return List.of(item(0, title(limits), text, attachments));
             }
-            List<String> posts = target.singlePost() ? List.of(text.strip()) : XThreadSplitter.split(text);
+            List<String> posts = target.singlePost() ? List.of(text.strip()) : XThreadSplitter.split(text, limits.maxText());
             List<PublicationItem> items = new ArrayList<>(posts.size());
             for (int position = 0; position < posts.size(); position++) {
                 items.add(item(position, null, posts.get(position), position == 0 ? attachments : List.of()));

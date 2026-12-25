@@ -389,7 +389,7 @@ public class KitImportService {
             Instant now) {
         List<PublicationItem> items = toItems(ownerId, publicationDescriptor, kitMedia);
         boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, publicationDescriptor, importAiGenerated);
-        publicationValidator.validateContent(ownerId, format, items);
+        publicationValidator.validateContent(ownerId, accountId, format, items);
         Publication draft = Publication.draft(
                 UUID.randomUUID(),
                 ownerId,
@@ -421,7 +421,7 @@ public class KitImportService {
             Instant now) {
         List<PublicationItem> items = toItems(existing.ownerId(), publicationDescriptor, kitMedia);
         boolean aiGenerated = resolveAiGenerated(seriesDescriptor, postDescriptor, publicationDescriptor, importAiGenerated);
-        publicationValidator.validateContent(existing.ownerId(), format, items);
+        publicationValidator.validateContent(existing.ownerId(), accountId, format, items);
         Instant scheduledAt = scheduleInstant(publicationDescriptor, format, plannedDate, zone, policy);
         Publication updated = existing.withItems(items, now).withAiGenerated(aiGenerated, now);
         if (scheduledAt != null) {

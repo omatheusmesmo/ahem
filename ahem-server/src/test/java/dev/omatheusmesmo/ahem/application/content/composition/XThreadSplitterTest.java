@@ -26,7 +26,7 @@ class XThreadSplitterTest {
     @ParameterizedTest
     @MethodSource("texts")
     void everyPostFitsAndNoTextIsLost(String body) {
-        List<String> posts = XThreadSplitter.split(body);
+        List<String> posts = XThreadSplitter.split(body, XTextLength.MAX_LENGTH);
 
         assertTrue(posts.size() > 1);
         posts.forEach(post -> assertTrue(XTextLength.length(post) <= XTextLength.MAX_LENGTH, post));
@@ -43,7 +43,7 @@ class XThreadSplitterTest {
     @ParameterizedTest
     @MethodSource("shortTexts")
     void aTextThatFitsStaysOnePost(String body) {
-        assertEquals(List.of(body.strip()), XThreadSplitter.split(body));
+        assertEquals(List.of(body.strip()), XThreadSplitter.split(body, XTextLength.MAX_LENGTH));
     }
 
     static Stream<String> shortTexts() {
@@ -53,7 +53,26 @@ class XThreadSplitterTest {
     @ParameterizedTest
     @MethodSource("tooLong")
     void aSentenceThatCannotBeSplitStaysWhole(String sentence) {
-        assertEquals(List.of("Intro.", sentence), XThreadSplitter.split("Intro.\n\n" + sentence));
+        assertEquals(List.of("Intro.", sentence), XThreadSplitter.split("Intro.\n\n" + sentence, XTextLength.MAX_LENGTH));
+    }
+
+    @ParameterizedTest
+    @MethodSource("texts")
+    void anAccountWithLongPostsKeepsTheSameTextInOnePost(String body) {
+        assertEquals(List.of(body.strip()), XThreadSplitter.split(body, XTextLength.LONG_POST_MAX_LENGTH));
+    }
+
+    @ParameterizedTest
+    @MethodSource("overTheLongLimit")
+    void aTextOverTheLongLimitIsStillSplit(String body) {
+        List<String> posts = XThreadSplitter.split(body, XTextLength.LONG_POST_MAX_LENGTH);
+
+        assertEquals(2, posts.size());
+        posts.forEach(post -> assertTrue(XTextLength.length(post) <= XTextLength.LONG_POST_MAX_LENGTH));
+    }
+
+    static Stream<String> overTheLongLimit() {
+        return Stream.of("a".repeat(24_000) + ".\n\n" + "b".repeat(2_000) + ".");
     }
 
     static Stream<String> tooLong() {

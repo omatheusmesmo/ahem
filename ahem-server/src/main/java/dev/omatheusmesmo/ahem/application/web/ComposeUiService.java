@@ -328,7 +328,7 @@ public class ComposeUiService {
                 card.scheduledAt(), card.title(), card.text(),
                 mediaList(ownerId, id, card.media(), files, focus),
                 plan == null || !card.selected() ? List.of() : findings(plan, account.id()),
-                plan == null || !card.selected() ? null : preview(ownerId, account.id(), plan, files),
+                plan == null || !card.selected() ? null : preview(ownerId, account, plan, files),
                 invalid(problems, "format-" + id), invalid(problems, "scheduledAt-" + id),
                 invalid(problems, "title-" + id), invalid(problems, "text-" + id));
     }
@@ -345,13 +345,13 @@ public class ComposeUiService {
         return choices;
     }
 
-    private ComposePage.Plan preview(UUID ownerId, UUID accountId, CompositionPlan plan,
+    private ComposePage.Plan preview(UUID ownerId, SocialAccount account, CompositionPlan plan,
             Map<UUID, ComposePage.Media> files) {
         return plan.publications().stream()
-                .filter(planned -> planned.accountId().equals(accountId) && planned.format() != null)
+                .filter(planned -> planned.accountId().equals(account.id()) && planned.format() != null)
                 .findFirst()
                 .map(planned -> {
-                    FormatLimits limits = FormatLimits.of(planned.format());
+                    FormatLimits limits = FormatLimits.of(planned.format(), account.longPosts());
                     int count = planned.items().size();
                     List<ComposePage.Item> items = planned.items().stream()
                             .map(item -> item(ownerId, limits, item, count,

@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import jakarta.annotation.Priority;
@@ -33,6 +34,7 @@ import dev.omatheusmesmo.ahem.domain.Secret;
 public class XOAuthProvider implements OAuthProviderPort {
 
     private static final String SCOPES = "tweet.read tweet.write users.read media offline.access";
+    private static final Set<String> PREMIUM_SUBSCRIPTIONS = Set.of("Basic", "Premium", "PremiumPlus");
 
     private final XOAuthApiClient api;
     private final OAuthConfig config;
@@ -89,12 +91,14 @@ public class XOAuthProvider implements OAuthProviderPort {
 
     @Override
     public OAuthIdentity fetchIdentity(Secret accessToken) {
-        UserMeResponse response = api.usersMe("Bearer " + accessToken.reveal(), "username,name");
+        UserMeResponse response = api.usersMe("Bearer " + accessToken.reveal(), "username,name,subscription_type");
         if (response.data() == null || response.data().id() == null) {
             throw new IllegalStateException("X users/me returned no identity");
         }
         String handle = response.data().username() == null ? "" : "@" + response.data().username();
-        return new OAuthIdentity(response.data().id(), handle, response.data().name());
+        String subscription = response.data().subscriptionType();
+        boolean longPosts = subscription != null && PREMIUM_SUBSCRIPTIONS.contains(subscription);
+        return new OAuthIdentity(response.data().id(), handle, response.data().name(), null, longPosts);
     }
 
     /**

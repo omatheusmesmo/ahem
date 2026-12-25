@@ -164,7 +164,7 @@ publication: cancel it if you no longer want it.
   video.
 - Each format takes the media it accepts, in order. Files that do not fit are an error, not dropped.
 - A text over a limit is an error with the limit, the length and the excess. It is never cut.
-- On X the body is split at blank lines, then at sentence ends. `"single": true` keeps one post.
+- On X a body over the limit of the account (280, or 25,000 with [X Premium](/docs/networks/x/#long-posts-with-x-premium)) is split at blank lines, then at sentence ends. `"single": true` keeps one post.
 - A format that needs a title uses the composition title, or the title of the post.
 - Only one account per network can receive a composition.
 - `aiGenerated` on the composition and `madeForKids` on a YouTube target are copied to the drafts.

@@ -70,7 +70,19 @@ public class PublicationValidator {
         }
     }
 
+    public void validateContent(UUID ownerId, UUID accountId, PublicationFormat format,
+            List<PublicationItem> items) {
+        boolean longPosts = accounts.findById(ownerId, accountId).map(SocialAccount::longPosts).orElse(false);
+        validateContent(ownerId, format, items, longPosts);
+    }
+
+    /** Validates against the limits of an account without long posts. */
     public void validateContent(UUID ownerId, PublicationFormat format, List<PublicationItem> items) {
+        validateContent(ownerId, format, items, false);
+    }
+
+    private void validateContent(UUID ownerId, PublicationFormat format, List<PublicationItem> items,
+            boolean longPosts) {
         if (items == null || items.isEmpty()) {
             throw new DomainException("A publication needs at least one item");
         }
@@ -84,7 +96,7 @@ public class PublicationValidator {
 
         List<MediaAsset> primaryAssets = new ArrayListAssets().resolveAndValidate(ownerId, items, constraints, format);
         switch (format) {
-            case X_THREAD -> validateXThread(items);
+            case X_THREAD -> validateXThread(items, longPosts);
             case LINKEDIN_DOCUMENT -> validateLinkedInDocument(items, primaryAssets);
             case LINKEDIN_VIDEO -> validateVideoFormat(ownerId, format, items, primaryAssets);
             case LINKEDIN_POST -> validateLinkedInPost(items, primaryAssets);
@@ -95,17 +107,18 @@ public class PublicationValidator {
         }
     }
 
-    private void validateXThread(List<PublicationItem> items) {
+    private void validateXThread(List<PublicationItem> items, boolean longPosts) {
+        int maxLength = XTextLength.maxLength(longPosts);
         for (PublicationItem item : items) {
             if (item.text().isBlank() && item.media().isEmpty()) {
                 throw new RejectedFieldException("text-" + item.position(),
                         "X thread item at position " + item.position() + " cannot be empty");
             }
             int len = XTextLength.length(item.text());
-            if (len > XTextLength.MAX_LENGTH) {
+            if (len > maxLength) {
                 throw new RejectedFieldException("text-" + item.position(),
                         "X item at position " + item.position() + " exceeds "
-                                + XTextLength.MAX_LENGTH + " characters (got " + len + ")");
+                                + maxLength + " characters (got " + len + ")");
             }
             int maxMedia = FormatLimits.of(PublicationFormat.X_THREAD).maxMediaPerItem();
             if (item.media().size() > maxMedia) {

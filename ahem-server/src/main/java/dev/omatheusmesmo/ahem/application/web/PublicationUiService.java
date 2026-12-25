@@ -22,6 +22,7 @@ import dev.omatheusmesmo.ahem.application.content.PublicationService;
 import dev.omatheusmesmo.ahem.application.content.PublicationService.PublicationDetail;
 import dev.omatheusmesmo.ahem.application.content.XTextLength;
 import dev.omatheusmesmo.ahem.application.media.MediaService;
+import dev.omatheusmesmo.ahem.application.oauth.AccountService;
 import dev.omatheusmesmo.ahem.application.port.PostRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository.Cursor;
@@ -39,6 +40,7 @@ import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 import dev.omatheusmesmo.ahem.domain.PublicationStatus;
 import dev.omatheusmesmo.ahem.domain.PublicationStep;
 import dev.omatheusmesmo.ahem.domain.Series;
+import dev.omatheusmesmo.ahem.domain.SocialAccount;
 
 @ApplicationScoped
 public class PublicationUiService {
@@ -53,6 +55,7 @@ public class PublicationUiService {
     private final SeriesRepository seriesRepository;
     private final MediaService media;
     private final PublishingCapsConfig publishing;
+    private final AccountService accounts;
     private final Clock clock;
 
     PublicationUiService(
@@ -62,7 +65,9 @@ public class PublicationUiService {
             SeriesRepository seriesRepository,
             MediaService media,
             PublishingCapsConfig publishing,
+            AccountService accounts,
             Clock clock) {
+        this.accounts = accounts;
         this.publishing = publishing;
         this.clock = clock;
         this.publications = publications;
@@ -96,8 +101,11 @@ public class PublicationUiService {
         Publication publication = loaded.publication();
         Context context = contextFor(publication);
         List<String> actions = AllowedActions.forCaller(publication.status(), roles);
+        boolean longPosts = accounts.findById(ownerId, publication.accountId())
+                .map(SocialAccount::longPosts)
+                .orElse(false);
         List<ItemRow> items = publication.items().stream()
-                .map(item -> toItemRow(publication.ownerId(), publication.format(), item)).toList();
+                .map(item -> toItemRow(publication.ownerId(), publication.format(), longPosts, item)).toList();
         List<StepRow> steps = loaded.steps().stream().map(PublicationUiService::toStep).toList();
         boolean editableAi = publication.status() == PublicationStatus.DRAFT
                 || publication.status() == PublicationStatus.SCHEDULED;
@@ -175,9 +183,9 @@ public class PublicationUiService {
                 publication.publishedLink());
     }
 
-    private ItemRow toItemRow(UUID ownerId, PublicationFormat format, PublicationItem item) {
+    private ItemRow toItemRow(UUID ownerId, PublicationFormat format, boolean longPosts, PublicationItem item) {
         Integer xLength = format == PublicationFormat.X_THREAD ? XTextLength.length(item.text()) : null;
-        Integer xMax = format == PublicationFormat.X_THREAD ? XTextLength.MAX_LENGTH : null;
+        Integer xMax = format == PublicationFormat.X_THREAD ? XTextLength.maxLength(longPosts) : null;
         boolean single = item.media().size() == 1;
         List<MediaRow> media = item.media().stream()
                 .map(attachment -> toMedia(ownerId, attachment, single ? item.altText() : null))

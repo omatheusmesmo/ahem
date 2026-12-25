@@ -99,7 +99,7 @@ public class AccountService {
                 .orElseGet(() -> new SocialAccount(UUID.randomUUID(), ownerId, network, identity.externalId(),
                         identity.handle(), identity.displayName(), AccountStatus.ACTIVE, now, now,
                         tokens.grantedScopes()));
-        saved = accounts.save(saved.connectedThrough(appId, now));
+        saved = accounts.save(saved.withLongPosts(identity.longPosts(), now).connectedThrough(appId, now));
         backoff.clear(saved.id());
         vault.store(saved.id(), CredentialKind.ACCESS_TOKEN, tokens.accessToken(), tokens.accessTokenExpiresAt());
         if (tokens.refreshToken() != null) {

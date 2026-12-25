@@ -18,6 +18,7 @@ import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
+import dev.omatheusmesmo.ahem.api.CalendarFindingResponse;
 import dev.omatheusmesmo.ahem.application.CalendarViolationException;
 import dev.omatheusmesmo.ahem.application.PageRequest;
 import dev.omatheusmesmo.ahem.application.ResourceNotFoundException;
@@ -121,6 +122,26 @@ public class CalendarService {
         }
     }
 
+    /**
+     * The findings that involve the moved publications, on the series as it would be with their new times. Gaps are
+     * not checked, because they involve no publication.
+     */
+    public List<CalendarFinding> findingsAfter(UUID ownerId, Series series, Map<UUID, Instant> newTimes) {
+        List<CalendarScheduledPublication> scheduled = publications
+                .findScheduledBySeries(ownerId, series.slug(), null, null)
+                .stream()
+                .map(p -> toScheduled(p, newTimes.getOrDefault(p.id(), p.scheduledAt())))
+                .toList();
+        return validate(new SeriesContext(series.timezone(), series.quietWeekdays(), null, null, scheduled)).stream()
+                .filter(f -> f.publicationIds().stream().anyMatch(newTimes::containsKey))
+                .toList();
+    }
+
+    public static CalendarFindingResponse response(CalendarFinding finding) {
+        return new CalendarFindingResponse(finding.rule().name(), finding.severity().name(), finding.date(),
+                finding.publicationIds(), finding.message());
+    }
+
     private List<CalendarFinding> validate(SeriesContext context) {
         return CalendarValidator.validate(
                 context.scheduled(),
@@ -190,7 +211,7 @@ public class CalendarService {
         Instant instantTo = rangeEnd.plusDays(1).atStartOfDay(zone).minusNanos(1).toInstant();
         List<Publication> rows = publications.findScheduledBySeries(ownerId, seriesSlug, instantFrom, instantTo);
         List<CalendarScheduledPublication> scheduled = rows.stream()
-                .map(CalendarService::toScheduled)
+                .map(p -> toScheduled(p, p.scheduledAt()))
                 .toList();
         return new SeriesContext(zone, series.quietWeekdays(), rangeStart, rangeEnd, scheduled);
     }
@@ -202,13 +223,13 @@ public class CalendarService {
                 .toList();
     }
 
-    private static CalendarScheduledPublication toScheduled(Publication publication) {
+    private static CalendarScheduledPublication toScheduled(Publication publication, Instant scheduledAt) {
         return new CalendarScheduledPublication(
                 publication.id(),
                 publication.postId(),
                 publication.format(),
                 publication.status(),
-                publication.scheduledAt());
+                scheduledAt);
     }
 
     private static Map<LocalDate, List<UUID>> groupByLocalDay(SeriesContext context) {

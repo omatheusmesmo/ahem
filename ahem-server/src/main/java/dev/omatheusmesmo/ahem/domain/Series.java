@@ -2,6 +2,7 @@ package dev.omatheusmesmo.ahem.domain;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Collection;
@@ -60,6 +61,28 @@ public record Series(UUID id, UUID ownerId, String slug, String title, ZoneId ti
      */
     public Instant instantAt(LocalDateTime slot) {
         return slot.atZone(timezone).toInstant();
+    }
+
+    /**
+     * The slot moved by that many days, at the same wall clock time of this series. Quiet weekdays are not counted,
+     * in either direction.
+     */
+    public Instant shifted(Instant slot, int days) {
+        if (days == 0) {
+            throw new DomainException("A shift needs a number of days other than zero");
+        }
+        if (quietWeekdays.size() == DayOfWeek.values().length) {
+            throw new DomainException("Every weekday of this series is quiet, so there is no day to move to");
+        }
+        LocalDateTime local = LocalDateTime.ofInstant(slot, timezone);
+        LocalDate day = local.toLocalDate();
+        for (int left = Math.abs(days); left > 0;) {
+            day = day.plusDays(Integer.signum(days));
+            if (!quietWeekdays.contains(day.getDayOfWeek())) {
+                left--;
+            }
+        }
+        return instantAt(day.atTime(local.toLocalTime()));
     }
 
     /** A publication only ever uses what belongs to its own owner. */

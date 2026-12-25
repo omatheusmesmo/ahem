@@ -138,6 +138,7 @@ The names of these fields vary between clients. The endpoint URL and the header 
 | `list_series` | Series |
 | `create_series` | New series, with optional [quiet weekdays](/docs/calendar-rules/#keep-a-weekday-free). Needs `editor` |
 | `update_series` | Replace the quiet weekdays of a series. Needs `editor` |
+| `shift_series` | [Move a whole series](#move-a-whole-series) by days, preview first. Needs `editor` |
 | `list_publications` | Publications with filters |
 | `get_publication` | One publication in full, with its confirmation hash |
 | `review_publications` | [Many publications in full](#review-a-series), each with its confirmation hash, at most 20 per page |
@@ -166,6 +167,15 @@ There is one resource, `ahem://rules/calendar`: default lead time, time slots, r
 ### Review a series
 
 `review_publications` with `series` returns, for each publication of the series, what `get_publication` returns: the full text, the media with their roles, the schedule, the steps and the `confirmationHash`. It takes the other filters of `list_publications` too. A page holds at most 20 publications, newest first, and `nextCursor` gives the next one. It approves nothing. Approval stays one call per publication, with the hash of the version you saw, and that hash can come from this tool or from `get_publication`.
+
+### Move a whole series
+
+`shift_series` follows the [rules of a shift](/docs/calendar-rules/#move-a-whole-series). Called with `series`, `from`
+and `byDays` it changes nothing and returns the plan with its `confirmationHash`. After you confirm the plan, the agent
+calls it again with `apply: true` and that hash. `keepApproved: true` keeps approved publications approved only with
+[approval](#approval) enabled and an `approver` key. Otherwise they are left `SCHEDULED`, which takes their approval
+back: like `unapprove_publication`, that needs an `approver` key, and with another key a shift that holds an approved
+publication is refused.
 
 ### Upload media
 

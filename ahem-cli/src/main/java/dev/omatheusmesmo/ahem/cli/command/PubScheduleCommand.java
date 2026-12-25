@@ -10,7 +10,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -66,9 +65,8 @@ public class PubScheduleCommand extends AhemCommand {
             throw CliException.usage("--force, --yes and --made-for-kids are only used with --approve");
         }
         Console console = System.console();
-        boolean tty = console != null && console.isTerminal();
-        if (approve && !yes && !tty) {
-            throw CliException.usage("Refusing to approve without a TTY; pass --yes to confirm");
+        if (approve) {
+            Confirmation.requireTerminalOrYes(console, yes, "approve");
         }
         YouTubeApproval youTube = YouTubeApproval.of(madeForKids);
         UUID publicationId = PubCommand.parseId(id);
@@ -110,16 +108,13 @@ public class PubScheduleCommand extends AhemCommand {
                 + "  ai=" + (preview.aiGenerated() ? "yes" : "no")
                 + YouTubeApproval.label(preview)
                 + "  " + PubCommand.preview(preview));
-        youTube.review(List.of(preview), console != null && console.isTerminal());
+        youTube.review(List.of(preview), Confirmation.terminal(console));
         if (yes) {
             return Optional.of(preview);
         }
-        String answer = console.readLine("Schedule and approve this publication? [y/N]: ");
-        if (answer == null) {
-            return Optional.empty();
-        }
-        String normalized = answer.strip().toLowerCase(Locale.ROOT);
-        return "y".equals(normalized) || "yes".equals(normalized) ? Optional.of(preview) : Optional.empty();
+        return Confirmation.ask(console, "Schedule and approve this publication?")
+                ? Optional.of(preview)
+                : Optional.empty();
     }
 
     private static String currentApproval(PublicationResponse preview, ZoneId zone) {

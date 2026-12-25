@@ -46,6 +46,9 @@ public interface PublicationRepository {
 
     List<Publication> findScheduledBySeries(UUID ownerId, String seriesSlug, Instant from, Instant to);
 
+    /** Publications of these accounts with a time from {@code from} to {@code to}, whatever their series. */
+    List<Publication> findByAccountsBetween(UUID ownerId, Collection<UUID> accountIds, Instant from, Instant to);
+
     List<Publication> findPublishedBySeries(UUID ownerId, String seriesSlug);
 
     List<Publication> findPublishedDueForCheckpointAcrossOwners(int checkpointHours, Instant cutoff, int limit);

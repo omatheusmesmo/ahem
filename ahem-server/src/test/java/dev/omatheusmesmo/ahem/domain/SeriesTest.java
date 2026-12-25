@@ -3,10 +3,12 @@ package dev.omatheusmesmo.ahem.domain;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -52,5 +54,35 @@ class SeriesTest {
 
     private static Series seriesIn(String zone) {
         return new Series(UUID.randomUUID(), UUID.randomUUID(), "series", "Series", ZoneId.of(zone));
+    }
+
+    @Test
+    void aShiftKeepsTheWallClockTimeAcrossADaylightSavingChange() {
+        Series series = seriesIn("America/New_York");
+        Instant before = series.instantAt(LocalDateTime.of(2026, 3, 7, 9, 0));
+
+        assertEquals(series.instantAt(LocalDateTime.of(2026, 3, 9, 9, 0)), series.shifted(before, 2));
+    }
+
+    @Test
+    void aShiftDoesNotCountQuietWeekdaysInEitherDirection() {
+        Series series = seriesIn("America/Sao_Paulo")
+                .withQuietWeekdays(Set.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY));
+        Instant friday = series.instantAt(LocalDateTime.of(2027, 1, 8, 22, 30));
+        Instant monday = series.instantAt(LocalDateTime.of(2027, 1, 11, 22, 30));
+
+        assertEquals(monday, series.shifted(friday, 1));
+        assertEquals(friday, series.shifted(monday, -1));
+        assertEquals(series.instantAt(LocalDateTime.of(2027, 1, 18, 22, 30)), series.shifted(friday, 6));
+    }
+
+    @Test
+    void aShiftNeedsDaysAndAWeekdayToMoveTo() {
+        Series open = seriesIn("UTC");
+        Series closed = open.withQuietWeekdays(Set.of(DayOfWeek.values()));
+        Instant slot = Instant.parse("2027-01-08T12:00:00Z");
+
+        assertThrows(DomainException.class, () -> open.shifted(slot, 0));
+        assertThrows(DomainException.class, () -> closed.shifted(slot, 1));
     }
 }

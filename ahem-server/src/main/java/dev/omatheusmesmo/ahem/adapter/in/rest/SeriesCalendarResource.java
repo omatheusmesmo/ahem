@@ -78,13 +78,6 @@ public class SeriesCalendarResource {
     }
 
     private static List<CalendarFindingResponse> toResponses(List<CalendarFinding> findings) {
-        return findings.stream()
-                .map(f -> new CalendarFindingResponse(
-                        f.rule().name(),
-                        f.severity().name(),
-                        f.date(),
-                        f.publicationIds(),
-                        f.message()))
-                .toList();
+        return findings.stream().map(CalendarService::response).toList();
     }
 }

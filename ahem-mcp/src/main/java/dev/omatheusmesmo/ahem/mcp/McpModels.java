@@ -19,6 +19,7 @@ import dev.omatheusmesmo.ahem.api.CompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.CompositionOutcomeResponse;
 import dev.omatheusmesmo.ahem.api.KitCompositionFindingResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesShiftResponse;
 
 public final class McpModels {
 
@@ -238,6 +239,12 @@ public final class McpModels {
             String confirmationHash,
             String youtubeUploadNotice,
             String madeForKidsNote,
+            String approvalNote) {
+    }
+
+    public record ShiftSeriesResult(
+            SeriesShiftResponse shift,
+            String youtubeUploadNotice,
             String approvalNote) {
     }
 

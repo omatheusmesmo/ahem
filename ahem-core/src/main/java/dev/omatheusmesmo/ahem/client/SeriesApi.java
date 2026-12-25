@@ -11,6 +11,8 @@ import jakarta.ws.rs.core.MediaType;
 
 import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesShiftRequest;
+import dev.omatheusmesmo.ahem.api.SeriesShiftResponse;
 import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
 
 /**
@@ -36,4 +38,13 @@ public interface SeriesApi {
             @HeaderParam("Authorization") String authorization,
             @PathParam("slug") String slug,
             SeriesUpdateRequest request);
+
+    @POST
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("/series/{slug}/shift")
+    @Consumes(MediaType.APPLICATION_JSON)
+    SeriesShiftResponse shiftSeries(
+            @HeaderParam("Authorization") String authorization,
+            @PathParam("slug") String slug,
+            SeriesShiftRequest request);
 }

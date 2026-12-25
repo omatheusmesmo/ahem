@@ -84,7 +84,11 @@ import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesShiftRequest;
+import dev.omatheusmesmo.ahem.api.SeriesShiftResponse;
 import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
+import dev.omatheusmesmo.ahem.api.ShiftedPublicationResponse;
+import dev.omatheusmesmo.ahem.api.SkippedPublicationResponse;
 import dev.omatheusmesmo.ahem.api.TextRulesResponse;
 import dev.omatheusmesmo.ahem.api.UserResponse;
 import dev.omatheusmesmo.ahem.api.UserSettingsRequest;
@@ -173,6 +177,10 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         SeriesMetricsResponse.class,
         SeriesResponse.class,
         SeriesUpdateRequest.class,
+        SeriesShiftRequest.class,
+        SeriesShiftResponse.class,
+        ShiftedPublicationResponse.class,
+        SkippedPublicationResponse.class,
         CalendarRuleResponse.class,
         CalendarRulesResponse.class,
         CalendarSlotResponse.class,

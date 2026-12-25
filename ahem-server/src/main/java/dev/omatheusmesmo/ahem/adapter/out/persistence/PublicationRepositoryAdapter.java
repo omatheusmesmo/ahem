@@ -277,6 +277,14 @@ class PublicationRepositoryAdapter implements PublicationRepository {
 
     @Override
     @Transactional
+    public List<Publication> findByAccountsBetween(UUID ownerId, Collection<UUID> accountIds, Instant from,
+            Instant to) {
+        return publications.list("ownerUserId = ?1 and accountId in ?2 and scheduledAt >= ?3 and scheduledAt <= ?4",
+                ownerId, accountIds, from, to).stream().map(PublicationRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
     public List<Publication> findPublishedBySeries(UUID ownerId, String seriesSlug) {
         TypedQuery<PublicationEntity> query = entityManager.createQuery("""
                 select p from PublicationEntity p

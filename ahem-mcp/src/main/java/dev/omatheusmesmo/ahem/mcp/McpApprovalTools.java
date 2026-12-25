@@ -16,7 +16,7 @@ import io.quarkiverse.mcp.server.ToolResponse;
 @ApplicationScoped
 public class McpApprovalTools {
 
-    private static final String APPROVER_ROLE = "approver";
+    static final String APPROVER_ROLE = "approver";
 
     private final AhemServerClient serverClient;
     private final McpSupport support;

@@ -58,7 +58,11 @@ import dev.omatheusmesmo.ahem.api.SeriesCreateRequest;
 import dev.omatheusmesmo.ahem.api.SeriesMetricRowResponse;
 import dev.omatheusmesmo.ahem.api.SeriesMetricsResponse;
 import dev.omatheusmesmo.ahem.api.SeriesResponse;
+import dev.omatheusmesmo.ahem.api.SeriesShiftRequest;
+import dev.omatheusmesmo.ahem.api.SeriesShiftResponse;
 import dev.omatheusmesmo.ahem.api.SeriesUpdateRequest;
+import dev.omatheusmesmo.ahem.api.ShiftedPublicationResponse;
+import dev.omatheusmesmo.ahem.api.SkippedPublicationResponse;
 import dev.omatheusmesmo.ahem.api.TextRulesResponse;
 import dev.omatheusmesmo.ahem.mcp.McpModels.AccountSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.ApplyCalendarResult;
@@ -89,6 +93,7 @@ import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationReviewResult;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationStepDetail;
 import dev.omatheusmesmo.ahem.mcp.McpModels.PublicationSummary;
 import dev.omatheusmesmo.ahem.mcp.McpModels.SeriesSummary;
+import dev.omatheusmesmo.ahem.mcp.McpModels.ShiftSeriesResult;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 @RegisterForReflection(targets = {
@@ -170,6 +175,11 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         SeriesMetricsResponse.class,
         SeriesResponse.class,
         SeriesUpdateRequest.class,
+        SeriesShiftRequest.class,
+        SeriesShiftResponse.class,
+        ShiftedPublicationResponse.class,
+        SkippedPublicationResponse.class,
+        ShiftSeriesResult.class,
         CalendarRuleResponse.class,
         CalendarRulesResponse.class,
         CalendarSlotResponse.class,

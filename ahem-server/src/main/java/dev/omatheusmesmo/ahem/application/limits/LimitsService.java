@@ -4,7 +4,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -129,12 +134,41 @@ public class LimitsService {
         lock(next.ownerId());
         int limit = limitsOf(next.ownerId()).publicationsPerDay();
         if (repository.publicationsBetween(next.ownerId(), day, day.plusSeconds(86_400), next.id()) >= limit) {
-            throw new LimitExceededException(LimitExceededException.CONFLICT,
-                    "You may schedule " + limit + " publications a day and "
-                            + LocalDate.ofInstant(day, ZoneOffset.UTC)
-                            + " (UTC) is full. Pick another day, cancel one, or ask the administrator for a higher"
-                            + " limit.");
+            throw new LimitExceededException(LimitExceededException.CONFLICT, fullDayMessage(limit, day));
         }
+    }
+
+    /**
+     * The days that a set of moves made together would overfill. Only the final state counts, and a day is refused
+     * only when the moves add to it.
+     */
+    @Transactional(TxType.MANDATORY)
+    public List<FullDay> overfilledDays(UUID ownerId, List<Reschedule> moves) {
+        lock(ownerId);
+        int limit = limitsOf(ownerId).publicationsPerDay();
+        Map<Instant, Long> leaving = moves.stream()
+                .map(Reschedule::previous)
+                .filter(LimitsService::counts)
+                .collect(Collectors.groupingBy(previous -> startOfDay(previous.scheduledAt()), Collectors.counting()));
+        Map<Instant, List<UUID>> arriving = moves.stream()
+                .map(Reschedule::next)
+                .filter(LimitsService::counts)
+                .collect(Collectors.groupingBy(next -> startOfDay(next.scheduledAt()), TreeMap::new,
+                        Collectors.mapping(Publication::id, Collectors.toList())));
+        List<FullDay> full = new ArrayList<>();
+        arriving.forEach((day, ids) -> {
+            long left = leaving.getOrDefault(day, 0L);
+            if (ids.size() > left && repository.publicationsBetween(ownerId, day, day.plusSeconds(86_400),
+                    NO_PUBLICATION) - left + ids.size() > limit) {
+                full.add(new FullDay(LocalDate.ofInstant(day, ZoneOffset.UTC), ids, fullDayMessage(limit, day)));
+            }
+        });
+        return full;
+    }
+
+    private static String fullDayMessage(int limit, Instant day) {
+        return "You may schedule " + limit + " publications a day and " + LocalDate.ofInstant(day, ZoneOffset.UTC)
+                + " (UTC) is full. Pick another day, cancel one, or ask the administrator for a higher limit.";
     }
 
     private void lock(UUID ownerId) {
@@ -143,11 +177,19 @@ public class LimitsService {
         }
     }
 
-    private static boolean counts(Publication publication) {
+    /** Whether the publication takes a place in the day it is scheduled on. */
+    public static boolean counts(Publication publication) {
         PublicationStatus status = publication.status();
         return publication.scheduledAt() != null
                 && (status == PublicationStatus.SCHEDULED || status == PublicationStatus.APPROVED
                         || status == PublicationStatus.PUBLISHING || status == PublicationStatus.PUBLISHED);
+    }
+
+    /** One publication before and after it moves. */
+    public record Reschedule(Publication previous, Publication next) {
+    }
+
+    public record FullDay(LocalDate date, List<UUID> publicationIds, String message) {
     }
 
     private static Instant startOfDay(Instant instant) {

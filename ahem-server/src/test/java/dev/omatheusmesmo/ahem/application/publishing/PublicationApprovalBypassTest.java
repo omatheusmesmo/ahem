@@ -1,7 +1,9 @@
 package dev.omatheusmesmo.ahem.application.publishing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import dev.omatheusmesmo.ahem.application.content.PostService;
 import dev.omatheusmesmo.ahem.application.content.SeriesService;
 import dev.omatheusmesmo.ahem.application.content.composition.CompositionService;
+import dev.omatheusmesmo.ahem.application.port.PublicationClaimRepository;
 import dev.omatheusmesmo.ahem.application.port.PublicationRepository;
 import dev.omatheusmesmo.ahem.application.port.SocialAccountRepository;
 import dev.omatheusmesmo.ahem.domain.AccountStatus;
@@ -45,6 +48,12 @@ class PublicationApprovalBypassTest {
 
     @Inject
     PublicationDispatcher dispatcher;
+
+    @Inject
+    PublicationStepExecutor executor;
+
+    @Inject
+    PublicationClaimRepository claims;
 
     @Inject
     PublicationRepository publications;
@@ -105,6 +114,20 @@ class PublicationApprovalBypassTest {
         assertEquals(PublicationStatus.SCHEDULED,
                 publications.findByIdAcrossOwners(linkedInPostScheduled).orElseThrow().status());
         assertEquals(PublicationStatus.SCHEDULED, publications.findByIdAcrossOwners(instagramScheduled).orElseThrow().status());
+    }
+
+    @Test
+    void aClaimedScheduledPublicationMovedToALaterTimeIsNotSent() {
+        UUID pubId = insertScheduled(xAccountId, PublicationFormat.X_THREAD);
+        assertTrue(claims.claimDuePublicationsAcrossOwners(T0, true, "moved-test", T0.plusSeconds(600), 100)
+                .contains(pubId));
+        Publication claimed = publications.findByIdAcrossOwners(pubId).orElseThrow();
+        Rows.across(() -> publications.save(claimed.scheduledFor(T0.plus(Duration.ofHours(1)), T0)));
+
+        executor.execute(pubId, "moved-test");
+
+        assertTrue(fakePublisher.callsFor(pubId).isEmpty());
+        assertEquals(PublicationStatus.SCHEDULED, publications.findByIdAcrossOwners(pubId).orElseThrow().status());
     }
 
     @Test

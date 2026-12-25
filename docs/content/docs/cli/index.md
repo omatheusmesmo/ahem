@@ -222,7 +222,9 @@ ahem pub approve <publication-id> --yes --made-for-kids false
 ```
 
 To declare or change the value of a draft or scheduled publication, pass `true` or `false` to `ahem pub set`.
-Only a YouTube publication uses it.
+Only a YouTube publication takes it: the server refuses the value on any other format. `ahem pub get` and
+`ahem pub list --full` show `madeForKids` for YouTube publications (`unset` in the table output when nobody
+declared it).
 
 ```shell
 ahem pub set <publication-id> --made-for-kids false

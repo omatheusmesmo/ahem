@@ -115,6 +115,10 @@ public class PubCommand extends GroupCommand {
         out.put("permalink", publication.permalink());
         out.put("failureReason", publication.failureReason());
         out.put("aiGenerated", table ? (publication.aiGenerated() ? "yes" : "no") : publication.aiGenerated());
+        if (YouTubeApproval.isYouTube(publication)) {
+            out.put("madeForKids",
+                    table ? YouTubeApproval.value(publication.madeForKids()) : publication.madeForKids());
+        }
         out.put("estimatedCostUsd",
                 publication.estimatedCostUsd() == null ? null : publication.estimatedCostUsd().toPlainString());
         out.put("version", publication.version());

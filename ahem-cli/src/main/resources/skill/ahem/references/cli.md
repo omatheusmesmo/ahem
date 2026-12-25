@@ -76,7 +76,7 @@ ahem pub unapprove <publication-id>
 
 `--full` shows every publication of the page with its text, media and steps, for review. A page then holds at most 20.
 
-`--made-for-kids` declares to YouTube whether a video is made for kids: use only the value the human gave.
+`--made-for-kids` declares to YouTube whether a video is made for kids: use only the value the human gave. Only a YouTube publication takes it. `pub get` and `pub list --full` show it as `madeForKids`.
 
 `ahem pub schedule` only schedules. Its `--approve` option approves too and is for the human: do not use it.
 

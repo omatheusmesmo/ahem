@@ -85,11 +85,11 @@ final class YouTubeApproval {
         }
     }
 
-    private static boolean isYouTube(PublicationResponse publication) {
+    static boolean isYouTube(PublicationResponse publication) {
         return "youtube".equalsIgnoreCase(publication.network());
     }
 
-    private static String value(Boolean madeForKids) {
+    static String value(Boolean madeForKids) {
         return madeForKids == null ? UNSET : madeForKids.toString();
     }
 }

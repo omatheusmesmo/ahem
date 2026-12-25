@@ -62,6 +62,9 @@ class PubCommandsTest {
     record PubPage(List<Pub> items, String nextCursor) {
     }
 
+    record Audience(Boolean madeForKids) {
+    }
+
     record BulkApproved(List<String> approvedIds, int count) {
     }
 
@@ -233,6 +236,45 @@ class PubCommandsTest {
         assertTrue(table.getOutput().contains(text), table::getOutput);
         assertTrue(table.getOutput().contains("PRIMARY " + MEDIA_ID + " (A chart)"), table::getOutput);
         assertTrue(table.getOutput().contains("next-page"), table::getOutput);
+    }
+
+    @Test
+    void getAndListFullShowTheAudienceOfAYouTubePublicationOnly(QuarkusMainLauncher launcher) {
+        stubPublication(PUB_ID, youTubeJson(PUB_ID, "SCHEDULED", false));
+        stubPublication(SECOND_PUB_ID, pubJson(SECOND_PUB_ID, "SCHEDULED", false, 2, "Body"));
+        wiremock.stubFor(get(urlPathEqualTo("/api/v1/publications"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"items\":[" + youTubeJson(PUB_ID, "SCHEDULED", null) + ","
+                                + pubJson(SECOND_PUB_ID, "SCHEDULED", false, 2, "Body")
+                                + "],\"nextCursor\":null}")));
+
+        LaunchResult json = launchPub(launcher, "get", PUB_ID);
+        LaunchResult table = launchPub(launcher, "get", PUB_ID, "--output", "table");
+        LaunchResult listJson = launchPub(launcher, "list", "--full");
+        LaunchResult listTable = launchPub(launcher, "list", "--full", "--output", "table");
+        LaunchResult otherJson = launchPub(launcher, "get", SECOND_PUB_ID);
+        LaunchResult otherTable = launchPub(launcher, "get", SECOND_PUB_ID, "--output", "table");
+
+        assertEquals(Boolean.FALSE, MAPPER.fromJson(json.getOutput(), Audience.class).madeForKids());
+        assertEquals(List.of("false"), audienceValues(table));
+        assertEquals(1, occurrences(listJson.getOutput(), "\"madeForKids\""), listJson::getOutput);
+        assertEquals(List.of("unset"), audienceValues(listTable));
+        assertEquals(0, otherJson.exitCode(), otherJson::getErrorOutput);
+        assertEquals(0, occurrences(otherJson.getOutput(), "madeForKids"), otherJson::getOutput);
+        assertEquals(0, otherTable.exitCode(), otherTable::getErrorOutput);
+        assertEquals(List.of(), audienceValues(otherTable));
+    }
+
+    private static List<String> audienceValues(LaunchResult table) {
+        return table.getOutput().lines()
+                .filter(line -> line.contains("madeForKids"))
+                .map(line -> line.substring(line.indexOf("madeForKids") + "madeForKids".length())
+                        .replaceAll("[^a-z]", ""))
+                .toList();
+    }
+
+    private static int occurrences(String text, String part) {
+        return (text.length() - text.replace(part, "").length()) / part.length();
     }
 
     private static String seriesJson(String slug, String timezone) {

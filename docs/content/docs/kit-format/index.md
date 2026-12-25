@@ -99,4 +99,4 @@ curl -H "Authorization: Bearer $AHEM_API_KEY" -H "Content-Type: application/json
   http://localhost:8080/api/v1/kits/import-path
 ```
 
-Remove `"dryRun":true` to import. The `import_kit` tool of the MCP server does the same.
+Remove `"dryRun":true` to import. The `import_kit` tool of the MCP server does the same. The path is read on the server, under its kits root, not on the agent's machine.

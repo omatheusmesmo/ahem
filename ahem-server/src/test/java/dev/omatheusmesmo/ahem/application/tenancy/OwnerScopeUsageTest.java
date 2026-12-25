@@ -71,7 +71,7 @@ class OwnerScopeUsageTest {
                     "@findByIdAcrossOwners @findPublishedDueForCheckpointAcrossOwners @holdDueAcrossOwners"),
             Map.entry("adapter/out/persistence/RetentionRepositoryAdapter", "@delete"),
             Map.entry("adapter/out/persistence/SocialAccountRepositoryAdapter",
-                    "@expiryWarnedForAcrossOwners @findByIdAcrossOwners @findByIdForUpdateAcrossOwners"
+                    "@claimLongPostsCheckAcrossOwners @expiryWarnedForAcrossOwners @findByIdAcrossOwners @findByIdForUpdateAcrossOwners"
                             + " @isSharedThroughInstanceAppAcrossOwners @listAcrossOwners"
                             + " @markExpiryWarnedAcrossOwners"),
             Map.entry("adapter/out/persistence/UserPurgeRepositoryAdapter",
@@ -90,6 +90,8 @@ class OwnerScopeUsageTest {
             Map.entry("application/media/MediaUploads", "actingAs"),
             Map.entry("application/media/StorageService", ".storedBytesAcrossOwners"),
             Map.entry("application/oauth/AccountTokenRefresher", ".findByIdForUpdateAcrossOwners"),
+            Map.entry("application/oauth/LongPostsRefresher",
+                    ".claimLongPostsCheckAcrossOwners .findByIdAcrossOwners"),
             Map.entry("application/retention/MediaPurgeBatch", ".existsByStoragePathAcrossOwners"),
             Map.entry("application/metrics/MetricsCollectionJob",
                     ".findPublishedDueForCheckpointAcrossOwners actingAs"),

@@ -10,7 +10,7 @@ import dev.omatheusmesmo.ahem.cli.CliException;
 
 /**
  * What approving a YouTube publication asks for (ADR 0002): the upload notice on screen and the Made for Kids
- * value that the caller states. The stated value is only compared with the stored one, never written.
+ * value that the caller states. At approval the stated value is only compared with the stored one, never written.
  */
 final class YouTubeApproval {
 
@@ -28,18 +28,35 @@ final class YouTubeApproval {
     }
 
     static YouTubeApproval of(String raw) throws CliException {
+        return new YouTubeApproval(raw == null ? null : parse(raw));
+    }
+
+    /** The value to store: {@code unset} is refused, because an update cannot clear a declaration. */
+    static Boolean declaration(String raw) throws CliException {
         if (raw == null) {
-            return new YouTubeApproval(null);
+            return null;
         }
+        String value = parse(raw);
+        if (UNSET.equals(value)) {
+            throw CliException.usage("--made-for-kids takes true or false");
+        }
+        return Boolean.valueOf(value);
+    }
+
+    private static String parse(String raw) throws CliException {
         String value = raw.strip().toLowerCase(Locale.ROOT);
         if (!VALUES.contains(value)) {
             throw CliException.usage("--made-for-kids takes true, false or unset");
         }
-        return new YouTubeApproval(value);
+        return value;
     }
 
     static String label(PublicationResponse publication) {
-        return isYouTube(publication) ? "  made-for-kids=" + value(publication) : "";
+        return isYouTube(publication) ? label(publication.madeForKids()) : "";
+    }
+
+    static String label(Boolean madeForKids) {
+        return "  made-for-kids=" + value(madeForKids);
     }
 
     void review(List<PublicationResponse> previews, boolean terminal) throws CliException {
@@ -60,9 +77,9 @@ final class YouTubeApproval {
             return;
         }
         for (PublicationResponse publication : youTube) {
-            if (!stated.equals(value(publication))) {
+            if (!stated.equals(value(publication.madeForKids()))) {
                 throw CliException.usage("--made-for-kids " + stated + " does not match publication "
-                        + publication.id() + ", which has " + value(publication)
+                        + publication.id() + ", which has " + value(publication.madeForKids())
                         + "; change it in the web UI, or approve publications with different values separately");
             }
         }
@@ -72,7 +89,7 @@ final class YouTubeApproval {
         return "youtube".equalsIgnoreCase(publication.network());
     }
 
-    private static String value(PublicationResponse publication) {
-        return publication.madeForKids() == null ? UNSET : publication.madeForKids().toString();
+    private static String value(Boolean madeForKids) {
+        return madeForKids == null ? UNSET : madeForKids.toString();
     }
 }

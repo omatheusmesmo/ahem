@@ -36,7 +36,7 @@ Fill in the secrets as described in [Self-hosting](/docs/self-hosting/#step-1-co
 docker compose -f deploy/compose.yaml up -d
 ```
 
-No release exists yet: until `0.1.0` is published, the stack runs the `dev` image, the rolling build of `main`.
+Both ways run the release `0.1.0`. To run the rolling build of `main` instead, set `AHEM_IMAGE=ghcr.io/omatheusmesmo/ahem:dev` in `.env`.
 
 ## 2. Sign in
 

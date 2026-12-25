@@ -18,7 +18,7 @@ cp deploy/.env.example deploy/.env
 docker compose -f deploy/compose.yaml up -d
 ```
 
-No release exists yet. Until `0.1.0` is published, `deploy/compose.yaml` pulls the multi-arch `dev` image (`ghcr.io/omatheusmesmo/ahem:dev`), rebuilt on every push to `main`; `docker compose pull` updates it. Set `AHEM_IMAGE` in `deploy/.env` to pin a release tag once there is one, or to run a locally built image.
+`deploy/compose.yaml` and `deploy/.env.example` name the release `0.1.0`, as the multi-arch images `ghcr.io/omatheusmesmo/ahem:0.1.0` and `ghcr.io/omatheusmesmo/ahem-mcp:0.1.0`. Set `AHEM_IMAGE` (and `AHEM_MCP_IMAGE`) in `deploy/.env` to run another release or a locally built image. The tag `dev` is the rolling build of `main`, rebuilt on every push; after setting it, `docker compose pull` updates it.
 
 Releases follow the Quarkus-style prepare/perform workflow (without JReleaser):
 
@@ -27,15 +27,15 @@ Releases follow the Quarkus-style prepare/perform workflow (without JReleaser):
 3. Open the pull request of that branch with the command in the workflow run summary and merge it when green. It moves `main` to `next-version`.
 4. `release-perform.yml` calls `.github/workflows/publish-images.yml` and `.github/workflows/publish-mcp-image.yml` (both also triggered directly on every push to `main` for the `:dev` tag), builds native CLI and MCP archives with SHA-256 checksums, generates the CycloneDX SBOMs, attests provenance, and publishes the GitHub Release.
 
-The release notes are `docs/release-notes/<version>.md`, when the tagged commit has that file, followed by the list of conventional commits. Write it and merge it before step 1. Without it the notes are the commit list alone. The notes of `0.1.0` start with a comment that lists what to confirm before the tag.
+The release notes are `docs/release-notes/<version>.md`, when the tagged commit has that file, followed by the list of conventional commits. Write it and merge it before step 1. Without it the notes are the commit list alone.
 
 The pull request of step 1 must come from a branch of this repository: a run for a pull request from a fork has a read-only token and cannot push the tag.
 
 To try the preparation without publishing, run the `Prepare Release` workflow by hand with the two versions: it pushes and triggers nothing.
 
-### Releasing 0.1.0
+### Versions of a release
 
-The reactor on `main` is at `0.1.0-SNAPSHOT`. The pull request of step 1 sets, in `.github/project.yml`:
+The examples are those of `0.1.0`, the first release. The pull request of step 1 sets, in `.github/project.yml`:
 
 ```yaml
 release:
@@ -56,7 +56,7 @@ The release commit sets every POM of the reactor to `0.1.0`, so these agree:
 | `ghcr.io/omatheusmesmo/ahem` and `ahem-mcp` | tags `0.1.0`, `0.1` and `latest` |
 | Archives | `ahem-cli-0.1.0-linux-<arch>.tar.gz`, `ahem-mcp-0.1.0-linux-<arch>.tar.gz` |
 
-`deploy/compose.yaml`, `deploy/.env.example` and the docs name the `dev` images, because no release exists. After `0.1.0` is published, change those defaults and the sentences that say there is no release.
+`deploy/compose.yaml`, `deploy/.env.example`, the README files and the docs name a release in image tags and install commands. After a later release is published, move them to it; `git grep -n -F '0.1.0'` finds the places that name this one.
 
 ### What may be published
 
@@ -185,13 +185,13 @@ docker compose -f deploy/compose.yaml up -d ahem
 Use the installer script, which downloads the release archive for your Linux architecture (`amd64` or `arm64`) and verifies its SHA-256 checksum before installing:
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.0
 ```
 
-To install a specific version or directory:
+Without a version the script installs the latest release. To choose the version and the directory from a checkout:
 
 ```shell
-AHEM_VERSION=dev INSTALL_DIR=/usr/local/bin bash deploy/install-cli.sh
+AHEM_VERSION=0.1.0 INSTALL_DIR=/usr/local/bin bash deploy/install-cli.sh
 ```
 
 To install the development build of `main` (the rolling `dev` pre-release):

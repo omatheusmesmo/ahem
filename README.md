@@ -24,6 +24,8 @@ Ahem is a self-hosted social publishing service for your own accounts, built for
 curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install.sh | bash
 ```
 
+It runs the release `0.1.0`.
+
 From a checkout, by hand:
 
 ```shell
@@ -39,9 +41,9 @@ Every variable is described in [`deploy/.env.example`](deploy/.env.example). Upg
 
 - **Server image**: `ghcr.io/omatheusmesmo/ahem`, `linux/amd64` and `linux/arm64`.
 - **MCP server image**: `ghcr.io/omatheusmesmo/ahem-mcp`, same platforms. In Compose it starts with `--profile mcp`; see [Run the MCP server](docs/content/docs/self-hosting/index.md#run-the-mcp-server).
-- **CLI**: native archives with SHA-256 checksums, from a release or from the rolling [`dev` pre-release](https://github.com/omatheusmesmo/ahem/releases/tag/dev) of `main`; see [Get the ahem CLI](docs/content/docs/self-hosting/index.md#get-the-ahem-cli).
+- **CLI**: native archives with SHA-256 checksums. `curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.0` installs the release; the rolling [`dev` pre-release](https://github.com/omatheusmesmo/ahem/releases/tag/dev) follows `main`. See [Get the ahem CLI](docs/content/docs/self-hosting/index.md#get-the-ahem-cli).
 
-Images are tagged `dev` on every push to `main` and with the version on a release. A release also attaches `ahem-mcp` binary archives.
+Images are tagged with the version on a release, such as `0.1.0`, and `dev` on every push to `main`. A release also attaches `ahem-mcp` binary archives.
 
 ## Documentation
 

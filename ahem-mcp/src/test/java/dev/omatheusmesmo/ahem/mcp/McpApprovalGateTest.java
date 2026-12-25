@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -48,6 +49,7 @@ class McpApprovalGateTest {
     private static final UUID ITEM_ID = UUID.fromString("55555555-5555-5555-5555-555555555555");
     private static final String EDITOR_KEY = "ahm_editor_key";
     private static final String SCHEDULE_PATH = "/api/v1/publications/" + PUB_ID + "/schedule";
+    private static final String UNAPPROVE_PATH = "/api/v1/publications/" + PUB_ID + "/unapprove";
 
     @TestHTTPResource("/")
     URI baseUri;
@@ -240,6 +242,84 @@ class McpApprovalGateTest {
         wiremock.verify(1, postRequestedFor(urlPathEqualTo(SCHEDULE_PATH))
                 .withRequestBody(matchingJsonPath("$[?(@.approve == true)]")));
         wiremock.verify(1, postRequestedFor(urlPathEqualTo(SCHEDULE_PATH)));
+    }
+
+    @Test
+    void anApproverTakesAnApprovalBack() {
+        stubMe(APPROVER_KEY, "\"reader\",\"editor\",\"approver\"");
+        wiremock.register(post(urlPathEqualTo(UNAPPROVE_PATH))
+                .withHeader("Authorization", equalTo("Bearer " + APPROVER_KEY))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(publicationJson("SCHEDULED"))));
+
+        try (McpStreamableTestClient client = clientWithKey(APPROVER_KEY)) {
+            client.when()
+                    .toolsCall("unapprove_publication", Map.of("id", PUB_ID.toString()), response -> {
+                        assertFalse(response.isError(), firstText(response));
+                        assertEquals("SCHEDULED", new JsonObject(firstText(response)).getString("status"));
+                    })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(1, postRequestedFor(urlPathEqualTo(UNAPPROVE_PATH)));
+    }
+
+    @Test
+    void anEditorCannotTakeAnApprovalBack() {
+        stubMe(EDITOR_KEY, "\"reader\",\"editor\"");
+
+        try (McpStreamableTestClient client = clientWithKey(EDITOR_KEY)) {
+            client.when()
+                    .toolsCall("unapprove_publication", Map.of("id", PUB_ID.toString()), response -> {
+                        assertTrue(response.isError());
+                        assertTrue(firstText(response).contains("approver role"), firstText(response));
+                    })
+                    .thenAssertResults();
+        }
+
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo(UNAPPROVE_PATH)));
+    }
+
+    @Test
+    void onlyAnApproverIsOfferedToUnapproveAnApprovedPublication() {
+        stubAllowedActions(APPROVER_KEY, "\"unapprove\",\"publish_now\",\"cancel\"");
+        stubAllowedActions(EDITOR_KEY, "\"unapprove\",\"cancel\"");
+
+        assertEquals(List.of("unapprove", "cancel"), nextActions(APPROVER_KEY));
+        assertEquals(List.of("cancel"), nextActions(EDITOR_KEY));
+    }
+
+    private List<Object> nextActions(String key) {
+        AtomicReference<List<Object>> actions = new AtomicReference<>();
+        try (McpStreamableTestClient client = clientWithKey(key)) {
+            client.when()
+                    .toolsCall("get_publication", Map.of("id", PUB_ID.toString()), response -> actions
+                            .set(new JsonObject(firstText(response)).getJsonArray("allowedNextActions").stream()
+                                    .toList()))
+                    .thenAssertResults();
+        }
+        return actions.get();
+    }
+
+    private void stubAllowedActions(String key, String actions) {
+        wiremock.register(get(urlPathEqualTo("/api/v1/publications/" + PUB_ID))
+                .withHeader("Authorization", equalTo("Bearer " + key))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(publicationJson("APPROVED")
+                                .replace("\"edit\",\"schedule\",\"cancel\",\"approve\"", actions))));
+    }
+
+    private void stubMe(String key, String roles) {
+        wiremock.register(get(urlPathEqualTo("/api/v1/me"))
+                .withHeader("Authorization", equalTo("Bearer " + key))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"id":"%s","username":"someone","instanceRole":"USER","roleCeiling":"approver",\
+                                "roles":[%s]}
+                                """.formatted(ACCOUNT_ID, roles))));
     }
 
     private static Map<String, Object> approving(String confirmationHash) {

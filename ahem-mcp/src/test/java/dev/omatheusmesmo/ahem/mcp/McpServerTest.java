@@ -304,6 +304,7 @@ class McpServerTest {
                                 "schedule_publication",
                                 "apply_calendar",
                                 "cancel_publication",
+                                "unapprove_publication",
                                 "preview_composition",
                                 "compose_post")));
                         assertFalse(names.contains("approve_publication"));

@@ -97,6 +97,27 @@ class UserLimitsTest {
     }
 
     @Test
+    void anApprovedPublicationMovesPastItsOwnSlotButNotIntoAFullDay() throws SQLException {
+        TestUser user = TestUsers.create("approver");
+        String token = user.authorize("approver").accessToken();
+        UUID account = insertAccount(user.id());
+        setLimits(user, Map.of("publicationsPerDay", 1));
+        LocalDate day = LocalDate.now(ZoneOffset.UTC).plusDays(20);
+        String moved = draft(token, account);
+        String other = draft(token, account);
+        move(token, moved, day + "T12:00:00Z", 200);
+        move(token, other, day.plusDays(1) + "T12:00:00Z", 200);
+
+        move(token, moved, day + "T15:00:00Z", 200);
+        move(token, moved, day.plusDays(2) + "T12:00:00Z", 200);
+        move(token, moved, day.plusDays(1) + "T15:00:00Z", 409);
+
+        withBearer(token).when().get("/api/v1/publications/" + moved).then().statusCode(200)
+                .body("status", equalTo("APPROVED"))
+                .body("scheduledAt", equalTo(day.plusDays(2) + "T12:00:00Z"));
+    }
+
+    @Test
     void limitsAboveTheInstanceMaximumAreRefused() {
         TestUser user = TestUsers.create("reader");
 
@@ -151,6 +172,15 @@ class UserLimitsTest {
                 .body(Map.of("accountId", account.toString(), "format", "X_THREAD",
                         "items", List.of(Map.of("position", 0, "text", "Made up text " + UUID.randomUUID()))))
                 .when().post("/api/v1/publications").then().statusCode(201).extract().path("id");
+    }
+
+    private static void move(String token, String publication, String slot, int status) {
+        Number version = withBearer(token).when().get("/api/v1/publications/" + publication).then().statusCode(200)
+                .extract().path("version");
+        withBearer(token).contentType("application/json")
+                .body(Map.of("scheduledAt", slot, "approve", true, "version", version))
+                .when().post("/api/v1/publications/" + publication + "/schedule")
+                .then().statusCode(status);
     }
 
     private static void schedule(String token, String publication, LocalDate day, int status) {

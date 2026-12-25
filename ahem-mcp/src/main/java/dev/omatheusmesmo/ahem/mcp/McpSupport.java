@@ -302,8 +302,10 @@ public class McpSupport {
         if (serverActions == null) {
             return List.of();
         }
+        boolean approver = serverActions.contains("publish_now");
         return serverActions.stream()
                 .filter(action -> MCP_ALLOWED_ACTIONS.contains(action)
+                        || ("unapprove".equals(action) && approver)
                         || ("approve".equals(action) && mcpConfig.allowApproval()))
                 .toList();
     }

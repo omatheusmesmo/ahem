@@ -48,6 +48,9 @@ goes straight to `APPROVED`. With the CLI or the REST API the approver has to as
 `--approve` or `"approve": true`. Over MCP it takes [approval enabled](/docs/mcp/#approval), `approve: true` and the
 confirmation hash of the preview. Everyone else waits in `SCHEDULED`.
 
+The same request moves an approved publication to a new time in one step, and it stays `APPROVED`. See
+[Move an approved publication](/docs/cli/#move-an-approved-publication).
+
 The exception is a server with `AHEM_APPROVAL_REQUIRED=false`: it then sends scheduled publications
 without approval, except on LinkedIn and Instagram, which always need one. The
 [Configuration reference](/docs/configuration/) says how to set this and the other server settings.

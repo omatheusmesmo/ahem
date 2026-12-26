@@ -17,7 +17,7 @@ It is a separate process because its MCP library needs a JSON library (Jackson) 
 
 ## Run it
 
-The image `ghcr.io/omatheusmesmo/ahem-mcp` is published for `linux/amd64` and `linux/arm64`, releases carry a native binary archive, and the Compose file has an `ahem-mcp` service under the `mcp` profile. [Run the MCP server](/docs/self-hosting/#run-the-mcp-server) covers all three. To build it from a checkout with JDK 25 instead:
+The image `ghcr.io/omatheusmesmo/ahem-mcp` is published for `linux/amd64` and `linux/arm64` with the tag `0.1.0` for the release and `dev` for the rolling build of `main`, releases carry a native binary archive, and the Compose file has an `ahem-mcp` service under the `mcp` profile. [Run the MCP server](/docs/self-hosting/#run-the-mcp-server) covers all three. To build it from a checkout with JDK 25 instead:
 
 ```shell
 ./mvnw -B package -DskipTests -pl ahem-mcp -am

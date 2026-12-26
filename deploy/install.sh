@@ -93,7 +93,7 @@ find_cli() {
         return
     fi
     need python3 'It is needed to download the ahem CLI. You can install the CLI yourself instead.'
-    local version=dev
+    local version=latest
     [[ $ref != v[0-9]* ]] || version=$ref
     echo 'Downloading the ahem CLI into a temporary directory to hash the admin password...'
     fetch install-cli.sh "${work}/install-cli.sh"

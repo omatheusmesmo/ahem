@@ -57,7 +57,7 @@ CI checks these budgets on `ubuntu-24.04-arm` (`aarch64`) on every code change w
 To measure the published image on your own board (needs only `docker`, `curl` and a POSIX `sh`), run the script from a checkout:
 
 ```shell
-scripts/footprint.sh ghcr.io/omatheusmesmo/ahem:dev
+scripts/footprint.sh ghcr.io/omatheusmesmo/ahem:0.1.0
 ```
 
 Set `AHEM_FOOTPRINT_UPLOAD_TEST=true` to include the 300 MiB streaming upload and the temporary file check, or `AHEM_JVM_IMAGE=<image>` to add a comparison with a JVM image.
@@ -330,7 +330,7 @@ All environment variables below come from `deploy/.env.example`, `deploy/compose
 | `AHEM_PUBLIC_MEDIA_SIGNING_KEY` | required | HMAC-SHA256 key signing temporary public media URLs. |
 | `AHEM_REQUEST_MAX_BODY_SIZE` | `1M` | Largest request body on every route except `POST /api/v1/media`. Larger bodies, and chunked bodies without a `Content-Length`, get `413 Payload Too Large`. |
 | `AHEM_PUBLIC_MEDIA_TTL` | `PT15M` | ISO-8601 lifetime for signed public media URLs. Reel video and cover links use 25 hours while publishing. |
-| `AHEM_IMAGE` | `ghcr.io/omatheusmesmo/ahem:dev` | Container image in Compose. |
+| `AHEM_IMAGE` | `ghcr.io/omatheusmesmo/ahem:0.1.0` | Container image in Compose. |
 | `AHEM_HTTP_BIND` | `127.0.0.1` | Host interface binding in Compose. |
 | `AHEM_HTTP_PORT` | `8080` | Host port mapping in Compose. |
 | `AHEM_EGRESS_SUBNET` | `172.30.251.0/28` | Subnet of the Compose network with a way out. The [firewall rules](/docs/self-hosting/network-isolation/#block-the-home-network) name it. |
@@ -556,7 +556,26 @@ The `ahem` CLI is a single native executable for `linux/amd64` and `linux/arm64`
 | Release | The GitHub Release of a `v<version>` tag | `ahem-cli-<version>-linux-<arch>.tar.gz` |
 | Development | The rolling [`dev` pre-release](https://github.com/omatheusmesmo/ahem/releases/tag/dev), replaced on every push to `main` | `ahem-cli-dev-<commit>-linux-<arch>.tar.gz` |
 
-Both downloads need no GitHub account. Each archive has a `.sha256` file next to it. To download the development build and check it, in an empty directory:
+Both downloads need no GitHub account. Each archive has a `.sha256` file next to it. To download the release and check it, in an empty directory:
+
+```shell
+version=0.1.0
+arch=arm64
+url=https://github.com/omatheusmesmo/ahem/releases/download/v$version/ahem-cli-$version-linux-$arch.tar.gz
+curl -fsSLO "$url"
+curl -fsSLO "$url.sha256"
+sha256sum -c ahem-cli-"$version"-linux-"$arch".tar.gz.sha256
+tar -xzf ahem-cli-"$version"-linux-"$arch".tar.gz ahem
+./ahem version --verbose
+```
+
+Use `arch=amd64` on an x86 host. The checksum shows that the download is complete. To check that the archive was built by this repository, verify its provenance with the GitHub CLI:
+
+```shell
+gh attestation verify ahem-cli-"$version"-linux-"$arch".tar.gz --repo omatheusmesmo/ahem
+```
+
+The development build has the commit in its file name, so look its files up first, in another empty directory:
 
 ```shell
 arch=arm64
@@ -568,13 +587,13 @@ tar -xzf ahem-cli-dev-*-linux-"$arch".tar.gz ahem
 ./ahem version --verbose
 ```
 
-Use `arch=amd64` on an x86 host. `version --verbose` prints the commit the build was made from. The checksum shows that the download is complete. To check that the archive was built by this repository, verify its provenance with the GitHub CLI:
+`version --verbose` prints the commit the build was made from. Verify its provenance in the same way:
 
 ```shell
 gh attestation verify ahem-cli-dev-*-linux-"$arch".tar.gz --repo omatheusmesmo/ahem
 ```
 
-The installer script of the repository does the download and the checksum in one step: `bash deploy/install-cli.sh dev`, or `bash deploy/install-cli.sh <version>` for a release.
+The installer script of the repository does the download and the checksum in one step: `bash deploy/install-cli.sh 0.1.0` for the release, or `bash deploy/install-cli.sh dev` for the development build.
 
 ## Run the MCP server
 
@@ -605,10 +624,10 @@ For OAuth, the client and your browser must be able to open the sign-in endpoint
 
 ### The image
 
-`ghcr.io/omatheusmesmo/ahem-mcp` is published for `linux/amd64` and `linux/arm64`: tag `dev` on every push to `main`, and the version tags on a release. Pull it by digest and pin that digest in `deploy/.env`:
+`ghcr.io/omatheusmesmo/ahem-mcp` is published for `linux/amd64` and `linux/arm64`: the version tags on a release, and `dev` on every push to `main`. Pull it by digest and pin that digest in `deploy/.env`:
 
 ```shell
-digest=$(docker buildx imagetools inspect ghcr.io/omatheusmesmo/ahem-mcp:dev --format '{{.Manifest.Digest}}')
+digest=$(docker buildx imagetools inspect ghcr.io/omatheusmesmo/ahem-mcp:0.1.0 --format '{{.Manifest.Digest}}')
 docker pull "ghcr.io/omatheusmesmo/ahem-mcp@$digest"
 echo "AHEM_MCP_IMAGE=ghcr.io/omatheusmesmo/ahem-mcp@$digest"
 ```
@@ -629,14 +648,14 @@ When the binary reaches Ahem at another address than clients do, set `AHEM_MCP_S
 
 Every image that the publish workflow pushes to `ghcr.io/omatheusmesmo/ahem` is signed and carries attestations that you can check before you run it:
 
-- a keyless [cosign](https://docs.sigstore.dev/cosign/installation/) signature made by the publish workflow of this repository. Sigstore also records it in its public transparency log;
+- a keyless [cosign](https://docs.sigstore.dev/cosign/installation/) signature made by the publish workflow of this repository. Sigstore also records it in its public transparency log. Use cosign 3 or later: the signature is stored in the bundle format that an older cosign does not read, and it answers `no signatures found`;
 - a GitHub build provenance attestation, which records the repository, the commit and the workflow run that built the image;
 - a CycloneDX SBOM attestation for each platform image (`linux/amd64` and `linux/arm64`);
 - a CycloneDX SBOM attestation of the Maven dependencies of the build, made from the same commit and attached to the index digest.
 
 The digest that matters is the **index digest** (also called the manifest digest). It identifies the multi-platform image, and `docker pull` resolves it to the image for your platform. Pin the index digest in `deploy/.env`. The platform digests are only needed to read the SBOM of one platform.
 
-Commands below work for the `dev` tag (built from `main`) and for a release tag such as `0.1.0`. Replace `<tag>` with the tag you check.
+Commands below work for a release tag such as `0.1.0` and for the `dev` tag (built from `main`). Replace `<tag>` with the tag you check.
 
 ### Step 1: find the index digest
 
@@ -648,12 +667,12 @@ The result starts with `sha256:`. Use it as `<digest>` in the following steps, s
 
 ### Step 2: verify the cosign signature
 
-The identity is the workflow run that built the image. It is `refs/heads/main` for `dev`, and `refs/tags/v<version>` for a release, for example `refs/tags/v0.1.0`. The issuer is the GitHub Actions OIDC issuer for every image. The publishing workflows push `dev` only from a commit of `main` and a version only from its release commit, so do not accept an identity that names another branch.
+The identity is the workflow run that built the image. It is `refs/tags/v<version>` for a release, for example `refs/tags/v0.1.0` as below, and `refs/heads/main` for `dev`. The issuer is the GitHub Actions OIDC issuer for every image. The publishing workflows push `dev` only from a commit of `main` and a version only from its release commit, so do not accept an identity that names another branch.
 
 ```shell
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity https://github.com/omatheusmesmo/ahem/.github/workflows/publish-images.yml@refs/heads/main \
+  --certificate-identity https://github.com/omatheusmesmo/ahem/.github/workflows/publish-images.yml@refs/tags/v0.1.0 \
   ghcr.io/omatheusmesmo/ahem@<digest>
 ```
 

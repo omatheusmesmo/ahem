@@ -7,7 +7,7 @@ description: Install, configure and use the ahem command line client.
 
 ## TL;DR
 
-1. Install the `dev` build (there is no release yet): `curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- dev`.
+1. Install the release: `curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.0`.
 2. Run `ahem config set server https://ahem.example.com` with your own address.
 3. Run `ahem auth login --role editor`, or `ahem auth set` to store an API key. To approve from the CLI, [sign in as approver](#sign-in-as-approver).
 4. Run `ahem auth check`.
@@ -19,16 +19,16 @@ description: Install, configure and use the ahem command line client.
 One command downloads the archive for your architecture, checks its SHA-256 and puts `ahem` in `~/.local/bin`:
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.0
 ```
 
-It installs the latest release. Until `0.1.0` is published there is none, so ask for the rolling `dev` pre-release, built from every push to `main`:
+Without `-s -- 0.1.0` it installs the latest release. To get the rolling `dev` pre-release instead, built from every push to `main`:
 
 ```shell
 curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- dev
 ```
 
-A version number in place of `dev` installs that release, and `INSTALL_DIR` changes the directory. The script needs `curl`, `python3` and `sha256sum`. Read [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) before piping it into a shell, as with any script from the network.
+`INSTALL_DIR` changes the directory. The script needs `curl`, `python3` and `sha256sum`. Read [`deploy/install-cli.sh`](https://github.com/omatheusmesmo/ahem/blob/main/deploy/install-cli.sh) before piping it into a shell, as with any script from the network.
 
 To do the same by hand: each release has `ahem-cli-<version>-linux-<arch>.tar.gz` with a `.sha256` file next to it. Download both from the [releases page](https://github.com/omatheusmesmo/ahem/releases), check the archive and put the binary on your `PATH`:
 

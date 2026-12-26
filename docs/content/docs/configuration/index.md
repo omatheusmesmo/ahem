@@ -207,7 +207,7 @@ Read by Compose.
 
 | Variable | Default | Meaning | When to change |
 | --- | --- | --- | --- |
-| `AHEM_IMAGE` | `ghcr.io/omatheusmesmo/ahem:dev` | Server image. | To pin a release or a digest. |
+| `AHEM_IMAGE` | `ghcr.io/omatheusmesmo/ahem:0.1.0` | Server image. | To run another release, `dev` or a digest. |
 | `AHEM_MAX_HEAP` | `256m` | Largest heap of the server. The container limit is 512 MB. | If the server runs out of memory. |
 | `AHEM_EGRESS_SUBNET` | `172.30.251.0/28` | Compose network with a way out. | If it overlaps another network. |
 | `AHEM_EDGE_SUBNET` | `172.30.250.0/29` | Network shared with the tunnel connector. | If it overlaps another network. |
@@ -399,7 +399,7 @@ For [`ahem-mcp`](/docs/mcp/), a separate program.
 | `AHEM_MCP_API_URL` | `AHEM_MCP_SERVER_URL` | Address a binary run without Compose calls. Compose sets http://ahem:8080. | When it differs from the announced one. |
 | `AHEM_MCP_ALLOW_APPROVAL` | `false` | Lets an agent approve after your confirmation, also while scheduling. | Only if you accept that risk. |
 | `AHEM_MCP_PUBLIC_BASE_URL` | empty | Address MCP clients use, behind a proxy. | Rarely. |
-| `AHEM_MCP_IMAGE` | `ghcr.io/omatheusmesmo/ahem-mcp:dev` | Image for Compose. | To pin a version. |
+| `AHEM_MCP_IMAGE` | `ghcr.io/omatheusmesmo/ahem-mcp:0.1.0` | Image for Compose. | To run another release, `dev` or a digest. |
 | `AHEM_MCP_MAX_HEAP` | `64m` | Largest heap. | Rarely. |
 | `AHEM_MCP_PORT` | `8081` | Host port, with `deploy/compose.mcp-port.yaml`. | Rarely. |
 

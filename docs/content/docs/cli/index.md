@@ -7,7 +7,7 @@ description: Install, configure and use the ahem command line client.
 
 ## TL;DR
 
-1. Install the release: `curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.0`.
+1. Install the release: `curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.1`.
 2. Run `ahem config set server https://ahem.example.com` with your own address.
 3. Run `ahem auth login --role editor`, or `ahem auth set` to store an API key. To approve from the CLI, [sign in as approver](#sign-in-as-approver).
 4. Run `ahem auth check`.
@@ -19,10 +19,10 @@ description: Install, configure and use the ahem command line client.
 One command downloads the archive for your architecture, checks its SHA-256 and puts `ahem` in `~/.local/bin`:
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.0
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.1
 ```
 
-Without `-s -- 0.1.0` it installs the latest release. To get the rolling `dev` pre-release instead, built from every push to `main`:
+Without `-s -- 0.1.1` it installs the latest release. To get the rolling `dev` pre-release instead, built from every push to `main`:
 
 ```shell
 curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- dev

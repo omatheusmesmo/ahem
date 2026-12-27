@@ -18,7 +18,7 @@ cp deploy/.env.example deploy/.env
 docker compose -f deploy/compose.yaml up -d
 ```
 
-`deploy/compose.yaml` and `deploy/.env.example` name the release `0.1.0`, as the multi-arch images `ghcr.io/omatheusmesmo/ahem:0.1.0` and `ghcr.io/omatheusmesmo/ahem-mcp:0.1.0`. Set `AHEM_IMAGE` (and `AHEM_MCP_IMAGE`) in `deploy/.env` to run another release or a locally built image. The tag `dev` is the rolling build of `main`, rebuilt on every push; after setting it, `docker compose pull` updates it.
+`deploy/compose.yaml` and `deploy/.env.example` name the release `0.1.1`, as the multi-arch images `ghcr.io/omatheusmesmo/ahem:0.1.1` and `ghcr.io/omatheusmesmo/ahem-mcp:0.1.1`. Set `AHEM_IMAGE` (and `AHEM_MCP_IMAGE`) in `deploy/.env` to run another release or a locally built image. The tag `dev` is the rolling build of `main`, rebuilt on every push; after setting it, `docker compose pull` updates it.
 
 Releases follow the Quarkus-style prepare/perform workflow (without JReleaser):
 
@@ -56,7 +56,7 @@ The release commit sets every POM of the reactor to `0.1.0`, so these agree:
 | `ghcr.io/omatheusmesmo/ahem` and `ahem-mcp` | tags `0.1.0`, `0.1` and `latest` |
 | Archives | `ahem-cli-0.1.0-linux-<arch>.tar.gz`, `ahem-mcp-0.1.0-linux-<arch>.tar.gz` |
 
-`deploy/compose.yaml`, `deploy/.env.example`, the README files and the docs name a release in image tags and install commands. After a later release is published, move them to it; `git grep -n -F '0.1.0'` finds the places that name this one.
+`deploy/compose.yaml`, `deploy/.env.example`, the README files and the docs name a release in image tags and install commands. After a later release is published, move them to it; `git grep -n -F '0.1.1'` finds the places that name the current one.
 
 ### What may be published
 
@@ -185,13 +185,13 @@ docker compose -f deploy/compose.yaml up -d ahem
 Use the installer script, which downloads the release archive for your Linux architecture (`amd64` or `arm64`) and verifies its SHA-256 checksum before installing:
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.0
+curl -fsSL https://raw.githubusercontent.com/omatheusmesmo/ahem/main/deploy/install-cli.sh | bash -s -- 0.1.1
 ```
 
 Without a version the script installs the latest release. To choose the version and the directory from a checkout:
 
 ```shell
-AHEM_VERSION=0.1.0 INSTALL_DIR=/usr/local/bin bash deploy/install-cli.sh
+AHEM_VERSION=0.1.1 INSTALL_DIR=/usr/local/bin bash deploy/install-cli.sh
 ```
 
 To install the development build of `main` (the rolling `dev` pre-release):

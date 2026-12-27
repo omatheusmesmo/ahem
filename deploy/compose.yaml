@@ -39,7 +39,7 @@ networks:
 services:
   ahem:
     # The release. To run another one, or dev (the rolling build of main), set AHEM_IMAGE in deploy/.env.
-    image: ${AHEM_IMAGE:-ghcr.io/omatheusmesmo/ahem:0.1.0}
+    image: ${AHEM_IMAGE:-ghcr.io/omatheusmesmo/ahem:0.1.1}
     restart: unless-stopped
     command: ["-Xmx${AHEM_MAX_HEAP:-256m}"]
     logging: *logging
@@ -286,7 +286,7 @@ services:
   # publishes no port; add deploy/compose.mcp-port.yaml to publish it on the loopback address of the host.
   # It calls Ahem by its service name, and announces AHEM_PUBLIC_BASE_URL as the place to sign in with OAuth.
   ahem-mcp:
-    image: ${AHEM_MCP_IMAGE:-ghcr.io/omatheusmesmo/ahem-mcp:0.1.0}
+    image: ${AHEM_MCP_IMAGE:-ghcr.io/omatheusmesmo/ahem-mcp:0.1.1}
     profiles: ["mcp"]
     restart: unless-stopped
     command: ["-Xmx${AHEM_MCP_MAX_HEAP:-64m}"]

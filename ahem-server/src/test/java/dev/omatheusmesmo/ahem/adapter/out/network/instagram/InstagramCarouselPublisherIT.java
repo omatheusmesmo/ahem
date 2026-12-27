@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.notContaining;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
@@ -165,7 +166,7 @@ class InstagramCarouselPublisherIT {
 
         wiremock.verify(2, postRequestedFor(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
                 .withRequestBody(containing("is_carousel_item=true"))
-                .withRequestBody(containing("is_ai_generated=true")));
+                .withRequestBody(notContaining("is_ai_generated")));
         wiremock.verify(1, postRequestedFor(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
                 .withRequestBody(containing("media_type=CAROUSEL"))
                 .withRequestBody(containing("children=carousel-child-1%2Ccarousel-child-2"))
@@ -363,12 +364,12 @@ class InstagramCarouselPublisherIT {
         wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
                 .withRequestBody(containing("is_carousel_item=true"))
                 .withRequestBody(containing("carousel-1.jpg"))
-                .withRequestBody(containing("is_ai_generated=true"))
+                .withRequestBody(notContaining("is_ai_generated"))
                 .willReturn(json("{\"id\":\"carousel-child-1\"}")));
         wiremock.register(post(urlPathEqualTo(VERSION + "/" + instagramUserId + "/media"))
                 .withRequestBody(containing("is_carousel_item=true"))
                 .withRequestBody(containing("carousel-2.jpg"))
-                .withRequestBody(containing("is_ai_generated=true"))
+                .withRequestBody(notContaining("is_ai_generated"))
                 .willReturn(json("{\"id\":\"carousel-child-2\"}")));
         wiremock.register(get(urlPathEqualTo(VERSION + "/carousel-child-1"))
                 .withQueryParam("fields", equalTo("status_code,status"))

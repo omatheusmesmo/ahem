@@ -120,6 +120,7 @@ abstract class InstagramCarouselPublisherTestSupport {
         uploadedFilenames.clear();
         accountId = seedAccount();
         stubQuota(0, 100);
+        stubRefusalOfAnAiLabelOnASlide();
     }
 
     @AfterEach
@@ -261,6 +262,19 @@ abstract class InstagramCarouselPublisherTestSupport {
         stubRecentMediaEmpty();
         stubPublish(carouselId, mediaId);
         stubPermalink(mediaId, permalink);
+    }
+
+    /**
+     * Meta takes {@code is_ai_generated} on the carousel container only and answers a slide that carries it like this.
+     */
+    private void stubRefusalOfAnAiLabelOnASlide() {
+        wiremock.register(post(urlPathEqualTo(MEDIA_PATH))
+                .withRequestBody(containing("is_carousel_item=true"))
+                .withRequestBody(containing("is_ai_generated"))
+                .atPriority(1)
+                .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":{\"message\":\"Invalid parameter\",\"code\":100,"
+                                + "\"error_subcode\":2207100}}")));
     }
 
     void stubChildCreate(UUID assetId, UUID publicationId, String childId) {

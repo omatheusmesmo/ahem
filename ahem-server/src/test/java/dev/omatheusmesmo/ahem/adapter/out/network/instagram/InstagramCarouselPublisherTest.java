@@ -79,7 +79,7 @@ class InstagramCarouselPublisherTest extends InstagramCarouselPublisherTestSuppo
         assertEquals("media-1", published.externalId());
         assertEquals("https://www.instagram.com/p/media-1/", published.permalink());
         assertEquals(2, childRequests().size());
-        childRequests().forEach(request -> assertTrue(request.getBodyAsString().contains("is_ai_generated=true")));
+        childRequests().forEach(request -> assertFalse(request.getBodyAsString().contains("is_ai_generated")));
         wiremock.verify(postRequestedFor(urlPathEqualTo(MEDIA_PATH))
                 .withRequestBody(containing("media_type=CAROUSEL"))
                 .withRequestBody(containing("is_ai_generated=true")));

@@ -119,6 +119,24 @@ class InstagramGraphApiResponseHandlerTest {
     }
 
     @Test
+    void theExplanationForTheUserFollowsAVagueMessage() {
+        Response vague = Response.status(400)
+                .entity("{\"error\":{\"message\":\"Invalid parameter\",\"code\":100,\"error_subcode\":2207028,"
+                        + "\"error_user_msg\":\"Carousels need at least 2 photos.\"}}")
+                .build();
+        Response onlyForTheUser = Response.status(400)
+                .entity("{\"error\":{\"code\":100,\"error_user_msg\":\"Carousels need at least 2 photos.\"}}")
+                .build();
+
+        assertEquals("Invalid parameter (code 100, subcode 2207028). Carousels need at least 2 photos",
+                assertInstanceOf(StepResult.Fatal.class, handler.toStepResult(new WebApplicationException(vague)))
+                        .reason());
+        assertEquals("Carousels need at least 2 photos. (code 100)",
+                assertInstanceOf(StepResult.Fatal.class,
+                        handler.toStepResult(new WebApplicationException(onlyForTheUser))).reason());
+    }
+
+    @Test
     void identifiesOnlyExplicitUnsupportedAiLabelErrorsAndRedactsBearerValues() {
         Response unsupported = Response.status(400)
                 .entity("{\"error\":{\"code\":100,\"message\":\"Unsupported parameter\","

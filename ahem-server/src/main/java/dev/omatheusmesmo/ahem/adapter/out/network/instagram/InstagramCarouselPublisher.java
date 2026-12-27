@@ -133,10 +133,8 @@ public class InstagramCarouselPublisher implements PublisherPort {
         }
         UUID assetId = slides.get(action.slidePosition()).mediaAssetId();
         String imageUrl = feed.publicImageUrl(publication.ownerId(), assetId, publication.id());
-        MediaContainerResponse response = publication.aiGenerated()
-                ? access.api().createAiCarouselChild(config.apiVersion(), igUserId, imageUrl, true, true,
-                        access.token())
-                : access.api().createCarouselChild(config.apiVersion(), igUserId, imageUrl, true, access.token());
+        MediaContainerResponse response = access.api().createCarouselChild(config.apiVersion(), igUserId, imageUrl, true,
+                access.token());
         return created(response, action(Kind.POLL_CHILD, action.cycle(), action.slidePosition()));
     }
 

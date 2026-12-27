@@ -32,6 +32,10 @@ public interface InstagramGraphApiClient {
             @QueryParam("fields") String fields,
             @QueryParam("access_token") String accessToken);
 
+    /**
+     * One slide of a carousel. It has no {@code is_ai_generated}: Meta refuses the field on a slide and takes it only
+     * on the carousel container ({@link #createAiCarousel}).
+     */
     @POST
     @Path("/{version}/{igUserId}/media")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
@@ -41,18 +45,6 @@ public interface InstagramGraphApiClient {
             @PathParam("igUserId") String igUserId,
             @FormParam("image_url") String imageUrl,
             @FormParam("is_carousel_item") boolean carouselItem,
-            @FormParam("access_token") String accessToken);
-
-    @POST
-    @Path("/{version}/{igUserId}/media")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    @Produces(MediaType.APPLICATION_JSON)
-    MediaContainerResponse createAiCarouselChild(
-            @PathParam("version") String version,
-            @PathParam("igUserId") String igUserId,
-            @FormParam("image_url") String imageUrl,
-            @FormParam("is_carousel_item") boolean carouselItem,
-            @FormParam("is_ai_generated") boolean aiGenerated,
             @FormParam("access_token") String accessToken);
 
     @POST

@@ -262,7 +262,7 @@ A publication that failed with `ERROR` on an earlier Ahem version needs two retr
 ## Compliance rules (ADR 0002)
 
 - **Mandatory human approval**: `AHEM_APPROVAL_REQUIRED=false` never bypasses approval for Instagram. Both `PublicationDispatcher` and `PublicationStepTransactions` enforce `APPROVED` status unconditionally for Instagram.
-- **AI disclosure**: when `aiGenerated=true`, Ahem sends `is_ai_generated=true` on container creation (on carousels, only on the parent carousel container). If Meta rejects the `is_ai_generated` parameter (code `100`), Ahem opens a fallback manual task (`INSTAGRAM_AI_LABEL`). Confirm once with a private test Reel that the Instagram "AI info" label renders as expected.
+- **AI disclosure**: when `aiGenerated=true`, Ahem sends `is_ai_generated=true` on container creation (on carousels, only on the parent carousel container, because Meta refuses it on a slide). If Meta rejects the `is_ai_generated` parameter of a Reel or a single image (code `100`), Ahem opens a fallback manual task (`INSTAGRAM_AI_LABEL`). Confirm once with a private test Reel that the Instagram "AI info" label renders as expected.
 - **No engagement automation**: no automated likes, comments, follows, or DMs.
 - **Disconnect purge**: `DELETE /api/v1/accounts/{id}` immediately deletes stored tokens and account data.
 - **Sponsored content**: include sponsorship disclosures directly in the caption when applicable.
@@ -275,6 +275,6 @@ A publication that failed with `ERROR` on an earlier Ahem version needs two retr
 | Code `190` | Invalid or expired token. | Marked `NeedsAttention` (`Reconnect the account.`). |
 | Codes `1`, `4`, `17`, `32`, `613`, or HTTP `429`/`5xx` | Transient error or rate limit / throttling. | `Retryable`, honoring the longer of `Retry-After` (seconds or HTTP date) and the maximum `estimated_time_to_regain_access` from `X-Business-Use-Case-Usage`. |
 | Code `10` or `200`-`299` | Missing or revoked permission (including after 28 days of inactivity). | Marked `NeedsAttention` with Meta's error message. |
-| Code `100` rejecting `is_ai_generated` | Parameter rejected for the account or media type. | Falls back to opening manual task `INSTAGRAM_AI_LABEL`. |
+| Code `100` rejecting `is_ai_generated` | Parameter rejected for the account or media type. | Reel or single image: falls back to opening manual task `INSTAGRAM_AI_LABEL`. Carousel: marked `Fatal`. |
 | Container `ERROR` with `Instagram never requested the file from Ahem` | Ahem saw no download of the file: something in front of `/public/media/` refused it. | Marked `Fatal`. See [Let Meta reach the files](/docs/self-hosting/public-access/#let-meta-reach-the-files), then retry. |
-| Other Graph errors | Invalid media URL, unsupported codec/dimensions, or policy rejection. | Marked `Fatal` (never retried). Public media tokens and access tokens are redacted from stored error details. |
+| Other Graph errors | Invalid media URL, unsupported codec/dimensions, or policy rejection. | Marked `Fatal` (never retried), with Meta's message, its codes and the explanation Meta wrote for the user when there is one. Public media tokens and access tokens are redacted from stored error details. |

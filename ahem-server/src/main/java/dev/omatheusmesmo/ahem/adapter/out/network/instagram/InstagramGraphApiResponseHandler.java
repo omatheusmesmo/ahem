@@ -64,8 +64,7 @@ class InstagramGraphApiResponseHandler {
         if (failure.status() == 0) {
             return new StepResult.Fatal("Instagram Graph API call failed");
         }
-        return classify(failure.status(), failure.code(), failure.subcode(), failure.errorMessage(),
-                failure.retryAfter());
+        return classify(failure);
     }
 
     CollectResult toCollectResult(Failure failure) {
@@ -91,6 +90,17 @@ class InstagramGraphApiResponseHandler {
 
         String errorMessage() {
             return message != null && !message.isBlank() ? message : userMessage;
+        }
+
+        /**
+         * What Meta wrote for the user, without its final period, when it adds something to the error message.
+         */
+        Optional<String> explanation() {
+            if (userMessage == null || userMessage.isBlank() || userMessage.equals(errorMessage())) {
+                return Optional.empty();
+            }
+            String text = userMessage.strip();
+            return Optional.of(text.endsWith(".") ? text.substring(0, text.length() - 1) : text);
         }
 
         boolean isTokenError() {
@@ -172,11 +182,17 @@ class InstagramGraphApiResponseHandler {
         }
     }
 
-    private StepResult classify(int status, Integer code, Integer subcode, String message, Duration retryAfter) {
-        String detail = detail(code, subcode, message, status);
+    private StepResult classify(Failure failure) {
+        int status = failure.status();
+        Integer code = failure.code();
+        Duration retryAfter = failure.retryAfter();
+        String summary = detail(code, failure.subcode(), failure.errorMessage(), status);
         if (code != null && code == 190) {
-            return new StepResult.NeedsAttention(detail + " Reconnect the account.");
+            return new StepResult.NeedsAttention(summary + " Reconnect the account.");
         }
+        String detail = failure.explanation()
+                .map(explanation -> summary + ". " + LogText.truncate(explanation, MAX_MESSAGE))
+                .orElse(summary);
         if (code != null && (code == 1 || code == 4 || code == 17 || code == 32 || code == 613)) {
             return new StepResult.Retryable(detail, retryAfter);
         }

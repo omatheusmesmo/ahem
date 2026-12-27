@@ -144,12 +144,8 @@ public class InstagramImagePublisher implements PublisherPort {
     private StepResult refusal(InstagramGraphApiResponseHandler.Failure failure) {
         StepResult result = errors.toStepResult(failure);
         if (result instanceof StepResult.Fatal fatal) {
-            String explanation = failure.userMessage() == null || failure.userMessage().isBlank()
-                    || failure.userMessage().equals(failure.errorMessage())
-                            ? ""
-                            : " " + LogText.truncate(failure.userMessage(), MAX_NETWORK_TEXT);
-            return new StepResult.Fatal("Instagram refused the image post: " + fatal.reason() + "." + explanation
-                    + " Check the image, caption and alt text, then create a new publication");
+            return new StepResult.Fatal("Instagram refused the image post: " + fatal.reason()
+                    + ". Check the image, caption and alt text, then create a new publication");
         }
         if (result instanceof StepResult.NeedsAttention attention && !failure.isTokenError()) {
             return new StepResult.NeedsAttention(attention.reason()

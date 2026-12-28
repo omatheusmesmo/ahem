@@ -75,7 +75,9 @@ An agent should hold an `editor` key. Ask for nothing higher. A key never carrie
 6. Ask for approval and stop. Never add `--approve` to `ahem pub schedule` and never send `approve` to the API: approval belongs to the human. Over MCP, send `approve` only after the explicit confirmation described above.
 7. After the human approves and the time passes, check status and metrics.
 
-Mark content you wrote or generated as AI-generated (`--ai-generated`, or the `aiGenerated` argument).
+The human decides what counts as AI-generated content. Follow the rule they gave, and ask when you do not know it. Your help with a text or a picture is not a reason to set the flag by yourself. When a network requires a label that their rule leaves out, tell them.
+
+Set the flag for each publication (`--ai-generated`, or the `aiGenerated` argument), never for a whole kit or series out of habit: in the same post, a video with a synthetic voice may need it and the carousel may not. X, Instagram and YouTube receive it as a disclosure.
 
 ## Limits
 

@@ -52,7 +52,7 @@ ahem media list --page 0 --size 50
 ahem media get <media-id>
 ```
 
-`ahem kit import` reads the local folder and works against a remote server. With `--dry-run` it saves no publication, but it still uploads the media the server lacks. Importing the same kit again updates drafts and scheduled publications and leaves approved or published ones alone.
+`ahem kit import` reads the local folder and works against a remote server. With `--dry-run` it saves no publication, but it still uploads the media the server lacks. Importing the same kit again updates drafts and scheduled publications and leaves approved or published ones alone. `--ai-generated` marks every publication that `ahem.json` does not decide: use it only when the human says that the whole kit is AI-generated.
 
 ## Compose once
 

@@ -72,7 +72,7 @@ Text files are UTF-8, and leading and trailing whitespace is removed.
 
 - Without it, the time zone is `America/Sao_Paulo`.
 - `accounts` names the account to use by handle or external id. It matters only when a network has more than one connected account. The keys are `linkedin`, `x`, `instagram` and `youtube`.
-- `aiGenerated` (`true` or `false`) marks content as AI generated. It can be set on `series`, on a post or on a publication, and the closest one wins.
+- `aiGenerated` (`true` or `false`) marks content as AI generated. It can be set on `series`, on a post or on a publication, and the closest one wins. When only some publications need the label, for example a narrated video next to a carousel, set it on those publications and not on the series. X, Instagram and YouTube receive it as a disclosure.
 - `madeForKids` (`true` or `false`) is your declaration to YouTube of whether a video is made for kids. It is set on a `youtube-short` or `youtube` publication only, and the import stores it on the publication. You still see it and confirm it when you approve. On a publication of another network it is reported as a problem and ignored. Without it the value stays as it was, which is unset for a new publication.
 
 `ahem kit scan`, `ahem kit import` and the import of a folder by the server all read it. The `scan_kit` tool of the MCP server does not. `ahem kit import` refuses a kit whose `ahem.json` it cannot parse.

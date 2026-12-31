@@ -11,6 +11,9 @@ import java.util.Set;
  */
 public final class MediaConstraintPolicy {
 
+    /** X limits the media of each post, so a thread as a whole has no limit of its own. */
+    public static final int X_MAX_MEDIA_PER_POST = 20;
+
     private static final long MB = 1024L * 1024L;
     private static final long GB = 1024L * MB;
     private static final Map<PublicationFormat, MediaConstraints> DEFAULTS = buildDefaults();
@@ -26,7 +29,7 @@ public final class MediaConstraintPolicy {
     private static Map<PublicationFormat, MediaConstraints> buildDefaults() {
         Map<PublicationFormat, MediaConstraints> map = new EnumMap<>(PublicationFormat.class);
         map.put(PublicationFormat.X_THREAD, new MediaConstraints(
-                512 * MB, Set.of("image/png", "image/jpeg", "video/mp4"), null, null, 0L, 1_200_000L, 4));
+                512 * MB, Set.of("image/png", "image/jpeg", "video/mp4"), null, null, 0L, 1_200_000L, null));
         map.put(PublicationFormat.LINKEDIN_DOCUMENT, new MediaConstraints(
                 100 * MB, Set.of("application/pdf"), null, null, null, null, 1));
         map.put(PublicationFormat.LINKEDIN_VIDEO, new MediaConstraints(

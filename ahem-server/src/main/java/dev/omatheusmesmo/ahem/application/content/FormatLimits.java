@@ -41,11 +41,16 @@ public record FormatLimits(PublicationFormat format, TextUnit textUnit, int maxT
                 limits.maxTitle, limits.maxHashtags, limits.maxMentions, limits.maxMediaPerItem, limits.media);
     }
 
+    /** How many media files one item takes: its own limit, or the one of the whole publication. */
+    public int mediaSlots() {
+        return maxMediaPerItem != null ? maxMediaPerItem : media.maxItems();
+    }
+
     private static FormatLimits limitsOf(PublicationFormat format) {
         MediaConstraints media = MediaConstraintPolicy.forFormat(format);
         return switch (format) {
             case X_THREAD -> new FormatLimits(format, TextUnit.X_WEIGHTED, XTextLength.MAX_LENGTH, false, null, null,
-                    null, media.maxItems(), media);
+                    null, MediaConstraintPolicy.X_MAX_MEDIA_PER_POST, media);
             case LINKEDIN_DOCUMENT -> new FormatLimits(format, TextUnit.UTF16_UNITS, LINKEDIN_MAX_TEXT, true, null,
                     null, null, null, media);
             case LINKEDIN_POST -> new FormatLimits(format, TextUnit.UTF16_UNITS, LINKEDIN_MAX_TEXT, false, null, null,

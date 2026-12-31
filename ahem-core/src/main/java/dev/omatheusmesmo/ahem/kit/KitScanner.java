@@ -25,6 +25,7 @@ public final class KitScanner {
     private static final Pattern SLIDE_FILE = Pattern.compile("^slide-(\\d+)\\.(png|jpe?g)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern IMAGE_FILE = Pattern.compile("(?i)image\\.(png|jpe?g)");
     private static final Pattern POST_IMAGE_FILE = Pattern.compile("(?i)image(-(\\d{1,4}))?\\.(png|jpe?g)");
+    private static final Pattern FILE_NUMBER = Pattern.compile("(\\d{1,4})\\.[^.]+$");
     private static final Pattern POST_ALT_FILE = Pattern.compile("(?i)alt(-\\d{1,4})?\\.txt");
 
     private KitScanner() {
@@ -243,28 +244,14 @@ public final class KitScanner {
             problems.add(missingFile(seriesRoot, postTxt));
             return Optional.empty();
         }
-        List<Path> files;
-        try (var entries = Files.list(dir)) {
-            files = entries.filter(Files::isRegularFile).sorted().toList();
-        }
-        Map<Integer, Path> images = new TreeMap<>();
-        for (Path file : files) {
-            Matcher matcher = POST_IMAGE_FILE.matcher(file.getFileName().toString());
-            if (!matcher.matches()) {
-                continue;
-            }
-            int number = matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2));
-            if (images.put(number, file) != null) {
-                return invalidLayout(seriesRoot, file, "Two images share one number", problems);
-            }
-        }
-        if (images.containsKey(0) && images.size() > 1) {
-            return invalidLayout(seriesRoot, dir,
-                    "Use either one image.png, image.jpg or image.jpeg, or numbered image-N files", problems);
+        List<Path> files = regularFiles(dir);
+        Optional<Map<Integer, Path>> images = postImages(seriesRoot, dir, files, problems);
+        if (images.isEmpty()) {
+            return Optional.empty();
         }
         Set<String> altFiles = new HashSet<>();
         List<KitMediaRef> media = new ArrayList<>();
-        for (var image : images.entrySet()) {
+        for (var image : images.get().entrySet()) {
             String altName = image.getKey() == 0 ? "alt.txt" : "alt-" + altNumber(image.getValue()) + ".txt";
             Path altTxt = dir.resolve(altName);
             KitMediaRef ref = KitFiles.mediaRef(seriesRoot, image.getValue());
@@ -282,6 +269,38 @@ public final class KitScanner {
             }
         }
         return Optional.of(List.of(new KitItemDescriptor(0, null, KitFiles.readText(postTxt), media)));
+    }
+
+    private static List<Path> regularFiles(Path dir) throws IOException {
+        try (var entries = Files.list(dir)) {
+            return entries.filter(Files::isRegularFile).sorted().toList();
+        }
+    }
+
+    private static Optional<Map<Integer, Path>> postImages(
+            Path seriesRoot,
+            Path dir,
+            List<Path> files,
+            List<KitProblem> problems) {
+        Map<Integer, Path> images = new TreeMap<>();
+        for (Path file : files) {
+            Matcher matcher = POST_IMAGE_FILE.matcher(file.getFileName().toString());
+            if (!matcher.matches()) {
+                continue;
+            }
+            int number = matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2));
+            if (images.put(number, file) != null) {
+                problems.add(new KitProblem(KitProblemKind.INVALID_LAYOUT, KitFiles.relativePath(seriesRoot, file),
+                        "Two images share one number"));
+                return Optional.empty();
+            }
+        }
+        if (images.containsKey(0) && images.size() > 1) {
+            problems.add(new KitProblem(KitProblemKind.INVALID_LAYOUT, KitFiles.relativePath(seriesRoot, dir),
+                    "Use either one image.png, image.jpg or image.jpeg, or numbered image-N files"));
+            return Optional.empty();
+        }
+        return Optional.of(images);
     }
 
     private static String altNumber(Path image) {
@@ -425,15 +444,12 @@ public final class KitScanner {
             Path dir,
             List<KitProblem> problems) throws IOException {
         Map<Integer, List<Path>> groups = new HashMap<>();
-        try (var files = Files.list(dir)) {
-            files.filter(Files::isRegularFile).forEach(file -> {
-                String name = file.getFileName().toString();
-                Matcher matcher = NUMBERED_FILE.matcher(name);
-                if (matcher.matches()) {
-                    int position = Integer.parseInt(matcher.group(1)) - 1;
-                    groups.computeIfAbsent(position, ignored -> new ArrayList<>()).add(file);
-                }
-            });
+        for (Path file : regularFiles(dir)) {
+            Matcher matcher = NUMBERED_FILE.matcher(file.getFileName().toString());
+            if (matcher.matches()) {
+                int position = Integer.parseInt(matcher.group(1)) - 1;
+                groups.computeIfAbsent(position, ignored -> new ArrayList<>()).add(file);
+            }
         }
         if (groups.isEmpty()) {
             problems.add(new KitProblem(
@@ -455,6 +471,7 @@ public final class KitScanner {
         List<KitItemDescriptor> items = new ArrayList<>();
         for (int position : positions) {
             List<Path> files = groups.get(position);
+            files.sort(Comparator.comparingInt(KitScanner::fileNumber));
             Path textFile = files.stream()
                     .filter(path -> path.getFileName().toString().endsWith(".txt"))
                     .findFirst()
@@ -490,20 +507,20 @@ public final class KitScanner {
             return Optional.empty();
         }
         String postText = KitFiles.readText(postTxt);
+        List<Path> files = regularFiles(dir);
+        Optional<Map<Integer, Path>> images = postImages(seriesRoot, dir, files, problems);
+        if (images.isEmpty()) {
+            return Optional.empty();
+        }
         List<KitMediaRef> postMedia = new ArrayList<>();
-        try (var files = Files.list(dir)) {
-            files.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).startsWith("image."))
-                    .forEach(path -> {
-                        try {
-                            postMedia.add(KitFiles.mediaRef(seriesRoot, path));
-                        } catch (IOException failure) {
-                            problems.add(new KitProblem(
-                                    KitProblemKind.PARSE_ERROR,
-                                    KitFiles.relativePath(seriesRoot, path),
-                                    failure.getMessage()));
-                        }
-                    });
+        for (Path image : images.get().values()) {
+            postMedia.add(KitFiles.mediaRef(seriesRoot, image));
+        }
+        for (Path file : files) {
+            if (!file.equals(postTxt) && !file.equals(replyTxt) && !images.get().containsValue(file)) {
+                problems.add(new KitProblem(KitProblemKind.INVALID_LAYOUT, KitFiles.relativePath(seriesRoot, file),
+                        "This file is not used: an x-post takes post.txt, reply.txt and image.png or image-N files"));
+            }
         }
         List<KitItemDescriptor> items = new ArrayList<>();
         items.add(new KitItemDescriptor(0, null, postText, postMedia));
@@ -557,6 +574,12 @@ public final class KitScanner {
                 KitProblemKind.MISSING_FILE,
                 KitFiles.relativePath(seriesRoot, file),
                 "Required file is missing");
+    }
+
+    /** The number right before the extension, so that {@code 1-image-2.png} comes before {@code 1-image-10.png}. */
+    private static int fileNumber(Path file) {
+        Matcher matcher = FILE_NUMBER.matcher(file.getFileName().toString());
+        return matcher.find() ? Integer.parseInt(matcher.group(1)) : 0;
     }
 
     private static int slideOrder(Path slide) {

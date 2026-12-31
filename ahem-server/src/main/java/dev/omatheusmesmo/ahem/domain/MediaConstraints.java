@@ -5,6 +5,8 @@ import java.util.Set;
 
 /**
  * Media limits for a {@link PublicationFormat}. Network adapters tighten these bounds as needed.
+ *
+ * @param maxItems media files of the whole publication; {@code null} when only each item has a limit
  */
 public record MediaConstraints(
         long maxSizeBytes,

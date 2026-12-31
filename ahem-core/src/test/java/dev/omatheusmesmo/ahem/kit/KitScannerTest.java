@@ -282,6 +282,51 @@ class KitScannerTest {
                 KitScanner.scan(root, composed("post.md", List.of()))));
     }
 
+    @Test
+    void readsTheNumberedImagesOfAnXPostInNumericOrder(@TempDir Path root) throws IOException {
+        Path dir = Files.createDirectories(root.resolve("post-01").resolve("1-x-post"));
+        Files.writeString(dir.resolve("post.txt"), "Text");
+        Files.writeString(dir.resolve("image-10.png"), "ten");
+        Files.writeString(dir.resolve("image-2.png"), "two");
+        Files.writeString(dir.resolve("image-1.jpg"), "one");
+
+        KitScanResult result = KitScanner.scan(root);
+
+        assertEquals(List.of(), result.problems());
+        assertEquals(List.of("image-1.jpg", "image-2.png", "image-10.png"), firstItemFiles(result));
+    }
+
+    @Test
+    void reportsAFileThatAnXPostDoesNotUse(@TempDir Path root) throws IOException {
+        Path dir = Files.createDirectories(root.resolve("post-01").resolve("1-x-post"));
+        Files.writeString(dir.resolve("post.txt"), "Text");
+        Files.writeString(dir.resolve("image.png"), "cover");
+        Files.writeString(dir.resolve("slide-02.png"), "left out");
+
+        KitScanResult result = KitScanner.scan(root);
+
+        assertEquals(List.of("image.png"), firstItemFiles(result));
+        assertEquals(List.of("post-01/1-x-post/slide-02.png"),
+                result.problems().stream().map(KitProblem::path).toList());
+    }
+
+    @Test
+    void ordersTheImagesOfAThreadPostByTheirNumber(@TempDir Path root) throws IOException {
+        Path dir = Files.createDirectories(root.resolve("post-01").resolve("1-x-thread"));
+        for (int number : List.of(10, 2, 3, 1)) {
+            Files.writeString(dir.resolve("1-image-" + number + ".png"), "image " + number);
+        }
+        Files.writeString(dir.resolve("1-post.txt"), "Text");
+
+        assertEquals(List.of("1-image-1.png", "1-image-2.png", "1-image-3.png", "1-image-10.png"),
+                firstItemFiles(KitScanner.scan(root)));
+    }
+
+    private static List<String> firstItemFiles(KitScanResult result) {
+        return result.descriptor().posts().getFirst().publications().getFirst().items().getFirst().media().stream()
+                .map(KitMediaRef::fileName).toList();
+    }
+
     private static KitManifest composed(String textFile, List<String> media) {
         var target = new KitManifest.KitManifestTarget("x", null, null, null, null, null, null, null, null, null);
         var composition = new KitManifest.KitManifestComposition(null, null, textFile, media, List.of(target));

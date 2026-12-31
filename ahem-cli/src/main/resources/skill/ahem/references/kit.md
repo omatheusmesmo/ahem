@@ -23,8 +23,8 @@ launch-week/
 | `instagram-carousel` | `caption.txt`, `slide-01.png` and following, numbered without gaps (PNG or JPEG) | |
 | `instagram-reel` | `caption.txt`, `reel.mp4` | |
 | `instagram-image` | `caption.txt`, one `image.png`, `image.jpg` or `image.jpeg` | `alt.txt` |
-| `x-thread` | `1-post.txt`, `2-post.txt` and following; other files with the same number are that item's media | |
-| `x-post` | `post.txt` | `reply.txt`, `image.png` or `image.jpg` |
+| `x-thread` | `1-post.txt`, `2-post.txt` and following; other files with the same number are that item's media, up to 20 per post, ordered by the number before the extension (`1-image-1.png`, `1-image-2.png`) | |
+| `x-post` | `post.txt` | `reply.txt`; one `image.png` or `image.jpg`, or numbered `image-1.png`, `image-2.png` and so on, up to 20. Any other file is reported and not used |
 | `youtube-short` | `title.txt`, `description.txt`, `short.mp4` | |
 | `youtube` | `title.txt`, `description.txt`, `video.mp4` | `thumbnail.png` or `thumbnail.jpg` |
 

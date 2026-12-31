@@ -42,8 +42,8 @@ A post may instead be [composed once](/docs/compose-once/#content-kit): its fold
 | `instagram-carousel` | `INSTAGRAM_CAROUSEL` | `caption.txt`, `slide-01.png` or `.jpg` onwards, numbered without gaps |
 | `instagram-reel` | `INSTAGRAM_REEL` | `caption.txt`, `reel.mp4` |
 | `instagram-image` | `INSTAGRAM_IMAGE` | `caption.txt`, exactly one `image.png` or `image.jpg`, optionally `alt.txt` |
-| `x-thread` | `X_THREAD` | one post per leading number, starting at 1 without gaps: the text in `N-*.txt`, its media in the other files with the same number |
-| `x-post` | `X_THREAD` | `post.txt`, optionally `image.png` or `image.jpg`, optionally `reply.txt` as a reply |
+| `x-thread` | `X_THREAD` | one post per leading number, starting at 1 without gaps: the text in `N-*.txt`, its media in the other files with the same number, up to 20 for each post. Images go out in the order of the number before the extension: `1-image-2.png` comes before `1-image-10.png` |
+| `x-post` | `X_THREAD` | `post.txt`, optionally one `image.png` or `image.jpg`, or numbered `image-1`, `image-2` and so on (up to 20), optionally `reply.txt` as a reply. Any other file is reported and not used |
 | `youtube-short` | `YOUTUBE_SHORT` | `title.txt`, `description.txt`, `short.mp4` |
 | `youtube` | `YOUTUBE_VIDEO` | `title.txt`, `description.txt`, `video.mp4`, optionally `thumbnail.png` or `.jpg` |
 

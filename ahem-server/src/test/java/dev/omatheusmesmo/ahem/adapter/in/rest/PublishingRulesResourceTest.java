@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.nullValue;
 
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +35,8 @@ class PublishingRulesResourceTest {
                 .body("networks.network", contains("X", "LINKEDIN", "INSTAGRAM", "YOUTUBE"))
                 .body("networks.find { it.network == 'LINKEDIN' }.dailyPublishingCapPerAccount", equalTo(5))
                 .body("networks.find { it.network == 'X' }.formats[0].text.maxCharacters", equalTo(280))
-                .body("networks.find { it.network == 'X' }.formats[0].media.maxAttachmentsPerItem", equalTo(4))
+                .body("networks.find { it.network == 'X' }.formats[0].media.maxAttachmentsPerItem", equalTo(20))
+                .body("networks.find { it.network == 'X' }.formats[0].media.maxAttachments", nullValue())
                 .body(LINKEDIN_POST + ".singleItem", equalTo(true))
                 .body(LINKEDIN_POST + ".text.maxCharacters", equalTo(3000))
                 .body(LINKEDIN_POST + ".text.maxAltTextCharacters", equalTo(1000))

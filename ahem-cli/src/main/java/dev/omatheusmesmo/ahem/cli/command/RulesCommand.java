@@ -56,6 +56,7 @@ public class RulesCommand extends AhemCommand {
                 row.put("dailyCap", network.dailyPublishingCapPerAccount());
                 row.put("maxCharacters", format.text().maxCharacters());
                 row.put("maxAttachments", format.media().maxAttachments());
+                row.put("maxAttachmentsPerItem", format.media().maxAttachmentsPerItem());
                 row.put("maxSizeBytes", format.media().maxSizeBytes());
                 row.put("maxDurationMs", format.media().maxDurationMs());
                 rows.add(row);

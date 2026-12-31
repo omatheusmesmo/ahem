@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * Media limits of one publication format. {@code null} or an empty list means no limit.
  *
- * @param maxAttachments attachments of a whole publication, thumbnails included
+ * @param maxAttachments attachments of a whole publication, thumbnails included; null for an X thread, where
+ *        only each post has a limit
  * @param maxAttachmentsPerItem attachments of a single item
  * @param maxSizeBytes size of one attachment
  * @param maxJpegSizeBytes tighter size limit of a JPEG attachment

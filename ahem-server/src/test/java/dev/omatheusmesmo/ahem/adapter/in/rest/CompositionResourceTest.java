@@ -47,7 +47,7 @@ class CompositionResourceTest {
         UUID instagram = account("INSTAGRAM");
         String post = post();
         List<String> slides = new ArrayList<>();
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 11; i++) {
             slides.add(upload("slide" + i + ".png", "image/png",
                     MediaFixtures.png(1080, 1080, UUID.randomUUID().toString().getBytes())));
         }
@@ -66,10 +66,11 @@ class CompositionResourceTest {
                 .body("publications[0].items.every { it.length <= 280 }", equalTo(true))
                 .body("publications[1].items[0].media.mediaAssetId", equalTo(List.of(pdf)))
                 .body("publications[1].items[0].text", equalTo(LONG_BODY))
-                .body("publications[2].items[0].media", hasSize(5))
+                .body("publications[0].items[0].media", hasSize(11))
+                .body("publications[2].items[0].media", hasSize(10))
                 .body("findings.findAll { it.severity == 'ERROR' }.field", equalTo(List.of("media")))
-                .body("findings.find { it.severity == 'ERROR' }.limit", equalTo(4))
-                .body("findings.find { it.severity == 'ERROR' }.found", equalTo(5));
+                .body("findings.find { it.severity == 'ERROR' }.limit", equalTo(10))
+                .body("findings.find { it.severity == 'ERROR' }.found", equalTo(11));
         reader().get(url).then().statusCode(404);
 
         editor().body(composition(LONG_BODY, media, xTarget, target(linkedIn, Map.of()),
@@ -77,28 +78,31 @@ class CompositionResourceTest {
         editor().body(Map.of()).post(url + "/apply").then().statusCode(422)
                 .contentType("application/problem+json")
                 .body("findings.find { it.severity == 'ERROR' }.excess", equalTo(1))
-                .body("findings.find { it.severity == 'ERROR' }.message", containsString("4 of these 5"))
-                .body("refused.accountId", equalTo(List.of(x.toString())));
+                .body("findings.find { it.severity == 'ERROR' }.message", containsString("10 of these 11"))
+                .body("refused.accountId", equalTo(List.of(instagram.toString())));
         composed(post).then().body("items", hasSize(0));
 
         editor().body(Map.of("onlyValid", true)).post(url + "/apply").then().statusCode(200)
-                .body("created.accountId", equalTo(List.of(linkedIn.toString(), instagram.toString())))
-                .body("refused.accountId", equalTo(List.of(x.toString())));
+                .body("created.accountId", equalTo(List.of(x.toString(), linkedIn.toString())))
+                .body("refused.accountId", equalTo(List.of(instagram.toString())));
 
-        xTarget = target(x, Map.of("override", Map.of("text", "s".repeat(200), "media", slides.subList(0, 4))));
+        xTarget = target(x, Map.of("override", Map.of("text", "s".repeat(200))));
+        Map<String, Object> instagramTarget = target(instagram,
+                Map.of("override", Map.of("media", slides.subList(0, 10))));
         Map<String, Object> fixed = composition(LONG_BODY, media, xTarget, target(linkedIn, Map.of()),
-                target(instagram, Map.of()));
+                instagramTarget);
         editor().header("If-Match", "\"0\"").body(fixed).put(url).then().statusCode(412)
                 .contentType("application/problem+json");
         editor().header("If-Match", "\"1\"").body(fixed).put(url).then().statusCode(200).body("revision", equalTo(2));
         reader().get(url).then().statusCode(200)
-                .body("targets[0].override.media", equalTo(slides.subList(0, 4)))
+                .body("targets[2].override.media", equalTo(slides.subList(0, 10)))
                 .body("media", equalTo(media));
 
         String xPublication = apply(url)
-                .body("created.accountId", equalTo(List.of(x.toString())))
-                .body("skipped.reason", equalTo(List.of("unchanged", "unchanged")))
-                .extract().path("created[0].publicationId");
+                .body("created.accountId", equalTo(List.of(instagram.toString())))
+                .body("updated.accountId", equalTo(List.of(x.toString())))
+                .body("skipped.reason", equalTo(List.of("unchanged")))
+                .extract().path("updated[0].publicationId");
         reader().get("/api/v1/publications/" + xPublication).then().statusCode(200)
                 .body("status", equalTo("DRAFT"))
                 .body("items", hasSize(1));
@@ -110,7 +114,7 @@ class CompositionResourceTest {
         editor().header("If-Match", "0").body(Map.of("aiGenerated", true))
                 .patch("/api/v1/publications/" + instagramPublication).then().statusCode(200);
         editor().body(composition("A new base text.", media, xTarget, target(linkedIn, Map.of()),
-                target(instagram, Map.of()))).put(url).then().statusCode(200);
+                instagramTarget)).put(url).then().statusCode(200);
         apply(url)
                 .body("updated.accountId", equalTo(List.of(linkedIn.toString())))
                 .body("skipped.reason", equalTo(List.of("unchanged", "customized")));

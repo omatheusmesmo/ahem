@@ -157,7 +157,7 @@ Set `AHEM_NETWORKS_X_MONTHLY_BUDGET` to guard against accidental overspend. Each
 
 ### Media and rate limits
 
-- **Images (`tweet_image`)**: up to 5 MB; up to 20 photos per post.
+- **Images (`tweet_image`)**: up to 5 MB; up to 20 photos per post. In a thread, each post has its own 20.
 - **Videos (`tweet_video`)**: up to 20 minutes and 512 MB (6 hours and 16 GB for X Premium, enforced against the posting account at `POST /2/tweets`). Chunked upload v2 supports up to 10,000 segments at 8 MB max per segment.
 - **Rate limits** ([X API v2 Rate Limits](https://docs.x.com/x-api/fundamentals/rate-limits)):
   - `POST /2/tweets`: 10,000 requests per 24 hours per app, 100 requests per 15 minutes per user.

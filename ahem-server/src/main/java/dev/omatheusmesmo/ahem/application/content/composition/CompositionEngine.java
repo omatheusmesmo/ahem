@@ -303,9 +303,9 @@ public final class CompositionEngine {
                 List<MediaAsset> videos = accepted.stream().filter(CompositionEngine::isVideo).toList();
                 List<MediaAsset> images = accepted.stream().filter(CompositionEngine::isImage).toList();
                 take(videos, 1, MediaRole.PRIMARY, attachments, left);
-                take(images, constraints.maxItems() - 1, MediaRole.THUMBNAIL, attachments, left);
+                take(images, limits.mediaSlots() - 1, MediaRole.THUMBNAIL, attachments, left);
             } else {
-                take(accepted, constraints.maxItems(), MediaRole.PRIMARY, attachments, left);
+                take(accepted, limits.mediaSlots(), MediaRole.PRIMARY, attachments, left);
             }
             if (!left.isEmpty()) {
                 findings.add(CompositionFinding.over(target.accountId(), "media", accepted.size() - left.size(),
@@ -338,9 +338,10 @@ public final class CompositionEngine {
                 over("items", 1, items.size(), format + " takes exactly one item, got " + items.size() + ".");
             }
             int attachments = items.stream().mapToInt(item -> item.media().size()).sum();
-            if (attachments > limits.media().maxItems()) {
-                over("media", limits.media().maxItems(), attachments, format + " takes at most "
-                        + limits.media().maxItems() + " media files, got " + attachments + ".");
+            Integer maxMedia = limits.media().maxItems();
+            if (maxMedia != null && attachments > maxMedia) {
+                over("media", maxMedia, attachments, format + " takes at most " + maxMedia
+                        + " media files, got " + attachments + ".");
             }
             for (int index = 0; index < items.size(); index++) {
                 checkItem(limits, items.get(index), items.size() == 1 ? "" : "items[" + index + "].");
@@ -410,6 +411,11 @@ public final class CompositionEngine {
             }
             if (format == PublicationFormat.LINKEDIN_POST && text.isBlank()) {
                 error(prefix + "text", "LINKEDIN_POST needs a text.");
+            }
+            Integer maxMedia = limits.maxMediaPerItem();
+            if (maxMedia != null && item.media().size() > maxMedia) {
+                over(prefix + "media", maxMedia, item.media().size(), format + " takes at most " + maxMedia
+                        + " media files per post, got " + item.media().size() + ".");
             }
             checkTitle(limits, item, prefix);
             if (limits.maxHashtags() != null) {

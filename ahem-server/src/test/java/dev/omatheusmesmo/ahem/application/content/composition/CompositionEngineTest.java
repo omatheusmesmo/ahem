@@ -31,6 +31,7 @@ import dev.omatheusmesmo.ahem.domain.MediaRole;
 import dev.omatheusmesmo.ahem.domain.Network;
 import dev.omatheusmesmo.ahem.domain.PublicationFormat;
 import dev.omatheusmesmo.ahem.domain.PublicationItem;
+import dev.omatheusmesmo.ahem.domain.PublicationItemMedia;
 
 class CompositionEngineTest {
 
@@ -145,9 +146,37 @@ class CompositionEngineTest {
         assertEquals(expected == null ? 1 : 0, errors(plan).size(), plan.findings().toString());
     }
 
+    @Test
+    void theMediaLimitOfAThreadIsPerPost() {
+        List<MediaAsset> images = images(21);
+        CompositionPlan fits = planThread(images, images.subList(0, 20), images.subList(1, 21));
+        CompositionPlan over = planThread(images, images.subList(0, 1), images);
+
+        assertEquals(List.of(), errors(fits));
+        CompositionFinding finding = errors(over).getFirst();
+        assertEquals("items[1].media", finding.field());
+        assertEquals(20, finding.limit());
+        assertEquals(21, finding.found());
+    }
+
+    @SafeVarargs
+    private static CompositionPlan planThread(List<MediaAsset> assets, List<MediaAsset>... posts) {
+        List<PublicationItem> items = new ArrayList<>();
+        for (List<MediaAsset> post : posts) {
+            List<PublicationItemMedia> media = IntStream.range(0, post.size())
+                    .mapToObj(index -> new PublicationItemMedia(post.get(index).id(), index, MediaRole.PRIMARY)).toList();
+            items.add(new PublicationItem(UUID.randomUUID(), items.size(), null, "Text", media));
+        }
+        CompositionTarget target = new CompositionTarget(ACCOUNT, PublicationFormat.X_THREAD, null, false, null, null,
+                null, null, items);
+        Composition composition = new Composition(UUID.randomUUID(), "Title", "Text", false, List.of(),
+                List.of(target), null);
+        return CompositionEngine.plan(composition, "Post title", Map.of(ACCOUNT, Network.X),
+                assets.stream().collect(Collectors.toMap(MediaAsset::id, Function.identity())));
+    }
+
     static Stream<Arguments> overflows() {
         return Stream.of(
-                arguments(PublicationFormat.X_THREAD, images(5)),
                 arguments(PublicationFormat.INSTAGRAM_CAROUSEL, images(11)),
                 arguments(PublicationFormat.LINKEDIN_DOCUMENT,
                         List.of(asset("application/pdf", null), asset("application/pdf", null))),

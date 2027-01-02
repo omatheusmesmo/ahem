@@ -291,6 +291,9 @@ public class PublicationValidator {
                     label + " text exceeds " + limits.maxText() + " characters");
         }
         if (requireTitle) {
+            if (item.text().indexOf('<') >= 0 || item.text().indexOf('>') >= 0) {
+                throw new RejectedFieldException("text-" + item.position(), label + " text cannot contain '<' or '>'");
+            }
             for (PublicationItemMedia attachment : item.media()) {
                 if (attachment.role() == MediaRole.THUMBNAIL) {
                     MediaAsset thumbnail = mediaAssets.findById(ownerId, attachment.mediaAssetId())

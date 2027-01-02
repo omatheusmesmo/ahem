@@ -526,6 +526,9 @@ public class YouTubePublisher implements PublisherPort {
         if (item.title().indexOf('<') >= 0 || item.title().indexOf('>') >= 0) {
             return "YouTube title cannot contain '<' or '>'";
         }
+        if (item.text().indexOf('<') >= 0 || item.text().indexOf('>') >= 0) {
+            return "YouTube description cannot contain '<' or '>'";
+        }
         int descriptionLength = item.text().codePointCount(0, item.text().length());
         if (descriptionLength > limits.maxText()) {
             return "YouTube description exceeds " + limits.maxText() + " characters (got " + descriptionLength

@@ -50,6 +50,20 @@ class PublicationValidatorFieldTest {
     }
 
     @Test
+    void anAngleBracketInAYouTubeDescriptionNamesTheText() {
+        for (PublicationFormat format : List.of(PublicationFormat.YOUTUBE_SHORT, PublicationFormat.YOUTUBE_VIDEO)) {
+            for (String text : List.of("Inject Instance<T>", "quantity >= :one", "a < b")) {
+                List<PublicationItem> items = List
+                        .of(new PublicationItem(UUID.randomUUID(), 0, "Title", text, List.of(), null));
+
+                RejectedFieldException refused = assertThrows(RejectedFieldException.class,
+                        () -> validator.validateContent(UUID.randomUUID(), format, items));
+                assertEquals("text-0", refused.field());
+            }
+        }
+    }
+
+    @Test
     void theMediaLimitOfAThreadIsPerPost() {
         assertDoesNotThrow(() -> validateThread(20, 20));
 

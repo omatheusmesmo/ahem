@@ -140,7 +140,7 @@ YouTube Data API v3 uses two quota buckets that reset at **midnight Pacific Time
 - **Upload and metadata limits**:
   - Upload URI: `https://youtube.googleapis.com/upload/youtube/v3/videos` (max file size 256 GiB).
   - `snippet.title`: max **100 characters**, no `<` or `>`.
-  - `snippet.description`: max **5,000 characters** (not bytes). Reject over-limit inputs rather than silently truncating (Developer Policies Sec III.C).
+  - `snippet.description`: max **5,000 characters** (not bytes), no `<` or `>` (write `List` instead of `List<T>`, and `at least` instead of `>=`). Reject over-limit inputs rather than silently truncating (Developer Policies Sec III.C).
   - Custom thumbnails (`thumbnails.set`): up to **50 MB** (50 quota units). Shorts accept custom thumbnails after processing.
   - `status.publishAt`: allowed only when `privacyStatus=private` and the video has never been published.
 

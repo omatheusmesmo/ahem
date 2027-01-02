@@ -93,6 +93,7 @@ public class PublicationValidator {
         }
         constraints.validateItemCount(totalMedia);
         requireAltTextSupport(format, items);
+        requireAllowedCharacters(format, items);
 
         List<MediaAsset> primaryAssets = new ArrayListAssets().resolveAndValidate(ownerId, items, constraints, format);
         switch (format) {
@@ -104,6 +105,21 @@ public class PublicationValidator {
             case INSTAGRAM_REEL -> validateInstagramReel(ownerId, items, primaryAssets, constraints);
             case INSTAGRAM_IMAGE -> validateInstagramImage(items, primaryAssets, constraints);
             case YOUTUBE_SHORT, YOUTUBE_VIDEO -> validateVideoFormat(ownerId, format, items, primaryAssets);
+        }
+    }
+
+    private static void requireAllowedCharacters(PublicationFormat format, List<PublicationItem> items) {
+        FormatLimits limits = FormatLimits.of(format);
+        for (PublicationItem item : items) {
+            requireAllowed(limits, "title", item, item.title());
+            requireAllowed(limits, "text", item, item.text());
+        }
+    }
+
+    private static void requireAllowed(FormatLimits limits, String field, PublicationItem item, String value) {
+        if (limits.refuses(value)) {
+            throw new RejectedFieldException(field + "-" + item.position(),
+                    limits.format() + " " + field + " cannot contain " + limits.forbiddenList());
         }
     }
 
@@ -282,18 +298,12 @@ public class PublicationValidator {
                 throw new RejectedFieldException("title-" + item.position(),
                         label + " title exceeds " + limits.maxTitle() + " characters");
             }
-            if (item.title().indexOf('<') >= 0 || item.title().indexOf('>') >= 0) {
-                throw new RejectedFieldException("title-" + item.position(), label + " title cannot contain '<' or '>'");
-            }
         }
         if (limits.textUnit().measure(item.text()) > limits.maxText()) {
             throw new RejectedFieldException("text-" + item.position(),
                     label + " text exceeds " + limits.maxText() + " characters");
         }
         if (requireTitle) {
-            if (item.text().indexOf('<') >= 0 || item.text().indexOf('>') >= 0) {
-                throw new RejectedFieldException("text-" + item.position(), label + " text cannot contain '<' or '>'");
-            }
             for (PublicationItemMedia attachment : item.media()) {
                 if (attachment.role() == MediaRole.THUMBNAIL) {
                     MediaAsset thumbnail = mediaAssets.findById(ownerId, attachment.mediaAssetId())

@@ -45,6 +45,7 @@ class PublishingRulesResourceTest {
                 .body(LINKEDIN_POST + ".media.maxImagePixels", equalTo(36_152_319))
                 .body(LINKEDIN_POST + ".media.contentTypes", contains("image/jpeg", "image/png"))
                 .body(YOUTUBE_SHORT + ".text.maxTitleCharacters", equalTo(100))
+                .body(YOUTUBE_SHORT + ".text.forbiddenCharacters", equalTo("<>"))
                 .body(YOUTUBE_SHORT + ".media.maxDurationMs", equalTo(180000))
                 .body(YOUTUBE_SHORT + ".media.contentTypes", hasItem("video/mp4"));
     }

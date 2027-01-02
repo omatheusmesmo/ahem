@@ -332,6 +332,20 @@ class YouTubePublisherTest {
     }
 
     @Test
+    void storedDescriptionWithAngleBracketsFailsWithoutCallingApi() throws IOException {
+        UUID videoId = uploadVideo(MediaFixtures.mp4Header(1080, 1920, 1000, 15_000), "brackets.mp4");
+
+        UUID pubId = insertPublication(PublicationFormat.YOUTUBE_SHORT, "Bracket Video", "Instance<T>", false, false,
+                videoId, null);
+        assertEquals(1, dispatcher.dispatchDue("yt-worker"));
+
+        Publication failed = publications.findByIdAcrossOwners(pubId).orElseThrow();
+        assertEquals(PublicationStatus.FAILED, failed.status());
+        assertEquals("YouTube description cannot contain '<' or '>'", failed.failureReason());
+        wiremock.verify(0, postRequestedFor(urlPathEqualTo("/upload/youtube/v3/videos")));
+    }
+
+    @Test
     void dailyUploadCapStopsPublishingWithoutCallingApi() throws IOException {
         LocalDate today = YouTubeQuotaClock.quotaDate(T0);
         quota.recordUsage(accountId, today, YouTubeQuotaBucket.UPLOADS, 5, T0);

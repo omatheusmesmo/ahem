@@ -523,8 +523,11 @@ public class YouTubePublisher implements PublisherPort {
         if (titleLength > limits.maxTitle()) {
             return "YouTube title exceeds " + limits.maxTitle() + " characters (got " + titleLength + ")";
         }
-        if (item.title().indexOf('<') >= 0 || item.title().indexOf('>') >= 0) {
-            return "YouTube title cannot contain '<' or '>'";
+        if (limits.refuses(item.title())) {
+            return "YouTube title cannot contain " + limits.forbiddenList();
+        }
+        if (limits.refuses(item.text())) {
+            return "YouTube description cannot contain " + limits.forbiddenList();
         }
         int descriptionLength = item.text().codePointCount(0, item.text().length());
         if (descriptionLength > limits.maxText()) {

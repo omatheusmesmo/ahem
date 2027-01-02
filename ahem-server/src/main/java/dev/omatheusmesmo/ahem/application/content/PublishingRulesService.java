@@ -87,7 +87,7 @@ public class PublishingRulesService {
         };
         Integer longPosts = format == PublicationFormat.X_THREAD ? XTextLength.LONG_POST_MAX_LENGTH : null;
         return new TextRulesResponse(limits.maxText(), longPosts, urlWeight, limits.titleRequired(), limits.maxTitle(),
-                limits.maxHashtags(), limits.maxMentions(), altText);
+                limits.maxHashtags(), limits.maxMentions(), altText, limits.forbiddenCharacters());
     }
 
     private static MediaRulesResponse mediaRules(PublicationFormat format, MediaConstraints constraints) {
